@@ -249,6 +249,14 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposables.push(peds);
     });
   }
+  let stationSigns: import('./stationSigns').StationSigns | null = null;
+  void import('./stationSigns').then(({ buildStationSigns }) => {
+    if (disposed) return;
+    stationSigns = buildStationSigns(shared, L);
+    if (!stationSigns) return;
+    group.add(stationSigns.mesh);
+    disposables.push(stationSigns);
+  });
   let skyHolos: THREE.Mesh | null = null;
   void import('./skyHolos').then(({ buildSkyHolos }) => {
     if (disposed) return;
@@ -390,6 +398,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic.update(dt);
       peds?.update(ctx.camera.position, env);
+      stationSigns?.update(ctx.camera.position, env.quality);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);
     },
