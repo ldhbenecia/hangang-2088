@@ -3,6 +3,7 @@ import { reducedMotion } from '../core/reducedMotion';
 import {
   buildingFaces,
   highwayCurve,
+  RIVER,
   roadSurfaceY,
   type BuildingFace,
   type Vec3,
@@ -28,6 +29,7 @@ import { planPodiums } from '../buildings/megaworks';
 import { crossingHalf } from '../buildings/roads';
 import { lodDistancesFor } from '../buildings/params';
 import { planStreetProps } from '../buildings/streetProps';
+import { planRiverPark } from '../infra/riverPark';
 import {
   alignCrossStreets,
   alignWideCrossings,
@@ -262,6 +264,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     if (disposed) return;
     stationSigns = buildStationSigns(shared, {
       props: planStreetProps(L),
+      parkItems: planRiverPark(L).items,
+      parkY: RIVER.parkY,
       font: FONT,
       reach: (q) => lodDistancesFor(q)[1],
       buildFlatSigns,
