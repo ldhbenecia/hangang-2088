@@ -33,6 +33,7 @@ export {
   TEHERAN,
 } from './districts';
 export { baseKind, baseKindOf, isUnbuilt, type BaseKind } from './kinds';
+export { SNU_GATE, GWANAK_LIFT } from './gwanak';
 export {
   RIVER,
   EMBANK_SLOPE,

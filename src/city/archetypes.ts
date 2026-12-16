@@ -120,6 +120,27 @@ function setbackStack(
 
 const SETBACK_RATIOS = [0.4, 0.25, 0.2, 0.15] as const;
 
+// 캡슐 단 셋: 위로 갈수록 작아지고(단 폭은 늘지 않는다) 발자국 안에서 어긋나 쌓아 올린 더미로 보인다
+function capsuleStack(m: Massing, rng: Rng): Tier[] {
+  const n = 3;
+  const tiers: Tier[] = [];
+  let w = m.w;
+  let d = m.d;
+  for (let i = 0; i < n; i++) {
+    if (i > 0) {
+      w *= rng.range(0.78, 0.92);
+      d *= rng.range(0.78, 0.92);
+    }
+    const lx = rng.range(-1, 1) * (m.w - w) * 0.5;
+    const lz = rng.range(-1, 1) * (m.d - d) * 0.5;
+    const o = toWorld(lx, lz, m.rotY);
+    const y0 = m.baseY + (m.h * i) / n;
+    const y1 = i === n - 1 ? m.baseY + m.h : m.baseY + (m.h * (i + 1)) / n;
+    tiers.push({ x: m.x + o.x, z: m.z + o.z, w, d, y0, y1, shape: 'box', chamfer: 0 });
+  }
+  return tiers;
+}
+
 export function computeTiers(m: Massing, rng: Rng, district: string): TierResult {
   const top = m.baseY + m.h;
   const box = (shape: TierShape = 'box', chamfer = 0): Tier[] => [
@@ -213,6 +234,8 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
     }
     case 'skeleton':
       return { tiers: box(), spireH: rng.range(18, 26) }; // 첨탑 자리에 멈춘 크레인
+    case 'hillHouse':
+      return m.h > 12 ? { tiers: capsuleStack(m, rng), spireH: 0 } : { tiers: box(), spireH: 0 };
     case 'officeSlab':
       return rng.chance(0.3)
         ? { tiers: box('chamfer', Math.min(2, m.w / 4, m.d / 4)), spireH: 0 }

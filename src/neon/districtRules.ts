@@ -120,6 +120,10 @@ const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
   ['dongjak', { shopScale: 1.1, vtextFromH: 12 }], // 노량진 고시촌: 학원·고시원 간판이 촘촘하다
   ['yeongdeungpo', { shopScale: 0.35, vtext: false }], // 문 닫은 철공소 거리
+  [
+    'gwanak',
+    { street: true, shops: true, shopScale: 0.8, vtext: true, vtextMinH: 6, vtextFromH: 12 },
+  ], // 캡슐 더미 사이 좁은 골목의 촘촘한 간판
   ['seodaemun', QUIET_SANGGA],
   ['seongbuk', QUIET_SANGGA],
   ['dongdaemun-gu', QUIET_SANGGA],
