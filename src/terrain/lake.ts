@@ -168,7 +168,7 @@ export function buildLakeShore(
           [a.x, top, a.z],
           [b.x, top, b.z],
         ],
-        TERRAIN_COLORS.park,
+        TERRAIN_COLORS.lakePark,
         [0, 1, 0],
       );
       const mx = (a.x + b.x) / 2 - cx;
