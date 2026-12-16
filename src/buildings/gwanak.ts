@@ -10,7 +10,8 @@ import { PROP } from './colors';
 import { glow, plain } from './shapes';
 
 const GATE_STEEL = 0x5a5e60;
-const BAR = 1.6; // m, 문 부재 단면
+const BAR = 2.2; // m, 문 부재 단면
+const GATE_Y = 1.3; // 정문 높이 배율: 둘레 캠퍼스 건물(12~28 m) 사이에서 읽히게
 const PYLONS = 4;
 const PYLON_H = 22; // m, 지면 위 케이블 높이
 const STATION_H = 8;
@@ -39,10 +40,17 @@ export function emitGate(g: GeoBuilder): void {
   const side = toWorld(0, 1, rotY);
   const steel = plain(GATE_STEEL, 0.45);
   for (const [u0, v0, u1, v1] of GATE) {
-    g.beam(W(u0, v0), W(u1, v1), BAR, BAR, [side.x, 0, side.z], steel);
+    g.beam(W(u0, v0 * GATE_Y), W(u1, v1 * GATE_Y), BAR, BAR, [side.x, 0, side.z], steel);
   }
   const strip = glow(NEON.windowWarm.hex, 1.3);
-  g.beam(W(-7.5, 16.1), W(7, 16.1), 0.2, BAR + 0.1, [side.x, 0, side.z], strip); // 밤에 상인방 아래 줄 불빛
+  g.beam(
+    W(-7.5, 17 * GATE_Y - 1.2),
+    W(7, 17 * GATE_Y - 1.2),
+    0.2,
+    BAR + 0.1,
+    [side.x, 0, side.z],
+    strip,
+  ); // 밤에 상인방 아래 줄 불빛
 }
 
 export interface LiftPoint {
