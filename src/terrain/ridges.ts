@@ -106,6 +106,7 @@ export const BEACON_COUNT = 6;
 const RIDGE_SHADE = 0.28; // 낮 능선 = 지평선 색 × 이 값
 const WINDOW_GAIN = 0.22; // 원경 창 불빛(선형), 블룸 문턱 아래
 const BEACON_PX = 9;
+const SKIRT = 2000; // m, baseY 아래로 늘인 밑동. 높은 카메라의 시선이 앞 능선을 넘어 뒤 능선 아래로 빠지면 하늘이 띠로 보인다
 
 export interface Ridges {
   group: THREE.Group;
@@ -141,18 +142,19 @@ function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
       const a = angles[i] ?? 0;
       const x = Math.cos(a) * r.radius;
       const z = Math.sin(a) * r.radius;
-      pos.push(x, ridgeProfile(r, a), z, x, r.baseY, z);
-      col.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
-      fog.push(r.fog, r.fog);
-      top.push(1, 0);
-      metro.push(RIDGE_SHADE, 0, 0, RIDGE_SHADE, 0, 0);
+      pos.push(x, ridgeProfile(r, a), z, x, r.baseY, z, x, r.baseY - SKIRT, z);
+      col.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
+      fog.push(r.fog, r.fog, r.fog);
+      top.push(1, 0, 0);
+      metro.push(RIDGE_SHADE, 0, 0, RIDGE_SHADE, 0, 0, RIDGE_SHADE, 0, 0);
       if (i > 0) {
-        const t0 = base + (i - 1) * 2;
+        const t0 = base + (i - 1) * 3;
         // Wound to face inward, toward the city.
-        idx.push(t0, t0 + 1, t0 + 2, t0 + 1, t0 + 3, t0 + 2);
+        idx.push(t0, t0 + 1, t0 + 3, t0 + 1, t0 + 4, t0 + 3);
+        idx.push(t0 + 1, t0 + 2, t0 + 4, t0 + 2, t0 + 5, t0 + 4);
       }
     }
-    base += (n + 1) * 2;
+    base += (n + 1) * 3;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
