@@ -141,8 +141,8 @@ describe('layout v3: determinism', () => {
     }).toMatchInlineSnapshot(`
       {
         "blocks": 1507,
-        "buildings": 5400,
-        "digest": "7f75111f",
+        "buildings": 5453,
+        "digest": "672fb562",
         "roads": 1162,
         "slots": 4175,
       }

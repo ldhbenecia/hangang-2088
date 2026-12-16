@@ -678,9 +678,9 @@ const DEFS: ZoneDef[] = [
     pitch: [56, 56],
     roadWidth: 4,
     roadKind: 'alley',
-    heights: H(8, 16),
+    heights: H(8, 16, 0.35, 16), // tallShare: 산비탈에 쌓아 올린 5층 캡슐 주거 더미
     coverage: 0.6,
-    litScale: 0.9,
+    litScale: 1.3, // 좁은 골목에 촘촘한 불빛
   },
   {
     id: 'guro',

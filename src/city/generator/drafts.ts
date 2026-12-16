@@ -521,11 +521,17 @@ function industrialDrafts({ lots, rng, drafts, make }: DraftCtx): void {
   }
 }
 
-function hillsideDrafts({ lots, rng, drafts, make }: DraftCtx): void {
+// tallShare가 있는 산동네(관악)는 비탈 위까지 빽빽하게, 일부는 5층 캡슐 더미로 쌓는다(산동네는 5층까지). 없으면(이태원) 난수 소비가 예전과 같다
+function hillsideDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
+  const stacked = H.tallShare > 0;
   for (const lot of lots) {
     const up = clamp(terrainHeight(lot.obb.x, lot.obb.z) / HILL_TOP, 0, 1);
-    if (!rng.chance(HILL_OCCUPANCY_LOW * Math.pow(1 - up, 2.2) + HILL_OCCUPANCY_TOP)) continue;
-    drafts.push(make(lot, 'hillHouse', 2.7 * rng.int(2, 4)));
+    const occupancy = stacked
+      ? 0.92 - 0.5 * up
+      : HILL_OCCUPANCY_LOW * Math.pow(1 - up, 2.2) + HILL_OCCUPANCY_TOP;
+    if (!rng.chance(occupancy)) continue;
+    const pile = stacked && rng.chance(H.tallShare);
+    drafts.push(make(lot, 'hillHouse', 2.7 * (pile ? 5 : rng.int(2, 4))));
   }
 }
 
