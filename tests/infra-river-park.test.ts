@@ -9,6 +9,8 @@ describe('한강공원', () => {
 
   it('같은 layout은 같은 공원을 낸다', () => {
     expect(planRiverPark(LAYOUT)).toEqual(plan);
+    expect(planRiverPark(LAYOUT)).toBe(plan); // layout마다 한 번만 계산
+    expect(planRiverPark({ ...LAYOUT })).toEqual(plan);
   });
 
   it('길과 소품은 모두 평평한 둔치 위에 있고 다리 위에 놓이지 않는다', () => {
