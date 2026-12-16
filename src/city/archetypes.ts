@@ -30,6 +30,7 @@ export const FLOOR_H: Record<Archetype, [number, number]> = {
   palaceHall: [6, 6],
   brickWarehouse: [4.5, 5],
   showroomBox: [5, 6],
+  skeleton: [3.8, 5],
 };
 
 export function floorsFor(h: number, floorH: number, groundH: number): number {
@@ -207,6 +208,8 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
         spireH: 0,
       };
     }
+    case 'skeleton':
+      return { tiers: box(), spireH: rng.range(18, 26) }; // 첨탑 자리에 멈춘 크레인
     case 'officeSlab':
       return rng.chance(0.3)
         ? { tiers: box('chamfer', Math.min(2, m.w / 4, m.d / 4)), spireH: 0 }
@@ -242,16 +245,22 @@ export const CORPS = [
 
 export type Corp = (typeof CORPS)[number];
 
-// 메가코어 구역별 메가타워 기업(높은 순). 실제 본사가 있는 동네 쪽으로 나눴다
-export const ZONE_CORPS: Readonly<Record<string, readonly Corp[]>> = {
-  yongsan: ['CJ', '신세계', 'KT', '네이버', '카카오', '두산', '삼성'],
-  yeouido: ['LG', 'SK', 'GS', '대한항공', '한화'], // 한화는 63빌딩(landmarks.ts). 고층 미디어 순서대로 붙는다
-  jamsil: ['롯데', '쿠팡', '현대', '삼성', '포스코'],
+// 메가타워 이름 'ko|EN'. 지어낸 건물에는 기업 이름을 붙이지 않는다(실존 기업 건물은 landmarks의 롯데월드타워, 63빌딩뿐). 0번은 구역 랜드마크 탑이라 1번부터 동네를 돌며 번호를 붙인다
+const MEGA_PLACES: Readonly<Record<string, readonly string[]>> = {
+  yongsan: ['용산 국제업무지구|YONGSAN IBD', '한강로|HANGANG-RO', '이촌|ICHON'],
+  yeouido: ['국제금융로|GUKJEGEUMYUNG-RO', '여의나루|YEOUINARU'],
+  jamsil: ['잠실|JAMSIL', '송파대로|SONGPA-DAERO'],
 };
 
-export function corpFor(zoneId: string, i: number): Corp {
-  const list = ZONE_CORPS[zoneId] ?? CORPS;
-  return list[i % list.length] as Corp;
+export function megaName(
+  zone: { id: string; name: string; nameEn: string },
+  i: number,
+): { name: string; en: string } {
+  const list = MEGA_PLACES[zone.id] ?? [`${zone.name}|${zone.nameEn}`];
+  const k = Math.max(0, i - 1);
+  const [ko, en] = (list[k % list.length] as string).split('|');
+  const n = Math.floor(k / list.length) + 1;
+  return { name: `${ko} ${n}타워`, en: `${en} TOWER ${n}` };
 }
 
 export const APT_BRANDS = [
@@ -272,7 +281,7 @@ export function aptComplexName(zoneId: string, zoneName: string, n: number): str
   return `${place}${APT_BRANDS[h % APT_BRANDS.length]} ${n}단지`;
 }
 
-const LOGISTICS = ['CJ대한통운', '한진', '롯데글로벌로지스', '쿠팡'] as const;
+const WORKSHOP_SUFFIX = ['철공소', '금속', '정밀', '공업사', '기계', '철강'];
 const OLDTOWN_SUFFIX = ['빌딩', '회관', '상사', '인쇄소', '귀금속', '악기상가'];
 const NIGHTLIFE_SUFFIX = ['라운지', '클럽', '포차', '라이브홀', '빌딩'];
 const BRICK_SUFFIX = [' 공방', ' 로스터리', ' 스튜디오', '제화', ' 창고'];
@@ -283,7 +292,10 @@ export function fictionalName(
   archetype: Archetype,
   zone: { name: string; kind: DistrictKind },
 ): string {
-  const stem = `${rng.pick(SYL_A)}${rng.pick(SYL_B)}`;
+  const first = rng.pick(SYL_A);
+  const bi = rng.int(0, SYL_B.length - 1);
+  const raw = `${first}${SYL_B[bi]}`;
+  const stem = raw === '삼성' || raw === '한화' ? `${first}${SYL_B[(bi + 1) % SYL_B.length]}` : raw; // SYL_A×SYL_B로 나오는 기업명은 이 둘뿐: 삼성빌딩, 한화빌딩처럼 사옥으로 읽히지 않게
   const place = zone.name.split('·').at(-1) ?? zone.name;
   if (zone.kind === 'campus') return `${zone.name} ${rng.int(1, 140)}동`;
   switch (archetype) {
@@ -303,10 +315,10 @@ export function fictionalName(
       return `${stem}${rng.pick(SHOWROOM_SUFFIX)}`;
     case 'palaceHall':
       return `${stem}전`;
-    case 'warehouse': {
-      const n = rng.int(1, 40); // 난수는 예전처럼 한 번만 쓴다: 회사도 이 번호로 고른다
-      return `${LOGISTICS[n % LOGISTICS.length]} 제${n}창고`;
-    }
+    case 'warehouse':
+      return `${stem}${rng.pick(WORKSHOP_SUFFIX)}`;
+    case 'skeleton':
+      return `${place} ${rng.int(1, 9)}구역 미완공 타워`;
     case 'pavilion':
       return `${stem} 강변 매점`;
     default:

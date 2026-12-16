@@ -20,6 +20,7 @@ export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
   palaceHall: '전각',
   brickWarehouse: '벽돌 창고',
   showroomBox: '쇼룸',
+  skeleton: '미완공 골조',
 };
 
 export const DISTRICT_KO: Readonly<Record<string, string>> = {

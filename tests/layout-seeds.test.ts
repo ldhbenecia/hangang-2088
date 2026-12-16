@@ -84,7 +84,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       if (!RATIO.includes(bl.district) || bl.buildingIds.length < 2) continue;
       const bs = bl.buildingIds.map((id) => B[id]!);
       // Blocks of megatowers only have no low building to compare against.
-      if (bs.every((b) => b.tags.corp)) continue;
+      if (bs.every((b) => b.tags.mega)) continue;
       const hs = bs.map((b) => b.h);
       expect(Math.max(...hs) / Math.min(...hs), `block ${bl.id}`).toBeGreaterThanOrEqual(3 - 1e-9);
       for (let i = 0; i < bs.length; i++) {
@@ -178,7 +178,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       seongsu: 180,
       wangsimni: 160,
       seocho: 126,
-      yeongdeungpo: 450,
+      yeongdeungpo: 300, // 공장 필지(2 × 2)가 상가 필지보다 커서 동 수가 적다
       'fill-north': 810,
       'fill-south': 225,
       seodaemun: 210,
@@ -203,7 +203,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
   it('keeps non-megatower heights under their zone caps (heights.tallMax)', () => {
     const cap = new Map(ZONES.map((z) => [z.id, z.heights.tallMax]));
     for (const b of B) {
-      if (b.tags.corp || b.tags.landmark) continue;
+      if (b.tags.mega || b.tags.landmark) continue;
       // A piloti ground floor can add 2.2 m to an apartment slab.
       const extra = b.archetype === 'apartmentSlab' ? 2.2 : 0;
       expect(b.h, `building ${b.id}`).toBeLessThanOrEqual(cap.get(b.zoneId)! + extra + 1e-9);
