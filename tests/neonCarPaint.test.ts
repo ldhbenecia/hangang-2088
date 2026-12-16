@@ -36,7 +36,7 @@ describe('ground car paint', () => {
 describe('vehicle body shader', () => {
   it('finds every chunk it replaces in the physical shader', () => {
     const tex = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
-    const m = bodyMaterial(createNeonUniforms(), tex);
+    const m = bodyMaterial(createNeonUniforms(), tex, tex);
     const shader = {
       uniforms: {},
       vertexShader: THREE.ShaderLib.physical.vertexShader,

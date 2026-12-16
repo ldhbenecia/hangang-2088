@@ -26,9 +26,9 @@ const car = (u0: number, dir: 1 | -1 = 1, seed = 1): Vehicle => ({
 
 describe('vehicle distance levels', () => {
   it('places a car where the shader does, both directions, wrapping past the end', () => {
-    expect(carPosition(car(0.2), road, 10).x).toBeCloseTo(300);
-    expect(carPosition(car(0.2, -1), road, 10).x).toBeCloseTo(700);
-    expect(carPosition(car(0.95), road, 10).x).toBeCloseTo(50);
+    expect(carPosition(car(0.2), road, 10)?.x).toBeCloseTo(300);
+    expect(carPosition(car(0.2, -1), road, 10)?.x).toBeCloseTo(700);
+    expect(carPosition(car(0.95), road, 10)?.x).toBeCloseTo(50);
   });
 
   it('picks only cars inside the radius, within the drawn share, nearest first when capped', () => {
