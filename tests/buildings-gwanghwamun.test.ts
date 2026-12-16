@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
+import { pointSegmentDistance } from '../src/city/math';
 import { PALACE_AXIS_X } from '../src/city/palace';
 import { GeoBuilder } from '../src/buildings/builder';
 import { emitPlaza, planPlaza } from '../src/buildings/gwanghwamun';
@@ -41,5 +42,18 @@ describe('광화문광장 시설', () => {
     emitPlaza(g, plan);
     const geo = g.build()!;
     expect(geo.index!.count / 3).toBeLessThan(15_000);
+  });
+
+  it('rings 숭례문 with a stone and grass island and finishes the plaza south edge', () => {
+    const isl = plan.island!;
+    expect(isl.stone.length).toBeGreaterThan(20);
+    expect(isl.grass.length).toBeGreaterThan(20);
+    expect(plan.lawn.length).toBeGreaterThan(100);
+    for (const p of [...isl.stone, ...isl.grass, ...plan.lawn]) {
+      for (const r of LAYOUT.roads) {
+        expect(pointSegmentDistance(p, r.a, r.b), `road ${r.id}`).toBeGreaterThan(r.width / 2);
+      }
+    }
+    expect(plan.lamps.length).toBeGreaterThanOrEqual(10);
   });
 });
