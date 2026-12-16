@@ -12,6 +12,7 @@ import {
 } from '../src/neon/lanes';
 import { CYCLE_S, crossingWindows, planTraffic, signalGreen } from '../src/neon/signals';
 import { carModel, CAR_MODELS } from '../src/neon/vehicleModels';
+import { signalHeads } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
@@ -236,5 +237,39 @@ describe('보행 신호', () => {
     });
     expect(onRoad).toBeGreaterThan(5000);
     expect(hit / onRoad).toBeLessThanOrEqual(0.001);
+  });
+});
+
+describe('신호등', () => {
+  const heads = signalHeads(plan, LAYOUT.roads, (x, z) => surfaceHeight(x, z));
+
+  it('교차로로 다가오는 쪽마다 차로 위에 등이 걸리고 그 길의 신호를 보인다', () => {
+    expect(heads.length).toBeGreaterThan(1500);
+    let checked = 0;
+    for (const [roadId, zones] of plan.zones) {
+      const r = roads.get(roadId) as Road;
+      const z = zones[0];
+      const J = z && plan.junctions[z.j];
+      if (!z || !J) continue;
+      const mine = heads.filter((h) => {
+        const L = lenOf(r);
+        const t = ((h.x - r.a.x) * (r.b.x - r.a.x) + (h.z - r.a.z) * (r.b.z - r.a.z)) / (L * L);
+        const off = Math.abs((h.x - r.a.x) * (r.b.z - r.a.z) - (h.z - r.a.z) * (r.b.x - r.a.x)) / L;
+        return (
+          t >= 0 &&
+          t <= 1 &&
+          Math.abs(off - (r.width / 2 - 1.5)) < 1e-6 &&
+          Math.abs(t * L - (z.s0 + 8)) < 1e-6
+        );
+      });
+      for (const h of mine) {
+        for (let t = 0; t < CYCLE_S; t += 2.5) {
+          const on = (t - h.green0 + CYCLE_S) % CYCLE_S < h.green;
+          expect(on).toBe(signalGreen(J, z.c, t));
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
   });
 });

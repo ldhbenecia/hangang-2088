@@ -35,6 +35,7 @@ export const GlowMode = {
   drone: 6,
   lane: 7,
   sky: 8,
+  signal: 9,
 } as const;
 export type GlowMode = (typeof GlowMode)[keyof typeof GlowMode];
 export const COLUMN_TEXT_W = 0.72; // 기둥 지름 중 글자가 차지하는 비율
@@ -108,6 +109,18 @@ const VERTEX = /* glsl */ `
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
       vFace = smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
+    } else if (uMode > 8.5) {
+      // iPos = 신호등 자리와 반지름, iColor.xz = 바라보는 쪽, iParam = (초록이 켜지는 때, 초록 길이, 노랑 길이, 주기)
+      float t = mod(uTime - iParam.x, iParam.w);
+      vec3 col = t < iParam.y ? uGlowA : (t < iParam.y + iParam.z ? uGlowB : uHead);
+      mvPosition = viewMatrix * vec4(iPos.xyz, 1.0);
+      float vd = max(-mvPosition.z, 1.0);
+      float size = max(iPos.w, vd * 0.0018); // 멀어도 1~2 px, 대신 어둡게
+      mvPosition.xy += position.xy * size;
+      vec2 toCam = safeNormalize(vec3(cameraPosition.x - iPos.x, 0.0, cameraPosition.z - iPos.z), vec3(0.0, 0.0, 1.0)).xz;
+      float facing = smoothstep(-0.2, 0.5, dot(toCam, iColor.xz)); // 뒤에서는 보이지 않는다
+      vCol = col * facing * (iPos.w / size) * (1.0 - smoothstep(500.0, 900.0, vd)) * mix(0.6, 1.0, uNight) * uPower;
+      vUv = position.xy;
     } else if (uMode > 7.5) {
       // iPos = 축 바닥과 반지름, iParam = (높이, 띠 여부, 시드, 오르는 거리), iColor.w = 회전 rad/s
       float t = uTime * uMotion;
@@ -274,6 +287,9 @@ const FRAGMENT = /* glsl */ `
       vec3 col = mix(tex, uTint * lum, 0.35) * 3.0;
       float a = vParam.y * scan * smoothstep(0.03, 0.25, lum) * vPower * uGain * abs(vFace);
       gl_FragColor = vec4(col * a, 1.0);
+    } else if (uMode > 8.5) {
+      float d = dot(vUv, vUv);
+      gl_FragColor = vec4(vCol * (exp(-d * 5.0) + 0.6 * exp(-d * 40.0)), 1.0);
     } else if (uMode > 7.5) {
       float band = vParam.y;
       float tex; float rim = 0.0;

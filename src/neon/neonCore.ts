@@ -305,6 +305,13 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(traffic.group);
     disposables.push(traffic);
     applyQuality(env.quality);
+    void import('./trafficLights').then(({ buildTrafficLights, signalHeads }) => {
+      if (disposed) return;
+      const lamps = buildTrafficLights(shared, signalHeads(plan, L.roads, roadSurfaceY));
+      group.add(lamps);
+      disposables.push(lamps.geometry, lamps.material as THREE.Material);
+      publish();
+    });
     if (env.quality === 'ci') return;
     const windows = crossingWindows(plan, paths);
     void import('./pedestrians').then(({ buildPedestrians }) => {
