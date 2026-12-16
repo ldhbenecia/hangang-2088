@@ -157,10 +157,13 @@ export function buildSpecs(
     if (d.archetype === 'hillHouse' || d.archetype === 'sangga') {
       if (rng.chance(0.07) && !nearPlaza(x, z)) tags.cross = true; // 난수는 광장 옆에서도 똑같이 소비
     }
-    if (d.corp) {
-      tags.corp = d.corp;
-      tags.name =
-        lot.landmark?.name ?? (d.landmark && TOWER_LANDMARKS[d.landmark]?.name) ?? `${d.corp} 타워`;
+    if (d.mega || d.corp) {
+      const tower = d.landmark ? TOWER_LANDMARKS[d.landmark] : undefined;
+      const corp = d.corp ?? tower?.corp;
+      tags.mega = true;
+      if (corp) tags.corp = corp;
+      else tags.crown = tower?.en ?? d.mega?.en;
+      tags.name = lot.landmark?.name ?? tower?.name ?? d.mega?.name ?? tags.name;
     }
     if (d.archetype === 'apartmentSlab') {
       // 같은 묶음의 이웃 슬래브를 COMPLEX_SIZE개씩 단지로: 반포래미안 1단지 101~104동, 반포자이 2단지 …

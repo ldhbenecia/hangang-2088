@@ -67,6 +67,16 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   const ridges = createRidges(LAYOUT.ridges);
   group.add(ridges.group);
+  let metro: { dispose(): void } | null = null;
+  let disposed = false;
+  import('./metroSkyline')
+    .then((m) => {
+      if (disposed) return;
+      const sky = m.createMetroSkyline(LAYOUT.ridges, ridges.material);
+      metro = sky;
+      ridges.group.add(sky.mesh);
+    })
+    .catch(() => undefined); // 없어도 능선은 그대로
 
   scene.add(group);
 
@@ -94,6 +104,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       rim.update(ridgeEnv);
     },
     dispose() {
+      disposed = true;
+      metro?.dispose();
       rim.dispose();
       scene.remove(group);
       groundGeo.dispose();

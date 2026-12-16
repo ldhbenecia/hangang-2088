@@ -1,0 +1,408 @@
+// 수도권 원경: 가까운 능선(near)과 중간 능선(mid) 사이에 서는 근교 도시 실루엣. 지도 밖이라 layout을 거치지 않고
+// 능선 반지름과 실제 방위로 놓는다. 순수 함수라 워커와 테스트에서 같은 결과를 낸다.
+import type { Ridge } from '../city/layout';
+import { createRng } from '../core/random';
+import { ridgeProfile } from './shape';
+
+export type MetroLit = 0 | 1; // 0 불 없음, 1 창 불빛. 글자와 조명선(MetroGlyph)은 통째로 빛난다
+
+export interface MetroCluster {
+  name: string;
+  bearing: number; // 나침 방위(도), 0 = 북(-Z)
+  spread: number; // 방위 폭(도)
+  depth: number; // 반지름 방향 폭(m)
+  t: number; // near(0)..mid(1) 사이 위치
+  fog: number; // 능선 aFog와 같은 뜻: 지평선 색으로 섞는 비율
+  count: number;
+  height: readonly [number, number];
+  width: readonly [number, number];
+  kind: 'tower' | 'apartment' | 'office';
+  sign?: readonly string[]; // 가장 높은 동부터 옥상 글자
+}
+
+// 방위는 서울 도심에서 본 실제 방향. 가까운 능선이 낮은 틈 뒤에 둔다(SEOUL.md 원경)
+export const METRO_CLUSTERS: readonly MetroCluster[] = [
+  {
+    name: 'pangyo',
+    bearing: 146,
+    spread: 7,
+    depth: 420,
+    t: 0.4,
+    fog: 0.42,
+    count: 26,
+    height: [60, 150],
+    width: [40, 80],
+    kind: 'office',
+    sign: ['KAKAO', 'NAVER'],
+  },
+  {
+    name: 'gwacheon',
+    bearing: 176,
+    spread: 5,
+    depth: 200,
+    t: 0.3,
+    fog: 0.42,
+    count: 18,
+    height: [55, 100],
+    width: [24, 40],
+    kind: 'apartment',
+  },
+  {
+    name: 'anyang',
+    bearing: 218,
+    spread: 6,
+    depth: 260,
+    t: 0.6,
+    fog: 0.52,
+    count: 26,
+    height: [80, 140],
+    width: [24, 44],
+    kind: 'apartment',
+  },
+  {
+    name: 'songdo',
+    bearing: 250,
+    spread: 5,
+    depth: 300,
+    t: 0.75,
+    fog: 0.6,
+    count: 16,
+    height: [130, 290],
+    width: [26, 46],
+    kind: 'tower',
+  },
+  {
+    name: 'ilsan',
+    bearing: 306,
+    spread: 8,
+    depth: 260,
+    t: 0.55,
+    fog: 0.5,
+    count: 34,
+    height: [70, 125],
+    width: [24, 40],
+    kind: 'apartment',
+  },
+  {
+    name: 'hanam',
+    bearing: 112,
+    spread: 6,
+    depth: 220,
+    t: 0.4,
+    fog: 0.45,
+    count: 26,
+    height: [80, 135],
+    width: [24, 40],
+    kind: 'apartment',
+  },
+];
+
+export const INCHEON_BRIDGE = {
+  bearing: 258,
+  t: 0.85,
+  fog: 0.64,
+  height: 238, // 인천대교 주탑 실제 높이
+  span: 300, // 주탑 사이(화면용, 실제 800 m)
+} as const;
+
+export interface MetroBox {
+  x: number;
+  z: number;
+  w: number; // 중심을 향한 면의 폭
+  d: number;
+  h: number;
+  rotY: number;
+  fog: number;
+  lit: MetroLit;
+  shade: number; // 낮 실루엣 밝기(지평선 색 배율), 능선은 0.28
+}
+
+export interface MetroGlyph {
+  x: number;
+  z: number;
+  y: number;
+  w: number;
+  h: number;
+  rotY: number;
+  fog: number;
+  color: number; // sRGB hex
+}
+
+export interface MetroPlan {
+  boxes: MetroBox[];
+  glyphs: MetroGlyph[];
+}
+
+const bearingAngle = (deg: number): number => ((deg - 90) * Math.PI) / 180; // ridgeProfile의 atan2(z, x)
+
+// 5×7 픽셀 글자: 행마다 5비트, 위에서 아래로
+const FONT: Readonly<Record<string, readonly number[]>> = {
+  K: [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
+  A: [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+  O: [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+  N: [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
+  V: [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
+  E: [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
+  R: [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
+};
+
+export const SIGN_COLORS: Readonly<Record<string, number>> = {
+  KAKAO: 0xffd23c,
+  NAVER: 0x2ee07a,
+};
+
+export const SIGN_PIXEL = 2.6; // m, 글자 높이 7픽셀 = 18 m
+const SIGN_LIFT = 4; // 옥상 위 간격(m)
+
+// 같은 행에서 이어진 픽셀은 사각형 하나로 합친다
+export function signRuns(text: string): { col: number; row: number; len: number }[] {
+  const runs: { col: number; row: number; len: number }[] = [];
+  let x0 = 0;
+  for (const ch of text) {
+    const rows = FONT[ch];
+    if (rows) {
+      rows.forEach((bits, row) => {
+        let c = 0;
+        while (c < 5) {
+          if ((bits >> (4 - c)) & 1) {
+            let len = 1;
+            while (c + len < 5 && (bits >> (4 - c - len)) & 1) len++;
+            runs.push({ col: x0 + c, row, len });
+            c += len;
+          } else c++;
+        }
+      });
+    }
+    x0 += 6;
+  }
+  return runs;
+}
+
+export const signWidth = (text: string): number => (text.length * 6 - 1) * SIGN_PIXEL;
+
+function placeSign(text: string, top: MetroBox, out: MetroGlyph[]): void {
+  const color = SIGN_COLORS[text] ?? 0xffffff;
+  const W = signWidth(text);
+  // 도심에서 바깥을 볼 때 오른쪽 방향. 로컬 +X(cos, -sin)는 왼쪽이라 뒤집는다
+  const ux = -Math.cos(top.rotY);
+  const uz = Math.sin(top.rotY);
+  const nx = -top.x / Math.hypot(top.x, top.z);
+  const nz = -top.z / Math.hypot(top.x, top.z);
+  const front = top.d / 2 - 2; // 중심 쪽 벽 바로 안쪽 옥상 위
+  for (const r of signRuns(text)) {
+    const along = -W / 2 + (r.col + r.len / 2) * SIGN_PIXEL;
+    out.push({
+      x: top.x + ux * along + nx * front,
+      z: top.z + uz * along + nz * front,
+      y: top.h + SIGN_LIFT + (6.5 - r.row) * SIGN_PIXEL,
+      w: r.len * SIGN_PIXEL,
+      h: SIGN_PIXEL,
+      rotY: top.rotY,
+      fog: top.fog,
+      color,
+    });
+  }
+}
+
+// near, mid 능선이 있어야 한다. 없으면 빈 계획
+export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
+  const near = ridges.find((r) => r.id === 'ridge-near');
+  const mid = ridges.find((r) => r.id === 'ridge-mid');
+  const boxes: MetroBox[] = [];
+  const glyphs: MetroGlyph[] = [];
+  if (!near || !mid) return { boxes, glyphs };
+  const rng = createRng(seed);
+  const shadeOf = (kind: MetroCluster['kind']): number =>
+    kind === 'office' ? 0.3 : kind === 'tower' ? 0.26 : 0.24; // 앞에 서므로 능선(0.28)과 비슷하거나 어둡게
+
+  for (const c of METRO_CLUSTERS) {
+    const r0 = near.radius + (mid.radius - near.radius) * c.t;
+    const mine: MetroBox[] = [];
+    for (let i = 0; i < c.count; i++) {
+      const a = bearingAngle(c.bearing + rng.range(-c.spread / 2, c.spread / 2));
+      const r = r0 + rng.range(-c.depth / 2, c.depth / 2);
+      // 앞 능선에 다 가리지 않게: 능선이 가리는 높이(원점에서 본 근사) 위로 최소 20 m
+      const hidden = (ridgeProfile(near, a) * r) / near.radius;
+      const h = Math.max(rng.range(c.height[0], c.height[1]), hidden + rng.range(20, 70));
+      const w = rng.range(c.width[0], c.width[1]);
+      const d = c.kind === 'apartment' ? rng.range(12, 16) : rng.range(c.width[0], c.width[1]);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      mine.push({
+        x,
+        z,
+        w,
+        d,
+        h,
+        rotY: Math.atan2(x, z), // 로컬 +Z(깊이 축)가 바깥, 넓은 면이 도심을 본다
+        fog: c.fog,
+        lit: 1,
+        shade: shadeOf(c.kind),
+      });
+    }
+    mine.sort((p, q) => q.h - p.h);
+    c.sign?.forEach((text, i) => {
+      const top = mine[i];
+      if (!top) return;
+      top.w = Math.max(top.w, signWidth(text) + 8);
+      top.d = Math.max(top.d, 30);
+      placeSign(text, top, glyphs);
+    });
+    boxes.push(...mine);
+  }
+
+  const b = INCHEON_BRIDGE;
+  const ra = near.radius + (mid.radius - near.radius) * b.t;
+  const a = bearingAngle(b.bearing);
+  const cx = Math.cos(a) * ra;
+  const cz = Math.sin(a) * ra;
+  const rotY = Math.atan2(cx, cz);
+  const ux = Math.cos(rotY);
+  const uz = -Math.sin(rotY);
+  const nx = -cx / ra;
+  const nz = -cz / ra;
+  for (const s of [-1, 1]) {
+    for (const leg of [-1, 1]) {
+      const off = s * (b.span / 2) + leg * 9;
+      const x = cx + ux * off;
+      const z = cz + uz * off;
+      boxes.push({ x, z, w: 6, d: 10, h: b.height, rotY, fog: b.fog, lit: 0, shade: 0.42 });
+      // 주탑 앞면을 따라 오르는 조명선과 꼭대기 항공 경고등
+      const fx = x + nx * 5.5;
+      const fz = z + nz * 5.5;
+      const strip = { x: fx, z: fz, rotY, fog: b.fog };
+      glyphs.push({ ...strip, y: b.height / 2, w: 1.6, h: b.height - 8, color: 0xffe2b4 });
+      glyphs.push({ ...strip, y: b.height + 2, w: 4, h: 4, color: 0xff2a3a });
+    }
+  }
+  return { boxes, glyphs };
+}
+
+export const BOX_TRIANGLES = 10; // 옆면 4 + 지붕 1, 바닥 없음
+export const GLYPH_TRIANGLES = 2;
+
+export function metroTriangles(plan: MetroPlan): number {
+  return plan.boxes.length * BOX_TRIANGLES + plan.glyphs.length * GLYPH_TRIANGLES;
+}
+
+export interface MetroArrays {
+  position: Float32Array;
+  color: Float32Array;
+  fog: Float32Array;
+  top: Float32Array;
+  metro: Float32Array; // x 낮 밝기, y 불빛 종류(MetroLit), z 창 격자용 가로 좌표(m)
+  index: Uint32Array;
+}
+
+const NIGHT_BODY = [0.024, 0.07, 0.075] as const; // sRGB, 능선 mid보다 조금 어둡게
+
+const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const linearRgb = (r: number, g: number, b: number): [number, number, number] => [
+  toLinear(r),
+  toLinear(g),
+  toLinear(b),
+];
+
+// ridges.ts의 능선 셰이더 속성과 같은 배치로 쓴다
+export function buildMetroArrays(plan: MetroPlan): MetroArrays {
+  const nv = plan.boxes.length * 20 + plan.glyphs.length * 4;
+  const ni = plan.boxes.length * 30 + plan.glyphs.length * 6;
+  const position = new Float32Array(nv * 3);
+  const color = new Float32Array(nv * 3);
+  const fog = new Float32Array(nv);
+  const top = new Float32Array(nv);
+  const metro = new Float32Array(nv * 3);
+  const index = new Uint32Array(ni);
+  const body = linearRgb(...NIGHT_BODY); // 능선 정점색처럼 선형
+  let v = 0;
+  let ii = 0;
+  const quad = (
+    p: readonly (readonly [number, number, number])[],
+    u: readonly number[],
+    tops: readonly number[],
+    rgb: readonly [number, number, number],
+    f: number,
+    shade: number,
+    lit: number,
+  ): void => {
+    for (let k = 0; k < 4; k++) {
+      const q = p[k] as readonly [number, number, number];
+      position.set(q, v * 3);
+      color.set(rgb, v * 3);
+      fog[v] = f;
+      top[v] = tops[k] ?? 1;
+      metro.set([shade, lit, u[k] ?? 0], v * 3);
+      v++;
+    }
+    const b = v - 4;
+    index.set([b, b + 1, b + 2, b, b + 2, b + 3], ii);
+    ii += 6;
+  };
+
+  for (const bx of plan.boxes) {
+    const c = Math.cos(bx.rotY);
+    const s = Math.sin(bx.rotY);
+    const at = (lx: number, y: number, lz: number): [number, number, number] => [
+      bx.x + lx * c + lz * s,
+      y,
+      bx.z - lx * s + lz * c,
+    ];
+    const hw = bx.w / 2;
+    const hd = bx.d / 2;
+    const corners: [number, number][] = [
+      [-hw, -hd],
+      [hw, -hd],
+      [hw, hd],
+      [-hw, hd],
+    ];
+    let u0 = bx.x * 0.37 + bx.z * 0.61; // 동마다 창 격자를 어긋나게
+    const base = -50; // 능선 baseY와 같게: 앞 능선 아래로 묻힌다
+    for (let k = 0; k < 4; k++) {
+      const [ax, az] = corners[k] as [number, number];
+      const [bx2, bz2] = corners[(k + 1) % 4] as [number, number];
+      const len = Math.hypot(bx2 - ax, bz2 - az);
+      quad(
+        [at(ax, base, az), at(bx2, base, bz2), at(bx2, bx.h, bz2), at(ax, bx.h, az)],
+        [u0, u0 + len, u0 + len, u0],
+        [0, 0, 1, 1],
+        body,
+        bx.fog,
+        bx.shade * (k === 0 ? 1.12 : 1),
+        bx.lit,
+      );
+      u0 += len;
+    }
+    quad(
+      corners.map(([lx, lz]) => at(lx, bx.h, lz)),
+      [0, 0, 0, 0],
+      [1, 1, 1, 1],
+      body,
+      bx.fog,
+      bx.shade * 1.2,
+      0,
+    );
+  }
+
+  for (const g of plan.glyphs) {
+    const c = Math.cos(g.rotY);
+    const s = Math.sin(g.rotY);
+    const hw = g.w / 2;
+    const hh = g.h / 2;
+    const at = (lx: number, y: number): [number, number, number] => [g.x + lx * c, y, g.z - lx * s];
+    const rgb = linearRgb(
+      ((g.color >> 16) & 255) / 255,
+      ((g.color >> 8) & 255) / 255,
+      (g.color & 255) / 255,
+    );
+    quad(
+      [at(-hw, g.y - hh), at(hw, g.y - hh), at(hw, g.y + hh), at(-hw, g.y + hh)],
+      [0, 0, 0, 0],
+      [1, 1, 1, 1],
+      rgb,
+      g.fog,
+      0.3,
+      2,
+    );
+  }
+  return { position, color, fog, top, metro, index };
+}

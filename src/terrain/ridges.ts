@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
 import { NEON, RIDGE_BEACON_HDR, RIDGE_COLORS } from '../core/palette';
+import { HASH12_GLSL } from '../core/shaders/glsl';
 import { createRng } from '../core/random';
 import { HORIZON_SIDE_GLSL } from '../lighting/horizonGlsl';
 import { ridgeAngles, ridgePeaks, ridgeProfile } from './shape';
@@ -9,12 +10,15 @@ import { ridgeAngles, ridgePeaks, ridgeProfile } from './shape';
 const RIDGE_VERTEX = /* glsl */ `
 attribute float aFog;
 attribute float aTop;
+attribute vec3 aMetro;
 varying vec3 vColor;
 varying vec3 vWorld;
 varying float vFog;
 varying float vTop;
+varying vec3 vMetro;
 void main() {
   vColor = color;
+  vMetro = aMetro;
   vFog = aFog;
   vTop = aTop;
   vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -31,20 +35,35 @@ uniform float uDay;
 uniform float uRain;
 uniform float uClear;
 uniform vec3 uFogColor;
+uniform vec3 uWindow;
 varying vec3 vColor;
 varying vec3 vWorld;
 varying float vFog;
 varying float vTop;
+varying vec3 vMetro;
 ${HORIZON_SIDE_GLSL}
+${HASH12_GLSL}
 void main() {
   vec3 dir = normalize(vWorld - cameraPosition);
   vec3 horizon = mix(uHorizonAnti, uHorizon, pow(horizonSide(dir, uSunDir), 2.2));
-  vec3 base = mix(vColor, horizon * 0.28, uDay);
+  // vMetro: x 낮 밝기, y 0 능선·불 없음 / 1 창 불빛 / 2 통째로 빛남(색은 vColor), z 창 격자 가로 좌표(m). 수도권 원경이 쓴다
+  vec3 base = mix(vMetro.y > 1.5 ? vec3(0.0) : vColor, horizon * vMetro.x, uDay);
   float mist = (1.0 - smoothstep(0.0, 0.7, vTop)) * 0.22;
   float fog = clamp(vFog + (1.0 - vFog) * mist, 0.0, 1.0) * (1.0 - 0.45 * uClear);
   // Rain thickens the scene fog over the buildings; the ridges sink into it the same way.
   fog = 1.0 - (1.0 - fog) * (1.0 - 0.75 * uRain);
-  gl_FragColor = vec4(mix(base, mix(horizon, uFogColor, uRain), fog), 1.0);
+  vec3 col = mix(base, mix(horizon, uFogColor, uRain), fog);
+  if (vMetro.y > 0.5) {
+    vec3 glow = vColor * 0.8;
+    if (vMetro.y < 1.5) {
+      float on = step(0.75, hash12(floor(vec2(vMetro.z / 6.0, vWorld.y / 4.0))));
+      // 창 칸이 픽셀보다 작아지면 평균(켜진 비율)으로 바꿔 움직일 때 반짝이지 않게
+      float blur = clamp(max(fwidth(vMetro.z) / 6.0, fwidth(vWorld.y) / 4.0) * 2.0 - 1.0, 0.0, 1.0);
+      glow = uWindow * mix(on, 0.25, blur) * smoothstep(-20.0, 10.0, vWorld.y);
+    }
+    col += glow * (1.0 - uDay) * (1.0 - 0.6 * fog) * (1.0 - 0.7 * uRain);
+  }
+  gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -84,10 +103,13 @@ void main() {
 `;
 
 export const BEACON_COUNT = 6;
+const RIDGE_SHADE = 0.28; // 낮 능선 = 지평선 색 × 이 값
+const WINDOW_GAIN = 0.22; // 원경 창 불빛(선형), 블룸 문턱 아래
 const BEACON_PX = 9;
 
 export interface Ridges {
   group: THREE.Group;
+  material: THREE.ShaderMaterial; // 수도권 원경이 같은 프로그램으로 그린다
   update(elapsed: number, env: RidgeEnv, pixelRatio: number): void;
   dispose(): void;
 }
@@ -107,6 +129,7 @@ function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
   const col: number[] = [];
   const fog: number[] = [];
   const top: number[] = [];
+  const metro: number[] = [];
   const idx: number[] = [];
   const tmp = new THREE.Color();
   let base = 0;
@@ -122,6 +145,7 @@ function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
       col.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
       fog.push(r.fog, r.fog);
       top.push(1, 0);
+      metro.push(RIDGE_SHADE, 0, 0, RIDGE_SHADE, 0, 0);
       if (i > 0) {
         const t0 = base + (i - 1) * 2;
         // Wound to face inward, toward the city.
@@ -135,6 +159,7 @@ function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aFog', new THREE.Float32BufferAttribute(fog, 1));
   g.setAttribute('aTop', new THREE.Float32BufferAttribute(top, 1));
+  g.setAttribute('aMetro', new THREE.Float32BufferAttribute(metro, 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
@@ -179,6 +204,7 @@ export function createRidges(ridges: readonly Ridge[]): Ridges {
     uRain: { value: 0 },
     uClear: { value: 0 },
     uFogColor: { value: new THREE.Color() },
+    uWindow: { value: new THREE.Color().setHex(NEON.windowWarm.hex).multiplyScalar(WINDOW_GAIN) },
   };
   const ringMat = new THREE.ShaderMaterial({
     name: 'RidgeSilhouette',
@@ -222,6 +248,7 @@ export function createRidges(ridges: readonly Ridge[]): Ridges {
 
   return {
     group,
+    material: ringMat,
     update(elapsed, env, pixelRatio) {
       ringU.uHorizon.value.copy(env.horizon);
       ringU.uHorizonAnti.value.copy(env.horizonAnti);

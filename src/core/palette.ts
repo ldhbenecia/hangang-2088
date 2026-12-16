@@ -183,20 +183,20 @@ export const CLEAR_SUNSET: PaletteKey = {
 
 export const CLEAR_DAY: PaletteKey = {
   ...DAY,
-  skyColor: 0x3f7fc8,
-  horizonColor: 0xb4d2e8,
-  horizonAntiSun: 0xb4d2e8,
-  cityGlow: 0xb4d2e8,
-  fogColor: 0xa6c2d8,
-  fogSunColor: 0xc8d8e4,
-  fogDensity: 0.00013,
-  hemiSky: 0x9cc6ee,
-  hemiGround: 0x5c5444,
-  hemiIntensity: 1.25,
-  sunColor: 0xfff4e2,
-  sunIntensity: 4.2,
+  skyColor: 0x2a6cc8,
+  horizonColor: 0xa9cbe4, // 2088년 연무는 지평선 띠에만
+  horizonAntiSun: 0xa9cbe4,
+  cityGlow: 0xa9cbe4,
+  fogColor: 0xaec8de,
+  fogSunColor: 0xe6dcc6,
+  fogDensity: 0.00011,
+  hemiSky: 0x8fbcec,
+  hemiGround: 0x6a5a44,
+  hemiIntensity: 0.85,
+  sunColor: 0xffe2b8,
+  sunIntensity: 14, // 알베도가 밤 기준으로 어둡고 벽은 고도 62°의 해를 cos 0.47로만 받는다. 그늘 채움의 약 4배
   toneMappingExposure: 0.95,
-  envMapIntensity: 1.1,
+  envMapIntensity: 1.2,
 };
 
 export const CLEAR_DAWN: PaletteKey = {
@@ -218,7 +218,7 @@ const CLEAR_OF: ReadonlyMap<PaletteKey, PaletteKey> = new Map([
   [DAWN, CLEAR_DAWN],
 ]);
 
-export const CLEAR_SKY_FILL_GAIN = 1.6; // 맑은 낮 그늘의 하늘 채움 배율(DAY_SKY_FILL에 곱한다)
+export const CLEAR_SKY_FILL_GAIN = 0.9; // 맑은 낮 그늘의 하늘 채움 배율(DAY_SKY_FILL에 곱한다). 낮추면 양지와 그늘 대비가 커진다
 
 /**
  * Keyframes over timeOfDay (0 = midnight). Plateaus hold the 3.1 ranges; between keys
