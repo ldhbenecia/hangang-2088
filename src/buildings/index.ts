@@ -125,6 +125,18 @@ export function init(ctx: Ctx): CityModuleInstance {
     .finally(() => {
       cityHallPending = false;
     });
+  let nodeul: { dispose(): void } | null = null;
+  let nodeulPending = true;
+  import('./nodeul')
+    .then((m) => {
+      if (disposed) return;
+      nodeul = m.createNodeul(LAYOUT, group, facade);
+      ctx.requestShadowUpdate();
+    })
+    .catch(() => undefined) // 없어도 섬은 terrain이 그린다
+    .finally(() => {
+      nodeulPending = false;
+    });
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -168,7 +180,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       (lakesidePending ? 1 : 0) +
       (plazaPending ? 1 : 0) +
       (blueHousePending ? 1 : 0) +
-      (cityHallPending ? 1 : 0),
+      (cityHallPending ? 1 : 0) +
+      (nodeulPending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -213,6 +226,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       plaza?.dispose();
       blueHouse?.dispose();
       cityHall?.dispose();
+      nodeul?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();

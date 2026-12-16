@@ -1,6 +1,7 @@
 // 실제 상대 위치를 지도 특징에 맞춰 옮겨 놓는다(평면이 1:6으로 압축됨). buildings가 kind로 그리고, 모르는 kind는 fallback 원형으로 그린다
 import { CHEONGWA_FLAT, CITYHALL_FLAT } from './mountains';
 import { PLAZA } from './plaza';
+import { islandObb } from './river';
 import type { Archetype, LandmarkId, LandmarkKind, Vec2 } from './types';
 
 export interface LandmarkDef {
@@ -16,6 +17,8 @@ export interface LandmarkDef {
   zone?: string;
   corp?: string; // 기업 표기(고층 미디어는 영어로 바뀐다)
 }
+
+const NODEUL = islandObb('nodeul');
 
 export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   {
@@ -179,6 +182,17 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     fallback: null,
   },
   {
+    id: 'nodeul',
+    name: '노들섬',
+    kind: 'islandPark',
+    at: { x: NODEUL.x, z: NODEUL.z }, // 한강대교와 한강철교가 지나는 강 가운데 섬(river.ts ISLANDS)
+    w: NODEUL.hw * 2,
+    d: NODEUL.hd * 2,
+    h: 12,
+    rotY: NODEUL.rotY,
+    fallback: null,
+  },
+  {
     id: 'seokchon-lake',
     name: '석촌호수',
     kind: 'lake',
@@ -196,5 +210,6 @@ const FIXED_SITE: ReadonlySet<LandmarkKind> = new Set([
   'plaza',
   'residence',
   'cityHall',
-]); // 광장, 청와대, 시청 부지는 고정(generator/landmarks.ts)
+  'islandPark',
+]); // 광장, 청와대, 시청 부지는 고정(generator/landmarks.ts), 섬은 강 위
 export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter((d) => !FIXED_SITE.has(d.kind));
