@@ -1,7 +1,9 @@
 import { wrap01 } from '../city/math';
 import { clockMinutes } from '../core/clock';
 import type { Env } from '../core/types';
+import { timePeriod } from './analytics';
 import type { On } from './dom';
+import { track } from './track';
 
 // 사용자가 시간을 끌면 timeLocked를 켜고 timeOfDay를 쓴다(잠긴 동안 lighting은 시간을 진행하지 않는다).
 export function wireTimeline(env: Env, on: On): { update(): void } {
@@ -18,15 +20,19 @@ export function wireTimeline(env: Env, on: On): { update(): void } {
     if (!input) return;
     setTime(Number(input.value) / 1440);
   });
+  on(input, 'change', () => track('time_set', { period: timePeriod(env.timeOfDay), via: 'scrub' })); // 손을 뗄 때 한 번
   on(input, 'pointerdown', () => (scrubbing = true));
   on(window, 'pointerup', () => (scrubbing = false));
   on(window, 'pointercancel', () => (scrubbing = false));
   on(play, 'click', () => {
     env.timeLocked = !env.timeLocked;
+    track('time_flow', { state: env.timeLocked ? 'pause' : 'play' });
   });
   on(ticks, 'click', (e) => {
     const b = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-time]');
-    if (b) setTime(Number(b.dataset.time));
+    if (!b) return;
+    setTime(Number(b.dataset.time));
+    track('time_set', { period: timePeriod(env.timeOfDay), via: 'tick' });
   });
 
   let lastMins = -1;

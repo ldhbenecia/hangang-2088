@@ -18,6 +18,8 @@ export interface SignalHead {
   fz: number;
   green0: number; // s, uTime mod CYCLE_S에서 초록이 켜지는 때
   green: number; // s, 초록 길이
+  ox: number; // 길 가장자리 쪽(기둥이 서는 쪽)
+  oz: number;
 }
 
 // 교차로 구역마다 다가오는 쪽 정지선 위, 진행 방향 오른쪽 차로 위에 등 하나
@@ -51,11 +53,70 @@ export function signalHeads(
           fz: -dz * dir,
           green0: (((J.offset + g0) % CYCLE_S) + CYCLE_S) % CYCLE_S,
           green: g1 - g0,
+          ox: -dz * dir,
+          oz: dx * dir,
         });
       }
     }
   }
   return out;
+}
+
+export const NEAR_POLES = 300; // 기둥을 그리는 가까운 등 수(등 4천여 개를 다 그리면 삼각형 20만 개)
+export const POLE_R = 450; // m, 이보다 먼 등의 기둥은 한두 픽셀이라 그리지 않는다
+const POLE_OUT = HEAD_IN + 0.6; // m, 등에서 보도 위 기둥까지
+const ARM_UP = 0.55; // m, 팔은 등 바로 위
+const POLE_W = 0.85; // 표지 기둥 원기둥(지름 약 0.2 m)에 곱하는 굵기
+const ARM_W = 0.55;
+
+// 기둥과 팔: 'sign-poles'의 단위 원기둥(높이 1, 바닥이 원점)에 곱할 행렬
+export function signalPoles(heads: readonly SignalHead[]): THREE.Matrix4[] {
+  const out: THREE.Matrix4[] = [];
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3();
+  for (const h of heads) {
+    const ground = h.y - HEAD_H;
+    const px = h.x + h.ox * POLE_OUT;
+    const pz = h.z + h.oz * POLE_OUT;
+    const top = HEAD_H + ARM_UP + 0.25;
+    out.push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(px, ground, pz),
+        q.identity(),
+        new THREE.Vector3(POLE_W, top, POLE_W),
+      ),
+    );
+    q.setFromUnitVectors(up, dir.set(-h.ox, 0, -h.oz));
+    out.push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(px, ground + HEAD_H + ARM_UP, pz),
+        q,
+        new THREE.Vector3(ARM_W, POLE_OUT + 0.3, ARM_W),
+      ),
+    );
+  }
+  return out;
+}
+
+// 카메라에서 r 안의 가까운 등 max개의 기둥과 팔(signalPoles와 같은 순서의 행렬 쌍)
+export function nearPoles(
+  heads: readonly SignalHead[],
+  poles: readonly THREE.Matrix4[],
+  x: number,
+  z: number,
+  r = POLE_R,
+  max = NEAR_POLES,
+): THREE.Matrix4[] {
+  const hits: { i: number; d: number }[] = [];
+  heads.forEach((h, i) => {
+    const d = (h.x - x) ** 2 + (h.z - z) ** 2;
+    if (d < r * r) hits.push({ i, d });
+  });
+  hits.sort((a, b) => a.d - b.d);
+  return hits
+    .slice(0, max)
+    .flatMap(({ i }) => [poles[i * 2] as THREE.Matrix4, poles[i * 2 + 1] as THREE.Matrix4]);
 }
 
 export function buildTrafficLights(shared: NeonUniforms, heads: readonly SignalHead[]): THREE.Mesh {

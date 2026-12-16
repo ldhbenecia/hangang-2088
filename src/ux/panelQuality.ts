@@ -2,6 +2,7 @@ import { parseQuery } from '../core/query';
 import { segmentedArrows, type On } from './dom';
 import type { Perf } from './perf';
 import { QUALITY_STORAGE_KEY, type UserTier } from './quality';
+import { track } from './track';
 
 const TIER_KO: Readonly<Record<UserTier, string>> = { high: '상', medium: '중', low: '하' };
 
@@ -36,6 +37,7 @@ export function wireQuality(perf: Perf, on: On): { render(): void } {
       }
       perf.choose(choice);
       render();
+      track('quality_set', { tier: choice });
     });
   }
   segmentedArrows(on, group?.querySelector('.segmented') ?? null, buttons, () =>

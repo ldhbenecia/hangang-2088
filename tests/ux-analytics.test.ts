@@ -6,7 +6,9 @@ import {
   configParams,
   readOptOut,
   readyBucket,
+  sessionBucket,
   shouldLoad,
+  timePeriod,
   type LoadContext,
 } from '../src/ux/analytics';
 
@@ -96,6 +98,35 @@ describe('analytics events', () => {
     expect(readyBucket(7000)).toBe('5-10s');
     expect(readyBucket(30000)).toBe('>10s');
   });
+
+  it('reports session length and time of day only as coarse buckets', () => {
+    expect(sessionBucket(10_000)).toBe('<30s');
+    expect(sessionBucket(60_000)).toBe('30s-2m');
+    expect(sessionBucket(200_000)).toBe('2-5m');
+    expect(sessionBucket(600_000)).toBe('5-15m');
+    expect(sessionBucket(3_600_000)).toBe('>15m');
+    expect(timePeriod(0.02)).toBe('night');
+    expect(timePeriod(0.25)).toBe('dawn');
+    expect(timePeriod(0.5)).toBe('day');
+    expect(timePeriod(0.76)).toBe('dusk');
+    expect(timePeriod(0.9)).toBe('night');
+    expect(timePeriod(-0.5)).toBe('day');
+  });
+
+  it('allows only listed values for the panel events', () => {
+    expect(cleanEvent('weather_set', { weather: 'rain' })).toEqual({ weather: 'rain' });
+    expect(cleanEvent('weather_set', { weather: 'snow' })).toEqual({});
+    expect(cleanEvent('time_set', { period: 'dusk', via: 'tick' })).toEqual({
+      period: 'dusk',
+      via: 'tick',
+    });
+    expect(cleanEvent('time_set', { period: '18:30' })).toEqual({});
+    expect(cleanEvent('time_flow', { state: 'play' })).toEqual({ state: 'play' });
+    expect(cleanEvent('quality_set', { tier: 'auto' })).toEqual({ tier: 'auto' });
+    expect(cleanEvent('quality_set', { tier: 'ci' })).toEqual({});
+    expect(cleanEvent('session_length', { bucket: '2-5m' })).toEqual({ bucket: '2-5m' });
+    expect(cleanEvent('session_length', { bucket: '183s' })).toEqual({});
+  });
 });
 
 describe('analytics loading', () => {
@@ -123,6 +154,7 @@ describe('analytics loading', () => {
         return {};
       },
       head: { append: () => undefined },
+      addEventListener: () => undefined,
     });
     try {
       const a = await import('../src/ux/analytics');
@@ -133,6 +165,53 @@ describe('analytics loading', () => {
       expect(created).toEqual([]);
       expect(win['ga-disable-G-B6LC4ZYSC6']).toBe(true);
       expect(win.gtag).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('sends the session length bucket once, the first time the tab is hidden', async () => {
+    vi.resetModules();
+    let idle: (() => void) | undefined;
+    const listeners: (() => void)[] = [];
+    const win: Record<string, unknown> = {
+      requestIdleCallback: (fn: () => void) => {
+        idle = fn;
+      },
+    };
+    const doc = {
+      visibilityState: 'visible',
+      documentElement: { dataset: {} },
+      createElement: () => ({}),
+      head: { append: () => undefined },
+      addEventListener: (type: string, fn: () => void) => {
+        if (type === 'visibilitychange') listeners.push(fn);
+      },
+    };
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('location', {
+      hostname: 'ldhbenecia.github.io',
+      search: '',
+      origin: 'https://ldhbenecia.github.io',
+      pathname: '/hangang-2088/',
+    });
+    vi.stubGlobal('navigator', { webdriver: false, doNotTrack: '0' });
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('performance', { now: () => 200_000 });
+    try {
+      const a = await import('../src/ux/analytics');
+      a.startAnalytics({ result: 'ready', readyMs: 1000 }, 'G-B6LC4ZYSC6');
+      idle?.();
+      const events = (): unknown[][] =>
+        ((win.dataLayer ?? []) as ArrayLike<unknown>[])
+          .map((e) => Array.from(e))
+          .filter((e) => e[0] === 'event' && e[1] === 'session_length');
+      for (const fn of listeners) fn();
+      expect(events()).toEqual([]);
+      doc.visibilityState = 'hidden';
+      for (const fn of listeners) fn();
+      for (const fn of listeners) fn();
+      expect(events()).toEqual([['event', 'session_length', { bucket: '2-5m' }]]);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -198,11 +198,12 @@ function box(
   y1: number,
   side: Style | ((i: number, len: number) => Style),
   top: Style,
+  bottom: Style = top,
 ): void {
   const o = rectOutline(cx, cz, w, d, rotY);
   walls(g, o, y0, y1, typeof side === 'function' ? side : () => side);
   g.cap(o.pts, y1, top);
-  g.cap(o.pts, y0, top, true);
+  g.cap(o.pts, y0, bottom, true);
 }
 
 function leanBlade(g: GeoBuilder, p: Podium, s: Style, cap: Style, edge: Style): void {
@@ -262,6 +263,7 @@ function leanBlade(g: GeoBuilder, p: Podium, s: Style, cap: Style, edge: Style):
 export function emitPodium(g: GeoBuilder, p: Podium, floorH = 4.2): void {
   const hex = seeded01(p.members[0] ?? 0) < 0.5 ? NEON.neonCyan.hex : NEON.neonAmber.hex;
   const deck = plain(scaleHex(MATERIAL.facadeDark, 1.15), 0.85);
+  const soffit = plain(MATERIAL.concrete, 0.85); // 아랫면은 지면 반사광을 받아 형태가 읽히게 콘크리트로
   const glass = (_i: number, len: number): Style => {
     const fit = fitCells(len, 1.8);
     return style(FACADE.curtain, MATERIAL.facadeDark, {
@@ -278,7 +280,7 @@ export function emitPodium(g: GeoBuilder, p: Podium, floorH = 4.2): void {
   const cd = p.d / 3;
   for (const [i, j] of p.cells) {
     const c = toWorldP(p.x, p.z, p.rotY, (i + 0.5) * cw - p.w / 2, (j + 0.5) * cd - p.d / 2);
-    box(g, c.x, c.z, p.rotY, cw + 0.02, cd + 0.02, p.y0, p.y1, glass, deck);
+    box(g, c.x, c.z, p.rotY, cw + 0.02, cd + 0.02, p.y0, p.y1, glass, deck, soffit);
   }
   const outer = rectOutline(p.x, p.z, p.w, p.d, p.rotY);
   band(g, outer, p.y1 - 0.5, 0.5, 0.15, glow(hex, 1.6));
