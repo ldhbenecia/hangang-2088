@@ -16,6 +16,8 @@ export function packGeometry(g: BufferGeometry): PackedGeometry {
   }
   const attributes: PackedGeometry['attributes'] = {};
   for (const [name, a] of Object.entries(g.attributes)) {
+    if ('isInterleavedBufferAttribute' in a)
+      throw new Error(`packGeometry: ${name} is interleaved`); // stride와 offset을 싣지 않는다
     if (!(a.array instanceof Float32Array)) throw new Error(`packGeometry: ${name} is not Float32`);
     attributes[name] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized };
   }
@@ -27,9 +29,9 @@ export function packGeometry(g: BufferGeometry): PackedGeometry {
 }
 
 export function packedBuffers(p: PackedGeometry): ArrayBuffer[] {
-  const out = Object.values(p.attributes).map((a) => a.array.buffer as ArrayBuffer);
-  if (p.index) out.push(p.index.buffer as ArrayBuffer);
-  return out;
+  const out = new Set(Object.values(p.attributes).map((a) => a.array.buffer as ArrayBuffer)); // 같은 버퍼가 두 번 실리면 postMessage가 DataCloneError를 낸다
+  if (p.index) out.add(p.index.buffer as ArrayBuffer);
+  return [...out];
 }
 
 export function unpackGeometry(p: PackedGeometry): BufferGeometry {
