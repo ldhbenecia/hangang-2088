@@ -7,6 +7,7 @@ import { generateLayout } from '../src/city/generate';
 // generation 238 vs 223 ms median against main, 1.07x), surfaceHeight 6 904, zoneExact 58 613).
 // Raise them deliberately, with a timing comparison against main, if a change needs more.
 it('keeps the expensive layout queries per generation bounded', () => {
+  generateLayout(2077); // 한도는 앞선 생성이 구역 캐시를 데운 상태에서 잰 값이다(예전 setup이 하던 생성)
   resetCalls();
   generateLayout(2077);
   expect(CALLS.terrainHeight).toBeLessThanOrEqual(336_000);
