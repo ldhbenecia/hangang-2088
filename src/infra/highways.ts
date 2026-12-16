@@ -53,11 +53,18 @@ function soundWallSide(hw: Highway): -1 | 0 | 1 {
   return hw.id === 'hw-south' ? 1 : 0;
 }
 
+export interface LampGap {
+  highway: string;
+  s0: number; // m, 곡선 길이
+  s1: number;
+}
+
 function buildHighway(
   path: HwPath,
   others: readonly HwPath[],
   parts: InfraParts,
   c: InfraColors,
+  gap: LampGap | null,
 ): void {
   const { hw } = path;
   const [d0, d1] = path.drawn;
@@ -105,7 +112,9 @@ function buildHighway(
   }
 
   buildMarkings(path, rings, sparse, parts, c);
-  if (isDivided(hw) && isRaised(hw)) buildLamps(path, rings, parts, c);
+  if (isDivided(hw) && isRaised(hw)) {
+    buildLamps(path, rings, parts, c, gap?.highway === hw.id ? gap : null);
+  }
   if (isRaised(hw)) buildPortals(path, rings, parts, c);
 }
 
@@ -204,7 +213,13 @@ function buildMarkings(
   }
 }
 
-function buildLamps(path: HwPath, rings: DeckRing[], parts: InfraParts, c: InfraColors): void {
+function buildLamps(
+  path: HwPath,
+  rings: DeckRing[],
+  parts: InfraParts,
+  c: InfraColors,
+  gap: LampGap | null,
+): void {
   const { hw, curve } = path;
   const length = curve.getLength();
   const spacing = hw.pillarSpacing > 0 ? hw.pillarSpacing : 36;
@@ -213,6 +228,7 @@ function buildLamps(path: HwPath, rings: DeckRing[], parts: InfraParts, c: Infra
   for (let s = spacing / 2; s < length; s += spacing) {
     const r = ringAt(rings, s, length);
     if (!r || r.hidden || r.overlap) continue;
+    if (gap && s > gap.s0 - arm && s < gap.s1 + arm) continue; // 위층 데크를 뚫는다
     const v = curve.getPointAt(s / length);
     const tv = curve.getTangentAt(s / length);
     if (Math.abs(v.x) > CITY.halfX || Math.abs(v.z) > CITY.halfZ) continue;
@@ -233,6 +249,11 @@ function buildLamps(path: HwPath, rings: DeckRing[], parts: InfraParts, c: Infra
   }
 }
 
-export function buildHighways(paths: readonly HwPath[], parts: InfraParts, c: InfraColors): void {
-  for (const p of paths) buildHighway(p, paths, parts, c);
+export function buildHighways(
+  paths: readonly HwPath[],
+  parts: InfraParts,
+  c: InfraColors,
+  lampGap: LampGap | null = null,
+): void {
+  for (const p of paths) buildHighway(p, paths, parts, c, lampGap);
 }
