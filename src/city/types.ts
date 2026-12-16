@@ -307,7 +307,8 @@ export type Archetype =
   | 'hanokRow'
   | 'palaceHall'
   | 'brickWarehouse'
-  | 'showroomBox';
+  | 'showroomBox'
+  | 'skeleton'; // 짓다 만 골조
 
 export type TierShape = 'box' | 'cylinder' | 'chamfer';
 
