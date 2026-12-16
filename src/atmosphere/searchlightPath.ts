@@ -1,22 +1,5 @@
 import { allTiers, buildingTop } from '../city/queries';
 import type { BuildingSpec, Tier } from '../city/types';
-import { DAWN, DAY, NIGHT, SUNSET, paletteSegment, type PaletteKey } from '../core/palette';
-import { smoothstep } from '../city/math';
-
-const SEARCHLIGHT_LEVEL = new Map<PaletteKey, number>([
-  [NIGHT, 1],
-  [SUNSET, 0.3],
-  [DAWN, 0.3],
-  [DAY, 0],
-]);
-
-export function searchlightLevelAt(timeOfDay: number): number {
-  const seg = paletteSegment(timeOfDay);
-  const w = smoothstep(0, 1, seg.w);
-  const la = SEARCHLIGHT_LEVEL.get(seg.a) ?? 0;
-  const lb = SEARCHLIGHT_LEVEL.get(seg.b) ?? 0;
-  return la + (lb - la) * w;
-}
 
 export interface BeamParams {
   azimuth: number;
