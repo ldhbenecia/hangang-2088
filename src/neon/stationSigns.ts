@@ -15,7 +15,7 @@ const COLS = 8;
 const INSET = 0.92; // 판 테두리를 남긴다
 const LIFT = 0.004; // m, 판 겉면에서 띄움
 const CELL = 40; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
-const KIOSK_H = 100; // px, 매점 간판은 한 줄 전체(2048 px)를 쓴다. 띠 6 × 0.32 m와 비율을 맞춘다
+const KIOSK_H = 200; // px, 매점 간판은 한 줄 전체(2048 px)를 쓴다. 띠 6 × 0.6 m와 비율을 맞춘다
 const KIOSK_NAMES = [
   '한강 편의점',
   '한강매점',
@@ -61,7 +61,7 @@ export function stationFaces(props: readonly StreetProp[]): StationFace[] {
   return out;
 }
 
-// 편의점 컨테이너(infra/riverPark.ts의 kiosk) 물 쪽 간판 띠: 가운데, 바깥 1.33 m, 높이 2.3~2.62 m
+// 편의점 컨테이너(infra/riverPark.ts의 kiosk) 물 쪽 간판 띠: 가운데, 바깥 1.33 m, 높이 2.02~2.62 m
 export function kioskFaces(items: readonly ParkItem[], parkY: number): StationFace[] {
   return items
     .filter((it) => it.kind === 'kiosk')
@@ -72,12 +72,12 @@ export function kioskFaces(items: readonly ParkItem[], parkY: number): StationFa
           KIOSK_NAMES[Math.abs(Math.round(it.p[0] * 7 + it.p[2] * 13)) % KIOSK_NAMES.length] ??
           '매점',
         x: it.p[0] + it.out[0] * off,
-        y: parkY + 2.46,
+        y: parkY + 2.32,
         z: it.p[2] + it.out[2] * off,
         nx: it.out[0],
         nz: it.out[2],
         w: 6 * 0.96,
-        h: 0.32 * INSET,
+        h: 0.6 * INSET,
         kiosk: true,
       };
     });
@@ -128,7 +128,7 @@ function bake(
     g.fillStyle = css(NEON.neonWhite.hex);
     g.font = `800 ${KIOSK_H * 0.8}px ${font}`;
     g.letterSpacing = `${KIOSK_H * 0.12}px`;
-    g.fillText(name, canvas.width / 2, y0 + KIOSK_H / 2 + 2, canvas.width * 0.7);
+    g.fillText(name, canvas.width / 2, y0 + KIOSK_H / 2 + 4, canvas.width * 0.8);
     g.letterSpacing = '0px';
   });
   const tex = new THREE.CanvasTexture(canvas);
