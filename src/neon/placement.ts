@@ -7,6 +7,7 @@ import { signBudget, thinToBudget } from './budget';
 import { TOWERS, districtSigns, signForm, zoneDelay } from './districtRules';
 import { roadGapIndex } from './roadIndex';
 import { placeStreetHolos } from './streetHolos';
+import { placeCoexMedia, placeTeheranMedia } from './mediaAnchors';
 import { pickCell, type Ctx, type Placement, type SignFace } from './signBase';
 import {
   MEDIA_MAIN_GAP,
@@ -95,6 +96,10 @@ export function placeSigns(
     (b) => !isUnbuilt(b.district) && (!b.tags.landmark || flagged(b.id)),
   );
   const byHeight = [...lit].sort((a, z) => z.h - a.h);
+  const anchorRng = createRng((seed ^ 0x7e4e2a11) >>> 0); // 고정 미디어 벽은 따로 된 흐름이라 뒤 배치의 rng를 밀지 않는다
+  const anchorZone = (b: (typeof lit)[number]): number => zoneDelay(b.district, anchorRng);
+  const anchored = placeTeheranMedia(c, lit, anchorRng, anchorZone, mainGap());
+  placeCoexMedia(c, lit, anchorRng, anchorZone);
   for (const b of byHeight) {
     const rng = createRng((seed ^ Math.imul(b.seed | 0, 0x9e3779b1)) >>> 0);
     const zone = zoneDelay(b.district, rng);
@@ -113,6 +118,7 @@ export function placeSigns(
     }
     const tagged = !!b.tags.mediaFace;
     if (
+      !anchored.has(b.id) &&
       (tagged || mediaCount < MEDIA_MAX) &&
       b.h >= 50 &&
       districtSigns(b.district, b.zoneId).media

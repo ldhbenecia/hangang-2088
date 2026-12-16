@@ -29,6 +29,7 @@ import {
 } from '../src/neon/placement';
 import { buildingSolids, firstHit, solidsOverlap, type Solid } from '../src/neon/solids';
 import { planStreet } from '../src/neon/streetPlan';
+import { TEHERAN_MEDIA } from '../src/neon/mediaAnchors';
 
 const faces = LAYOUT.buildings.map((b) => buildingFaces(b));
 const cat = buildCatalog(LAYOUT);
@@ -138,7 +139,7 @@ describe('neon sign placement: zero penetration (5.1)', () => {
         const u = faceU(f, t.x, t.z);
         return { ...t, u0: u - t.radius, u1: u + t.radius };
       }),
-      ...P.screens,
+      ...P.screens.filter((s) => s.face >= 0),
     ];
     for (const r of rects) {
       const key = `${r.building}:${r.face}`;
@@ -211,7 +212,9 @@ describe('neon sign placement: zero penetration (5.1)', () => {
   });
 
   it('media screens line the Teheran-ro canyon (SEOUL.md 4.3)', () => {
-    const media = P.screens.filter((s) => districtSigns(spec(s.building).district).media);
+    const media = P.screens.filter(
+      (s) => s.face >= 0 && districtSigns(spec(s.building).district).media,
+    );
     const corridor = LAYOUT.buildings.filter((b) => districtSigns(b.district).media);
     if (corridor.length === 0) return;
     expect(media.length).toBeGreaterThan(0);
@@ -228,6 +231,48 @@ describe('neon sign placement: zero penetration (5.1)', () => {
         (s) => s.building === b.id && face(b.id, s.face).side === b.tags.mediaFace,
       );
       expect(full, `media face of ${b.id}`).toBeDefined();
+    }
+  });
+
+  it('keeps a media wall at each fixed Teheran-ro spot, facing the road', () => {
+    const road = LAYOUT.namedRoads.find((r) => r.id === 'rd-teheran');
+    const a = road?.points[0];
+    const e = road?.points[road.points.length - 1];
+    if (!a || !e) throw new Error('no Teheran-ro');
+    const len = Math.hypot(e.x - a.x, e.z - a.z);
+    const ux = (e.x - a.x) / len;
+    const uz = (e.z - a.z) / len;
+    const nx = uz; // 길의 법선, 화면은 어느 쪽에서든 길을 본다
+    const nz = -ux;
+    for (const t of TEHERAN_MEDIA) {
+      const px = a.x + ux * len * t;
+      const pz = a.z + uz * len * t;
+      const s = P.screens.find(
+        (k) =>
+          k.face >= 0 &&
+          Math.hypot(k.x - px, k.z - pz) <= 110 &&
+          Math.abs(k.nx * nx + k.nz * nz) >= 0.8 &&
+          (k.x - px) * nx + (k.z - pz) * nz < 0 === k.nx * nx + k.nz * nz > 0 &&
+          k.w >= 14 &&
+          k.h >= 24,
+      );
+      expect(s, `spot ${t}`).toBeDefined();
+    }
+  });
+
+  it('lights the COEX media facade with two screens on its straight runs', () => {
+    const coex = LAYOUT.buildings.find((b) => b.tags.landmark === 'yeongdong-hall');
+    if (!coex) throw new Error('no COEX');
+    // buildings는 그린 랜드마크의 면을 usable: false로 표시한다(archetypes.ts)
+    const marked = LAYOUT.buildings.map((b) =>
+      b.id === coex.id ? buildingFaces(b).map((f) => ({ ...f, usable: false })) : faces[b.id]!,
+    );
+    const Q = placeSigns(LAYOUT, marked, cat, { reserved: street.flats.length });
+    const on = Q.screens.filter((s) => s.building === coex.id);
+    expect(on.length).toBe(2);
+    for (const s of on) {
+      expect(s.w).toBeGreaterThan(15);
+      expect(s.y1).toBeLessThanOrEqual(coex.baseY + coex.h);
     }
   });
 
