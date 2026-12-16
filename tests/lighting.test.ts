@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceTime,
+  blendFillTint,
   dayFactorAt,
   lampsOnAt,
   envKeyAt,
@@ -248,6 +249,21 @@ describe('day sky fill (env.skyFill)', () => {
     const mid = skyFillAt(0.52, sky, 0.35);
     expect(Math.max(...mid)).toBeGreaterThan(0);
     expect(Math.max(...mid)).toBeLessThan(0.35);
+  });
+});
+
+describe('blendFillTint', () => {
+  it('keeps the zenith hue when overcast and moves to the clear tint when clear', () => {
+    const zenith: [number, number, number] = [0.02, 0.15, 0.6];
+    const tint: [number, number, number] = [0.45, 0.55, 0.67];
+    const overcast = blendFillTint(zenith, tint, 0);
+    expect(overcast[0] / overcast[2]).toBeCloseTo(zenith[0] / zenith[2], 6);
+    expect(Math.max(...overcast)).toBeCloseTo(1, 6);
+    const clear = blendFillTint(zenith, tint, 1);
+    expect(clear[0] / clear[2]).toBeCloseTo(tint[0] / tint[2], 6);
+    const half = blendFillTint(zenith, tint, 0.5);
+    expect(half[0]).toBeGreaterThan(overcast[0]);
+    expect(half[0]).toBeLessThan(clear[0]);
   });
 });
 
