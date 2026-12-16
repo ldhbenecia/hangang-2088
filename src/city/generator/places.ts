@@ -5,6 +5,7 @@ import type { Landmark, LandmarkId, Place, Vec2 } from '../types';
 const PLACE_RULES: readonly { landmark: LandmarkId; name: string; padW: number; padD: number }[] = [
   { landmark: 'sungnyemun', name: '숭례문', padW: 30, padD: 30 },
   { landmark: 'seoul-station', name: '서울역', padW: 45, padD: 40 },
+  { landmark: 'cheongwadae', name: '청와대', padW: 15, padD: 15 },
 ];
 
 export function makePlaces(landmarks: readonly Landmark[]): Place[] {

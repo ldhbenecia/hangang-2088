@@ -315,7 +315,7 @@ function lampPool(g: GeoBuilder, l: LakesidePlan['lamps'][number]): void {
 export function emitLakeside(g: GeoBuilder, plan: LakesidePlan): void {
   if (plan.castle) castle(g, plan.castle);
   if (plan.bridge) bridge(g, plan.bridge);
-  const lawn = plain(TERRAIN_COLORS.park, 0.95);
+  const lawn = plain(TERRAIN_COLORS.lakePark, 0.95);
   for (const f of plan.floors) floor(g, f, lawn);
   const paving = plain(PAVING, 0.9);
   for (const p of plan.paths) path(g, p, paving);

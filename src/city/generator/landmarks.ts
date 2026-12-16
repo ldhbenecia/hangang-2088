@@ -14,7 +14,7 @@ import type {
   NamedRoad,
   Vec2,
 } from '../types';
-import { plazaSite } from '../plaza';
+import { cheongwadaeSite, plazaSite } from '../plaza';
 import { Obstacles, FLAT_GROUND, buildableGround, sidesFlat, PALACE_FRONT } from './ground';
 import type { Lot } from './lotBook';
 
@@ -156,7 +156,10 @@ export function landmarkSites(
   for (let i = 0; i < sg.length - 1; i++) {
     fixed.add(sg[i] as Vec2, sg[i + 1] as Vec2, SAETGANG.width / 2 + RIVER_CLEARANCE);
   }
-  const sites = new Map<LandmarkId, Obb>([['gwanghwamun-plaza', plazaSite()]]);
+  const sites = new Map<LandmarkId, Obb>([
+    ['gwanghwamun-plaza', plazaSite()],
+    ['cheongwadae', cheongwadaeSite()],
+  ]);
   for (const def of LANDMARK_KEEPOUT) {
     const tries: Vec2[] = [def.at];
     for (let r = 10; r <= 150; r += 10) {
