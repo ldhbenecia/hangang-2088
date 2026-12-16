@@ -37,6 +37,11 @@ const EVENTS = {
   district_used: { district: null },
   landmark_used: { landmark: null },
   mode_entered: { mode: ['fly', 'cinematic'] },
+  weather_set: { weather: ['clear', 'overcast', 'rain'] },
+  time_set: { period: ['night', 'dawn', 'day', 'dusk'], via: ['scrub', 'tick'] },
+  time_flow: { state: ['play', 'pause'] },
+  quality_set: { tier: ['auto', 'high', 'medium', 'low'] },
+  session_length: { bucket: ['<30s', '30s-2m', '2-5m', '5-15m', '>15m'] },
 } as const satisfies Record<string, Record<string, readonly string[] | null>>;
 
 export type AnalyticsEvent = keyof typeof EVENTS;
@@ -59,6 +64,17 @@ export function cleanEvent(
 
 export function readyBucket(ms: number): string {
   return ms < 2000 ? '<2s' : ms < 5000 ? '2-5s' : ms < 10000 ? '5-10s' : '>10s';
+}
+
+export function sessionBucket(ms: number): string {
+  const s = ms / 1000;
+  return s < 30 ? '<30s' : s < 120 ? '30s-2m' : s < 300 ? '2-5m' : s < 900 ? '5-15m' : '>15m';
+}
+
+// timeOfDay(0 자정, 0.5 정오)를 정확한 시각 대신 네 구간으로만 보낸다.
+export function timePeriod(t: number): string {
+  const x = ((t % 1) + 1) % 1;
+  return x < 0.23 || x >= 0.85 ? 'night' : x < 0.3 ? 'dawn' : x < 0.7 ? 'day' : 'dusk';
 }
 
 type Gtag = (...args: unknown[]) => void;
@@ -105,6 +121,13 @@ export function startAnalytics(
   if (!gaId || !on) return;
   enabled = true;
   track('boot_result', { result: boot.result, ready_bucket: readyBucket(boot.readyMs) });
+  let lengthSent = false;
+  const onHide = (): void => {
+    if (lengthSent || document.visibilityState !== 'hidden') return;
+    lengthSent = true; // 탭을 처음 가릴 때 한 번: 페이지를 닫을 때도 visibilitychange가 온다
+    track('session_length', { bucket: sessionBucket(performance.now()) });
+  };
+  document.addEventListener('visibilitychange', onHide);
   const load = (): void => {
     if (!enabled || optedOut) return; // 유휴 콜백 전에 패널에서 껐으면 아무것도 불러오지 않는다
     const w = win();

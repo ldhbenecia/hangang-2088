@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, deckHeightAt, highwaySamples, surfaceHeight } from '../src/city/layout';
 import type { Road } from '../src/city/types';
@@ -6,6 +7,7 @@ import {
   groundPaths,
   highwayPath,
   pathLoop,
+  pathPoint,
   vehicleStreams,
   type Path,
   type Vehicle,
@@ -13,13 +15,15 @@ import {
 import {
   CYCLE_S,
   crossingWindows,
+  greenAt,
+  LANE_LAG_S,
   planTraffic,
   signalGreen,
   ZONE_PAD_M,
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS } from '../src/neon/vehicleModels';
-import { signalHeads } from '../src/neon/trafficLights';
+import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
@@ -136,26 +140,95 @@ describe('신호 교차로', () => {
     expect(worst).toBeLessThanOrEqual(0.005);
   });
 
-  it('같은 차로의 앞뒤 차는 겹치지 않는다', () => {
-    for (const g of sim.values()) {
-      const lanes = new Map<string, number[]>();
-      g.cars.forEach((v, k) => {
-        const key = `${v.dir}:${v.lane}`;
-        lanes.set(key, [...(lanes.get(key) ?? []), k]);
+  it('600 s 동안 지상 차의 바닥 사각형(길이 × 폭, 방향 포함)이 다른 차와 겹치는 몫이 0.5% 이하', () => {
+    const cars = [...sim.values()].flatMap((g) => g.cars.map((v, k) => ({ v, g, k })));
+    const dims = cars.map(({ v }) => {
+      const h = CAR_MODELS[carModel(v.seed)]?.hulls[0];
+      return [h?.len ?? 0, h?.wid ?? 0] as const;
+    });
+    type Box = { x: number; z: number; fx: number; fz: number };
+    const boxAt = (i: number, step: number): Box | null => {
+      const { v, g, k } = cars[i] as (typeof cars)[number];
+      const s = g.s[k * STEPS + step] as number;
+      if (Number.isNaN(s)) return null;
+      const p = paths[v.path] as Path;
+      const a = pathPoint(p, s / p.length - 0.5 / p.length);
+      const b = pathPoint(p, s / p.length + 0.5 / p.length);
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const fx = ((b.x - a.x) / l) * v.dir;
+      const fz = ((b.z - a.z) / l) * v.dir;
+      const q = pathPoint(p, s / p.length);
+      return { x: q.x - fz * v.lane, z: q.z + fx * v.lane, fx, fz };
+    };
+    const reach = (h: Box, d: readonly [number, number], ax: number, az: number): number =>
+      (Math.abs(h.fx * ax + h.fz * az) * d[0]) / 2 + (Math.abs(-h.fz * ax + h.fx * az) * d[1]) / 2;
+    const hits = (A: Box, da: readonly [number, number], B: Box, db: readonly [number, number]) =>
+      [
+        [A.fx, A.fz],
+        [-A.fz, A.fx],
+        [B.fx, B.fz],
+        [-B.fz, B.fx],
+      ].every(
+        ([ax, az]) =>
+          Math.abs((B.x - A.x) * (ax as number) + (B.z - A.z) * (az as number)) <
+          reach(A, da, ax as number, az as number) + reach(B, db, ax as number, az as number),
+      );
+    let seen = 0;
+    let bad = 0;
+    let samePath = 0;
+    for (let step = 0; step < STEPS; step += 2) {
+      const grid = new Map<string, number[]>();
+      const boxes = cars.map((_, i) => boxAt(i, step));
+      boxes.forEach((q, i) => {
+        if (!q) return;
+        seen++;
+        const key = `${Math.floor(q.x / 20)},${Math.floor(q.z / 20)}`;
+        grid.set(key, [...(grid.get(key) ?? []), i]);
       });
-      for (let step = 0; step < STEPS; step += 2)
-        for (const ks of lanes.values()) {
-          const seen = ks
-            .map((k) => ({ s: g.s[k * STEPS + step] as number, len: carLen(g.cars[k] as Vehicle) }))
-            .filter((q) => !Number.isNaN(q.s))
-            .sort((a, b) => a.s - b.s);
-          for (let i = 1; i < seen.length; i++) {
-            const a = seen[i - 1] as { s: number; len: number };
-            const b = seen[i] as { s: number; len: number };
-            expect(b.s - a.s).toBeGreaterThan((a.len + b.len) / 2);
-          }
-        }
+      const hit = new Set<number>();
+      boxes.forEach((A, i) => {
+        if (!A) return;
+        const gx = Math.floor(A.x / 20);
+        const gz = Math.floor(A.z / 20);
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dz = -1; dz <= 1; dz++)
+            for (const j of grid.get(`${gx + dx},${gz + dz}`) ?? []) {
+              const B = boxes[j];
+              if (j <= i || !B || !hits(A, dims[i] as never, B, dims[j] as never)) continue;
+              hit.add(i).add(j);
+              if (cars[i]?.v.path === cars[j]?.v.path) samePath++;
+            }
+      });
+      bad += hit.size;
     }
+    expect(seen).toBeGreaterThan(100_000);
+    expect(samePath).toBe(0); // 같은 길의 옆 차로, 긴 차, 정지 줄
+    expect(bad / seen).toBeLessThanOrEqual(0.005);
+  });
+
+  it('줄의 맨 앞 차는 정지선에서 초록이 켜질 때 1 s 안에 출발한다', () => {
+    expect(LANE_LAG_S).toBeLessThan(1);
+    let checked = 0;
+    for (const row of plan.rows) {
+      const p = paths[row.path] as Path;
+      const roadId = Number(p.id.slice('road-'.length));
+      const zones = plan.zones.get(roadId) ?? [];
+      const segs = row.built.leader.segs;
+      segs.forEach((q, i) => {
+        if (q.v !== 0 || q.a !== 0 || q.x < 0) return;
+        const end = segs[i + 1]?.t ?? row.built.leader.t;
+        const z = zones.find(
+          (zz) => Math.abs((row.dir > 0 ? zz.s0 : p.length - zz.s1) - q.x) < 1e-3,
+        );
+        expect(z).toBeDefined();
+        if (!z) return;
+        const G = greenAt(plan.junctions[z.j] as Junction, z.c, end + 1e-3);
+        expect(G).not.toBeNull();
+        expect(end - (G as [number, number])[0]).toBeLessThan(1e-3);
+        checked++;
+      });
+    }
+    expect(checked).toBeGreaterThan(300);
   });
 
   it('고가와 대교의 같은 차로 차는 앞차와 겹치지 않는다', () => {
@@ -282,5 +355,30 @@ describe('신호등', () => {
     }
     expect(expected).toBeGreaterThan(1000);
     expect(heads.length).toBe(expected);
+  });
+
+  it('등마다 보도 위 기둥 하나와 등 위로 뻗은 팔 하나가 있다', () => {
+    const poles = signalPoles(heads);
+    expect(poles.length).toBe(heads.length * 2);
+    const p = new THREE.Vector3();
+    const tip = new THREE.Vector3();
+    heads.forEach((h, i) => {
+      p.setFromMatrixPosition(poles[i * 2] as THREE.Matrix4);
+      expect(Math.hypot(p.x - h.x, p.z - h.z)).toBeGreaterThan(1.5);
+      expect(p.y).toBeCloseTo(h.y - HEAD_H, 5);
+      tip.set(0, 1, 0).applyMatrix4(poles[i * 2 + 1] as THREE.Matrix4);
+      expect(Math.hypot(tip.x - h.x, tip.z - h.z)).toBeLessThan(0.5);
+      expect(tip.y).toBeGreaterThan(h.y);
+    });
+  });
+
+  it('기둥은 카메라 가까운 등만 정해진 수까지 그린다', () => {
+    const poles = signalPoles(heads);
+    const h = heads[0] as (typeof heads)[number];
+    const near = nearPoles(heads, poles, h.x, h.z);
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.length).toBeLessThanOrEqual(NEAR_POLES * 2);
+    expect(near[0]).toBe(poles[0]);
+    expect(nearPoles(heads, poles, 1e6, 1e6)).toHaveLength(0);
   });
 });

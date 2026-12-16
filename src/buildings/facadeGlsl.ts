@@ -418,7 +418,9 @@ export const FRAG_MAIN = /* glsl */ `
     float bounce = exp(-max(f.y + 4.0, 0.0) / ${glslFloat(NIGHT_FILL.bounceFalloff)});
     float brick = step(8.5, fType);
     fEmit += uFillColor * (1.0 - 0.6 * brick) + ${vec3(NIGHT_FILL.bounce)} * bounce * uNight;
-    fEmit += fAlbedo * uSkyFill;
+    vec3 upView = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    float down = clamp(-dot(normalize(vNormal), upView), 0.0, 1.0);
+    fEmit += fAlbedo * uSkyFill * (1.0 + ${glslFloat(FACADE_DAY.groundBounce)} * down);
     float graze = ${glslFloat(BRICK_GRAZE.floor)} + exp(-max(f.y + 4.0, 0.0) / ${glslFloat(BRICK_GRAZE.falloff)});
     fEmit += brick * fAlbedo * ${vec3(BRICK_GRAZE.color)} * graze * uNight;
   }

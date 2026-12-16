@@ -72,6 +72,7 @@ function tentGeometry(): THREE.BufferGeometry {
 
 export interface StreetMeshes {
   group: THREE.Group;
+  extraPoles(capacity: number): (mats: readonly THREE.Matrix4[]) => void; // 나중에 오는 기둥(신호등)을 같은 인스턴스 메시 뒤쪽 칸에 쓴다: 드로콜 +0
   dispose(): void;
 }
 
@@ -80,8 +81,9 @@ function instancedBody(
   mat: THREE.Material,
   mats: THREE.Matrix4[],
   name: string,
+  capacity = mats.length,
 ): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, mats.length));
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, capacity));
   mats.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.count = mats.length;
   mesh.instanceMatrix.needsUpdate = true;
@@ -137,14 +139,9 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
   disposables.push(lampGeo);
 
   const poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 1, 6).translate(0, 0.5, 0);
-  group.add(
-    instancedBody(
-      poleGeo,
-      metal,
-      plan.poles.map((p) => trs(p.x, p.y, p.z, 0, 1, p.h, 1)),
-      'sign-poles',
-    ),
-  );
+  const poleMats = plan.poles.map((p) => trs(p.x, p.y, p.z, 0, 1, p.h, 1));
+  let poles = instancedBody(poleGeo, metal, poleMats, 'sign-poles');
+  group.add(poles);
   disposables.push(poleGeo);
 
   const shelterGeo = shelterGeometry();
@@ -248,6 +245,23 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
 
   return {
     group,
+    extraPoles(capacity) {
+      const base = poleMats.length;
+      const next = instancedBody(poleGeo, metal, poleMats, 'sign-poles', base + capacity);
+      group.remove(poles);
+      poles.dispose();
+      poles = next;
+      group.add(poles);
+      return (mats) => {
+        const n = Math.min(mats.length, capacity);
+        for (let i = 0; i < n; i++) next.setMatrixAt(base + i, mats[i] as THREE.Matrix4);
+        next.count = base + n;
+        next.instanceMatrix.clearUpdateRanges();
+        next.instanceMatrix.addUpdateRange(base * 16, n * 16);
+        next.instanceMatrix.needsUpdate = true;
+        next.computeBoundingSphere();
+      };
+    },
     dispose() {
       for (const d of disposables) d.dispose();
       for (const c of group.children) if (c instanceof THREE.InstancedMesh) c.dispose();
