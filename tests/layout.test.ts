@@ -80,7 +80,7 @@ import {
 } from '../src/city/math';
 import { fbm1 } from '../src/city/noise';
 import { LANDMARK_DEFS } from '../src/city/landmarks';
-import { APT_BRANDS, CORPS, ZONE_CORPS } from '../src/city/archetypes';
+import { APT_BRANDS } from '../src/city/archetypes';
 import {
   EAST_EDGE_X,
   EDGE_ZONE_IDS,
@@ -142,7 +142,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1507,
         "buildings": 5323,
-        "digest": "73d35872",
+        "digest": "46e51e19",
         "roads": 1162,
         "slots": 4195,
       }
@@ -294,20 +294,17 @@ describe('layout v3: west extension', () => {
 });
 
 describe('layout v3: real names', () => {
-  it('gives every mega tower a real corp from its zone list, landmark towers included', () => {
+  it('names mega towers after their place and keeps corps to the real owners', () => {
     const corp = (id: string) => B.find((b) => b.tags.landmark === id)?.tags.corp;
     expect(corp('jamsil-blade')).toBe('롯데');
     expect(corp('yeouido-gold')).toBe('한화');
-    for (const b of B.filter((x) => x.tags.corp)) {
-      expect(CORPS).toContain(b.tags.corp);
-      expect(ZONE_CORPS[b.zoneId]).toContain(b.tags.corp);
+    const megas = B.filter((x) => x.tags.mega && !x.tags.landmark);
+    expect(megas.length).toBeGreaterThan(10);
+    for (const b of megas) {
+      expect(b.tags.corp, b.tags.name).toBeUndefined();
+      expect(b.tags.crown, b.tags.name).toMatch(/^[A-Z0-9 .-]+$/);
     }
-    const zonesOf = new Map<string, Set<string>>();
-    for (const b of B.filter((x) => x.tags.corp)) {
-      const c = b.tags.corp as string;
-      zonesOf.set(c, (zonesOf.get(c) ?? new Set()).add(b.zoneId));
-    }
-    for (const [c, zones] of zonesOf) expect(zones.size, c).toBeLessThan(3);
+    expect(new Set(megas.map((b) => b.tags.name)).size).toBe(megas.length);
   });
 
   it('names landmarks after the real buildings', () => {
@@ -705,7 +702,7 @@ describe('layout v3: districts', () => {
       const RATIO = ['core', 'megacore', 'corridor', 'midtown', 'sangga', 'nightlife'];
       if (!RATIO.includes(bl.district) || bl.buildingIds.length < 2) continue;
       // Blocks of megatowers only have no low building to compare against.
-      if (bl.buildingIds.every((id) => B[id]!.tags.corp)) continue;
+      if (bl.buildingIds.every((id) => B[id]!.tags.mega)) continue;
       const hs = bl.buildingIds.map((id) => B[id]!.h);
       expect(Math.max(...hs) / Math.min(...hs), `block ${bl.id}`).toBeGreaterThanOrEqual(3 - 1e-9);
     }

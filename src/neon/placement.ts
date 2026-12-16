@@ -163,8 +163,8 @@ export function placeSigns(
     if (b.h >= (d.vtextFromH ?? 20) && b.h <= 80 && d.vtext && rng.chance(0.6)) {
       for (let k = 0; k < (d.vtextCount ?? 1); k++) placeVText(c, b, rng, zone, d.vtextMinH);
     }
-    if (b.tags.corp) {
-      placeCrown(c, b, rng, zone, crownCell(b.tags.corp), 2);
+    if (b.tags.corp || b.tags.crown) {
+      placeCrown(c, b, rng, zone, crownCell(b.tags.corp ?? b.tags.crown ?? ''), 2);
     } else if (a === 'apartmentSlab' && b.tags.complex) {
       placeCrown(c, b, rng, zone, crownCell(b.tags.complex), 1);
     } else if (d.campus && (tower || a === 'officeSlab') && b.h >= 12 && rng.chance(0.35)) {

@@ -1,5 +1,5 @@
 import type { Rng } from '../../core/random';
-import { corpFor, weighted } from '../archetypes';
+import { megaName, weighted } from '../archetypes';
 import { EDGE_ZONE_IDS, TEHERAN, edgeHalfX } from '../districts';
 import { HALF_X, MEGA_MIN_H } from '../constants';
 import { clamp, pointSegmentDistance } from '../math';
@@ -20,7 +20,8 @@ export interface Draft {
   ox: number;
   oz: number;
   jitter: number;
-  corp?: string;
+  corp?: string; // 실제 주인(랜드마크 정의)
+  mega?: { name: string; en: string }; // 메가타워 이름과 옥상 크라운 영어 표기
   landmark?: Landmark['id'];
 }
 
@@ -190,7 +191,7 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
     const s = fitScale(w, d, jitter, ox, oz, lw, ld);
     w *= s;
     d *= s;
-    let hh = extra.corp ? h : Math.min(h, slenderCap(w, d));
+    let hh = extra.mega ? h : Math.min(h, slenderCap(w, d));
     if (hh > TALL_H && terrainHeight(lot.obb.x, lot.obb.z) > TALL_GROUND) hh = TALL_H; // 높은 건물은 낮은 땅에만
     return { lot, archetype, w, d, h: hh, ox, oz, jitter, ...extra };
   };
@@ -259,7 +260,7 @@ function megacoreDrafts({ zone, lots, rng, drafts, make }: DraftCtx): void {
   const plan = MEGA[zone.id];
   const peak = plan?.peak ?? zone.origin;
   const bag = shuffle(rng, [...MEGA_BAG]);
-  let corp = 0;
+  let megaNo = 0;
   for (const lot of lots) {
     const tw = lot.tower;
     if (!tw) continue;
@@ -268,12 +269,12 @@ function megacoreDrafts({ zone, lots, rng, drafts, make }: DraftCtx): void {
       tw.tier === 0 && plan
         ? (LANDMARK_ARCHETYPE[plan.landmark] ?? 'setbackTower')
         : mega
-          ? (bag[corp % bag.length] as Archetype)
+          ? (bag[megaNo % bag.length] as Archetype)
           : tw.h < 120
             ? weighted<Archetype>(rng, PODIUM_MIX)
             : weighted<Archetype>(rng, HIGHRISE_MIX);
     const extra: Partial<Draft> = {};
-    if (mega) extra.corp = corpFor(zone.id, corp++);
+    if (mega) extra.mega = megaName(zone, megaNo++);
     if (tw.tier === 0 && plan) extra.landmark = plan.landmark;
     const w = lot.obb.hw * 2 * 0.96;
     const d = lot.obb.hd * 2 * 0.96;
