@@ -17,8 +17,11 @@ import {
   waterEdgeD,
   type ChannelSlices,
 } from './shape';
+import { lakeDistance } from './lake';
 
 const LAKE_WATER_UNDER = 0.4; // m, 수면 가장자리를 호안 벽 밑으로 밀어 넣어 틈이 보이지 않게
+export const LAKE_SHORE_FADE = 14; // m, aShore가 1이 되는 물가 거리
+const LAKE_RINGS = [0.45, 0.7, 0.85, 0.94, 1]; // 중심에서 물가까지 비율. 물가 가까이 촘촘해야 aShore 보간이 맞는다
 
 function appendBand(
   pos: number[],
@@ -64,6 +67,36 @@ function appendFan(pos: number[], idx: number[], poly: readonly Vec2[], y = RIVE
   }
 }
 
+// 동심 고리로 나눈 호수 수면. 정점마다 물가까지 거리를 따로 돌려준다
+function appendRings(pos: number[], idx: number[], poly: readonly Vec2[], y: number): void {
+  const c = centroid(poly);
+  const n = poly.length;
+  const base = pos.length / 3;
+  pos.push(c.x, y, c.z);
+  for (const t of LAKE_RINGS)
+    for (const p of poly) pos.push(c.x + (p.x - c.x) * t, y, c.z + (p.z - c.z) * t);
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i] as Vec2;
+    const b = poly[(i + 1) % n] as Vec2;
+    area += a.x * b.z - b.x * a.z;
+  }
+  const tri = (a: number, b: number, d: number): void => {
+    if (area > 0) idx.push(a, d, b);
+    else idx.push(a, b, d);
+  };
+  for (let i = 0; i < n; i++) tri(base, base + 1 + i, base + 1 + ((i + 1) % n));
+  for (let r = 1; r < LAKE_RINGS.length; r++) {
+    const i0 = base + 1 + (r - 1) * n;
+    const i1 = base + 1 + r * n;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      tri(i0 + i, i1 + i, i1 + j);
+      tri(i0 + i, i1 + j, i0 + j);
+    }
+  }
+}
+
 export function buildWaterGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
@@ -82,11 +115,17 @@ export function buildWaterGeometry(): THREE.BufferGeometry {
   });
   for (const m of islandMoats()) appendFan(pos, idx, grow(m, MOAT_WATER_UNDER));
   const river = pos.length / 3;
-  for (const l of LAYOUT.lakes) appendFan(pos, idx, grow(l.poly, LAKE_WATER_UNDER), l.waterY);
+  for (const l of LAYOUT.lakes) appendRings(pos, idx, grow(l.poly, LAKE_WATER_UNDER), l.waterY);
   const lake = new Uint8Array(pos.length / 3).fill(255, river); // 1 = 석촌호수: water.ts가 반사와 물결을 줄인다
+  const shore = new Uint8Array(pos.length / 3).fill(255); // 0 = 호수 물가, 1 = LAKE_SHORE_FADE 이상 떨어짐
+  for (let v = river; v < shore.length; v++) {
+    const d = -lakeDistance(LAYOUT.lakes, pos[v * 3] as number, pos[v * 3 + 2] as number);
+    shore[v] = Math.round(255 * Math.min(1, Math.max(0, d / LAKE_SHORE_FADE)));
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geometry.setAttribute('aLake', new THREE.BufferAttribute(lake, 1, true));
+  geometry.setAttribute('aShore', new THREE.BufferAttribute(shore, 1, true));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();

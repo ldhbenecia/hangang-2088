@@ -1,6 +1,8 @@
 import { VALUE_NOISE_GLSL } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import { TERRAIN_COLORS } from '../core/palette';
+import { LAYOUT, terrainHeight } from '../city/layout';
+import { LAKE_ISLAND_LIFT } from './lake';
 import type { Rim } from './rim';
 import { buildWaterGeometry } from './waterGeometry';
 
@@ -38,12 +40,41 @@ const WATER_NORMAL = /* glsl */ `
 }
 `;
 
-const LAKE_WARM = [0.024, 0.015, 0.008] as const; // 선형, 블룸 문턱보다 훨씬 아래
 const vec3 = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
+const LAKE_WARM = [0.024, 0.015, 0.008] as const; // 선형, 블룸 문턱보다 훨씬 아래
+const LAKE_LAMP = [1.0, 0.56, 0.24] as const; // 선형, 물가 가로등과 성 조명 반사색
+
+// 물결이 있을 때만: 물가 띠의 가로등 반사는 카메라 쪽으로 늘어진 줄무늬, 성은 반사 광선이 성 기둥에 닿는 높이의 조명.
+// 성 치수는 buildings/lakeside.ts castle()과 맞춘다(몸체 반폭 6.5 m, 높이 12, 가운데 탑 20, 첨탑 29)
+const LAKE_LIGHTS = /* glsl */ `
+if (vLake > 0.5 && uNight > 0.01) {
+  vec2 toCamL = vWaterXZ - cameraPosition.xz;
+  vec2 fwdL = toCamL / max(length(toCamL), 1e-3);
+  vec2 acrossL = vec2(-fwdL.y, fwdL.x);
+  float a = dot(vWaterXZ, acrossL);
+  float b = dot(vWaterXZ, fwdL);
+  float n = vnoise(vec2(a * 0.2, b * 0.06 + uTime * 0.12));
+  float band = 1.0 - smoothstep(0.05, 0.55, vShore);
+  float lamps = band * (0.12 + 1.6 * smoothstep(0.45, 0.85, n));
+  vec3 rdL = transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+  vec2 d2 = rdL.xz;
+  vec2 rel = uLakeCastle.xz - vWaterXZ;
+  float s = dot(rel, d2) / max(dot(d2, d2), 1e-5);
+  float hy = s * rdL.y - (uLakeCastle.y - uLakeWaterY);
+  float miss = length(vWaterXZ + d2 * s - uLakeCastle.xz);
+  float r = hy < 12.0 ? 6.5 : (hy < 20.0 ? 2.7 : 3.3 * max(0.0, 1.0 - (hy - 20.0) / 9.0));
+  float body = step(0.0, s) * step(0.0, hy) * step(hy, 29.0) * (1.0 - smoothstep(r - 0.5, r + 1.5, miss));
+  float b1 = (hy - 9.5) / 1.2;
+  float b2 = hy - 15.5;
+  float glowH = 0.9 * exp(-max(hy, 0.0) / 4.0) + 0.7 * exp(-b1 * b1) + 0.9 * exp(-b2 * b2) + 0.12;
+  float castle = body * glowH * uLakeCastle.w;
+  reflectedLight.indirectSpecular += ${vec3(LAKE_LAMP)} * uNight * (lamps * 0.04 + castle * 0.35);
+}
+`;
 const WATER_DAY_BODY = 0.05; // 낮 강물이 내는 지평선색 비율(선형)
 
 // 밤에는 달 하이라이트가 흰 반짝임으로 깨져 줄인다. 색조를 지키려 가장 밝은 채널 기준으로 자른다.
-const WATER_LIGHT = /* glsl */ `
+const waterLight = (lakeLights: string): string => /* glsl */ `
 #include <lights_fragment_end>
 {
   vec3 ds = reflectedLight.directSpecular * mix(1.0, 0.2, uNight);
@@ -84,6 +115,7 @@ const WATER_LIGHT = /* glsl */ `
     float nvL = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
     float frL = 0.02 + 0.98 * pow(max(1.0 - nvL, 0.0), 5.0);
     reflectedLight.indirectSpecular += ${vec3(LAKE_WARM)} * vLake * uNight * (0.3 + 4.0 * frL);
+    ${lakeLights}
   }
 }
 `;
@@ -101,6 +133,16 @@ export function createWater(ripples = true, rim?: Rim): Water {
   const uNight: THREE.IUniform<number> = { value: 1 };
   const uZenith = { value: new THREE.Color() };
   const uHorizon = { value: new THREE.Color() };
+  const castleLake = LAYOUT.lakes.find((l) => l.island && l.island.length >= 3);
+  const isl = castleLake?.island ?? [];
+  const cx = isl.reduce((a, p) => a + p.x, 0) / Math.max(1, isl.length);
+  const cz = isl.reduce((a, p) => a + p.z, 0) / Math.max(1, isl.length);
+  const uLakeCastle = {
+    value: castleLake
+      ? new THREE.Vector4(cx, terrainHeight(cx, cz) + LAKE_ISLAND_LIFT, cz, 1)
+      : new THREE.Vector4(0, -1e4, 0, 0),
+  };
+  const uLakeWaterY = { value: castleLake?.waterY ?? 0 };
   const material = new THREE.MeshStandardMaterial({
     name: 'RiverWater',
     color: new THREE.Color().setHex(TERRAIN_COLORS.water),
@@ -111,20 +153,25 @@ export function createWater(ripples = true, rim?: Rim): Water {
     shader.uniforms.uNight = uNight;
     shader.uniforms.uWaterZenith = uZenith;
     shader.uniforms.uWaterHorizon = uHorizon;
+    shader.uniforms.uLakeCastle = uLakeCastle;
+    shader.uniforms.uLakeWaterY = uLakeWaterY;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
-      '#include <common>\nuniform float uNight;\nuniform vec3 uWaterZenith;\nuniform vec3 uWaterHorizon;\nvarying float vLake;',
+      '#include <common>\nuniform float uNight;\nuniform vec3 uWaterZenith;\nuniform vec3 uWaterHorizon;\nuniform vec4 uLakeCastle;\nuniform float uLakeWaterY;\nvarying float vLake;\nvarying float vShore;',
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      WATER_LIGHT,
+      waterLight(ripples ? LAKE_LIGHTS : ''),
     );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float aLake;\nvarying float vLake;',
+        '#include <common>\nattribute float aLake;\nattribute float aShore;\nvarying float vLake;\nvarying float vShore;',
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLake = aLake;');
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvLake = aLake;\nvShore = aShore;',
+      );
     rim?.patchShader(shader);
     if (ripples) {
       shader.uniforms.uTime = uTime;

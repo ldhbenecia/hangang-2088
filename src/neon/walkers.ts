@@ -6,9 +6,10 @@ import type { DistrictKind } from '../city/types';
 import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
+import type { CrossingWindow } from './crossing';
 
 export const WALK = 0;
-export const WAIT = 1; // 횡단보도 끝에서 건너편을 보고 서 있다. 차량에 신호 정지가 없어 차로는 건너지 않는다
+export const WAIT = 1; // 횡단보도 끝에서 기다리다 그 자리의 차량 빈틈 창(crossing.ts)에만 건넌다
 
 export interface Walker {
   kind: typeof WALK | typeof WAIT;
@@ -20,6 +21,8 @@ export interface Walker {
   act: number; // 0..1, 시간대 혼잡도보다 작으면 보인다
   color: number;
   umbrella: number;
+  road: number; // WAIT: 건너는 도로 id, WALK는 -1
+  s: number; // m, WAIT: 그 도로 a에서 건너는 자리까지
 }
 
 const SIDEWALK_H = 0.15;
@@ -177,6 +180,8 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
             speed: rng.range(1.0, 1.6),
             phase: rng.next(),
             delay: 0,
+            road: -1,
+            s: 0,
             ...look(),
           });
         }
@@ -197,6 +202,8 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
             speed: rng.range(1.1, 1.5),
             phase: 0,
             delay: rng.range(0, 6.28),
+            road: r.id,
+            s,
             ...look(),
           });
         }
@@ -204,6 +211,40 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
     }
   }
   return out.filter(clear); // 골목·T자 끝처럼 구간을 끊지 못한 곳에서 차로에 걸치는 보행자를 뺀다
+}
+
+export const CROSS_MAX_MS = 2.0; // m/s, 빈틈이 짧으면 이 속도까지 서둘러 건넌다
+
+export interface CrossPlan {
+  period: number; // s, 0이면 건너지 않고 서 있기만 한다
+  t0: number; // s, uTime 기준 창이 열리는 때
+  start: number; // s, 창이 열리고 출발까지. start + 건너는 시간 <= 창 길이
+  speed: number; // m/s
+}
+
+// 주기마다 한 번, 창 안에서만 건너고 다음 주기에 되돌아온다. rnd는 0..1
+export function crossingPlan(w: Walker, win: CrossingWindow, rnd: number): CrossPlan {
+  const none: CrossPlan = { period: 0, t0: 0, start: 0, speed: w.speed };
+  if (w.kind !== WAIT) return none;
+  const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);
+  if (win.period <= 0) {
+    const period = len / w.speed + 4 + rnd * 10; // 차가 없는 길은 제 주기로 오간다
+    return { period, t0: rnd * 7.3, start: 0, speed: w.speed };
+  }
+  const gap = win.open[1] - win.open[0];
+  const speed = Math.max(w.speed, len / Math.max(gap, 1e-6));
+  if (speed > CROSS_MAX_MS) return none;
+  return { period: win.period, t0: win.open[0], start: (gap - len / speed) * rnd, speed };
+}
+
+// pedestrians.ts 셰이더의 WAIT 분기와 같은 계산: a에서 b 쪽으로 간 비율 0..1
+export function crossingAt(w: Walker, plan: CrossPlan, t: number): number {
+  if (plan.period <= 0) return 0;
+  const walk = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / plan.speed;
+  const x = t - plan.t0;
+  const k = Math.floor(x / plan.period);
+  const q = Math.min(Math.max((x - k * plan.period - plan.start) / walk, 0), 1);
+  return k % 2 === 0 ? q : 1 - q;
 }
 
 // 카메라가 칸을 옮길 때만 가까운 순서로 다시 고른다. 프레임마다 돌리지 않는다

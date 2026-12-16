@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { buildGround } from '../src/terrain/ground';
 import { buildGreenbeltData, TREE_STRIDE } from '../src/terrain/greenbelt';
-import { buildLakeShore, lakeDistance, polygonSignedDistance } from '../src/terrain/lake';
+import {
+  buildLakeShore,
+  lakeDistance,
+  lakeParks,
+  polygonSignedDistance,
+} from '../src/terrain/lake';
 import { buildWaterGeometry } from '../src/terrain/waterGeometry';
 
 const square = [
@@ -94,5 +99,52 @@ describe('석촌호수 지형', () => {
       const r = d.trees[i + 3]!;
       for (const l of LAYOUT.lakes) expect(lakeDistance([l], x, z)).toBeGreaterThan(l.shoreW + r);
     }
+  });
+
+  it('lake parks wrap the lake and walkway and stop before roads and blocks', () => {
+    const parks = lakeParks(LAYOUT.lakes, LAYOUT.roads, LAYOUT.blocks);
+    expect(parks.length).toBe(LAYOUT.lakes.length);
+    parks.forEach((p, i) => {
+      const l = LAYOUT.lakes[i]!;
+      for (const q of l.poly) {
+        expect(q.x - l.shoreW).toBeGreaterThanOrEqual(p.x0 - 1e-6);
+        expect(q.x + l.shoreW).toBeLessThanOrEqual(p.x1 + 1e-6);
+        expect(q.z - l.shoreW).toBeGreaterThanOrEqual(p.z0 - 1e-6);
+        expect(q.z + l.shoreW).toBeLessThanOrEqual(p.z1 + 1e-6);
+      }
+      for (const r of LAYOUT.roads) {
+        const h = r.width / 2;
+        const hit =
+          Math.max(r.a.x, r.b.x) + h > p.x0 &&
+          Math.min(r.a.x, r.b.x) - h < p.x1 &&
+          Math.max(r.a.z, r.b.z) + h > p.z0 &&
+          Math.min(r.a.z, r.b.z) - h < p.z1;
+        expect(hit).toBe(false);
+      }
+    });
+    const d = buildGreenbeltData(LAYOUT);
+    for (let i = 0; i < d.trees.length; i += TREE_STRIDE) {
+      const x = d.trees[i]!;
+      const z = d.trees[i + 2]!;
+      for (const p of parks) expect(x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1).toBe(false);
+    }
+  });
+
+  it('lake water carries a shore distance that is 0 at the shore and 1 in the middle', () => {
+    const g = buildWaterGeometry();
+    const lake = g.getAttribute('aLake');
+    const shore = g.getAttribute('aShore');
+    let low = 0;
+    let high = 0;
+    for (let i = 0; i < lake.count; i++) {
+      if (lake.getX(i) < 0.5) {
+        expect(shore.getX(i)).toBe(1);
+        continue;
+      }
+      if (shore.getX(i) < 0.05) low++;
+      if (shore.getX(i) > 0.95) high++;
+    }
+    expect(low).toBeGreaterThan(20);
+    expect(high).toBeGreaterThan(1);
   });
 });

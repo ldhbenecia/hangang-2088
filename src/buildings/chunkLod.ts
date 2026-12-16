@@ -10,9 +10,10 @@ import {
   type Level,
   type Lod0Job,
 } from './lod';
-import { lodDistancesFor, LOD_HYSTERESIS } from './params';
+import { chunkIndex, lodDistancesFor, LOD_HYSTERESIS, type ChunkGrid } from './params';
 
 interface ChunkLod {
+  key: string; // 'i,j'
   o: Chunk['o'];
   lod0: Chunk['lod0']; // 다 만든 LOD1/2 빌더를 붙잡지 않도록 Chunk 전체는 들고 있지 않음
   group: THREE.Group;
@@ -27,6 +28,7 @@ export interface ChunkLods {
   update(budgetMs: number): void;
   pending: () => number; // 스크린샷 스크립트가 0이 되기를 기다림
   lod0Count: () => number;
+  addLod0: (x: number, z: number, part: (b: GeoBuilder) => void) => boolean; // 늦게 불러온 근경 디테일, 가까운 청크가 없으면 false
   triangles: { l1: number; l2: number };
   dispose(): void;
 }
@@ -38,6 +40,7 @@ export function createChunkLods(
   facade: THREE.Material,
   facadeNear: THREE.Material,
   ci: boolean,
+  grid?: ChunkGrid, // addLod0이 점을 청크에 대응시키는 격자(가장자리 청크는 지도 밖 점까지 받는다)
 ): ChunkLods {
   const geometries: THREE.BufferGeometry[] = [];
   const triangles = [0, 0];
@@ -69,7 +72,17 @@ export function createChunkLods(
     group.traverse((o2) => o2.updateMatrix());
     group.updateMatrixWorld(true);
     const { o, lod0 } = chunk;
-    return { o, lod0, group, pos: group.position.clone(), l1, l2, l0: null, level: 1 };
+    return {
+      key: `${chunk.i},${chunk.j}`,
+      o,
+      lod0,
+      group,
+      pos: group.position.clone(),
+      l1,
+      l2,
+      l0: null,
+      level: 1,
+    };
   });
   for (const c of lods) parent.add(c.group);
 
@@ -162,8 +175,21 @@ export function createChunkLods(
     }
   }
 
+  const byKey = new Map(lods.map((c) => [c.key, c]));
+  const addLod0 = (x: number, z: number, part: (b: GeoBuilder) => void): boolean => {
+    if (!grid) return false;
+    const { i, j } = chunkIndex(x, z, grid);
+    const best = byKey.get(`${i},${j}`);
+    if (!best) return false;
+    best.lod0.push(part);
+    if (best.l0) releaseLod0(best); // 이미 만든 LOD0은 버리고 다음 update가 디테일까지 다시 만든다
+    if (job?.c === best) job = null;
+    return true;
+  };
+
   return {
     update,
+    addLod0,
     pending: () => pending,
     lod0Count: () => lod0Count,
     triangles: { l1: triangles[0] ?? 0, l2: triangles[1] ?? 0 },

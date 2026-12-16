@@ -26,7 +26,7 @@ import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
 import { crossingHalf } from '../buildings/roads';
-import { platoonCrossings, roadCrossings } from './crossing';
+import { crossingTable, platoonCrossings, roadCrossings } from './crossing';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -244,7 +244,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (env.quality !== 'ci') {
     void import('./pedestrians').then(({ buildPedestrians }) => {
       if (disposed) return;
-      peds = buildPedestrians(shared, L);
+      peds = buildPedestrians(shared, L, crossingTable(lanePaths, vehicles));
       group.add(peds.mesh);
       disposables.push(peds);
     });

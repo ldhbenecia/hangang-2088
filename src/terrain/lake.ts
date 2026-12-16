@@ -187,3 +187,71 @@ export function buildLakeShore(
   }
   return out;
 }
+
+export const LAKE_PARK_REACH = 80; // m, 물가 산책로 바깥으로 공원 바닥을 펴는 최대 폭. 도로와 블록 앞에서 멈춘다
+const PARK_CURB = 1.5; // m, 도로 연석과 블록 경계에서 띄우는 폭
+
+export interface LakePark {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+type Box = { x0: number; x1: number; z0: number; z1: number };
+
+// 호수마다 둘레 공원 바닥(축 정렬 사각형). 도로와 블록에 닿는 변을 그 앞까지 줄인다
+export function lakeParks(
+  lakes: readonly Lake[],
+  roads: readonly { a: Vec2; b: Vec2; width: number }[],
+  blocks: readonly { x: number; z: number; w: number; d: number; rotY: number }[],
+): LakePark[] {
+  const obstacles: Box[] = [
+    ...roads.map((r) => {
+      const h = r.width / 2 + PARK_CURB;
+      return {
+        x0: Math.min(r.a.x, r.b.x) - h,
+        x1: Math.max(r.a.x, r.b.x) + h,
+        z0: Math.min(r.a.z, r.b.z) - h,
+        z1: Math.max(r.a.z, r.b.z) + h,
+      };
+    }),
+    ...blocks.map((b) => {
+      const c = Math.abs(Math.cos(b.rotY));
+      const s = Math.abs(Math.sin(b.rotY));
+      const hx = (b.w * c + b.d * s) / 2 + PARK_CURB;
+      const hz = (b.w * s + b.d * c) / 2 + PARK_CURB;
+      return { x0: b.x - hx, x1: b.x + hx, z0: b.z - hz, z1: b.z + hz };
+    }),
+  ];
+  return lakes.map((l) => {
+    const xs = l.poly.map((p) => p.x);
+    const zs = l.poly.map((p) => p.z);
+    const core: Box = {
+      x0: Math.min(...xs) - l.shoreW,
+      x1: Math.max(...xs) + l.shoreW,
+      z0: Math.min(...zs) - l.shoreW,
+      z1: Math.max(...zs) + l.shoreW,
+    };
+    const r = LAKE_PARK_REACH;
+    const p: Box = { x0: core.x0 - r, x1: core.x1 + r, z0: core.z0 - r, z1: core.z1 + r };
+    for (const o of obstacles) {
+      if (o.x1 <= p.x0 || o.x0 >= p.x1 || o.z1 <= p.z0 || o.z0 >= p.z1) continue;
+      const cut = [
+        o.x1 <= core.x0 ? core.x0 - o.x1 : -1, // 서쪽 변을 o.x1로
+        o.x0 >= core.x1 ? o.x0 - core.x1 : -1,
+        o.z1 <= core.z0 ? core.z0 - o.z1 : -1,
+        o.z0 >= core.z1 ? o.z0 - core.z1 : -1,
+      ];
+      let best = -1;
+      for (let k = 0; k < 4; k++)
+        if ((cut[k] as number) >= 0 && (best < 0 || (cut[k] as number) > (cut[best] as number)))
+          best = k;
+      if (best === 0) p.x0 = Math.max(p.x0, o.x1);
+      else if (best === 1) p.x1 = Math.min(p.x1, o.x0);
+      else if (best === 2) p.z0 = Math.max(p.z0, o.z1);
+      else if (best === 3) p.z1 = Math.min(p.z1, o.z0);
+    }
+    return p;
+  });
+}

@@ -5,6 +5,7 @@ import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
 import { emitKit, planKits } from './facadeKit';
+import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -239,6 +240,7 @@ export function createSkyworks(
   L: Layout,
   parent: THREE.Group,
   material: THREE.Material,
+  near?: (x: number, z: number, part: (g: GeoBuilder) => void) => boolean, // 근경 청크 LOD0에 붙일 디테일
 ): { spans: number; dispose(): void } {
   const spans = planSkyworks(L);
   const podiums = planPodiums(L);
@@ -270,6 +272,14 @@ export function createSkyworks(
     const b = L.buildings[k.id];
     if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
   }
+  const plazas = planPlazas(L);
+  for (const p of plazas) {
+    const b = L.blocks[p.block];
+    if (!b) continue;
+    put(b.x, b.z, (g) => emitPlazaFar(g, b, p));
+    if (!near?.(b.x, b.z, (g) => emitPlazaNear(g, b, p)))
+      put(b.x, b.z, (g) => emitPlazaNear(g, b, p));
+  }
   const meshes: THREE.Mesh[] = [];
   for (const [cell, o] of byCell) {
     const g = new GeoBuilder(o.x, o.z);
@@ -287,7 +297,7 @@ export function createSkyworks(
     meshes.push(mesh);
   }
   return {
-    spans: spans.length + podiums.length + roofs.length + kits.length,
+    spans: spans.length + podiums.length + roofs.length + kits.length + plazas.length,
     dispose(): void {
       for (const m of meshes) {
         m.removeFromParent();

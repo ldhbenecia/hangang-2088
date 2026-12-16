@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { Layout } from '../city/layout';
+import type { CrossingWindow } from './crossing';
 import type { NeonUniforms } from './glsl';
-import { WAIT, WalkerIndex, crowdAt, planWalkers } from './walkers';
+import { WalkerIndex, crossingPlan, crowdAt, planWalkers } from './walkers';
 
 export const PED_MAX = 1000; // 20삼각형 × 1000 = 장면당 2만 삼각형
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
@@ -80,6 +81,7 @@ attribute float aPart;
 attribute vec4 iA;
 attribute vec4 iB;
 attribute vec4 iP;
+attribute vec4 iX;
 attribute vec3 iColor;
 attribute vec3 iUmb;
 varying vec3 vPed;
@@ -95,6 +97,16 @@ void pedFrame(out vec3 P, out vec3 F, out vec3 R, out float show, out float movi
     s = f < 0.5 ? f * 2.0 : 2.0 - f * 2.0;
     fwd = f < 0.5 ? 1.0 : -1.0;
     moving = 1.0;
+  } else if (iX.x > 0.0) {
+    float walk = len / iX.w;
+    float x = uTime - iX.y;
+    float k = floor(x / iX.x);
+    float f = x - k * iX.x - iX.z; // s, 이번 주기 출발부터
+    float dk = mod(k, 2.0) > 0.5 ? -1.0 : 1.0; // 홀수 주기는 b에서 a로
+    float q = clamp(f / walk, 0.0, 1.0);
+    s = dk > 0.0 ? q : 1.0 - q;
+    moving = step(0.0, f) * step(f, walk);
+    fwd = f > walk ? -dk : dk; // 기다릴 때는 건널 쪽을 본다
   } else {
     s = 0.0;
     fwd = 1.0;
@@ -117,21 +129,28 @@ export interface Pedestrians {
   dispose(): void;
 }
 
-export function buildPedestrians(shared: NeonUniforms, L: Pick<Layout, 'roads'>): Pedestrians {
+export function buildPedestrians(
+  shared: NeonUniforms,
+  L: Pick<Layout, 'roads'>,
+  windowAt: (roadId: number, s: number) => CrossingWindow,
+): Pedestrians {
   const walkers = planWalkers(L);
   const index = new WalkerIndex(walkers);
+  const plans = walkers.map((w) => crossingPlan(w, windowAt(w.road, w.s), w.delay / 6.28));
   const geo = new THREE.InstancedBufferGeometry();
   const base = pedestrianGeometry();
   for (const [name, attr] of Object.entries(base.attributes)) geo.setAttribute(name, attr);
   const iA = new Float32Array(PED_MAX * 4);
   const iB = new Float32Array(PED_MAX * 4);
   const iP = new Float32Array(PED_MAX * 4);
+  const iX = new Float32Array(PED_MAX * 4);
   const iColor = new Float32Array(PED_MAX * 3);
   const iUmb = new Float32Array(PED_MAX * 3);
   const attrs = {
     iA: new THREE.InstancedBufferAttribute(iA, 4),
     iB: new THREE.InstancedBufferAttribute(iB, 4),
     iP: new THREE.InstancedBufferAttribute(iP, 4),
+    iX: new THREE.InstancedBufferAttribute(iX, 4),
     iColor: new THREE.InstancedBufferAttribute(iColor, 3),
     iUmb: new THREE.InstancedBufferAttribute(iUmb, 3),
   };
@@ -198,10 +217,12 @@ export function buildPedestrians(shared: NeonUniforms, L: Pick<Layout, 'roads'>)
     const ids = index.near(x, z, RADIUS, cap);
     ids.forEach((id, i) => {
       const w = walkers[id];
-      if (!w) return;
-      iA.set([w.a[0], w.a[1], w.a[2], w.kind === WAIT ? 1 : 0], i * 4);
+      const plan = plans[id];
+      if (!w || !plan) return;
+      iA.set([w.a[0], w.a[1], w.a[2], w.kind], i * 4);
       iB.set([w.b[0], w.b[1], w.b[2], w.speed], i * 4);
       iP.set([w.phase, w.delay, w.act, (id % 97) / 97], i * 4);
+      iX.set([plan.period, plan.t0, plan.start, plan.speed], i * 4);
       color.setHex(w.color).toArray(iColor, i * 3);
       color.setHex(w.umbrella).toArray(iUmb, i * 3);
     });

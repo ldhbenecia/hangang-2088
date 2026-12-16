@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUT, districtAt } from '../src/city/layout';
+import {
+  LAYOUT,
+  deckHeightAt,
+  districtAt,
+  highwaySamples,
+  surfaceHeight,
+} from '../src/city/layout';
+import { crossingHalf } from '../src/buildings/roads';
+import { crossingTable, platoonCrossings, roadCrossings } from '../src/neon/crossing';
+import {
+  bridgePaths,
+  groundPaths,
+  highwayPath,
+  pathLoop,
+  vehicleStreams,
+  type Path,
+  type Vehicle,
+} from '../src/neon/lanes';
 import { PED_MAX, pedestrianGeometry } from '../src/neon/pedestrians';
-import { WAIT, WALK, WalkerIndex, crowdAt, planWalkers } from '../src/neon/walkers';
+import { carPosition } from '../src/neon/vehicleLod';
+import {
+  CROSS_MAX_MS,
+  WAIT,
+  WALK,
+  WalkerIndex,
+  crossingAt,
+  crossingPlan,
+  crowdAt,
+  planWalkers,
+} from '../src/neon/walkers';
 
 describe('보행자', () => {
   const walkers = planWalkers(LAYOUT);
@@ -70,5 +97,82 @@ describe('보행자', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe('보행자 횡단', () => {
+  const paths: Path[] = [
+    ...groundPaths(LAYOUT.roads, (x, z) => surfaceHeight(x, z)),
+    ...bridgePaths(LAYOUT.bridges, (x, z) => deckHeightAt(LAYOUT, x, z) ?? 0),
+    ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
+  ];
+  const streams = platoonCrossings(
+    paths,
+    vehicleStreams(paths, LAYOUT.highways),
+    roadCrossings(LAYOUT.roads, paths, crossingHalf),
+  );
+  const table = crossingTable(streams.paths, streams.vehicles);
+  const walkers = planWalkers(LAYOUT);
+  const waits = walkers.filter((w) => w.kind === WAIT);
+  const plans = waits.map((w) => crossingPlan(w, table(w.road, w.s), w.delay / 6.28));
+  const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
+
+  it('대기 보행자 대부분이 건너고, 걷지 않는 보행자는 그대로 선다', () => {
+    const crossing = plans.filter((p) => p.period > 0).length;
+    expect(crossing / waits.length).toBeGreaterThan(0.8);
+    for (const p of plans) expect(p.speed).toBeLessThanOrEqual(CROSS_MAX_MS);
+    const walk = walkers.find((w) => w.kind === WALK);
+    if (!walk) throw new Error('인도 보행자 없음');
+    expect(crossingPlan(walk, { period: 30, open: [0, 20] }, 0.5).period).toBe(0);
+  });
+
+  it('주기마다 한 번 건너고 다음 주기에 되돌아온다', () => {
+    const w = waits[0];
+    if (!w) throw new Error('대기 보행자 없음');
+    const plan = { period: 40, t0: 5, start: 2, speed: 1 };
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);
+    expect(crossingAt(w, plan, 6)).toBe(0);
+    expect(crossingAt(w, plan, 7 + len)).toBeCloseTo(1);
+    expect(crossingAt(w, plan, 44)).toBeCloseTo(1);
+    expect(crossingAt(w, plan, 47 + len)).toBeCloseTo(0);
+  });
+
+  it('차도 위에 있는 동안 그 도로의 차와 겹치지 않는다', () => {
+    const index = new Map(streams.paths.map((p, i) => [p.id, i]));
+    const byPath = new Map<number, Vehicle[]>();
+    for (const v of streams.vehicles) {
+      const g = byPath.get(v.path);
+      if (g) g.push(v);
+      else byPath.set(v.path, [v]);
+    }
+    let checked = 0;
+    waits.forEach((w, i) => {
+      const plan = plans[i];
+      const r = roads.get(w.road);
+      const pi = index.get(`road-${w.road}`);
+      if (!plan || plan.period <= 0 || !r || pi === undefined || i % 7 !== 0) return;
+      const path = streams.paths[pi] as Path;
+      const cars = byPath.get(pi) ?? [];
+      const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+      const dx = (r.b.x - r.a.x) / len;
+      const dz = (r.b.z - r.a.z) / len;
+      for (let t = 0; t < plan.period * 2; t += 0.25) {
+        const q = crossingAt(w, plan, t);
+        const x = w.a[0] + (w.b[0] - w.a[0]) * q;
+        const z = w.a[2] + (w.b[2] - w.a[2]) * q;
+        const lateral = Math.abs((x - r.a.x) * -dz + (z - r.a.z) * dx);
+        if (lateral > r.width / 2) continue;
+        const along = (x - r.a.x) * dx + (z - r.a.z) * dz;
+        for (const v of cars) {
+          const u = (v.u0 + v.speed * t) % 1;
+          if (u * pathLoop(path) > 1) continue; // 끝 뒤에 숨은 구간
+          const c = carPosition(v, path, t);
+          const s = (c.x - r.a.x) * dx + (c.z - r.a.z) * dz;
+          expect(Math.abs(s - along)).toBeGreaterThan(5.5);
+        }
+        checked++;
+      }
+    });
+    expect(checked).toBeGreaterThan(500);
   });
 });

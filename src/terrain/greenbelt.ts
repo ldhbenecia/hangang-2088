@@ -12,7 +12,7 @@ import {
   noise2,
   outsideMap,
 } from './shape';
-import { lakeDistance } from './lake';
+import { lakeDistance, lakeParks, type LakePark } from './lake';
 
 export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
@@ -142,6 +142,7 @@ export function treeSpots(
   radius: number,
   seed = 8801,
   lakes: readonly Lake[] = [],
+  parks: readonly LakePark[] = [],
 ): TreeSpot[] {
   const rng = createRng(seed);
   const out: TreeSpot[] = [];
@@ -156,6 +157,8 @@ export function treeSpots(
       if (Math.hypot(px, pz) > radius - 120) continue;
       if (sampleBelt(f, px, pz, 0) < 0.35 || sampleBelt(f, px, pz, 2) < 0.55) continue;
       if (lakes.some((l) => lakeDistance([l], px, pz) < l.shoreW + r)) continue; // 수관이 물과 산책로에 걸리지 않게
+      if (parks.some((p) => px > p.x0 - r && px < p.x1 + r && pz > p.z0 - r && pz < p.z1 + r))
+        continue; // 호수 공원에는 lakeside가 작은 나무를 심는다
       out.push({ x: px, z: pz, r, h, shade });
     }
   }
@@ -238,13 +241,16 @@ export interface GreenbeltData {
 
 // 레이아웃 워커에서 구워 넘긴다(메인 스레드 부팅 약 0.2 s 절약). 없으면 terrain이 직접 부른다
 export function buildGreenbeltData(
-  layout: Pick<Layout, 'buildings' | 'districts'> & Partial<Pick<Layout, 'lakes'>>,
+  layout: Pick<Layout, 'buildings' | 'districts'> &
+    Partial<Pick<Layout, 'lakes' | 'roads' | 'blocks'>>,
 ): GreenbeltData {
   const radius = groundRadius();
   const parks = layout.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
   const field = buildBeltField(layout.buildings, parks, radius);
   const height = groundHeightAt();
-  const spots = treeSpots(field, radius, undefined, layout.lakes);
+  const lakes = layout.lakes ?? [];
+  const lakeParkRects = lakeParks(lakes, layout.roads ?? [], layout.blocks ?? []);
+  const spots = treeSpots(field, radius, undefined, lakes, lakeParkRects);
   const trees = new Float32Array(spots.length * TREE_STRIDE);
   spots.forEach((t, i) =>
     trees.set([t.x, height(t.x, t.z), t.z, t.r, t.h, t.shade], i * TREE_STRIDE),

@@ -331,7 +331,12 @@ export function buildSidewalks(L: Layout): THREE.BufferGeometry {
     )
       continue;
     const walk = SIDEWALK[block.district];
-    if (walk === undefined || block.buildingIds.length === 0) continue;
+    if (walk === undefined) continue;
+    if (block.open) {
+      slab(B, block, { x0: -block.w / 2, x1: block.w / 2, z0: -block.d / 2, z1: block.d / 2 }); // 빈터는 통째로 포장하고 plazas.ts가 위를 채운다
+      continue;
+    }
+    if (block.buildingIds.length === 0) continue;
     const rect = paveRect(
       block,
       block.buildingIds.map((id) => L.buildings[id]).filter((b): b is BuildingSpec => !!b),

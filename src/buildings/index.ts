@@ -61,14 +61,15 @@ export function init(ctx: Ctx): CityModuleInstance {
   scene.add(group);
 
   const onStreet = streetTest(LAYOUT.roads);
-  const chunks = collectChunks(LAYOUT, chunkGrid(LAYOUT, CITY.chunkSize), onStreet);
+  const grid = chunkGrid(LAYOUT, CITY.chunkSize);
+  const chunks = collectChunks(LAYOUT, grid, onStreet);
   const ci = env.quality === 'ci'; // 부팅 때 고정, 중간에 바뀌지 않음
 
   const uniforms = createFacadeUniforms();
   const cycleMotion = reducedMotion() ? 0 : 1;
   const facade = createFacadeMaterial(uniforms, false);
   const facadeNear = ci ? facade : createFacadeMaterial(uniforms, true);
-  const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci);
+  const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci, grid);
   const detail = ci ? null : createFacadeDetail(ctx, uniforms);
   let skyworks: { dispose(): void } | null = null;
   let vendors: import('./streetVendors').StreetVendors | null = null;
@@ -92,7 +93,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     import('./skyworks')
       .then((m) => {
         if (disposed) return;
-        skyworks = m.createSkyworks(LAYOUT, group, facade);
+        skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined); // 없어도 도시는 그대로
