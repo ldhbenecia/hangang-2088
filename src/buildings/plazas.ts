@@ -2,7 +2,7 @@ import { NEON, TERRAIN_COLORS } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
 import { terrainHeight } from '../city/mountains';
 import type { Block, Layout } from '../city/types';
-import type { GeoBuilder, Style } from './builder';
+import { UNIT_CYL8, type GeoBuilder, type Style, type V3 } from './builder';
 import { PLAZA, PROP, ROAD } from './colors';
 import { seeded01 } from './params';
 import { SIDEWALK_H } from './roads';
@@ -288,42 +288,39 @@ function sunken(S: Site): void {
   }
 }
 
-// 미디어 광장: 바닥 격자 무늬, 가운데 발광 조형물, 볼라드와 벤치
+// 미디어 광장: 바닥 줄무늬, 가운데 발광 조형물, 볼라드와 벤치
 function media(S: Site): void {
   const { hw, hd, rng } = S;
   const tile = plain(PLAZA.tile, 0.4);
   const g = 6;
-  S.layer = 'far';
   const across = hw >= hd;
   const span = across ? hd : hw;
-  for (let v = -span + g / 2; v < span; v += g * 2)
-    // 먼 메시라 바둑판 대신 줄무늬, 줄마다 상자 하나
-    S.box(
-      across ? 0 : v,
-      across ? v : 0,
-      across ? 2 * hw - 0.6 : g - 0.3,
-      0.04,
-      across ? g - 0.3 : 2 * hd - 0.6,
-      tile,
-    );
   const hues = [NEON.neonMagenta.hex, NEON.neonCyan.hex, NEON.neonAmber.hex];
   const hex = hues[rng.int(0, 2)] ?? NEON.neonCyan.hex;
   const H = Math.min(16, 6 + Math.min(hw, hd) * 0.6);
   const form = rng.next();
   const alt = hues[(hues.indexOf(hex) + 2) % 3] ?? NEON.neonAmber.hex;
   const dark = plain(PLAZA.plinth, 0.4);
+  const ring = form >= 0.4 && form < 0.75;
+  S.layer = 'far';
+  if (!ring)
+    for (let v = -span + g / 2; v < span; v += g * 2)
+      // 먼 메시라 바둑판 대신 줄무늬, 줄마다 윗면 하나
+      flat(
+        S,
+        across ? 0 : v,
+        across ? v : 0,
+        across ? 2 * hw - 0.6 : g - 0.3,
+        across ? g - 0.3 : 2 * hd - 0.6,
+        tile,
+        0.04,
+      );
   if (form < 0.4) {
     S.box(0, 0, 3.4, 0.6, 3.4, dark);
     screen(S, 2.2, H, 0.6, hex, alt); // 테두리 있는 기둥 스크린
     S.box(0, 0, 2.6, 0.3, 2.6, dark, H + 0.6);
-  } else if (form < 0.75) {
-    const r = Math.min(H * 0.45, Math.min(hw, hd) * 0.8);
-    const n = 14;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      S.box(Math.cos(a) * r, 0, 1, 1, 1, glow(hex, 1.8), r + Math.sin(a) * r + 0.6); // 세운 빛 고리
-    }
-    S.box(0, 0, 0.6, 0.6, 0.6, dark);
+  } else if (ring) {
+    mediaRing(S, hex, alt);
   } else {
     S.box(0, 0, 1.6, 0.4, 1.6, dark);
     S.box(0, 0, 0.5, H * 0.7, 0.5, dark);
@@ -341,7 +338,7 @@ function media(S: Site): void {
     if (Math.min(hw, hd) > 7) bench(S, sx * (hw * 0.55), sz * (hd * 0.55), hw > hd);
   }
   if (Math.min(hw, hd) > 10) for (const s of [-1, 1]) plant(S, s * hw * 0.75, -s * hd * 0.7);
-  if (Math.min(hw, hd) > 6)
+  if (Math.min(hw, hd) > 6 && !ring)
     for (const s of [-1, 1]) {
       bench(S, s * 4, 0, false); // 조형물을 보는 벤치
       bench(S, 0, s * 4, true);
@@ -353,6 +350,135 @@ function media(S: Site): void {
       const v = s * (span - 1.5);
       plant(S, across ? u : v, across ? v : u); // 긴 변 따라 보호대 있는 가로수
     }
+}
+
+// 로컬 사각형 윗면 하나(먼 칸 메시 정점 예산 때문에 상자 대신)
+function flat(S: Site, lx: number, lz: number, w: number, d: number, st: Style, dy: number): void {
+  if (S.layer !== S.mode) return;
+  const c = [
+    [-w / 2, -d / 2],
+    [-w / 2, d / 2],
+    [w / 2, d / 2],
+    [w / 2, -d / 2],
+  ].map(([u = 0, v = 0]) => {
+    const p = S.at(lx + u, lz + v);
+    return [p.x, p.y + dy, p.z] as const;
+  });
+  face(S.g, c[0] as V3, c[1] as V3, c[2] as V3, c[3] as V3, [0, 1, 0], st);
+}
+
+// 법선 쪽에서 보아 앞면이 되게 감기를 맞춰 사각형을 낸다
+function face(g: GeoBuilder, a: V3, b: V3, c: V3, d: V3, n: V3, st: Style): void {
+  const ux = b[0] - a[0];
+  const uy = b[1] - a[1];
+  const uz = b[2] - a[2];
+  const vx = c[0] - a[0];
+  const vy = c[1] - a[1];
+  const vz = c[2] - a[2];
+  const dot = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2];
+  if (dot >= 0) g.quad(a, b, c, d, n, [a[0], b[0], c[0], d[0]], st);
+  else g.quad(a, d, c, b, n, [a[0], d[0], c[0], b[0]], st);
+}
+
+const RING_SLOTS = 24;
+const RING_GAPS = [0, 8, 16]; // 빈 칸: 광장 축 쪽 출입구 셋
+
+// 고리형 미디어 광장: 기둥 위에 뜬 원형 스크린 띠(끊김 세 곳), 띠를 따라가는 바닥 고리 포장, 가운데 분수대와 물줄기 빛
+function mediaRing(S: Site, hex: number, alt: number): void {
+  const { hw, hd, rng } = S;
+  const R = Math.min(Math.min(hw, hd) * 0.62, 14);
+  const h = 1 + R * 0.06; // m, 스크린 띠 높이
+  const y0 = 3.2 + R * 0.1; // m, 띠 아랫면
+  const frame = plain(PLAZA.plinth, 0.4);
+  const step = (Math.PI * 2) / RING_SLOTS;
+  const half = R * Math.sin(step / 2) + 0.03; // 이웃 칸과 틈 없이 맞물리는 반 길이
+  const P = (a: number, r: number, dy: number): V3 => {
+    const p = S.at(Math.cos(a) * r, Math.sin(a) * r);
+    return [p.x, p.y + dy, p.z];
+  };
+  const wall = (
+    a: number,
+    r: number,
+    t: number,
+    ya: number,
+    yb: number,
+    st: Style,
+    out: number,
+  ): void => {
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const L = (u: number, y: number): V3 => {
+      const p = S.at(c * r - sn * u, sn * r + c * u);
+      return [p.x, p.y + y, p.z];
+    };
+    const w = toWorldP(0, 0, S.b.rotY, c * out, sn * out);
+    face(S.g, L(-t, ya), L(t, ya), L(t, yb), L(-t, yb), [w.x, 0, w.z], st);
+  };
+  for (let k = 0; k < RING_SLOTS; k++) {
+    const a = (k + 0.5) * step;
+    const on = !RING_GAPS.includes(k);
+    const k1 = rng.next();
+    const k2 = rng.next();
+    if (!on) continue;
+    if (S.mode === 'near') {
+      wall(a, R - 0.2, half, y0, y0 + h, frame, -1); // 안쪽 면은 가까이서만 보인다
+      wall(a, R - 0.23, half - 0.12, y0 + 0.14, y0 + h - 0.14, glow(alt, 0.3), -1);
+      continue;
+    }
+    const st = glow(k1 < 0.5 ? hex : alt, k2 < 0.15 ? 0.2 : 0.4 + 0.35 * k2); // 꺼진 칸을 섞어 화면 내용처럼. 밤 밝기는 예전 빛 고리를 넘지 않게
+    wall(a, R + 0.2, half, y0, y0 + h, frame, 1);
+    wall(a, R + 0.23, half - 0.12, y0 + 0.14, y0 + h - 0.14, st, 1);
+    const q = [
+      P(a - step / 2, R - 0.2, y0 + h),
+      P(a - step / 2, R + 0.2, y0 + h),
+      P(a + step / 2, R + 0.2, y0 + h),
+      P(a + step / 2, R - 0.2, y0 + h),
+    ];
+    face(S.g, q[0] as V3, q[1] as V3, q[2] as V3, q[3] as V3, [0, 1, 0], frame);
+  }
+  const pave = plain(PLAZA.walk, 0.5);
+  for (const [r0, r1, layer] of [
+    [R - 1.1, R + 1.1, 'far'],
+    [R * 0.42, R * 0.42 + 0.8, 'near'],
+  ] as const)
+    for (let k = 0; k < 16 && S.mode === layer; k++) {
+      const a0 = (k / 16) * Math.PI * 2;
+      const a1 = ((k + 1) / 16) * Math.PI * 2;
+      face(
+        S.g,
+        P(a0, r0, 0.05),
+        P(a0, r1, 0.05),
+        P(a1, r1, 0.05),
+        P(a1, r0, 0.05),
+        [0, 1, 0],
+        pave,
+      ); // 띠를 따라가는 고리 포장
+    }
+  const basin = Math.max(1.2, R * 0.28);
+  if (S.layer === S.mode) {
+    const c = S.at(0, 0);
+    S.g.place(UNIT_CYL8, c.x, c.y, c.z, basin, 0.45, basin, S.b.rotY, plain(PLAZA.stone, 0.6));
+    S.g.place(
+      UNIT_CYL8,
+      c.x,
+      c.y + 0.4,
+      c.z,
+      basin - 0.35,
+      0.06,
+      basin - 0.35,
+      S.b.rotY,
+      plain(PLAZA.water, 0.1),
+    );
+  }
+  S.box(0, 0, 0.5, 0.4, 0.5, frame, 0.46);
+  S.box(0, 0, 0.16, 1.6 + R * 0.08, 0.16, glow(NEON.neonCyan.hex, 0.6), 0.86); // 분수 물줄기 빛
+  S.layer = 'near';
+  for (let k = 0; k < RING_SLOTS && S.mode === 'near'; k += 4) {
+    const a = (k + 2) * step;
+    const p = S.at(Math.cos(a) * R, Math.sin(a) * R);
+    S.g.box(p.x, p.y, p.z, 0.3, y0, 0.3, S.b.rotY - a, frame); // 띠를 받치는 기둥
+  }
+  S.layer = 'far';
 }
 
 // 미디어 스크린: 어두운 몸체와 테두리, 네 면에 칸으로 나뉜 발광 패널. 한 줄은 면 전체를 잇는 흰 띠(티커)
