@@ -1,15 +1,8 @@
 import * as THREE from 'three';
-import { LAYOUT, buildingTop, surfaceHeight, type Vec3 } from '../city/layout';
+import { LAYOUT, surfaceHeight, type Vec3 } from '../city/layout';
 import type { Ctx } from '../core/types';
 import { track } from './track';
-import {
-  WALL_MARGIN,
-  cameraFloor,
-  frameBuildingClear,
-  pick,
-  resolveCollision,
-  targetFloor,
-} from './collision';
+import { frameBuildingClear, pick, targetFloor } from './collision';
 import type { Hud, RigMode } from './hud';
 import { reducedMotion } from '../core/reducedMotion';
 import { clamp } from '../city/math';
@@ -22,16 +15,19 @@ import {
   type Flight,
   type Pose,
 } from './motion';
-import {
-  DEFAULT_PRESET,
-  districtViewById,
-  landmarkViewById,
-  rigPreset,
-  rigPresets,
-} from './presets';
+import { DEFAULT_PRESET, districtViewById, landmarkViewById, rigPreset } from './presets';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraRing } from '../core/query';
 import type { RigCinematic } from './rigCinematic';
-import { MOVE_KEYS, isHudButton, isTyping, keyboardStep } from './rigKeys';
+import { createCameraClamp } from './rigClamp';
+import {
+  classifyRelease,
+  createTouchTracker,
+  NO_TAP,
+  type Press,
+  type TapMemory,
+} from './rigGesture';
+import { createRigGui } from './rigGui';
+import { MOVE_KEYS, isHudButton, isTyping, keyboardStep, keyCommand } from './rigKeys';
 import { createRigPicker, toV3 } from './rigPicker';
 import { createRigZoom } from './rigZoom';
 import { attachWheelZoom } from './rigWheel';
@@ -69,10 +65,6 @@ export interface RigOptions {
 const BASE_FOV = CAMERA_FOV;
 const IDLE_CINEMATIC_S = 90;
 const LOOK_SENSITIVITY = 0.0022; // 마우스 1 px당 rad
-const CLICK_PX = 4;
-const TAP_PX = 6;
-const TAP_MS = 250;
-const DOUBLE_TAP_MS = 320;
 const MIN_DISTANCE = CAMERA_LIMITS.minDistance;
 const _v = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
@@ -83,7 +75,6 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   // 모듈 평가 시점엔 레이아웃이 없을 수 있어 리그 생성 때 읽는다.
   const ring = cameraRing();
-  const skyClear = LAYOUT.buildings.reduce((m, b) => Math.max(m, buildingTop(b)), 0) + WALL_MARGIN;
   const { camera, controls, gui, renderer, env } = ctx;
   const { hud } = opts;
   const canvas = renderer.domElement;
@@ -122,11 +113,14 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     })
     .catch(() => undefined);
 
-  let flight: Flight | null = null;
-  let flightTime = 0;
-  let onLanded: (() => void) | null = null;
-  let flightBuilding: number | null = null; // 지금 비행이 고른 건물로 가는 것이면 그 id
-  let dolly = false; // 지금 비행이 부팅 돌리인인지
+  interface FlightRun {
+    plan: Flight;
+    time: number; // s
+    landed: (() => void) | null;
+    building: number | null; // 고른 건물로 가는 비행이면 그 id
+    dolly: boolean; // 부팅 돌리인인지
+  }
+  let run: FlightRun | null = null;
   const flightOut: Pose = { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
 
   let yaw = 0;
@@ -165,30 +159,33 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     };
     setPose(start);
     controls.update();
-    flight = planFlight(start, opts.initial, 0, 2.5);
-    flightTime = 0;
-    dolly = true;
+    run = {
+      plan: planFlight(start, opts.initial, 0, 2.5),
+      time: 0,
+      landed: null,
+      building: null,
+      dolly: true,
+    };
     setMode('flight');
   }
 
   const flyTo = (to: Pose, landed: (() => void) | null = null, lift = 60): void => {
     exitCinematic();
     if (mode === 'fly') exitFly();
-    flight = planFlight(currentPose(), to, lift);
-    flightTime = 0;
-    dolly = false;
-    onLanded = landed;
-    flightBuilding = null;
+    run = {
+      plan: planFlight(currentPose(), to, lift),
+      time: 0,
+      landed,
+      building: null,
+      dolly: false,
+    };
     vel.set(0, 0, 0);
     zoom.reset();
     setMode('flight');
   };
   const cancelFlight = (): void => {
     if (mode !== 'flight') return;
-    flight = null;
-    dolly = false;
-    onLanded = null;
-    flightBuilding = null;
+    run = null;
     setMode('orbit');
     controls.update();
   };
@@ -211,7 +208,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     flyTo(framing ?? frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () => {
       if (env.selectedBuilding === b.id) hud.showCard(b); // 비행 중 Esc로 선택을 풀었으면 열지 않는다
     });
-    flightBuilding = b.id;
+    if (run) run.building = b.id;
   };
 
   let presetKey: number | null = null;
@@ -318,34 +315,24 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     presetKey = null;
   };
 
-  interface Down {
+  interface Down extends Press {
     id: number;
-    x: number;
-    y: number;
-    at: number;
     button: number;
-    type: string;
     mode: RigMode; // 시네마틱/돌리인을 멈춘 누름은 피킹까지 하지 않도록 누른 시점 모드를 기억
     dolly: boolean;
     flyingTo: number | null;
-    resume: { flight: Flight; time: number; landed: (() => void) | null } | null;
-    multi: boolean; // 두 손가락 이상이 닿은 제스처는 탭으로 보지 않는다
+    resume: FlightRun | null;
   }
   let down: Down | null = null;
-  const touchIds = new Set<number>();
-  let multiTouch = false;
-  let lastTap = { at: -1e9, x: 0, y: 0 };
+  const touches = createTouchTracker();
+  let lastTap: TapMemory = NO_TAP;
 
   const onPointerDown = (e: PointerEvent): void => {
     const startMode = mode;
-    const startDolly = dolly;
-    const flyingTo = mode === 'flight' ? flightBuilding : null;
-    if (e.pointerType === 'touch') {
-      touchIds.add(e.pointerId);
-      if (touchIds.size > 1) multiTouch = true;
-    }
-    const resume =
-      mode === 'flight' && flight ? { flight, time: flightTime, landed: onLanded } : null;
+    const startDolly = run?.dolly ?? false;
+    const flyingTo = mode === 'flight' ? (run?.building ?? null) : null;
+    const multi = touches.down(e.pointerId, e.pointerType);
+    const resume = mode === 'flight' && run ? { ...run } : null;
     // capture 단계라 OrbitControls보다 먼저 돈다: 시네마틱을 끄고 컨트롤을 켜야 이번 드래그가 먹힌다.
     markInput();
     cancelFlight();
@@ -361,7 +348,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       dolly: startDolly,
       flyingTo,
       resume,
-      multi: multiTouch,
+      multi,
     };
     canvas.focus({ preventScroll: true });
   };
@@ -370,44 +357,29 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       look(e.movementX, e.movementY);
     }
   };
-  const releaseTouch = (id: number): boolean => {
-    const multi = multiTouch;
-    touchIds.delete(id);
-    if (touchIds.size === 0) multiTouch = false;
-    return multi;
-  };
   const onPointerCancel = (e: PointerEvent): void => {
-    releaseTouch(e.pointerId);
+    touches.release(e.pointerId);
     if (down?.id === e.pointerId) down = null;
   };
   const onPointerUp = (e: PointerEvent): void => {
-    const multi = releaseTouch(e.pointerId);
+    const multi = touches.release(e.pointerId);
     const d = down;
     down = null;
     if (!d || d.id !== e.pointerId || d.button !== 0 || mode === 'fly') return;
     if (d.mode === 'cinematic' || d.dolly) return;
-    const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-    const now = performance.now();
-    if (d.type === 'touch' || d.type === 'pen') {
-      if (multi || d.multi) return;
-      if (moved >= TAP_PX || now - d.at >= TAP_MS) return;
-      const isDouble =
-        now - lastTap.at < DOUBLE_TAP_MS &&
-        Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
-      lastTap = isDouble ? { at: -1e9, x: 0, y: 0 } : { at: now, x: e.clientX, y: e.clientY };
+    const r = classifyRelease(d, e.clientX, e.clientY, performance.now(), multi, lastTap);
+    lastTap = r.last;
+    if (r.release === 'none') return;
+    if (r.release !== 'click') {
       const hit = picker.pickAt(e.clientX, e.clientY);
-      if (hit?.kind === 'building') select(hit.id, isDouble);
+      if (hit?.kind === 'building') select(hit.id, r.release === 'doubleTap');
       else select(null);
       return;
     }
-    if (moved >= CLICK_PX) return;
     const hit = picker.pickAt(e.clientX, e.clientY);
     if (hit?.kind === 'building') {
       if (d.flyingTo === hit.id && d.resume) {
-        flight = d.resume.flight;
-        flightTime = d.resume.time;
-        onLanded = d.resume.landed;
-        flightBuilding = hit.id;
+        run = d.resume;
         setMode('flight');
         return;
       }
@@ -431,7 +403,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       null,
       0,
     );
-    if (flight) flight.duration = 0.8;
+    if (run) run.plan.duration = 0.8;
   };
 
   const zoomBy = (amount: number, clientX: number, clientY: number): void => {
@@ -480,30 +452,29 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       return;
     }
     if (e.repeat) return;
-    if (e.key === '?' || (code === 'Slash' && e.shiftKey)) {
-      hud.toggleHelp();
+    const cmd = keyCommand(code, e.key, e.shiftKey);
+    if (typeof cmd === 'number') {
+      goPreset(cmd);
       return;
     }
-    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code);
-    if (digit) {
-      goPreset(Number(digit[1]));
-      return;
-    }
-    switch (code) {
-      case 'KeyF':
+    switch (cmd) {
+      case 'help':
+        hud.toggleHelp();
+        break;
+      case 'fly':
         if (mode === 'fly') exitFly();
         else enterFly();
         break;
-      case 'KeyC':
+      case 'cinematic':
         if (!wasCinematic) enterCinematic();
         break;
-      case 'KeyR':
+      case 'home':
         goPreset(DEFAULT_PRESET);
         break;
-      case 'KeyH':
+      case 'hud':
         hud.toggle();
         break;
-      case 'Escape':
+      case 'escape':
         if (hud.helpOpen) hud.toggleHelp(false);
         else if (mode === 'fly') exitFly();
         else select(null);
@@ -549,68 +520,34 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     },
     zoomBy,
   );
-  window.addEventListener('keydown', onKeyDownCapture, { capture: true });
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', onBlur);
-  canvas.addEventListener('pointerdown', onPointerDown, { capture: true });
-  const hudRoot = document.getElementById('hud');
-  hudRoot?.addEventListener('pointerdown', touchIdle);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerCancel);
-  canvas.addEventListener('dblclick', onDblClick);
-  document.addEventListener('mousemove', onMouseMove);
-  document.addEventListener('pointerlockchange', onPointerLockChange);
-  const touchEvents = ['pointerdown', 'pointerup', 'pointercancel'] as const;
-  for (const t of touchEvents) touchRoot?.addEventListener(t, onTouchButton as EventListener);
+  // [대상, 이벤트, 처리기, 캡처]: 붙인 순서 그대로 dispose에서 뗀다
+  const listeners: [EventTarget | null, string, EventListener, boolean][] = [
+    [window, 'keydown', onKeyDownCapture, true],
+    [window, 'keydown', onKeyDown as EventListener, false],
+    [window, 'keyup', onKeyUp as EventListener, false],
+    [window, 'blur', onBlur, false],
+    [canvas, 'pointerdown', onPointerDown as EventListener, true],
+    [document.getElementById('hud'), 'pointerdown', touchIdle, false],
+    [canvas, 'pointermove', onPointerMove as EventListener, false],
+    [canvas, 'pointerup', onPointerUp as EventListener, false],
+    [canvas, 'pointercancel', onPointerCancel as EventListener, false],
+    [canvas, 'dblclick', onDblClick as EventListener, false],
+    [document, 'mousemove', onMouseMove as EventListener, false],
+    [document, 'pointerlockchange', onPointerLockChange, false],
+    [touchRoot, 'pointerdown', onTouchButton as EventListener, false],
+    [touchRoot, 'pointerup', onTouchButton as EventListener, false],
+    [touchRoot, 'pointercancel', onTouchButton as EventListener, false],
+  ];
+  for (const [t, type, fn, capture] of listeners) t?.addEventListener(type, fn, { capture });
   canvas.tabIndex = 0;
 
-  const camState = { cinematic: false, fly: false, preset: DEFAULT_PRESET };
-  const folder = gui.addFolder('Camera');
-  const cineCtrl = folder
-    .add(camState, 'cinematic')
-    .name('Cinematic [C]')
-    .onChange((v: boolean) => (v ? enterCinematic() : exitCinematic()));
-  const flyCtrl = folder
-    .add(camState, 'fly')
-    .name('Fly mode [F]')
-    .onChange((v: boolean) => (v ? enterFly() : exitFly()));
-  folder
-    .add(
-      camState,
-      'preset',
-      Object.fromEntries(rigPresets().map((p) => [`${p.key} ${p.name}`, p.key])),
-    )
-    .name('Preset [1-8]')
-    .onChange((k: number) => goPreset(k));
-  folder.close();
+  const rigGui = createRigGui(gui, {
+    cinematic: (on) => (on ? enterCinematic() : exitCinematic()),
+    fly: (on) => (on ? enterFly() : exitFly()),
+    preset: goPreset,
+  });
 
-  // 충돌 해석은 멱등이라 카메라가 그대로면 건너뛴다.
-  const resolvedAt = new THREE.Vector3(Infinity, Infinity, Infinity);
-  const clampCamera = (): void => {
-    const p = camera.position;
-    if (p.equals(resolvedAt)) return;
-    const r = Math.hypot(p.x, p.z);
-    if (r > ring) {
-      const k = (r - ring) / r;
-      const dx = p.x * k;
-      const dz = p.z * k;
-      p.x -= dx;
-      p.z -= dz;
-      if (mode !== 'cinematic' && mode !== 'flight') {
-        controls.target.x -= dx;
-        controls.target.z -= dz;
-      }
-    }
-    if (p.y <= skyClear) {
-      const fixed = resolveCollision(LAYOUT, p);
-      if (fixed) p.set(fixed.x, fixed.y, fixed.z);
-    }
-    const floor = cameraFloor(p.x, p.z);
-    if (p.y < floor) p.y = floor;
-    resolvedAt.copy(p);
-  };
+  const clampCamera = createCameraClamp(camera, controls.target, ring);
 
   const updateOrbit = (dt: number): void => {
     _fwd.copy(controls.target).sub(camera.position).setY(0);
@@ -638,22 +575,19 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   };
 
   const updateFlight = (dt: number): void => {
-    if (!flight) {
+    const r = run;
+    if (!r) {
       setMode('orbit');
       return;
     }
-    flightTime += dt;
-    flightPose(flight, Math.min(flightTime, flight.duration), flightOut);
+    r.time += dt;
+    flightPose(r.plan, Math.min(r.time, r.plan.duration), flightOut);
     setPose(flightOut);
-    if (flightTime >= flight.duration) {
-      flight = null;
-      dolly = false;
-      flightBuilding = null;
+    if (r.time >= r.plan.duration) {
+      run = null;
       setMode('orbit');
       controls.update();
-      const cb = onLanded;
-      onLanded = null;
-      cb?.();
+      r.landed?.();
     }
   };
 
@@ -687,7 +621,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
           if (cinematic) fovTarget = cinematic.step(dt, elapsed);
           break;
       }
-      clampCamera();
+      clampCamera(mode !== 'cinematic' && mode !== 'flight');
       if (mode === 'cinematic' && cinematic) camera.lookAt(cinematic.target);
       else if (mode === 'flight') camera.lookAt(controls.target);
       const df = fovTarget - camera.fov;
@@ -695,8 +629,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
         camera.fov += df * dampFactor(dt, 0.4);
         camera.updateProjectionMatrix();
       }
-      camState.cinematic = mode === 'cinematic';
-      camState.fly = mode === 'fly';
+      rigGui.sync(mode);
     },
     goPreset,
     goDistrict,
@@ -728,24 +661,9 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     dispose() {
       rigDisposed = true;
       detachWheel();
-      window.removeEventListener('keydown', onKeyDownCapture, { capture: true });
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-      canvas.removeEventListener('pointerdown', onPointerDown, { capture: true });
-      hudRoot?.removeEventListener('pointerdown', touchIdle);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerCancel);
-      canvas.removeEventListener('dblclick', onDblClick);
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('pointerlockchange', onPointerLockChange);
-      for (const t of touchEvents)
-        touchRoot?.removeEventListener(t, onTouchButton as EventListener);
+      for (const [t, type, fn, capture] of listeners) t?.removeEventListener(type, fn, { capture });
       if (document.pointerLockElement === canvas) document.exitPointerLock();
-      cineCtrl.destroy();
-      flyCtrl.destroy();
-      folder.destroy();
+      rigGui.dispose();
     },
   };
   return rig;
