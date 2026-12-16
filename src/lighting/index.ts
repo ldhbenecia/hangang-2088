@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   CLEAR_SKY_FILL_GAIN,
+  CLEAR_SKY_FILL_TINT,
   DAY_SKY_FILL,
   NIGHT_FILL_AMBIENT,
   paletteAt,
@@ -13,6 +14,7 @@ import { createEnvMaps } from './envMap';
 import { createSky } from './sky';
 import {
   advanceTime,
+  blendFillTint,
   dayFactorAt,
   lampsOnAt,
   fillColorAt,
@@ -72,6 +74,12 @@ export function init(ctx: Ctx): CityModuleInstance {
   const skyFill = new THREE.Color(0, 0, 0);
   const skyFillRgb: [number, number, number] = [0, 0, 0];
   const zenithRgb: [number, number, number] = [0, 0, 0];
+  const fillTint: [number, number, number] = [0, 0, 0];
+  const clearTint = new THREE.Color().setHex(CLEAR_SKY_FILL_TINT).toArray() as [
+    number,
+    number,
+    number,
+  ];
   env.skyFill = skyFill;
   let frame = 0;
   let pal: PaletteSample = paletteAt(env.timeOfDay, env.clear);
@@ -100,7 +108,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     env.skyColor.toArray(zenithRgb);
     fillColor.fromArray(fillColorAt(env.sunElevation, zenithRgb, NIGHT_FILL_AMBIENT, fillRgb));
     const skyFillMax = DAY_SKY_FILL * (1 + (CLEAR_SKY_FILL_GAIN - 1) * env.clear);
-    skyFill.fromArray(skyFillAt(env.sunElevation, zenithRgb, skyFillMax, skyFillRgb));
+    blendFillTint(zenithRgb, clearTint, env.clear, fillTint);
+    skyFill.fromArray(skyFillAt(env.sunElevation, fillTint, skyFillMax, skyFillRgb));
     env.neonGain = pal.neonGain;
     env.windowLitRatio = pal.windowLitRatio;
 
