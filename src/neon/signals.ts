@@ -22,7 +22,8 @@ const MERGE_GAP_M = 30; // 두 교차로 구역 사이가 이보다 좁으면 �
 const ACC = 1.8; // m/s²
 const DEC = 3;
 const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
-const PHASE_TRIES = 8;
+const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
+const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
 const SHOWN_SHARE = 0.68; // 신호 전 무리 배치에서 지상 차가 길 위에 보이던 몫(밤 불빛 양을 맞춘다)
 const LEN_MAX = Math.max(...CAR_MODELS.map((m) => (m.hulls[0] as CarModel['hulls'][number]).len));
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
@@ -133,6 +134,10 @@ class Leader {
   }
 }
 
+// 길 시작 앞 숨은 구간에서 서면 그 뒤 차로들이 같은 초록에 함께 풀려 한 덩어리가 된다
+const hiddenStops = (L: Leader): number =>
+  L.segs.filter((s) => s.v === 0 && s.a === 0 && s.x < 0).length;
+
 const restTime = (D: number, V: number): number => goTime(0, D, V);
 
 // 속도 v에서 V까지 가속한 뒤 등속으로 D를 가는 시간
@@ -173,6 +178,8 @@ function meet(r: Road, o: Road): [t: number, u: number] | undefined {
 const lenOf = (r: Road): number => Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
 const pedNeed = (r: Road): number => (r.width + 3.2) / PED_MS + 2;
 
+const T_INSET_M = 10; // 길 끝이 상대 차도 가장자리에서 이보다 깊이 들어오면 T자 교차로 본다(얕으면 끝에서 사라지는 차라 둔다)
+
 interface Meet {
   r: Road;
   o: Road;
@@ -181,11 +188,12 @@ interface Meet {
   hr: number;
   ho: number;
   sin: number;
+  tee: Road | undefined; // 끝이 상대 차도 안 깊이 들어와 멈춘 길
 }
 
 function findMeets(live: readonly Road[]): Meet[] {
   const box = live.map((r) => {
-    const pad = 0.03 * lenOf(r); // t, u의 ±0.02 여유를 덮는다
+    const pad = Math.max(0.03 * lenOf(r), r.width / 2); // t, u 여유(T자 포함)를 덮는다
     return [
       Math.min(r.a.x, r.b.x) - pad,
       Math.max(r.a.x, r.b.x) + pad,
@@ -204,9 +212,14 @@ function findMeets(live: readonly Road[]): Meet[] {
       const tu = meet(r, o);
       if (!tu) continue;
       const [t, u] = tu;
-      if (t < -0.02 || t > 1.02 || u < -0.02 || u > 1.02) continue;
       const lr = lenOf(r);
       const lo = lenOf(o);
+      const tr = Math.max(0.02, (o.width / 2 - T_INSET_M) / lr);
+      const to = Math.max(0.02, (r.width / 2 - T_INSET_M) / lo);
+      if (t < -tr || t > 1 + tr || u < -to || u > 1 + to) continue;
+      const tee = t < -0.02 || t > 1.02 ? r : u < -0.02 || u > 1.02 ? o : undefined;
+      const sin =
+        Math.abs((r.b.x - r.a.x) * (o.b.z - o.a.z) - (r.b.z - r.a.z) * (o.b.x - o.a.x)) / (lr * lo);
       meets.push({
         r,
         o,
@@ -214,9 +227,8 @@ function findMeets(live: readonly Road[]): Meet[] {
         so: u * lo,
         hr: crossingHalf(r, o) + ZONE_PAD_M,
         ho: crossingHalf(o, r) + ZONE_PAD_M,
-        sin:
-          Math.abs((r.b.x - r.a.x) * (o.b.z - o.a.z) - (r.b.z - r.a.z) * (o.b.x - o.a.x)) /
-          (lr * lo),
+        sin,
+        tee,
       });
     }
   }
@@ -511,10 +523,14 @@ export interface TrafficPlan {
 const SHALLOW_SIN = 0.45;
 const ZONE_MAX_M = 150;
 
-// 비스듬히 만나는 두 길은 차도와 횡단보도 사이가 길어 한 신호 단계에 지나갈 수 없다: 좁은(같으면 짧은) 길의 차를 뺀다
+// 비스듬히 만나는 두 길은 차도와 횡단보도 사이가 길어 한 신호 단계에 지나갈 수 없다: 좁은(같으면 짧은) 길의 차를 뺀다. 상대 차도 안에서 끝나는 T자 길도 뺀다
 function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
-  for (const { r, o, hr, ho, sin } of findMeets(roads.filter((q) => pathOf.has(q.id)))) {
+  for (const { r, o, hr, ho, sin, tee } of findMeets(roads.filter((q) => pathOf.has(q.id)))) {
     if (!pathOf.has(r.id) || !pathOf.has(o.id)) continue;
+    if (tee) {
+      pathOf.delete(tee.id); // 차가 상대 차도 안에 비스듬히 줄을 선다. 신호로 묶으면 이웃 교차로가 합쳐져 초록이 모자란다
+      continue;
+    }
     if (sin >= SHALLOW_SIN && Math.max(hr, ho) <= ZONE_MAX_M / 2) continue;
     const loser = r.width !== o.width ? (r.width < o.width ? r : o) : lenOf(r) < lenOf(o) ? r : o;
     pathOf.delete(loser.id);
@@ -616,17 +632,19 @@ function* planSteps(
     for (const dir of [1, -1] as const) {
       const lanes = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
-      const tries = Math.max(3, Math.ceil(PHASE_TRIES / Math.max(1, lanes.length)));
-      // 차로마다 자기 궤적: 무리가 한 주기 안에 차로별로 흩어져 들어온다
+      // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
       lanes.forEach((lane, li) => {
+        const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
         const pick = (from: number, stride = 1): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;
           for (let n = from; n >= 1 && !best; n = n > 4 ? Math.floor(n * 0.75) : n - 1)
-            for (let k = 0; k < tries; k++) {
-              const phase = ((li + k / tries) * CYCLE_S) / lanes.length;
-              const b = build(tz, phase, n, V, p.length, stride);
-              const score = b ? b.leader.stops() * 1000 + b.P : Infinity;
+            for (let k = 0; k < PHASE_TRIES; k++) {
+              const off = k / PHASE_TRIES;
+              const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride);
+              if (!b) continue;
+              const near = Math.min(off, 1 - off) * CYCLE_S;
+              const score = b.leader.stops() * 1000 + hiddenStops(b.leader) * 600 + near * 4 + b.P;
               if (score < bestScore) {
                 best = b;
                 bestScore = score;
@@ -634,7 +652,11 @@ function* planSteps(
             }
           return best;
         };
-        let best = pick(nWant);
+        const nLane = Math.max(
+          1,
+          Math.round(nWant * (0.6 + 0.4 * ((li * 0.618 + (dir < 0 ? 0.31 : 0)) % 1))),
+        );
+        let best = pick(nLane);
         const want = perLane * SHOWN_SHARE;
         const shown = (b: Built): number =>
           (b.n * (b.leader.tin(p.length) - b.leader.tin(0))) / (CYCLE_S * b.stride); // 길 위에 보이는 차 수(평균)

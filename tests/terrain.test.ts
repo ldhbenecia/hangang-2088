@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PeakForm, Ridge } from '../src/city/types';
 import { describe, expect, it } from 'vitest';
+import { createRidges } from '../src/terrain/ridges';
 import {
   CITY,
   EMBANK_SLOPE as LAYOUT_EMBANK_SLOPE,
@@ -716,3 +717,16 @@ describe('mountainSplit', () => {
 function nearLake(x: number, z: number): boolean {
   return LAYOUT.lakes.some((l) => lakeDistance([l], x, z) < l.shoreW + 4);
 }
+
+describe('ridge rings', () => {
+  it('reach far below baseY so a high camera never sees the sky under a far ring', () => {
+    const r = createRidges(LAYOUT.ridges);
+    const rings = r.group.getObjectByName('ridge-rings') as THREE.Mesh;
+    const pos = rings.geometry.getAttribute('position');
+    let low = Infinity;
+    for (let i = 0; i < pos.count; i++) low = Math.min(low, pos.getY(i));
+    const base = Math.min(...LAYOUT.ridges.map((q) => q.baseY));
+    expect(low).toBeLessThan(base - 1000);
+    r.dispose();
+  });
+});

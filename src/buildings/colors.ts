@@ -109,6 +109,7 @@ export const FACADE_DAY = {
   glassDay: [0.045, 0.055, 0.065],
   concreteGain: 0.7,
   metalGain: 0.25,
+  groundBounce: 1.5, // 아래를 보는 면이 받는 지면 반사광(하늘 채움 배율). 밤에는 하늘 채움이 0이라 꺼진다
 } as const;
 
 export const NIGHT_FILL = {
