@@ -9,7 +9,7 @@ const TARGET_KB = 350;
 const LIMIT_KB = 400;
 const FIRST_LOAD_TARGET_KB = 365; // 첫 화면 전에 받는 JS(초기 + 부팅 병렬). 넘으면 경고만
 // 워커(약 54 KB)는 three-lite 별칭이 깨져도 약 8 KB만 커져 크기 상한으로는 못 가른다.
-const WORKER_LIMIT_KB = 68; // 광화문광장 배치(#311)로 66을 넘어 관리자 결정으로 올림
+const WORKER_LIMIT_KB = 80; // 관리자 결정(2026-12-16): 구역 배치 데이터가 늘어 80으로 올림
 // 정적 참조는 없지만 부팅 때 바로 받아 init 전에 기다리는 청크(src/core/prebuilt.ts provideBootChunk, main.ts의 infra)
 const BOOT_CHUNKS = ['neonCore', 'infra'];
 const THREE_CORE_MARKER = '__THREE__'; // three 진입 모듈(Three.Core.js)에만 있고 트리 셰이킹에도 남는 표식
