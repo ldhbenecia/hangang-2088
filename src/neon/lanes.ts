@@ -239,6 +239,7 @@ const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
 };
 
 export const GROUND_CAP = 1200; // ART_DIRECTION 6.2
+const MIN_HEADWAY_M = 14; // 버스 길이 11 + 여유
 
 export function vehicleStreams(
   paths: readonly Path[],
@@ -288,10 +289,13 @@ export function vehicleStreams(
       const [amin, amax] = p.altitude ?? [80, 260];
       const lift = p.kind === 'flying' ? rng.range(amin, amax) - (p.points[0]?.y ?? 0) : 0;
       const lane = p.kind === 'flying' ? rng.range(-6, 6) : slot.lane;
+      const spacing = (p.length * pathLoop(p)) / Math.max(count, 1); // m, 같은 차로 차 사이 평균
+      const jitter =
+        p.kind === 'flying' ? 1 : Math.max(0, Math.min(1, (1 - MIN_HEADWAY_M / spacing) / 0.6)); // 같은 차로의 앞뒤 차가 겹치지 않게 흔들림을 줄인다
       for (let k = 0; k < count; k++) {
         out.push({
           path: pi,
-          u0: (base + (k + rng.range(-0.3, 0.3)) / count + 1) % 1,
+          u0: (base + (k + rng.range(-0.3, 0.3) * jitter) / count + 1) % 1,
           speed,
           dir: slot.dir,
           lane,
