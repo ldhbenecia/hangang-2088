@@ -82,6 +82,10 @@ export const PROP = {
   exoSteel: 0x3a4046,
   duct: 0x2a2e30,
   liftShaft: 0x123a40,
+  serverWall: 0x2c3134,
+  serverRoof: 0x6c7274, // 조감에서 녹슨 영등포, 검은 업무지구와 갈리는 흰 지붕
+  serverFan: 0x1a1d1f,
+  transformer: 0x4a5250,
 } as const;
 
 export const PLAZA = {
