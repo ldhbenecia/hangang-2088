@@ -4,6 +4,7 @@ import { EXTENT_X, EXTENT_Z, RIVER_CLEARANCE } from './constants';
 import { highwaySamples, makeBridges, makeHighways } from './highways';
 import { ISLANDS, MOUNTAINS, RIVER, SAETGANG, riverWidthAt } from './river';
 import { palacePonds, palaceWalls } from './palace';
+import { plazaRoadKeepout } from './plaza';
 import { GridHash, segmentBounds } from './spatial';
 import type {
   Block,
@@ -95,7 +96,7 @@ export function generateLayout(seed = 2077): Layout {
   const namedRoads = makeNamedRoads(bridges);
   const sites = landmarkSites(namedRoads, highways, bridges);
   const keepout = splitLakeKeepout(sites);
-  const roads = buildRoads(seed, bridges, namedRoads, keepout);
+  const roads = buildRoads(seed, bridges, namedRoads, [...keepout, plazaRoadKeepout()]);
 
   const obstacles = new Obstacles();
   for (const r of roads) obstacles.add(r.a, r.b, r.width / 2 + 0.5);

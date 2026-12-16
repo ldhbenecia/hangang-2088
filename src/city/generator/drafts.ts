@@ -159,7 +159,21 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
       ...(def.corp ? { corp: def.corp } : {}),
     });
   }
-  const lots = zoneLots.filter((l) => !l.landmark);
+  zoneLots.forEach((lot, i) => {
+    if (!lot.plazaWall) return;
+    // 난수를 쓰지 않아 종로의 다른 필지 높이가 그대로다. 궁(6~18 m)보다 높지만 광장을 누르지 않는 중층
+    drafts.push({
+      lot,
+      archetype: 'lowOffice',
+      w: lot.obb.hw * 2 - 1,
+      d: lot.obb.hd * 2 - 1,
+      h: [26, 32, 34, 30][i % 4] as number,
+      ox: 0,
+      oz: 0,
+      jitter: 0,
+    });
+  });
+  const lots = zoneLots.filter((l) => !l.landmark && !l.plazaWall);
   const H = zone.heights;
   const jitterable =
     zone.kind === 'sangga' ||

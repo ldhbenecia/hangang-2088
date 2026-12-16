@@ -117,6 +117,7 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
       x: px + (ax * k * ROW_W) / 2,
       z: pz + (az * k * ROW_W) / 2,
     }));
+    if (!VENDOR_ZONES.has(zoneAt(px, pz).id)) continue; // 구역 경계의 슬롯에서 줄이 옆 구역으로 넘어가지 않게
     if (!ends.every((q) => offRoads(q.x, q.z, ROW_D / 2))) continue;
     // 긴 줄은 회전한 사각형의 AABB와 원 세 개로 본다(정사각 반경이면 뒤 건물에 걸린다)
     const hx = (Math.abs(ax) * ROW_W + Math.abs(nx) * ROW_D) / 2;

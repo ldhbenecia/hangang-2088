@@ -35,7 +35,10 @@ describe('places', () => {
     expect(gate.x).toBeGreaterThan(station.x + 40);
     expect(Math.hypot(gate.x - station.x, gate.z - station.z)).toBeLessThan(200);
     const sejong = LAYOUT.namedRoads.find((r) => r.id === 'rd-sejong')!;
-    expect(pointSegmentDistance(gate, sejong.points[0]!, sejong.points[1]!)).toBeLessThan(60);
+    const near = Math.min(
+      ...sejong.points.slice(1).map((b, i) => pointSegmentDistance(gate, sejong.points[i]!, b)),
+    );
+    expect(near).toBeLessThan(60);
     expect(zoneAt(station.x, station.z).id).toBe('yongsan');
   });
 

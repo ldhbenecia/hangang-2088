@@ -9,6 +9,7 @@ import { type Lot, LotBook } from './lotBook';
 import { SANGGA_ALLEY, lotGrid, bestLotRect, fitBlockToLots } from './lotGrid';
 import {
   placeLandmarks,
+  plazaWalls,
   towerField,
   bankRows,
   palaceHalls,
@@ -90,6 +91,7 @@ export function buildLots(
 ): LotsResult {
   const book = new LotBook(obstacles, [...sites.values()]);
   placeLandmarks(book, sites);
+  plazaWalls(book);
   for (const zone of ZONES) {
     if (!hasGrid(zone)) continue;
     const rng = zoneRng(seed, `lots:${zone.id}`);
