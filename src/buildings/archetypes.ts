@@ -43,7 +43,7 @@ import { type Targets, type Bld, type StreetTest, ALL_SIDES, tierStacks, discard
 import { roleOf, faceStyle, shell, lowBox } from './facade';
 import { spire, bracing, cantilever, skybridge, fins, roofMechanical, helipad } from './towerProps';
 import { sanggaProps, storefront, apartment, hillHouse } from './lowRise';
-import { warehouseProps, warehouseRoof } from './industrial';
+import { skeletonFrame, warehouseProps, warehouseRoof } from './industrial';
 import { serverBands, serverRoof } from './datacenter';
 import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
 import { formSpec, futureKind } from './futureForm';
@@ -100,6 +100,8 @@ function facadeHex(spec: BuildingSpec, rng: Rng): number {
     case 'sangga':
       return mixHex(MATERIAL.facadeDark, rng.pick(FACADE_TINT.sangga), 0.4 + 0.6 * t);
     case 'warehouse':
+      if (spec.district === 'industrial')
+        return mixHex(rng.pick(PROP.rust), PROP.rustShade, 0.2 + 0.3 * t); // 녹슨 골함석
       return mixHex(MATERIAL.facadeLight, rng.pick(FACADE_TINT.warehouse), 0.5 * t + 0.3);
     case 'brickWarehouse':
       return mixHex(rng.pick(SEOUL_COLORS.brick), 0x2a1a16, 0.15 * t);
@@ -177,6 +179,7 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     [T.l1, 1],
   ];
   if (spec.archetype === 'hillHouse') return hillHouse(b, T);
+  if (spec.archetype === 'skeleton') return skeletonFrame(b, T);
   if (b.inL2) levels.push([T.l2, 2]);
   else if (!discards(T.l2)) {
     lowBox(b, T.l2);

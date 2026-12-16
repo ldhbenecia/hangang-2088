@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { LAYOUT } from '../src/city/layout';
+import {
+  INCHEON_BRIDGE,
+  METRO_CLUSTERS,
+  buildMetroArrays,
+  metroTriangles,
+  planMetro,
+  signRuns,
+} from '../src/terrain/metroPlan';
+import { ridgeProfile } from '../src/terrain/shape';
+
+const ridge = (id: string) => {
+  const r = LAYOUT.ridges.find((q) => q.id === id);
+  if (!r) throw new Error(id);
+  return r;
+};
+
+describe('수도권 원경', () => {
+  const plan = planMetro(LAYOUT.ridges);
+  const near = ridge('ridge-near');
+  const mid = ridge('ridge-mid');
+
+  it('같은 시드는 같은 원경을 낸다', () => {
+    expect(planMetro(LAYOUT.ridges)).toEqual(plan);
+  });
+
+  it('모든 동이 near와 mid 능선 사이에 서고 near 능선 위로 솟는다', () => {
+    const towers = METRO_CLUSTERS.reduce((n, c) => n + c.count, 0);
+    expect(plan.boxes.length).toBe(towers + 4);
+    for (const b of plan.boxes) {
+      const r = Math.hypot(b.x, b.z);
+      expect(r).toBeGreaterThan(near.radius + 50);
+      expect(r).toBeLessThan(mid.radius - 50);
+      const hidden = (ridgeProfile(near, Math.atan2(b.z, b.x)) * r) / near.radius;
+      expect(b.h).toBeGreaterThan(hidden + 19);
+    }
+  });
+
+  it('삼각형 3만 개 안', () => {
+    expect(metroTriangles(plan)).toBeLessThanOrEqual(30_000);
+    const a = buildMetroArrays(plan);
+    expect(a.index.length / 3).toBe(metroTriangles(plan));
+    const nv = a.position.length / 3;
+    expect(a.metro.length).toBe(nv * 3);
+    expect(Math.max(...a.index)).toBe(nv - 1);
+    expect(a.position.every(Number.isFinite)).toBe(true);
+  });
+
+  it('판교 옥상 글자는 도심에서 왼쪽에서 오른쪽으로 읽힌다', () => {
+    expect(signRuns('K').length).toBe(13);
+    const pangyo = METRO_CLUSTERS.find((c) => c.name === 'pangyo');
+    const runs = signRuns('KAKAO').length + signRuns('NAVER').length;
+    expect(pangyo?.sign).toEqual(['KAKAO', 'NAVER']);
+    const signs = plan.glyphs.slice(0, runs);
+    const first = signs[0];
+    const kakaoEnd = signs[signRuns('KAKAO').length - 1];
+    if (!first || !kakaoEnd) throw new Error('no glyphs');
+    const r = Math.hypot(first.x, first.z);
+    const right = (g: { x: number; z: number }): number => (-first.z * g.x + first.x * g.z) / r;
+    expect(right(kakaoEnd)).toBeGreaterThan(right(first));
+  });
+
+  it('인천대교 주탑마다 조명선과 경고등이 있다', () => {
+    const lights = plan.glyphs.filter((g) => g.fog === INCHEON_BRIDGE.fog);
+    expect(lights.length).toBe(8);
+  });
+});

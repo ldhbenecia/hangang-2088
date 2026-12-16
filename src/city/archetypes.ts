@@ -30,6 +30,7 @@ export const FLOOR_H: Record<Archetype, [number, number]> = {
   palaceHall: [6, 6],
   brickWarehouse: [4.5, 5],
   showroomBox: [5, 6],
+  skeleton: [3.8, 5],
   serverBlock: [4.5, 6],
 };
 
@@ -208,6 +209,8 @@ export function computeTiers(m: Massing, rng: Rng, district: string): TierResult
         spireH: 0,
       };
     }
+    case 'skeleton':
+      return { tiers: box(), spireH: rng.range(18, 26) }; // 첨탑 자리에 멈춘 크레인
     case 'officeSlab':
       return rng.chance(0.3)
         ? { tiers: box('chamfer', Math.min(2, m.w / 4, m.d / 4)), spireH: 0 }
@@ -279,7 +282,7 @@ export function aptComplexName(zoneId: string, zoneName: string, n: number): str
   return `${place}${APT_BRANDS[h % APT_BRANDS.length]} ${n}단지`;
 }
 
-const LOGISTICS = ['CJ대한통운', '한진', '롯데글로벌로지스', '쿠팡'] as const;
+const WORKSHOP_SUFFIX = ['철공소', '금속', '정밀', '공업사', '기계', '철강'];
 const OLDTOWN_SUFFIX = ['빌딩', '회관', '상사', '인쇄소', '귀금속', '악기상가'];
 const NIGHTLIFE_SUFFIX = ['라운지', '클럽', '포차', '라이브홀', '빌딩'];
 const BRICK_SUFFIX = [' 공방', ' 로스터리', ' 스튜디오', '제화', ' 창고'];
@@ -313,10 +316,10 @@ export function fictionalName(
       return `${stem}${rng.pick(SHOWROOM_SUFFIX)}`;
     case 'palaceHall':
       return `${stem}전`;
-    case 'warehouse': {
-      const n = rng.int(1, 40); // 난수는 예전처럼 한 번만 쓴다: 회사도 이 번호로 고른다
-      return `${LOGISTICS[n % LOGISTICS.length]} 제${n}창고`;
-    }
+    case 'warehouse':
+      return `${stem}${rng.pick(WORKSHOP_SUFFIX)}`;
+    case 'skeleton':
+      return `${place} ${rng.int(1, 9)}구역 미완공 타워`;
     case 'pavilion':
       return `${stem} 강변 매점`;
     case 'serverBlock':

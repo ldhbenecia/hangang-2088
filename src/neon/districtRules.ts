@@ -119,6 +119,7 @@ const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['guro', { tubes: false, vtext: false, holos: false, shopScale: 0.15 }], // 서버 블록의 빛은 buildings의 상태등 띠
   ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
   ['dongjak', QUIET_SANGGA],
+  ['yeongdeungpo', { shopScale: 0.35, vtext: false }], // 문 닫은 철공소 거리
   ['seodaemun', QUIET_SANGGA],
   ['seongbuk', QUIET_SANGGA],
   ['dongdaemun-gu', QUIET_SANGGA],

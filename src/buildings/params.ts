@@ -49,6 +49,7 @@ const BASE_ARCHETYPES = [
   'palaceHall',
   'brickWarehouse',
   'showroomBox',
+  'skeleton',
   'serverBlock',
 ] as const;
 
@@ -101,6 +102,7 @@ export function windowStyle(
     case 'pavilion':
     case 'palaceHall':
     case 'showroomBox':
+    case 'skeleton':
     case 'serverBlock':
       return { type: FACADE.plain, cellW: 3, winW: 0, winH: 0 };
     case 'lowOffice':

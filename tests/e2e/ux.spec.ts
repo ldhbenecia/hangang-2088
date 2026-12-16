@@ -193,6 +193,21 @@ test.describe('city controls', () => {
     await waitForCity(page);
   });
 
+  test('time bar weather button cycles and stays in sync with the panel', async ({ page }) => {
+    const quick = page.locator('#tl-weather');
+    await expect(quick).toBeVisible();
+    await expect(quick).toHaveAttribute('data-state', 'overcast');
+    await quick.click();
+    await expect(quick).toHaveAttribute('data-state', 'rain');
+    await quick.click();
+    await expect(quick).toHaveAttribute('data-state', 'clear');
+    await expect(quick).toHaveAttribute('aria-label', /맑음/);
+    await page.locator('#panel-toggle').click();
+    await expect(page.locator('[data-weather="clear"]')).toHaveAttribute('aria-checked', 'true');
+    await page.locator('[data-weather="overcast"]').click();
+    await expect(quick).toHaveAttribute('data-state', 'overcast');
+  });
+
   test('panel opens from the top-right button and closes with Esc', async ({ page }) => {
     const toggle = page.locator('#panel-toggle');
     await expect(page.locator('#panel')).toBeHidden();
