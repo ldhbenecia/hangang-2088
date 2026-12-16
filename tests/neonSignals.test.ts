@@ -23,7 +23,7 @@ import {
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS } from '../src/neon/vehicleModels';
-import { HEAD_H, signalHeads, signalPoles } from '../src/neon/trafficLights';
+import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
@@ -370,5 +370,15 @@ describe('신호등', () => {
       expect(Math.hypot(tip.x - h.x, tip.z - h.z)).toBeLessThan(0.5);
       expect(tip.y).toBeGreaterThan(h.y);
     });
+  });
+
+  it('기둥은 카메라 가까운 등만 정해진 수까지 그린다', () => {
+    const poles = signalPoles(heads);
+    const h = heads[0] as (typeof heads)[number];
+    const near = nearPoles(heads, poles, h.x, h.z);
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.length).toBeLessThanOrEqual(NEAR_POLES * 2);
+    expect(near[0]).toBe(poles[0]);
+    expect(nearPoles(heads, poles, 1e6, 1e6)).toHaveLength(0);
   });
 });

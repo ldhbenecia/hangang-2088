@@ -298,6 +298,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (tracks) paths.push(...railPaths(tracks));
   const streams = vehicleStreams(paths, L.highways);
   let traffic: Traffic | null = null;
+  let polesNear: ((x: number, z: number) => void) | null = null;
+  const poleCam = new THREE.Vector3(Infinity, 0, 0);
+  const camNow = new THREE.Vector3();
   void import('./signals').then(async ({ planTrafficLater, crossingWindows }) => {
     const plan = await planTrafficLater(L.roads, paths, streams); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
     if (disposed) return;
@@ -305,11 +308,13 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(traffic.group);
     disposables.push(traffic);
     applyQuality(env.quality);
-    void import('./trafficLights').then(({ buildTrafficLights, signalHeads, signalPoles }) => {
+    void import('./trafficLights').then((tl) => {
       if (disposed) return;
-      const heads = signalHeads(plan, L.roads, roadSurfaceY);
-      const lamps = buildTrafficLights(shared, heads);
-      streetMeshes.addPoles(signalPoles(heads));
+      const heads = tl.signalHeads(plan, L.roads, roadSurfaceY);
+      const lamps = tl.buildTrafficLights(shared, heads);
+      const all = tl.signalPoles(heads);
+      const write = streetMeshes.extraPoles(tl.NEAR_POLES * 2);
+      polesNear = (x, z) => write(tl.nearPoles(heads, all, x, z));
       group.add(lamps);
       disposables.push(lamps.geometry, lamps.material as THREE.Material);
       publish();
@@ -415,6 +420,13 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
       traffic?.update(dt);
+      if (polesNear) {
+        ctx.camera.getWorldPosition(camNow);
+        if ((camNow.x - poleCam.x) ** 2 + (camNow.z - poleCam.z) ** 2 > 40 * 40) {
+          poleCam.copy(camNow); // 40 m 움직일 때마다 가까운 신호등 기둥을 다시 고른다
+          polesNear(camNow.x, camNow.z);
+        }
+      }
       peds?.update(ctx.camera.position, env);
       stationSigns?.update(ctx.camera.position, env.quality);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);

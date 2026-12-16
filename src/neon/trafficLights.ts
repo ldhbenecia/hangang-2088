@@ -62,6 +62,8 @@ export function signalHeads(
   return out;
 }
 
+export const NEAR_POLES = 300; // 기둥을 그리는 가까운 등 수(등 4천여 개를 다 그리면 삼각형 20만 개)
+export const POLE_R = 450; // m, 이보다 먼 등의 기둥은 한두 픽셀이라 그리지 않는다
 const POLE_OUT = HEAD_IN + 0.6; // m, 등에서 보도 위 기둥까지
 const ARM_UP = 0.55; // m, 팔은 등 바로 위
 const POLE_W = 0.85; // 표지 기둥 원기둥(지름 약 0.2 m)에 곱하는 굵기
@@ -95,6 +97,26 @@ export function signalPoles(heads: readonly SignalHead[]): THREE.Matrix4[] {
     );
   }
   return out;
+}
+
+// 카메라에서 r 안의 가까운 등 max개의 기둥과 팔(signalPoles와 같은 순서의 행렬 쌍)
+export function nearPoles(
+  heads: readonly SignalHead[],
+  poles: readonly THREE.Matrix4[],
+  x: number,
+  z: number,
+  r = POLE_R,
+  max = NEAR_POLES,
+): THREE.Matrix4[] {
+  const hits: { i: number; d: number }[] = [];
+  heads.forEach((h, i) => {
+    const d = (h.x - x) ** 2 + (h.z - z) ** 2;
+    if (d < r * r) hits.push({ i, d });
+  });
+  hits.sort((a, b) => a.d - b.d);
+  return hits
+    .slice(0, max)
+    .flatMap(({ i }) => [poles[i * 2] as THREE.Matrix4, poles[i * 2 + 1] as THREE.Matrix4]);
 }
 
 export function buildTrafficLights(shared: NeonUniforms, heads: readonly SignalHead[]): THREE.Mesh {
