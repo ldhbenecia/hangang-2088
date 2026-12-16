@@ -684,8 +684,8 @@ const DEFS: ZoneDef[] = [
   },
   {
     id: 'guro',
-    kind: 'midtown',
-    name: '구로',
+    kind: 'datacenter', // 2088년: 사람이 떠난 디지털단지를 서버가 채웠다
+    name: '구로·가산',
     nameEn: 'GURO',
     side: 'south',
     polygon: rect(-CORE_HALF_X, -1000, 760, HALF_Z),
@@ -694,9 +694,9 @@ const DEFS: ZoneDef[] = [
     pitch: [72, 72],
     roadWidth: 16,
     roadKind: 'street',
-    heights: H(25, 80, 0.15, 120),
+    heights: H(18, 42, 0, 42),
     coverage: 0.5,
-    litScale: 1,
+    litScale: 0.2, // 사람 사는 불빛은 거의 없다. 빛은 벽의 상태등 띠
   },
   {
     id: 'yangcheon',
