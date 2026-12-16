@@ -34,6 +34,25 @@ const SIDEWALK = 0.2;
 const plan = planStreet(LAYOUT, cat, SIDEWALK);
 
 describe('neon street props', () => {
+  it('bus-stop ads sit on both outer faces of the side panel, not inside its box', () => {
+    const ads = plan.flats.filter((f) => f.kind === 'ad' && f.building < 0);
+    expect(ads.length).toBe(plan.busStops.length * 2);
+    for (const b of plan.busStops) {
+      const along = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) };
+      const across = { x: Math.sin(b.yaw), z: Math.cos(b.yaw) };
+      const mine = ads.filter((f) => Math.hypot(f.x - b.x, f.z - b.z) < 3);
+      expect(mine).toHaveLength(2);
+      for (const f of mine) {
+        const lx = (f.x - b.x) * along.x + (f.z - b.z) * along.z;
+        const lz = (f.x - b.x) * across.x + (f.z - b.z) * across.z;
+        expect(Math.abs(lx - 2.1)).toBeGreaterThan(0.075); // street.ts 옆 패널 반두께
+        expect(Math.sign(f.nx * along.x + f.nz * along.z)).toBe(Math.sign(lx - 2.1));
+        expect(lz - 0.6).toBeGreaterThanOrEqual(-0.45 - 1e-9);
+        expect(lz + 0.6).toBeLessThanOrEqual(0.85 + 1e-9);
+      }
+    }
+  });
+
   it('light pools sit above the sidewalk top (never under it)', () => {
     expect(plan.pools.length).toBeGreaterThan(400);
     for (const l of plan.lamps.filter((k) => k.scale === 1)) {

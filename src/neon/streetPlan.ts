@@ -14,6 +14,8 @@ import { roadGapIndex } from './roadIndex';
 import { Anim, type FlatSign } from './signBase';
 import type { Catalog } from './catalog';
 
+const AD_PANEL = { x: 2.1, z: 0.2, halfT: 0.075, lift: 0.02 }; // street.ts 쉘터의 옆 패널(m, 쉘터 로컬)
+
 export type LampKind = 'core' | 'sodium';
 
 export interface Lamp {
@@ -271,29 +273,35 @@ export function planStreet(
       out.busStops.push({ x: s.x, y, z: s.z, yaw: s.rotY });
       const along = { x: Math.cos(s.rotY), z: -Math.sin(s.rotY) };
       const cell = ads.length ? rng.pick(ads) : -1;
-      out.flats.push({
-        kind: 'ad',
-        building: -1,
-        face: -1,
-        x: s.x + along.x * 2.1,
-        y: y + 1.25,
-        z: s.z + along.z * 2.1,
-        nx: along.x,
-        nz: along.z,
-        w: 1.2,
-        h: 1.8,
-        cell,
-        color: cat.cells[cell]?.color ?? 'neonCyan',
-        anim: Anim.none,
-        zone: rng.range(0.3, 0.5),
-        seed: rng.int(0, 1e6),
-        doubleSided: true,
-        u0: -0.6,
-        u1: 0.6,
-        y0: y + 0.35,
-        y1: y + 2.15,
-        vol: null,
-      });
+      const zone = rng.range(0.3, 0.5);
+      const seed = rng.int(0, 1e6);
+      const across = { x: Math.sin(s.rotY), z: Math.cos(s.rotY) };
+      for (const side of [1, -1]) {
+        const off = AD_PANEL.x + side * (AD_PANEL.halfT + AD_PANEL.lift); // 옆 패널 상자 안에 두면 양면이 다 가려진다
+        out.flats.push({
+          kind: 'ad',
+          building: -1,
+          face: -1,
+          x: s.x + along.x * off + across.x * AD_PANEL.z,
+          y: y + 1.25,
+          z: s.z + along.z * off + across.z * AD_PANEL.z,
+          nx: along.x * side,
+          nz: along.z * side,
+          w: 1.2,
+          h: 1.8,
+          cell,
+          color: cat.cells[cell]?.color ?? 'neonCyan',
+          anim: Anim.none,
+          zone,
+          seed,
+          doubleSided: false,
+          u0: -0.6,
+          u1: 0.6,
+          y0: y + 0.35,
+          y1: y + 2.15,
+          vol: null,
+        });
+      }
       out.pools.push({
         x: s.x,
         y: y + POOL_LIFT,
