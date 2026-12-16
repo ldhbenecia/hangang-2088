@@ -29,6 +29,7 @@ export function plazaKind(b: Block, seed: number): PlazaKind {
     case 'apartment':
     case 'hillside':
     case 'campus':
+    case 'industrial': // 공장이 떠난 빈 블록은 풀이 자란 공터
       return long ? 'linear' : 'park';
     case 'sangga':
     case 'oldtown':

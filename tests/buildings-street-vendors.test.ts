@@ -21,7 +21,7 @@ describe('노점 줄', () => {
 
   it('같은 layout은 같은 줄을 내고 번화가에만 선다', () => {
     expect(planVendors(LAYOUT, taken)).toEqual(rows);
-    expect(rows.length).toBeGreaterThanOrEqual(14); // 광화문광장 자리에서 종로 골목이 줄었다
+    expect(rows.length).toBeGreaterThanOrEqual(13); // 광화문광장 자리에서 종로 골목이 줄었고, 영등포 간판 기둥이 빠져 슬롯 난수가 밀렸다
     for (const r of rows) expect(VENDOR_ZONES.has(zoneAt(r.x, r.z).id)).toBe(true);
     for (const id of ['hongdae', 'jongno', 'dongdaemun'])
       expect(rows.some((r) => zoneAt(r.x, r.z).id === id)).toBe(true);
