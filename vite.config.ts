@@ -59,7 +59,7 @@ function threeLite(): Plugin {
 
 export default defineConfig({
   // Relative by default so dev, preview and e2e work from any path.
-  // The Pages workflow sets BASE_PATH=/neon-megacity/ for the project site.
+  // The Pages workflow sets BASE_PATH=/<repository name>/ for the project site.
   base: process.env.BASE_PATH ?? './',
   plugins: [preloadApp()],
   build: {

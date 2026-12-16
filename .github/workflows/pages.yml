@@ -72,7 +72,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          BASE_PATH: /neon-megacity/
+          BASE_PATH: /${{ github.event.repository.name }}/ # 저장소 이름이 바뀌어도 프로젝트 사이트 경로가 따라간다
           # Public GA4 measurement id (repository variable); empty means no analytics code runs.
           VITE_GA_ID: ${{ vars.GA_MEASUREMENT_ID }}
 
