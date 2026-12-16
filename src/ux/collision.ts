@@ -1,4 +1,5 @@
 import { DEG } from '../city/math';
+import { CAMERA_FOV } from '../core/cameraPoses';
 import { frameBuilding, type Pose } from './motion';
 import {
   RIVER,
@@ -175,6 +176,52 @@ export function raycastSurface(o: Vec3, dir: Vec3, maxT = 6000): number | null {
 // 가까운 방위부터. 뒤쪽까지 돌아야 빽빽한 구역의 낮은 랜드마크(역사, 성문)가 보이는 자리를 찾는다
 export const BEARING_STEPS = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180] as const; // 도
 
+const FG_ROWS = [-0.95, -0.8, -0.65, -0.5, -0.36] as const; // NDC y, 화면 아래 3분의 1
+const FG_COLS = [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] as const;
+const FG_NEAR = 0.4; // 대상까지 수평 거리 중 이만큼 안쪽의 건물만 센다: 멀리 깔린 지붕은 배경이다
+
+// 화면 아래 3분의 1을 카메라 가까이 선 다른 건물이 막는 광선의 비율(0~1)
+export function foregroundBlocked(
+  L: Layout,
+  pose: Pose,
+  self: number | null,
+  fovDeg = CAMERA_FOV,
+  aspect = 16 / 9,
+): number {
+  const p = pose.position;
+  const t = pose.target;
+  const fx = t.x - p.x;
+  const fy = t.y - p.y;
+  const fz = t.z - p.z;
+  const fl = Math.hypot(fx, fy, fz);
+  const horiz = Math.hypot(fx, fz);
+  if (fl < 1e-6 || horiz < 1e-6) return 0;
+  const f = { x: fx / fl, y: fy / fl, z: fz / fl };
+  const r = { x: -fz / horiz, y: 0, z: fx / horiz };
+  const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const ty = Math.tan((fovDeg / 2) * DEG);
+  const tx = ty * aspect;
+  let blocked = 0;
+  for (const ny of FG_ROWS) {
+    for (const nx of FG_COLS) {
+      const d = {
+        x: f.x + r.x * nx * tx + u.x * ny * ty,
+        y: f.y + r.y * nx * tx + u.y * ny * ty,
+        z: f.z + r.z * nx * tx + u.z * ny * ty,
+      };
+      const hit = raycastBuildings(L, p, d);
+      if (!hit || hit.id === self) continue;
+      if (Math.hypot(d.x * hit.t, d.z * hit.t) >= horiz * FG_NEAR) continue;
+      const len = Math.hypot(d.x, d.y, d.z);
+      const ground = raycastSurface(p, { x: d.x / len, y: d.y / len, z: d.z / len }, horiz * 2);
+      if (ground === null || hit.t * len < ground) blocked++;
+    }
+  }
+  return blocked / (FG_ROWS.length * FG_COLS.length);
+}
+
+export const FOREGROUND_LIMIT = 0.1; // 랜드마크 시점에서 화면 아래를 가려도 되는 비율
+
 export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3, whole = false): Pose {
   const first = frameBuilding(b, camera, { whole });
   const candidates: Pose[] = [first];
@@ -204,8 +251,10 @@ export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3, who
       return !hit || hit.t >= 1 || hit.id === b.id;
     });
   };
+  const open = (c: Pose): boolean =>
+    seen(c, true) && foregroundBlocked(L, c, b.id) <= FOREGROUND_LIMIT;
   return (
-    (whole ? candidates.find((c) => seen(c, true)) : undefined) ??
+    (whole ? (candidates.find(open) ?? candidates.find((c) => seen(c, true))) : undefined) ??
     candidates.find((c) => seen(c, false)) ??
     first
   );

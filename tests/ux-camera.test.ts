@@ -16,6 +16,8 @@ import { CAMERA_LIMITS, cameraRing } from '../src/core/query';
 import { createRng } from '../src/core/random';
 import {
   cameraFloor,
+  FOREGROUND_LIMIT,
+  foregroundBlocked,
   frameBuildingClear,
   pick,
   raycastSurface,
@@ -314,6 +316,14 @@ describe('landmark views', () => {
       const d = Math.hypot(x - v.target.x, y - v.target.y, z - v.target.z);
       expect(d).toBeGreaterThanOrEqual(CAMERA_LIMITS.minDistance);
       expect(d).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);
+    },
+  );
+
+  // 숭례문(#311 이후)처럼 카메라 바로 앞 지붕이 화면 아래를 덮지 않게
+  it.each(views.map((v) => [v.id, v] as const))(
+    '%s keeps near roofs out of the lower third of the screen',
+    (_id, v) => {
+      expect(foregroundBlocked(LAYOUT, v, v.buildingId)).toBeLessThanOrEqual(FOREGROUND_LIMIT);
     },
   );
 });
