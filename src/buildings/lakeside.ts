@@ -14,8 +14,7 @@ import {
   type LakePark,
 } from '../terrain/lake';
 import { GeoBuilder, UNIT_CONE8, UNIT_CYL12, UNIT_CYL8, UNIT_ICO, type Style } from './builder';
-import { FACADE } from './params';
-import { band, glow, plain, rectOutline, style } from './shapes';
+import { band, glow, plain, rectOutline, wash } from './shapes';
 
 const STONE = 0x9e968a; // 성벽. 밤에는 wash 투광으로 밝힌다
 const ROOF = 0x2d4c70; // 푸른 원뿔 지붕
@@ -43,8 +42,6 @@ export interface LakesidePlan {
 }
 
 // gyeongbok.ts의 wash와 같은 문화재 투광. seoul/gyeongbok을 가져오면 번들러가 공유 청크를 새로 떼어 초기 JS가 는다
-const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
-  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
 
 const groundY = terrainHeight; // 지도 안이라 terrain의 groundVertex(구릉 없음)와 같다
 

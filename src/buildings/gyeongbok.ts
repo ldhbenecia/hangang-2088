@@ -2,8 +2,7 @@
 import type { BuildingSpec } from '../city/types';
 import type { GeoBuilder, Style, V3 } from './builder';
 import { SEOUL_COLORS, face, frame, hipRoof } from './seoul';
-import { FACADE } from './params';
-import { band, glow, plain, style, tierOutline } from './shapes';
+import { band, glow, plain, tierOutline, wash } from './shapes';
 
 export type PalaceForm =
   | 'main'
@@ -43,8 +42,6 @@ export function isCustomForm(f: PalaceForm): boolean {
 }
 
 // 문화재 투광(노을부터 켜짐): 벽 색을 유지하고 y0에서 reach(m)만큼 위로 옅어지는 빛을 더한다. gain은 알베도에 곱하는 배율
-export const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
-  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
 
 const tile = (): Style => plain(SEOUL_COLORS.palaceTile, 0.55);
 const ridgeStyle = (): Style => plain(SEOUL_COLORS.ridge, 0.7);

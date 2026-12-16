@@ -6,7 +6,8 @@ import { toWorld } from '../city/math';
 import type { Layout } from '../city/types';
 import { GeoBuilder, UNIT_CYL8, type Style, type V3 } from './builder';
 import { FACADE } from './params';
-import { glow, plain, style } from './shapes';
+import { convexFace as face } from './convexFace';
+import { glow, plain, style, wash } from './shapes';
 import { tree } from './trees';
 
 const STONE = 0xa39886; // 옛 청사 화강석
@@ -58,27 +59,6 @@ export function planCityHall(L: PlanInput): CityHallPlan | null {
   const trees: [number, number][] = [];
   for (let v = -hd + 2; v < hd; v += 9) trees.push([-hw - CITYHALL_APRON / 2, v]);
   return { x: lm.x, z: lm.z, rotY: lm.rotY, hw, hd, lamps, trees };
-}
-
-const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
-  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
-
-// 법선이 inside 반대쪽을 향하는 볼록 다각형(seoul.ts를 가져오면 초기 묶음이 쪼개져 커진다)
-function face(g: GeoBuilder, pts: readonly V3[], s: Style, inside: V3): void {
-  const [a, b, c] = pts as [V3, V3, V3];
-  const u: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const v: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  let n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const len = Math.hypot(...n);
-  if (len < 1e-9) return;
-  n = [n[0] / len, n[1] / len, n[2] / len];
-  const flip =
-    (inside[0] - a[0]) * n[0] + (inside[1] - a[1]) * n[1] + (inside[2] - a[2]) * n[2] > 0;
-  const list = flip ? [...pts].reverse() : pts;
-  if (flip) n = [-n[0], -n[1], -n[2]];
-  const base = g.vertexCount;
-  for (const p of list) g.vertex(p, n, p[0] + p[2], s);
-  for (let i = 1; i < list.length - 1; i++) g.tri(base, base + i, base + i + 1);
 }
 
 export function emitCityHall(g: GeoBuilder, p: CityHallPlan): void {

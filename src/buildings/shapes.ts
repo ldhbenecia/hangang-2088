@@ -228,3 +228,7 @@ export const plain = (hex: number, rough = 0.85): Style =>
   style(FACADE.plain, hex, { param: rough });
 export const glow = (hex: number, hdr: number, shop = false): Style =>
   style(FACADE.emissive, hex, { param: hdr, storefront: shop });
+
+// 문화재 워시: 벽 색은 그대로, 바닥 조명이 y0에서 위로 reach만큼 옅어지며 비춘다
+export const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
+  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });

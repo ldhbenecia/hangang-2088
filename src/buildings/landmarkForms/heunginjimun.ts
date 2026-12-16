@@ -1,7 +1,7 @@
 // 흥인지문 옹성: 문루 앞을 감싸는 반원형 석벽. 숭례문에는 없는 실루엣이고 입구는 한쪽 끝에 뚫림
 import type { BuildingSpec } from '../../city/types';
 import type { GeoBuilder, V3 } from '../builder';
-import { wash } from '../gyeongbok';
+import { wash } from '../shapes';
 import { plain } from '../shapes';
 import { face, frame } from '../seoul';
 

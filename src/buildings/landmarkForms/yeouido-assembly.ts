@@ -1,6 +1,6 @@
 import { NEON, TERRAIN_COLORS } from '../../core/palette';
 import { UNIT_CYL12, UNIT_CYL8, UNIT_DOME, UNIT_DOME_FINE, type Style } from '../builder';
-import { wash } from '../gyeongbok';
+import { wash } from '../shapes';
 import { frame } from '../seoul';
 import { band, glow, plain, rectOutline } from '../shapes';
 import type { LandmarkCtx } from './kit';
