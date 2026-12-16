@@ -22,7 +22,8 @@ const MERGE_GAP_M = 30; // 두 교차로 구역 사이가 이보다 좁으면 �
 const ACC = 1.8; // m/s²
 const DEC = 3;
 const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
-const PHASE_TRIES = 8;
+const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
+const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
 const SHOWN_SHARE = 0.68; // 신호 전 무리 배치에서 지상 차가 길 위에 보이던 몫(밤 불빛 양을 맞춘다)
 const LEN_MAX = Math.max(...CAR_MODELS.map((m) => (m.hulls[0] as CarModel['hulls'][number]).len));
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
@@ -132,6 +133,10 @@ class Leader {
     return this.segs.filter((s) => s.v === 0 && s.a === 0).length;
   }
 }
+
+// 길 시작 앞 숨은 구간에서 서면 그 뒤 차로들이 같은 초록에 함께 풀려 한 덩어리가 된다
+const hiddenStops = (L: Leader): number =>
+  L.segs.filter((s) => s.v === 0 && s.a === 0 && s.x < 0).length;
 
 const restTime = (D: number, V: number): number => goTime(0, D, V);
 
@@ -627,17 +632,19 @@ function* planSteps(
     for (const dir of [1, -1] as const) {
       const lanes = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
-      const tries = Math.max(3, Math.ceil(PHASE_TRIES / Math.max(1, lanes.length)));
-      // 차로마다 자기 궤적: 무리가 한 주기 안에 차로별로 흩어져 들어온다
+      // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
       lanes.forEach((lane, li) => {
+        const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
         const pick = (from: number, stride = 1): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;
           for (let n = from; n >= 1 && !best; n = n > 4 ? Math.floor(n * 0.75) : n - 1)
-            for (let k = 0; k < tries; k++) {
-              const phase = ((li + k / tries) * CYCLE_S) / lanes.length;
-              const b = build(tz, phase, n, V, p.length, stride);
-              const score = b ? b.leader.stops() * 1000 + b.P : Infinity;
+            for (let k = 0; k < PHASE_TRIES; k++) {
+              const off = k / PHASE_TRIES;
+              const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride);
+              if (!b) continue;
+              const near = Math.min(off, 1 - off) * CYCLE_S;
+              const score = b.leader.stops() * 1000 + hiddenStops(b.leader) * 600 + near * 4 + b.P;
               if (score < bestScore) {
                 best = b;
                 bestScore = score;
@@ -645,7 +652,11 @@ function* planSteps(
             }
           return best;
         };
-        let best = pick(nWant);
+        const nLane = Math.max(
+          1,
+          Math.round(nWant * (0.6 + 0.4 * ((li * 0.618 + (dir < 0 ? 0.31 : 0)) % 1))),
+        );
+        let best = pick(nLane);
         const want = perLane * SHOWN_SHARE;
         const shown = (b: Built): number =>
           (b.n * (b.leader.tin(p.length) - b.leader.tin(0))) / (CYCLE_S * b.stride); // 길 위에 보이는 차 수(평균)
