@@ -11,7 +11,8 @@ import {
   type Style,
   type V3,
 } from './builder';
-import { gateTower, wash } from './gyeongbok';
+import { gateTower } from './gyeongbok';
+import { wash } from './shapes';
 import {
   beacon,
   cross,

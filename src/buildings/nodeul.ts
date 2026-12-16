@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { pointSegmentDistance, toWorld } from '../city/math';
 import type { Layout, Vec2 } from '../city/types';
-import { GeoBuilder, UNIT_CYL8, type Style, type V3 } from './builder';
+import { GeoBuilder, UNIT_CYL8, type V3 } from './builder';
 import { FACADE } from './params';
-import { glow, plain, style } from './shapes';
+import { glow, plain, style, wash } from './shapes';
 import { tree } from './trees';
 
 const LAWN = 0x355a2c;
@@ -75,9 +75,6 @@ export function planNodeul(L: PlanInput): NodeulPlan | null {
   }
   return { x: lm.x, z: lm.z, rotY: lm.rotY, hw, hd, masses, trees, bridges };
 }
-
-const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
-  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
 
 export function emitNodeul(g: GeoBuilder, p: NodeulPlan): void {
   const W = (u: number, y: number, v: number): V3 => {

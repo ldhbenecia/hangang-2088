@@ -5,7 +5,8 @@ import { terrainHeight } from '../city/layout';
 import type { Layout, Vec2 } from '../city/types';
 import { GeoBuilder, UNIT_CYL8, type Style, type V3 } from './builder';
 import { FACADE } from './params';
-import { glow, plain, style } from './shapes';
+import { convexFace as face } from './convexFace';
+import { glow, plain, style, wash } from './shapes';
 import { tree } from './trees';
 
 const TILE = 0x1f4566; // 청기와
@@ -115,28 +116,9 @@ export function planBlueHouse(L: PlanInput): BlueHousePlan | null {
 }
 
 // 문화재 투광처럼 아래에서 위로 옅어지는 빛(gyeongbok.ts의 wash와 같은 방식)
-const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
-  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
 
 function slab(g: GeoBuilder, r: Rect, y: number, h: number, s: Style): void {
   g.box((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2, r.x1 - r.x0, h, r.z1 - r.z0, 0, s);
-}
-
-// 법선이 inside 반대쪽을 향하는 볼록 다각형(seoul.ts의 face와 같다. 그 모듈을 가져오면 초기 묶음이 쪼개져 커진다)
-function face(g: GeoBuilder, pts: readonly V3[], s: Style, inside: V3): void {
-  const [a, b, c] = pts as [V3, V3, V3];
-  const u: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const v: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  let n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const len = Math.hypot(...n);
-  n = [n[0] / len, n[1] / len, n[2] / len];
-  const flip =
-    (inside[0] - a[0]) * n[0] + (inside[1] - a[1]) * n[1] + (inside[2] - a[2]) * n[2] > 0;
-  const list = flip ? [...pts].reverse() : pts;
-  if (flip) n = [-n[0], -n[1], -n[2]];
-  const base = g.vertexCount;
-  for (const p of list) g.vertex(p, n, p[0] + p[2], s);
-  for (let i = 1; i < list.length - 1; i++) g.tri(base, base + i, base + i + 1);
 }
 
 // 팔작지붕(긴 변이 x): 우진각 위에 박공(합각) 삼각형을 세워 용마루 양끝을 맺는다

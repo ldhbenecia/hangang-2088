@@ -6,9 +6,8 @@ import { pointSegmentDistance, toWorld, type Obb } from '../city/math';
 import { sungnyemunIsland } from '../city/plaza';
 import type { Layout, Road } from '../city/types';
 import { GeoBuilder, UNIT_CONE8, UNIT_CYL8, UNIT_ICO, type Style } from './builder';
-import { FACADE } from './params';
 import { SIDEWALK_H } from './roads';
-import { glow, plain, style } from './shapes';
+import { glow, plain, wash } from './shapes';
 import { tree } from './trees';
 
 const GRANITE = 0x7e7b74; // 광장 화강석
@@ -202,9 +201,6 @@ export function planPlaza(L: PlanInput): PlazaPlan | null {
     island: islandPlan(L),
   };
 }
-
-const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
-  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
 
 function slab(g: GeoBuilder, r: Rect, y: number, h: number, s: Style): void {
   g.box((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2, r.x1 - r.x0, h, r.z1 - r.z0, 0, s);
