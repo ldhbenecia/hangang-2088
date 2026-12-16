@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { Layout } from '../city/layout';
-import type { CrossingWindow } from './crossing';
+import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import { WalkerIndex, crossingPlan, crowdAt, planWalkers } from './walkers';
 

@@ -409,6 +409,7 @@ export function glowMaterial(
       uAtlas: { value: opts.atlas ?? null },
       uTint: { value: opts.tint ?? new THREE.Color() },
       uPath: { value: null },
+      uSched: { value: null },
       ...opts.uniforms,
     },
     vertexShader: VERTEX,
