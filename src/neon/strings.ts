@@ -26,7 +26,11 @@ export interface StringObstacle {
   y0: number;
   y1: number;
   r: number; // 줄에 수직인 반폭(m)
+  groundCheck?: boolean; // 바닥에서 STRING_OBSTACLE_MAX_RISE m 넘게 뜬 간판은 막지 않는다(지형 높이는 겹칠 때만 잰다)
 }
+
+const STRING_OBSTACLE_MAX_RISE = 12;
+const OBSTACLE_CELL = 16; // m
 
 export function wallHit(
   L: Layout,
@@ -44,15 +48,73 @@ export function wallHit(
   return null;
 }
 
+function blocks(o: StringObstacle, s: BulbString, lo: number, hi: number): boolean {
+  return (
+    o.y0 < hi + 0.3 &&
+    o.y1 > lo - 0.3 &&
+    pointSegmentDistance(o, s.a, s.b) < o.r + STRING_OBSTACLE_CLEAR &&
+    !(o.groundCheck && o.y0 - surfaceHeight(o.x, o.z) > STRING_OBSTACLE_MAX_RISE)
+  );
+}
+
 export function stringBlocked(s: BulbString, obstacles: readonly StringObstacle[]): boolean {
   const lo = Math.min(s.a.y, s.b.y) - s.sag;
   const hi = Math.max(s.a.y, s.b.y);
-  return obstacles.some(
-    (o) =>
-      o.y0 < hi + 0.3 &&
-      o.y1 > lo - 0.3 &&
-      pointSegmentDistance(o, s.a, s.b) < o.r + STRING_OBSTACLE_CLEAR,
-  );
+  return obstacles.some((o) => blocks(o, s, lo, hi));
+}
+
+type ObstacleGrid = Map<number, StringObstacle[]>;
+
+const cellKey = (ix: number, iz: number): number => (ix + 4096) * 8192 + (iz + 4096);
+
+function obstacleGrid(obstacles: readonly StringObstacle[]): ObstacleGrid {
+  const grid: ObstacleGrid = new Map();
+  for (const o of obstacles) {
+    const m = o.r + STRING_OBSTACLE_CLEAR;
+    for (
+      let ix = Math.floor((o.x - m) / OBSTACLE_CELL);
+      ix <= Math.floor((o.x + m) / OBSTACLE_CELL);
+      ix++
+    ) {
+      for (
+        let iz = Math.floor((o.z - m) / OBSTACLE_CELL);
+        iz <= Math.floor((o.z + m) / OBSTACLE_CELL);
+        iz++
+      ) {
+        const k = cellKey(ix, iz);
+        const list = grid.get(k);
+        if (list) list.push(o);
+        else grid.set(k, [o]);
+      }
+    }
+  }
+  return grid;
+}
+
+// stringBlocked와 같은 판정을 줄 상자에 걸친 칸의 장애물로만 한다
+export function stringBlocker(obstacles: readonly StringObstacle[]): (s: BulbString) => boolean {
+  const grid = obstacleGrid(obstacles);
+  return (s) => stringBlockedIn(s, grid);
+}
+
+function stringBlockedIn(s: BulbString, grid: ObstacleGrid): boolean {
+  const lo = Math.min(s.a.y, s.b.y) - s.sag;
+  const hi = Math.max(s.a.y, s.b.y);
+  for (
+    let ix = Math.floor(Math.min(s.a.x, s.b.x) / OBSTACLE_CELL);
+    ix <= Math.floor(Math.max(s.a.x, s.b.x) / OBSTACLE_CELL);
+    ix++
+  ) {
+    for (
+      let iz = Math.floor(Math.min(s.a.z, s.b.z) / OBSTACLE_CELL);
+      iz <= Math.floor(Math.max(s.a.z, s.b.z) / OBSTACLE_CELL);
+      iz++
+    ) {
+      const list = grid.get(cellKey(ix, iz));
+      if (list?.some((o) => blocks(o, s, lo, hi))) return true;
+    }
+  }
+  return false;
 }
 
 // 양쪽 벽에 닿지 않거나 간판, 가로등을 지나는 줄은 건너뜀
@@ -64,6 +126,7 @@ export function bulbStrings(
 ): BulbString[] {
   const rng = createRng(seed);
   const out: BulbString[] = [];
+  const blocked = stringBlocker(obstacles);
   for (const r of L.roads) {
     if (out.length >= STRING_MAX) break;
     if (!districtSigns(r.district, r.zoneId).banners) continue;
@@ -84,9 +147,9 @@ export function bulbStrings(
       const y = rng.range(4.8, 6.2);
       for (const dt of STRING_SHIFTS) {
         // 블레이드 사이 틈을 찾아 조금씩 민다
+        if (near.some((u) => Math.abs(u - (t + dt)) < STRING_BANNER_CLEAR)) continue; // 벽 탐색보다 싸서 먼저
         const st = stringAt(L, r, dir, across, t + dt, y, reach);
-        if (!st || near.some((u) => Math.abs(u - (t + dt)) < STRING_BANNER_CLEAR)) continue;
-        if (stringBlocked(st, obstacles)) continue;
+        if (!st || blocked(st)) continue;
         out.push(st);
         break;
       }
@@ -139,9 +202,17 @@ export function bulbPositions(s: BulbString): Vec3[] {
 
 export function stringObstacles(flats: readonly FlatSign[], street: StreetPlan): StringObstacle[] {
   const out: StringObstacle[] = [];
-  for (const s of [...flats, ...street.flats]) {
-    if (s.y0 - surfaceHeight(s.x, s.z) > 12) continue;
-    out.push({ x: s.x, z: s.z, y0: s.y0, y1: s.y1, r: Math.max(s.w, 0.2) / 2 });
+  for (const list of [flats, street.flats]) {
+    for (const s of list) {
+      out.push({
+        x: s.x,
+        z: s.z,
+        y0: s.y0,
+        y1: s.y1,
+        r: Math.max(s.w, 0.2) / 2,
+        groundCheck: true,
+      });
+    }
   }
   for (const l of street.lamps) {
     out.push({ x: l.x, z: l.z, y0: l.y, y1: l.hy, r: 0.2 });
