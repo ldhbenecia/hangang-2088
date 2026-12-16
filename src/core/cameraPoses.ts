@@ -69,8 +69,8 @@ function streetLook(road: Road, t: number, reverse: boolean, side: 1 | -1, shift
   const off = (road.width / 2 + STREET_CURB) * side; // 차로 밖 인도 위: 차량이 카메라를 뚫고 지나가지 않게
   const px = from.x + ux * s - uz * off;
   const pz = from.z + uz * s + ux * off;
-  const tx = px + ux * STREET_LOOK;
-  const tz = pz + uz * STREET_LOOK;
+  const tx = px + ux * STREET_LOOK + uz * off * 2; // 건너편 연석 쪽을 본다: 나란히 보면 바로 옆 건물 벽이 화면 절반을 가린다
+  const tz = pz + uz * STREET_LOOK - ux * off * 2;
   return {
     position: [px, surfaceHeight(px, pz) + STREET_EYE, pz],
     target: [tx, surfaceHeight(tx, tz) + STREET_TARGET_Y, tz],

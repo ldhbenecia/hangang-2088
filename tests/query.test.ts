@@ -63,7 +63,7 @@ describe('parseQuery', () => {
 });
 
 describe('CAMERA_PRESETS', () => {
-  it('places the street camera just past the curb of an anchor-kind street, looking along it', () => {
+  it('places the street camera just past the curb of an anchor-kind street, looking along it toward the far curb', () => {
     const anchor = usedAnchor();
     const { position, target } = CAMERA_PRESETS.street;
     const p = { x: position[0], z: position[2] };
@@ -74,7 +74,9 @@ describe('CAMERA_PRESETS', () => {
       if (Math.abs(pointSegmentDistance(p, r.a, r.b) - (r.width / 2 + 0.6)) > 1e-6) return false;
       const dx = r.b.x - r.a.x;
       const dz = r.b.z - r.a.z;
-      return Math.abs(dx * tz - dz * tx) / Math.hypot(dx, dz) / Math.hypot(tx, tz) < 1e-9;
+      const sin = Math.abs(dx * tz - dz * tx) / Math.hypot(dx, dz) / Math.hypot(tx, tz);
+      const far = pointSegmentDistance({ x: target[0], z: target[2] }, r.a, r.b);
+      return sin > 0.02 && sin < 0.35 && Math.abs(far - (r.width / 2 + 0.6)) < 1e-6; // 건너편 연석 위를 본다
     });
     expect(along).toBe(true);
   });
