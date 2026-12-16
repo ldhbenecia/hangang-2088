@@ -207,7 +207,7 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
 }
 
 // 0이면 지도 끝 60 m 밖, 1이면 그보다 EDGE_FADE m 안쪽
-export const EDGE_FADE = 240;
+const EDGE_FADE = 240;
 export function edgeFactor(x: number, half: number = HALF_X): number {
   return clamp((half + 60 - Math.abs(x)) / EDGE_FADE, 0, 1);
 }

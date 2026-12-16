@@ -27,7 +27,7 @@ export interface LayoutWorker {
   terminate(): void;
 }
 
-export function cityWorker(): LayoutWorker {
+function cityWorker(): LayoutWorker {
   return new Worker(new URL('./layout.worker.ts', import.meta.url), { type: 'module' });
 }
 
@@ -37,9 +37,9 @@ export interface CityLoad {
   buildings: Promise<BuildingsPrebuilt | null>;
 }
 
-export const WORKER_TIMEOUT_MS = 8000; // 레이아웃 뒤 지오메트리 기한: 오류 없이 죽은 워커가 로더를 붙잡지 않게
-export const BUILDINGS_AFTER_TERRAIN_MS = 1500; // buildings의 메인 스레드 대체는 약 90 ms
-export const LAYOUT_TIMEOUT_MS = 20000; // 레이아웃도 안 오면 메인 스레드에서 만든다
+const WORKER_TIMEOUT_MS = 8000; // 레이아웃 뒤 지오메트리 기한: 오류 없이 죽은 워커가 로더를 붙잡지 않게
+const BUILDINGS_AFTER_TERRAIN_MS = 1500; // buildings의 메인 스레드 대체는 약 90 ms
+const LAYOUT_TIMEOUT_MS = 20000; // 레이아웃도 안 오면 메인 스레드에서 만든다
 
 function inWorker(
   seed: number,

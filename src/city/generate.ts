@@ -207,7 +207,7 @@ export function generateLayout(seed = 2077): Layout {
   };
 }
 
-export function contentBounds(
+function contentBounds(
   buildings: readonly BuildingSpec[],
   roads: readonly Road[],
   blocks: readonly Block[],

@@ -269,8 +269,6 @@ export const CORPS = [
   '대한항공',
 ] as const;
 
-export type Corp = (typeof CORPS)[number];
-
 // 메가타워 이름 'ko|EN'. 지어낸 건물에는 기업 이름을 붙이지 않는다(실존 기업 건물은 landmarks의 롯데월드타워, 63빌딩뿐). 0번은 구역 랜드마크 탑이라 1번부터 동네를 돌며 번호를 붙인다
 const MEGA_PLACES: Readonly<Record<string, readonly string[]>> = {
   yongsan: ['용산 국제업무지구|YONGSAN IBD', '한강로|HANGANG-RO', '이촌|ICHON'],
