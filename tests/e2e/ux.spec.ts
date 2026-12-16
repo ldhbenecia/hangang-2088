@@ -2,6 +2,7 @@ import { errors, expect, test, type Page } from '@playwright/test';
 import { cameraFloor, targetFloor } from '../../src/ux/collision';
 import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
+import { mapRect, mapTransform } from '../../src/ux/minimap';
 import { districtViews, landmarkViews } from '../../src/ux/presets';
 import { app, collectErrors, scrubTo, waitForCity, waitFrames, waitText } from './helpers';
 
@@ -291,11 +292,9 @@ test('landmark chips: one per landmark; a tower opens its card, a non-building f
 });
 
 test('minimap: drawn in the panel, and clicking a zone flies there', async ({ page }) => {
-  const zone = LAYOUT.districts.find((d) => d.id === 'yeouido');
-  if (!zone) throw new Error('no yeouido zone');
-  const n = zone.polygon.length;
-  const c = zone.polygon.reduce((a, q) => ({ x: a.x + q.x / n, z: a.z + q.z / n }), { x: 0, z: 0 });
-  expect(zoneAt(c.x, c.z).id).toBe('yeouido');
+  // 여의도는 랜드마크 점이 촘촘해 288 px 지도에서 구역을 누를 자리가 거의 없다
+  const view = districtViews().find((d) => d.id === 'seocho');
+  if (!view) throw new Error('no seocho district view');
   const errors = collectErrors(page);
   // The ResizeObserver loop warning arrives as a window error event, not a page error.
   await page.addInitScript(() => {
@@ -322,13 +321,29 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
   const box = await map.boundingBox();
   if (!box) throw new Error('minimap has no box');
   await map.screenshot({ path: test.info().outputPath('minimap.png') });
-  await map.click({
-    position: {
-      x: ((c.x + CITY.halfX) / (2 * CITY.halfX)) * box.width,
-      y: ((c.z + CITY.halfZ) / (2 * CITY.halfZ)) * box.height,
-    },
-  });
-  await expect(page.locator('#hud-district')).toHaveText('여의도', { timeout: 30_000 });
+  const t = mapTransform(mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ), box.width, box.height);
+  const dots = LAYOUT.landmarks.map((l) => t.toMap(l.x, l.z));
+  let pick: { px: number; py: number } | null = null;
+  let room = 8; // 랜드마크 점의 클릭 반경은 7 px
+  for (let px = 0; px < box.width; px += 2) {
+    for (let py = 0; py < box.height; py += 2) {
+      const inside = [-3, 0, 3].every((dx) =>
+        [-3, 0, 3].every((dy) => {
+          const w = t.toWorld(px + dx, py + dy);
+          return zoneAt(w.x, w.z).id === view.id;
+        }),
+      ); // 경계에서 3 px 안쪽
+      if (!inside) continue;
+      const d = Math.min(...dots.map((q) => Math.hypot(q.px - px, q.py - py)));
+      if (d > room) {
+        room = d;
+        pick = { px, py };
+      }
+    }
+  }
+  if (!pick) throw new Error(`no clickable ${view.id} point on the minimap`);
+  await map.click({ position: { x: pick.px, y: pick.py } });
+  await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
   await page.setViewportSize({ width: 1100, height: 720 });
   await waitFrames(page, 10);
   expect(
