@@ -3,16 +3,7 @@ import type { Side, Tier } from '../city/types';
 import type { GeoBuilder, Style } from './builder';
 import { FACADE, cylinderSegments, faceRole, fitCells, windowStyle, type BaseSpec } from './params';
 import { SEOUL_COLORS } from './seoul';
-import {
-  glow,
-  offsetOutline,
-  perimeter,
-  plain,
-  style,
-  tierOutline,
-  walls,
-  type Outline,
-} from './shapes';
+import { offsetOutline, perimeter, plain, style, tierOutline, walls, type Outline } from './shapes';
 import { type Bld, ALL_SIDES } from './bld';
 
 type Role = ReturnType<typeof faceRole>;
@@ -26,7 +17,7 @@ export function faceStyle(b: Bld, side: Side | null, len: number, tierIdx: numbe
   const { spec } = b;
   const shop = side !== null && b.shopSides.has(side);
   const role = roleOf(spec, side, b.shopSides);
-  if (spec.archetype === 'showroomBox') return glow(SEOUL_COLORS.showroom, 0.7);
+  if (spec.archetype === 'showroomBox') return plain(SEOUL_COLORS.showroom, 0.35); // 낮엔 햇빛에 흰 상자, 밤엔 빛나지 않는다. 진열창은 showroomSlab
   if (spec.archetype === 'palaceHall' && tierIdx === 0) return plain(SEOUL_COLORS.plinth, 0.9);
   if (side !== null && side === spec.tags.mediaFace) return plain(SEOUL_COLORS.screenOff, 0.25);
   const ws = windowStyle(spec.archetype, role, spec.seed);

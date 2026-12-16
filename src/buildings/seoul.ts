@@ -234,10 +234,25 @@ export function taperSeams(
   });
 }
 
+const SHOWROOM_WINDOW = 0xffd9a0; // 따뜻한 진열창 빛
+
 export function showroomSlab(g: GeoBuilder, spec: BuildingSpec): void {
   const t = topTier(spec);
   if (!t) return;
   g.box(t.x, t.y1 + 0.4, t.z, t.w + 3, 1.2, t.d + 3, spec.rotY, plain(0x101214, 0.4), true);
+  const base = spec.tiers[0];
+  if (!base || base.shape === 'cylinder') return;
+  const shop = glow(SHOWROOM_WINDOW, 0.9, true);
+  shop.seed = (spec.seed % 1024) / 1024;
+  shop.windowY = base.y0 + 0.15;
+  band(
+    g,
+    tierOutline(base, spec.rotY, 4),
+    base.y0 + 0.15,
+    Math.min(4.5, spec.groundFloorH),
+    0.06,
+    shop,
+  ); // 1층 진열창 띠
 }
 
 export function cornice(g: GeoBuilder, o: Outline, y: number, s: Style): void {
