@@ -5,12 +5,14 @@ import { highwaySamples, makeBridges, makeHighways } from './highways';
 import { ISLANDS, MOUNTAINS, RIVER, SAETGANG, riverWidthAt } from './river';
 import { palacePonds, palaceWalls } from './palace';
 import { bendStub, plazaRoadKeepout, sejongBendKeepout, sungnyemunIsland } from './plaza';
+import type { Obb } from './math';
 import { GridHash, segmentBounds } from './spatial';
 import type {
   Block,
   Bounds,
   BuildingSpec,
   Layout,
+  NamedRoad,
   PeakForm,
   Ridge,
   RidgePeak,
@@ -19,6 +21,7 @@ import type {
 } from './types';
 import { zoneRng, Obstacles } from './generator/ground';
 import { buildRoads } from './generator/roads';
+import { joinRoadEnds } from './generator/roadEnds';
 import { SANGGA_ALLEY } from './generator/lotGrid';
 import { buildLots } from './generator/lots';
 import { buildSpecs } from './generator/specs';
@@ -30,6 +33,7 @@ import { makeLakes, splitLakeKeepout } from './generator/lakes';
 import { makePlaces } from './generator/places';
 
 export { MAX_SLENDER } from './generator/megaPlan';
+export { roadBox, roadEndKinds, type EndContext, type EndKind } from './generator/roadEnds';
 export { FLAT_GROUND, PALACE_FRONT_DEPTH, riverSweep } from './generator/ground';
 export { MEDIA_SLABS } from './generator/singleLots';
 export { fitScale } from './generator/drafts';
@@ -90,19 +94,34 @@ function makeRidges(seed: number): Ridge[] {
   ];
 }
 
-export function generateLayout(seed = 2077): Layout {
-  const bridges = makeBridges();
-  const highways = makeHighways(bridges);
-  const namedRoads = makeNamedRoads(bridges);
-  const sites = landmarkSites(namedRoads, highways, bridges);
+function keepouts(namedRoads: readonly NamedRoad[], sites: ReturnType<typeof landmarkSites>) {
   const gate = sites.get('sungnyemun');
   const islands = gate ? [sungnyemunIsland(gate)] : [];
   const keepout = [...splitLakeKeepout(sites), ...islands];
   const sejong = namedRoads.find((r) => r.id === 'rd-sejong')?.points.at(-1);
   const roadOnly = [plazaRoadKeepout(), ...(sejong ? [sejongBendKeepout(sejong)] : [])];
-  const roads = buildRoads(seed, bridges, namedRoads, [...keepout, ...roadOnly])
-    .filter((r) => !(sejong && r.kind === 'street' && bendStub(sejong, r.a, r.b)))
-    .map((r, i) => ({ ...r, id: i }));
+  return { islands, keepout, sejong, roads: [...keepout, ...roadOnly] };
+}
+
+export function roadKeepout(): Obb[] {
+  const bridges = makeBridges();
+  const namedRoads = makeNamedRoads(bridges);
+  return keepouts(namedRoads, landmarkSites(namedRoads, makeHighways(bridges), bridges)).roads;
+}
+
+export function generateLayout(seed = 2077): Layout {
+  const bridges = makeBridges();
+  const highways = makeHighways(bridges);
+  const namedRoads = makeNamedRoads(bridges);
+  const sites = landmarkSites(namedRoads, highways, bridges);
+  const { islands, keepout, sejong, roads: roadKeepout } = keepouts(namedRoads, sites);
+  const roads = joinRoadEnds(
+    buildRoads(seed, bridges, namedRoads, roadKeepout).filter(
+      (r) => !(sejong && r.kind === 'street' && bendStub(sejong, r.a, r.b)),
+    ),
+    bridges,
+    roadKeepout,
+  ).map((r, i) => ({ ...r, id: i }));
 
   const obstacles = new Obstacles();
   for (const r of roads) obstacles.add(r.a, r.b, r.width / 2 + 0.5);
@@ -147,7 +166,7 @@ export function generateLayout(seed = 2077): Layout {
     for (const id of b.buildingIds) (buildings[id] as BuildingSpec).blockId = i;
     b.id = i;
   });
-  const seam = seamBlocks(buildings, highways, usedBlocks.length + openBlocks.length);
+  const seam = seamBlocks(buildings, highways, usedBlocks.length + openBlocks.length, roads);
   const slots = buildSlots(seed, roads, buildings, bridges, alleys, keepout, seam);
 
   const landmarks = makeLandmarks(buildings, sites);
