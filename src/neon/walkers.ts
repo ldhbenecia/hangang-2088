@@ -40,6 +40,7 @@ const WEIGHT: Partial<Record<DistrictKind, number>> = {
   riverside: 0.2,
   hillside: 0.08,
   industrial: 0.06,
+  datacenter: 0.03,
 };
 
 const CLOTHES: readonly number[] = [
