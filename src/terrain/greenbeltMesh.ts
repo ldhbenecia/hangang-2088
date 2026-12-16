@@ -168,6 +168,7 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   return {
     group,
     dispose() {
+      for (const o of group.children) if (o instanceof THREE.InstancedMesh) o.dispose();
       for (const g of geos) g.dispose();
       material.dispose();
     },

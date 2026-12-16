@@ -109,7 +109,7 @@ class Frame2 {
     h: number,
     c: RGB,
   ): void {
-    m.beam(this.p(a0, d0, y), this.p(a1, d1, y), w, h, c, [0, 1, 0]);
+    m.beam(this.p(a0, d0, y), this.p(a1, d1, y), h, w, c, [0, 1, 0]); // side가 위라 beam의 w가 높이다
   }
   ring(
     m: MeshData,

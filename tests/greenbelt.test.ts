@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CITY, LAYOUT } from '../src/city/layout';
 import {
@@ -10,6 +11,7 @@ import {
   sampleBelt,
   treeSpots,
 } from '../src/terrain/greenbelt';
+import { createGreenbeltMesh } from '../src/terrain/greenbeltMesh';
 import {
   BELT_HILL,
   beltHill,
@@ -106,5 +108,17 @@ describe('greenbelt data', () => {
     }
     expect(d.field.data.length).toBe(d.field.size * d.field.size * 4);
     expect(d.pylons.length).toBeGreaterThan(0);
+  });
+});
+
+describe('greenbelt mesh', () => {
+  it('frees every instance buffer on dispose', () => {
+    const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT));
+    const meshes = gm.group.children.filter((o) => o instanceof THREE.InstancedMesh);
+    expect(meshes.length).toBeGreaterThan(1);
+    let freed = 0;
+    for (const m of meshes) m.addEventListener('dispose', () => freed++);
+    gm.dispose();
+    expect(freed).toBe(meshes.length);
   });
 });

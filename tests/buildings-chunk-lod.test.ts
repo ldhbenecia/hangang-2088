@@ -41,10 +41,27 @@ describe('late LOD0 detail', () => {
     expect(lods.lod0Count()).toBe(1);
     let drawn = 0;
     expect(lods.addLod0(-400, 0, () => drawn++)).toBe(true);
-    expect(lods.lod0Count()).toBe(0);
+    expect(lods.lod0Count()).toBe(1); // 새 LOD0이 다 될 때까지 옛것을 둔다
     lods.update(Infinity);
     expect(lods.lod0Count()).toBe(1);
     expect(drawn).toBe(1);
+  });
+
+  it('keeps the near chunk at LOD0 on every frame while the detail rebuilds', () => {
+    const { lods, group } = setup();
+    lods.update(0);
+    const near = group.children[0] as THREE.Group;
+    const meshes = (): THREE.Object3D[] => near.children.slice(2); // 0, 1은 LOD1, LOD2
+    expect(meshes().filter((o) => o.visible)).toHaveLength(1);
+    const before = meshes()[0];
+    lods.addLod0(-400, 0, () => undefined);
+    lods.update(0); // 예산 0: 새 LOD0은 아직
+    expect(meshes()).toEqual([before]);
+    expect(before?.visible).toBe(true);
+    lods.update(Infinity);
+    expect(meshes()).toHaveLength(1);
+    expect(meshes()[0]).not.toBe(before);
+    expect(meshes()[0]?.visible).toBe(true);
   });
 
   it('maps points past the map edge to the edge chunk', () => {
