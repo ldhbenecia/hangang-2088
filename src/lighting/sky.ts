@@ -12,7 +12,7 @@ void main() {
 }
 `;
 
-const SKY_FRAGMENT = /* glsl */ `
+export const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uHorizonAnti;
@@ -56,7 +56,7 @@ void main() {
     float inDisc = 1.0 - smoothstep(0.92, 1.0, r);
     float shade = 0.72 + 0.28 * vnoise(uv * 3.0 + 7.0) - 0.18 * smoothstep(0.55, 0.9, vnoise(uv * 6.5));
     float lit = smoothstep(-0.15, 0.12, length(uv - vec2(-1.25, 0.3)) - 1.0);
-    float moon = inDisc * shade * mix(0.25, 1.0, lit);
+    float moon = inDisc * shade * mix(0.25, 1.0, lit) * step(0.0, cm); // 접평면 투영은 정반대 방향도 uv 0으로 만든다
     float halo = pow(max(cm, 0.0), 900.0) * 0.5 + pow(max(cm, 0.0), 60.0) * 0.06;
     col += uMoonColor * (moon * 2.4 + halo) * uMoonVis * horizonMask;
   }
