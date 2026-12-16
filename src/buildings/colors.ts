@@ -82,6 +82,9 @@ export const PROP = {
   exoSteel: 0x3a4046,
   duct: 0x2a2e30,
   liftShaft: 0x123a40,
+  rawConcrete: 0x5c5b56,
+  rust: [0x5a3222, 0x6a3a1e, 0x4a2a1e, 0x3e3830],
+  rustShade: 0x2a2826,
 } as const;
 
 export const PLAZA = {
