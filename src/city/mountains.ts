@@ -155,6 +155,7 @@ const NAMSAN_PAD = { x: NAMSAN.peak.x, z: NAMSAN.peak.z, r: 35, blend: 30, h: NA
 
 export const PALACE_RECT = { x0: -320, x1: -60, z0: -880, z1: -720 } as const;
 export const PLAZA_FLAT = { x0: -285, x1: -140, z0: PALACE_RECT.z1, z1: -560 } as const; // 광화문광장과 양옆 가로벽: 남산 자락을 깎아 평평하게
+export const CHEONGWA_FLAT = { x0: -255, x1: -125, z0: -960, z1: -900, y: 9 } as const; // 청와대 터: 신무문 북쪽 북악 자락을 평평하게 돋우고 깎는다
 export const CITYHALL_FLAT = { x: -327.2, z: -607.3, hw: 36, hd: 24, rotY: 0.2433 } as const; // 서울시청과 서울광장: 꺾인 세종대로 북쪽 가, 로컬 +z가 대로 쪽. 남산 발치를 0 m로 깎는다
 export const CITYHALL_APRON = 8; // m, 부지 밖 포장 여유(뒤와 서쪽)
 const PALACE_FADE = 25;
@@ -177,6 +178,7 @@ function obbOut(
 
 // 광화문광장에서 멀어질수록 허용 높이가 0에서 곡선으로 올라 80 % 경사로 이어진다(남산 정상 95 m에는 닿지 않는다). 곱하는 페이드는 남산 비탈을 100 % 넘게 만든다
 const PLAZA_SMOOTH = 6; // m
+const fillCap = (d: number): number => (d < 20 ? (0.9 * d * d) / 40 : 0.9 * (d - 10)); // 앞쪽 돋운 터가 궁 담(20 m) 전에 땅에 닿는다
 const plazaCap = (d: number): number => (d < 60 ? (0.8 * d * d) / 120 : 0.8 * (d - 30));
 
 // 강 수로를 파지 않은 자연 지면
@@ -221,10 +223,10 @@ function terrainSample(x: number, z: number): { h: number; top: number } {
   const cap = plazaCap(rectOut(PLAZA_FLAT, x, z));
   const m = clamp(0.5 + (0.5 * (cap - ph)) / PLAZA_SMOOTH, 0, 1); // 부드러운 최솟값: 꺾인 능선 위를 도로 조각이 파고들지 않게
   const sh = Math.max(0, cap + (ph - cap) * m - PLAZA_SMOOTH * m * (1 - m));
-  return {
-    h: Math.min(sh, plazaCap(Math.max(0, obbOut(CITYHALL_FLAT, x, z) - CITYHALL_APRON))),
-    top,
-  };
+  const ch = Math.min(sh, plazaCap(Math.max(0, obbOut(CITYHALL_FLAT, x, z) - CITYHALL_APRON)));
+  const co = rectOut(CHEONGWA_FLAT, x, z);
+  const pad = CHEONGWA_FLAT.y;
+  return { h: Math.max(pad - fillCap(co), Math.min(ch, pad + plazaCap(co))), top };
 }
 
 export function terrainSlope(x: number, z: number): number {

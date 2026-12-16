@@ -14,7 +14,7 @@ import type {
   NamedRoad,
   Vec2,
 } from '../types';
-import { cityHallSite, plazaSite } from '../plaza';
+import { cheongwadaeSite, cityHallSite, plazaSite } from '../plaza';
 import { Obstacles, FLAT_GROUND, buildableGround, sidesFlat, PALACE_FRONT } from './ground';
 import type { Lot } from './lotBook';
 
@@ -158,6 +158,7 @@ export function landmarkSites(
   }
   const sites = new Map<LandmarkId, Obb>([
     ['gwanghwamun-plaza', plazaSite()],
+    ['cheongwadae', cheongwadaeSite()],
     ['seoul-cityhall', cityHallSite()],
   ]);
   for (const def of LANDMARK_KEEPOUT) {

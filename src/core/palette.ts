@@ -433,6 +433,7 @@ export const TERRAIN_COLORS = {
   groundRock: 0x1e2121,
   /** 둔치 park lawns. */
   park: 0x18301f,
+  lakePark: 0x132315, // 석촌호수 둘레 잔디: 건물 재질로 그려 같은 알베도면 지면 셰이더 녹지보다 밝게 튄다
   /** Concrete embankment revetment. */
   embankment: 0x2a2c2c,
   /** Stone toe of the park where it meets the water. */

@@ -1,7 +1,7 @@
 // 광화문광장: 궁 남쪽 담 앞 사직로를 건너 정문 축을 따라 남쪽으로 뻗는다.
 // 남산 자락이 축 남쪽을 막아 세종대로는 광장 서쪽에 붙어 내려가다 낮은 땅을 따라 서울역으로 꺾는다(광장을 가로지르지 않는다)
 import { toWorld, type Obb } from './math';
-import { CITYHALL_FLAT, PALACE_RECT, PLAZA_FLAT } from './mountains';
+import { CHEONGWA_FLAT, CITYHALL_FLAT, PALACE_RECT, PLAZA_FLAT } from './mountains';
 import { PALACE_AXIS_X } from './palace';
 import type { Vec2 } from './types';
 
@@ -26,6 +26,11 @@ export function plazaSite(): Obb {
 
 const WEST = { x0: SEJONG.x - PITCH + 5, x1: SEJONG.x - SEJONG.width / 2 - 3 }; // 세종대로 건너 서측(세종문화회관 쪽)
 const EAST = { x0: PLAZA.x + PLAZA.w / 2 + 5, x1: JONGNO_X0 - 5 }; // 광장 동측(정부청사·대사관 쪽), 뒤로 격자 골목
+
+export function cheongwadaeSite(): Obb {
+  const c = CHEONGWA_FLAT;
+  return rect(c.x0, c.x1, c.z0, c.z1);
+}
 
 export function cityHallSite(): Obb {
   const { x, z, hw, hd, rotY } = CITYHALL_FLAT;

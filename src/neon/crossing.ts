@@ -26,6 +26,16 @@ function countBy(cars: readonly Vehicle[]): Map<string, number> {
   return m;
 }
 
+function indexByPath(vehicles: readonly Vehicle[]): Map<number, number[]> {
+  const m = new Map<number, number[]>();
+  vehicles.forEach((v, k) => {
+    const g = m.get(v.path);
+    if (g) g.push(k);
+    else m.set(v.path, [k]);
+  });
+  return m;
+}
+
 const ALWAYS: CrossingWindow = { period: 0, open: [0, 0] };
 
 interface Spans {
@@ -92,7 +102,7 @@ function foldedWindow(sp: Spans, m: number): CrossingWindow {
   return busy ? widestGap(sp.period / m, busy) : { period: sp.period / m, open: [0, 0] };
 }
 
-function foldedSpans(sp: Spans, m: number): [number, number][] | undefined {
+function foldedSpans(sp: Spans, m: number, merge = false): [number, number][] | undefined {
   const sub = sp.period / m;
   const busy: [number, number][] = [];
   for (const [a, b] of sp.busy) {
@@ -101,7 +111,15 @@ function foldedSpans(sp: Spans, m: number): [number, number][] | undefined {
     if (f + b - a > sub) busy.push([f, sub], [0, f + b - a - sub]);
     else busy.push([f, f + b - a]);
   }
-  return busy;
+  if (!merge) return busy;
+  busy.sort((p, q) => p[0] - q[0]);
+  const out: [number, number][] = []; // 무리 안 차들의 구간을 하나로 합쳐 짝 비교를 줄인다
+  for (const [a, b] of busy) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
 }
 
 // 두 길이 만나는 자리: r 위 비율 t, o 위 비율 u. 평행이면 없다
@@ -135,12 +153,35 @@ export function roadCrossings(
   const index = new Map(paths.map((p, i) => [p.id, i]));
   const live = roads.filter((r) => r.kind === 'arterial' || r.kind === 'street');
   const out: Crossing[] = [];
+  const box = new Float64Array(roads.length * 4); // 교차를 찾기 전에 겹치지 않는 쌍을 거른다
+  roads.forEach((r, i) => {
+    const pad = 0.03 * Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z); // t, u의 ±0.02 여유를 덮는다
+    box.set(
+      [
+        Math.min(r.a.x, r.b.x) - pad,
+        Math.max(r.a.x, r.b.x) + pad,
+        Math.min(r.a.z, r.b.z) - pad,
+        Math.max(r.a.z, r.b.z) + pad,
+      ],
+      i * 4,
+    );
+  });
+  const slot = new Map(roads.map((r, i) => [r, i * 4]));
   for (const r of live) {
     const pi = index.get(`road-${r.id}`);
     if (pi === undefined) continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
-    for (const o of roads) {
+    const k = slot.get(r) as number;
+    const x0 = box[k] as number;
+    const x1 = box[k + 1] as number;
+    const z0 = box[k + 2] as number;
+    const z1 = box[k + 3] as number;
+    for (let j = 0; j < roads.length; j++) {
+      const o = roads[j] as Road;
       if (o === r || o.kind === 'stair') continue;
+      const q = j * 4;
+      if ((box[q] as number) > x1 || (box[q + 1] as number) < x0) continue;
+      if ((box[q + 2] as number) > z1 || (box[q + 3] as number) < z0) continue;
       const tu = meet(r, o);
       if (!tu) continue;
       const [t, u] = tu;
@@ -289,8 +330,7 @@ export function alignCrossStreets(
   const aligned: [number, number][] = [];
   const outPaths = paths.slice();
   const out = vehicles.slice();
-  const groups = new Map<number, number[]>();
-  vehicles.forEach((v, k) => groups.set(v.path, [...(groups.get(v.path) ?? []), k]));
+  const groups = indexByPath(vehicles);
   const carsOf = (i: number): number[] => groups.get(i) ?? [];
   const wide = roads.flatMap((w) => {
     const wi = index.get(`road-${w.id}`) ?? -1;
@@ -383,8 +423,7 @@ export function alignWideCrossings(
   const outPaths = paths.slice();
   const out = vehicles.slice();
   const aligned: [number, number][] = [];
-  const groups = new Map<number, number[]>();
-  vehicles.forEach((v, k) => groups.set(v.path, [...(groups.get(v.path) ?? []), k]));
+  const groups = indexByPath(vehicles);
   const carsOf = (i: number): Vehicle[] => (groups.get(i) ?? []).map((k) => out[k] as Vehicle);
   const wide = roads
     .flatMap((r) => {
@@ -424,8 +463,8 @@ export function alignWideCrossings(
       const cars = own.map((v) => ({ ...v, speed: 1 / lap }));
       const mine = busySpans(path, cars, hit.sMinor, hit.major.r.width / 2 + CROSSING_CLEAR_M);
       if (!mine) continue;
-      const a = foldedSpans(major, m);
-      const b = foldedSpans(mine, Math.round(lap / sub));
+      const a = foldedSpans(major, m, true);
+      const b = foldedSpans(mine, Math.round(lap / sub), true);
       if (!a || !b) continue;
       const banned: [number, number][] = []; // 내 무리를 delta만큼 늦출 때 겹치는 delta
       let full = false;

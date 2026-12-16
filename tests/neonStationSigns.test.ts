@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUT } from '../src/city/layout';
+import { LAYOUT, RIVER } from '../src/city/layout';
 import { planStreetProps } from '../src/buildings/streetProps';
-import { lineColor, stationFaces } from '../src/neon/stationSigns';
+import { kioskFaces, lineColor, stationFaces } from '../src/neon/stationSigns';
+import { planRiverPark } from '../src/infra/riverPark';
 
 describe('지하철 역 이름판 글자', () => {
   const props = planStreetProps(LAYOUT);
@@ -31,5 +32,22 @@ describe('지하철 역 이름판 글자', () => {
   it('노선 색은 역 이름으로 정해진다', () => {
     expect(lineColor('홍대입구역')).toBe(lineColor('홍대입구역'));
     expect(new Set(faces.map((f) => lineColor(f.name))).size).toBeGreaterThan(2);
+  });
+});
+
+describe('한강공원 매점 간판 글자', () => {
+  const items = planRiverPark(LAYOUT).items;
+  const faces = kioskFaces(items, RIVER.parkY);
+
+  it('매점마다 물 쪽 간판 띠에 한글 상호를 붙인다', () => {
+    expect(faces.length).toBe(items.filter((it) => it.kind === 'kiosk').length);
+    expect(faces.length).toBeGreaterThan(3);
+    for (const f of faces) {
+      expect(f.kiosk).toBe(true);
+      expect(f.name).toMatch(/^[가-힣0-9 ·]+$/);
+      expect(Math.hypot(f.nx, f.nz)).toBeCloseTo(1, 6);
+      expect(f.y).toBeGreaterThan(RIVER.parkY + 2.3);
+      expect(f.y).toBeLessThan(RIVER.parkY + 2.62);
+    }
   });
 });
