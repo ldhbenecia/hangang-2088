@@ -241,17 +241,42 @@ export const CORPS = [
 ] as const;
 
 export type Corp = (typeof CORPS)[number];
+const CORP_SET: ReadonlySet<string> = new Set(CORPS);
 
-// 메가코어 구역별 메가타워 기업(높은 순). 실제 본사가 있는 동네 쪽으로 나눴다
-export const ZONE_CORPS: Readonly<Record<string, readonly Corp[]>> = {
-  yongsan: ['CJ', '신세계', 'KT', '네이버', '카카오', '두산', '삼성'],
-  yeouido: ['LG', 'SK', 'GS', '대한항공', '한화'], // 한화는 63빌딩(landmarks.ts). 고층 미디어 순서대로 붙는다
-  jamsil: ['롯데', '쿠팡', '현대', '삼성', '포스코'],
+// 메가타워 이름(높은 순 'ko|EN', 0번은 구역 랜드마크 탑). 지어낸 건물에는 기업 이름을 붙이지 않는다: 그 자리에 실제로 선 건물만 실명이고 나머지는 2088년 지명 이름
+const MEGA_NAMES: Readonly<Record<string, readonly string[]>> = {
+  yongsan: [
+    '',
+    '용산 국제업무지구 1타워|YONGSAN IBD ONE',
+    '한강로 스카이타워|HANGANG-RO SKY',
+    '용산 국제업무지구 2타워|YONGSAN IBD TWO',
+    '이촌 게이트타워|ICHON GATE',
+    '원효로 타워|WONHYO-RO TOWER',
+    '용산 국제업무지구 3타워|YONGSAN IBD THREE',
+  ],
+  yeouido: [
+    '',
+    '국제금융로 타워|GUKJEGEUMYUNG-RO TOWER',
+    '여의나루 스카이타워|YEOUINARU SKY',
+    '샛강 게이트타워|SAETGANG GATE',
+  ],
+  jamsil: [
+    '',
+    '잠실 스카이타워|JAMSIL SKY',
+    '신천 게이트타워|SINCHEON GATE',
+    '석촌 타워|SEOKCHON TOWER',
+    '송파대로 타워|SONGPA-DAERO TOWER',
+  ],
 };
 
-export function corpFor(zoneId: string, i: number): Corp {
-  const list = ZONE_CORPS[zoneId] ?? CORPS;
-  return list[i % list.length] as Corp;
+export function megaName(
+  zone: { id: string; name: string; nameEn: string },
+  i: number,
+): { name: string; en: string } {
+  const [name, en] = (
+    MEGA_NAMES[zone.id]?.[i] || `${zone.name} 스카이타워 ${i}|${zone.nameEn} SKY ${i}`
+  ).split('|');
+  return { name: name as string, en: en as string };
 }
 
 export const APT_BRANDS = [
@@ -283,7 +308,10 @@ export function fictionalName(
   archetype: Archetype,
   zone: { name: string; kind: DistrictKind },
 ): string {
-  const stem = `${rng.pick(SYL_A)}${rng.pick(SYL_B)}`;
+  const first = rng.pick(SYL_A);
+  const bi = rng.int(0, SYL_B.length - 1);
+  const raw = `${first}${SYL_B[bi]}`;
+  const stem = CORP_SET.has(raw) ? `${first}${SYL_B[(bi + 1) % SYL_B.length]}` : raw; // 삼성빌딩, 한화빌딩처럼 기업 건물로 읽히는 이름은 피한다
   const place = zone.name.split('·').at(-1) ?? zone.name;
   if (zone.kind === 'campus') return `${zone.name} ${rng.int(1, 140)}동`;
   switch (archetype) {
