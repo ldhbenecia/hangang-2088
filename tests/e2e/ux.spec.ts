@@ -593,6 +593,52 @@ test.describe('camera rig', () => {
     expect((await cam(page)).selected).toBeNull();
   });
 
+  test('Esc during the flight to a building keeps its card closed on landing', async ({ page }) => {
+    const at = await page.evaluate(() => window.__hangang?.buildingPoint() ?? null);
+    expect(at, 'no building under the central viewport').not.toBeNull();
+    await page.mouse.click(at!.x, at!.y);
+    await waitMode(page, 'flight');
+    await page.keyboard.press('Escape');
+    await waitMode(page, 'orbit');
+    await waitFrames(page, 3);
+    expect((await cam(page)).selected).toBeNull();
+    await expect(page.locator('#hud-card')).toBeHidden();
+  });
+
+  test('clicking the selected building during a preset flight selects it again', async ({
+    page,
+  }) => {
+    const at = await page.evaluate(() => window.__hangang?.buildingPoint() ?? null);
+    expect(at, 'no building under the central viewport').not.toBeNull();
+    await page.mouse.click(at!.x, at!.y);
+    await waitMode(page, 'flight');
+    await waitMode(page, 'orbit');
+    const p = await page.evaluate(() => window.__hangang?.buildingPoint() ?? null);
+    expect(p, 'selected building left the viewport').not.toBeNull();
+    await page.keyboard.press('2');
+    await waitMode(page, 'flight');
+    // 같은 건물이 아니어도 된다: 예전 선택으로 프리셋 비행을 이어 가면 안 된다는 것만 본다.
+    await page.mouse.click(p!.x, p!.y);
+    await waitFrames(page, 3);
+    await waitMode(page, 'orbit');
+    const preset = await page.evaluate(() => window.__hangang!.preset(2).position);
+    expect(dist((await cam(page)).position, preset)).toBeGreaterThan(50);
+  });
+
+  test('wheel zoom left over when entering fly mode is dropped', async ({ page }) => {
+    await page.mouse.move(800, 450);
+    await page.mouse.wheel(0, -1200);
+    await page.keyboard.press('f');
+    await waitMode(page, 'fly');
+    await waitFrames(page, 5);
+    await page.keyboard.press('f');
+    await waitMode(page, 'orbit');
+    const a = await cam(page);
+    await waitFrames(page, 15);
+    const b = await cam(page);
+    expect(Math.abs(orbit(b) - orbit(a))).toBeLessThan(orbit(a) * 0.02);
+  });
+
   test('number keys fly to presets, R returns to preset 1', async ({ page }) => {
     await page.keyboard.press('8');
     await waitMode(page, 'flight');

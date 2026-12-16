@@ -125,6 +125,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   let flight: Flight | null = null;
   let flightTime = 0;
   let onLanded: (() => void) | null = null;
+  let flightBuilding: number | null = null; // 지금 비행이 고른 건물로 가는 것이면 그 id
   let dolly = false; // 지금 비행이 부팅 돌리인인지
   const flightOut: Pose = { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
 
@@ -143,6 +144,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   const setMode = (m: RigMode): void => {
     if ((m === 'fly' || m === 'cinematic') && m !== mode) track('mode_entered', { mode: m });
     mode = m;
+    if (m !== 'orbit') zoom.reset(); // 남은 휠 줌이 다른 모드를 지나 옛 앵커로 적용되지 않게
     hud.setMode(m);
     app?.classList.toggle('is-fly', m === 'fly');
     controls.enabled = m === 'orbit' || m === 'flight';
@@ -176,6 +178,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     flightTime = 0;
     dolly = false;
     onLanded = landed;
+    flightBuilding = null;
     vel.set(0, 0, 0);
     zoom.reset();
     setMode('flight');
@@ -185,6 +188,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     flight = null;
     dolly = false;
     onLanded = null;
+    flightBuilding = null;
     setMode('orbit');
     controls.update();
   };
@@ -204,9 +208,10 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     }
     hud.showCard(null);
     const whole = b.tags.landmark !== undefined; // 랜드마크는 전체 실루엣이 들어오게 물러선다
-    flyTo(framing ?? frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () =>
-      hud.showCard(b),
-    );
+    flyTo(framing ?? frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () => {
+      if (env.selectedBuilding === b.id) hud.showCard(b); // 비행 중 Esc로 선택을 풀었으면 열지 않는다
+    });
+    flightBuilding = b.id;
   };
 
   let presetKey: number | null = null;
@@ -324,14 +329,21 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     dolly: boolean;
     flyingTo: number | null;
     resume: { flight: Flight; time: number; landed: (() => void) | null } | null;
+    multi: boolean; // 두 손가락 이상이 닿은 제스처는 탭으로 보지 않는다
   }
   let down: Down | null = null;
+  const touchIds = new Set<number>();
+  let multiTouch = false;
   let lastTap = { at: -1e9, x: 0, y: 0 };
 
   const onPointerDown = (e: PointerEvent): void => {
     const startMode = mode;
     const startDolly = dolly;
-    const flyingTo = mode === 'flight' ? env.selectedBuilding : null;
+    const flyingTo = mode === 'flight' ? flightBuilding : null;
+    if (e.pointerType === 'touch') {
+      touchIds.add(e.pointerId);
+      if (touchIds.size > 1) multiTouch = true;
+    }
     const resume =
       mode === 'flight' && flight ? { flight, time: flightTime, landed: onLanded } : null;
     // capture 단계라 OrbitControls보다 먼저 돈다: 시네마틱을 끄고 컨트롤을 켜야 이번 드래그가 먹힌다.
@@ -349,6 +361,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       dolly: startDolly,
       flyingTo,
       resume,
+      multi: multiTouch,
     };
     canvas.focus({ preventScroll: true });
   };
@@ -357,7 +370,18 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       look(e.movementX, e.movementY);
     }
   };
+  const releaseTouch = (id: number): boolean => {
+    const multi = multiTouch;
+    touchIds.delete(id);
+    if (touchIds.size === 0) multiTouch = false;
+    return multi;
+  };
+  const onPointerCancel = (e: PointerEvent): void => {
+    releaseTouch(e.pointerId);
+    if (down?.id === e.pointerId) down = null;
+  };
   const onPointerUp = (e: PointerEvent): void => {
+    const multi = releaseTouch(e.pointerId);
     const d = down;
     down = null;
     if (!d || d.id !== e.pointerId || d.button !== 0 || mode === 'fly') return;
@@ -365,6 +389,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
     const now = performance.now();
     if (d.type === 'touch' || d.type === 'pen') {
+      if (multi || d.multi) return;
       if (moved >= TAP_PX || now - d.at >= TAP_MS) return;
       const isDouble =
         now - lastTap.at < DOUBLE_TAP_MS &&
@@ -382,6 +407,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
         flight = d.resume.flight;
         flightTime = d.resume.time;
         onLanded = d.resume.landed;
+        flightBuilding = hit.id;
         setMode('flight');
         return;
       }
@@ -425,8 +451,11 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   };
   const onPointerLockChange = (): void => {
     // 잠금 중 Esc는 브라우저가 가로채므로 잠금 해제를 비행 모드 종료로 본다.
-    if (mode === 'fly' && document.pointerLockElement !== canvas && lockedOnce) exitFly();
-    lockedOnce = document.pointerLockElement === canvas;
+    const locked = document.pointerLockElement === canvas;
+    // 잠금 요청이 비행 모드를 끈 뒤에 승인되면 orbit 드래그가 잠긴 채 남는다.
+    if (locked && mode !== 'fly') document.exitPointerLock();
+    else if (mode === 'fly' && !locked && lockedOnce) exitFly();
+    lockedOnce = locked;
   };
   let lockedOnce = false;
 
@@ -529,6 +558,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   hudRoot?.addEventListener('pointerdown', touchIdle);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('dblclick', onDblClick);
   document.addEventListener('mousemove', onMouseMove);
   document.addEventListener('pointerlockchange', onPointerLockChange);
@@ -618,6 +648,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (flightTime >= flight.duration) {
       flight = null;
       dolly = false;
+      flightBuilding = null;
       setMode('orbit');
       controls.update();
       const cb = onLanded;
@@ -705,6 +736,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       hudRoot?.removeEventListener('pointerdown', touchIdle);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('dblclick', onDblClick);
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('pointerlockchange', onPointerLockChange);

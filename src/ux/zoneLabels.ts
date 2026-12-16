@@ -106,10 +106,12 @@ export function createZoneLabels(
     root.append(b);
     return b;
   });
-  on(window, 'pointerup', () => {
+  const release = (): void => {
     press = null;
     root.classList.remove('is-passing');
-  });
+  };
+  on(window, 'pointerup', release);
+  on(window, 'pointercancel', release);
 
   const anchors = zones.map((z) => {
     const { x, z: zz } = z.target;
@@ -176,6 +178,7 @@ export function createZoneLabels(
           // 닫힌 패널도 퇴장 애니메이션 동안 상자가 남는다.
           (el) =>
             !el.closest('[hidden]') &&
+            !(el.classList.contains('toast') && !el.classList.contains('is-in')) && // 사라진 토스트는 opacity 0으로 자리만 남는다
             el.getClientRects().length > 0 &&
             getComputedStyle(el).visibility !== 'hidden',
         )
