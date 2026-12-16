@@ -134,6 +134,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     u.uSunDir.value.copy(env.sunDirection);
     u.uSunColor.value.copy(key.color);
     u.uSunVis.value = THREE.MathUtils.clamp((env.sunElevation + 0.03) / 0.06, 0, 1);
+    u.uGlare.value = env.clear * env.dayFactor;
     u.uMoonDir.value.copy(moonDir);
     u.uMoonColor.value.copy(key.color);
     u.uMoonVis.value = env.nightFactor * THREE.MathUtils.clamp(moonDir.y / 0.05, 0, 1);

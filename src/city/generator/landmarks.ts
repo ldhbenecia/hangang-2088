@@ -20,10 +20,17 @@ import type { Lot } from './lotBook';
 
 export const landmarkName = (lot: Lot, fiction: string): string => lot.landmark?.name ?? fiction;
 
-export const TOWER_LANDMARKS: Partial<Record<LandmarkId, { kind: LandmarkKind; name: string }>> = {
-  'yongsan-apex': { kind: 'apex', name: '용산 타워' },
-  'yeouido-parc1': { kind: 'apex', name: '파크원' },
-  'jamsil-blade': { kind: 'supertall', name: '롯데월드타워' },
+export const TOWER_LANDMARKS: Partial<
+  Record<LandmarkId, { kind: LandmarkKind; name: string; en: string; corp?: string }>
+> = {
+  'yongsan-apex': { kind: 'apex', name: '용산 타워', en: 'YONGSAN TOWER' },
+  'yeouido-parc1': { kind: 'apex', name: '파크원', en: 'PARC.1' },
+  'jamsil-blade': {
+    kind: 'supertall',
+    name: '롯데월드타워',
+    en: 'LOTTE WORLD TOWER',
+    corp: '롯데',
+  },
 };
 
 export function makeLandmarks(

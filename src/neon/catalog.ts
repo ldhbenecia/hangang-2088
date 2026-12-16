@@ -69,12 +69,26 @@ function color(i: number): NeonName {
   return GENERIC_COLORS[i % GENERIC_COLORS.length] as NeonName;
 }
 
-function specs(complexes: readonly string[]): CellSpec[] {
+function specs(
+  complexes: readonly string[],
+  towers: readonly string[] = [],
+  corps: readonly string[] = CORPS,
+): CellSpec[] {
   const out: CellSpec[] = [];
   const add = (kind: CellKind, text: string, sub: string, c: NeonName, pw: number, ph: number) =>
     out.push({ kind, text, sub, color: c, pw, ph, chars: 0, key: text });
-  const crown = (key: string, text: string, sub: string) =>
-    out.push({ kind: 'crown', text, sub, color: 'neonWhite', pw: 512, ph: 80, chars: 0, key });
+  const crown = (key: string, text: string, sub: string, pooled = true) =>
+    out.push({
+      kind: 'crown',
+      text,
+      sub,
+      color: 'neonWhite',
+      pw: 512,
+      ph: 80,
+      chars: 0,
+      key,
+      pooled,
+    });
   SHOPS.forEach((s) => {
     if (s.kind === 'band') add('band', s.name, s.sub, s.color, 512, 64);
     if (s.kind === 'blade') add('blade', s.name, s.sub, s.color, 64, 320);
@@ -107,9 +121,13 @@ function specs(complexes: readonly string[]): CellSpec[] {
       key: t,
     });
   });
-  CORPS.forEach((c) => crown(c, CORP_EN[c].name, CORP_EN[c].tag));
+  corps.forEach((c) => {
+    const en = CORP_EN[c as (typeof CORPS)[number]] as { name: string; tag: string } | undefined;
+    if (en) crown(c, en.name, en.tag, false); // 기업 크라운은 그 기업 건물에만(무작위 사무 건물이 사옥처럼 보이지 않게)
+  });
+  towers.forEach((t) => crown(t, t, '', false));
   complexes.forEach((c) => crown(c, c, ''));
-  crown(CARGO_CROWN.name, CARGO_CROWN.name, CARGO_CROWN.tag);
+  crown(CARGO_CROWN.name, CARGO_CROWN.name, CARGO_CROWN.tag, false);
   MAGOK_CAMPUS.forEach((c) =>
     out.push({
       kind: 'crown',
@@ -141,7 +159,10 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
   const complexes = [
     ...new Set(L.buildings.map((b) => b.tags.complex).filter((c): c is string => !!c)),
   ];
-  const list = specs(complexes);
+  const tag = (k: 'crown' | 'corp'): string[] => [
+    ...new Set(L.buildings.map((b) => b.tags[k]).filter((c): c is string => !!c)),
+  ];
+  const list = specs(complexes, tag('crown'), tag('corp'));
   let band = 0;
   for (const c of list) if (c.kind === 'band') c.style = (band++ % 3) as 0 | 1 | 2;
   const order = list.map((_, i) => i).sort((a, b) => (list[b]?.ph ?? 0) - (list[a]?.ph ?? 0));
