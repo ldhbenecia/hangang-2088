@@ -279,8 +279,9 @@ export function apartment(g: GeoBuilder, b: Bld): void {
 
 export function hillHouse(b: Bld, T: Targets): void {
   const { spec, rng } = b;
-  const t = spec.tiers[0];
-  if (!t) return;
+  const t0 = spec.tiers[0];
+  const t = spec.tiers[spec.tiers.length - 1]; // 캡슐 더미면 맨 위 단에 옥상 소품
+  if (!t0 || !t) return;
   let maxT = spec.baseY;
   for (const [sx, sz] of [
     [-0.5, -0.5],
@@ -291,16 +292,18 @@ export function hillHouse(b: Bld, T: Targets): void {
     const p = toWorldP(spec.x, spec.z, spec.rotY, sx * spec.w, sz * spec.d);
     maxT = Math.max(maxT, terrainHeight(p.x, p.z));
   }
-  const plinth = maxT - spec.baseY > 0.4 ? Math.min(maxT + 0.2, t.y1 - 2.4) : t.y0;
+  const plinth = maxT - spec.baseY > 0.4 ? Math.min(maxT + 0.2, t0.y1 - 2.4) : t0.y0;
   b.windowY = Math.max(spec.baseY, plinth);
   // windowY를 정한 뒤여야 LOD2 창 줄이 LOD0/1처럼 기단과 맞음
   if (!b.inL2 && !discards(T.l2)) lowBox(b, T.l2);
-  const o = tierOutline(t, spec.rotY, 8);
-  if (!discards(T.l1)) shell(T.l1, b, t, o, 0, plinth);
+  const parts = spec.tiers.map((u) => ({ u, o: tierOutline(u, spec.rotY, 8) }));
+  const shells = (g: GeoBuilder): void =>
+    parts.forEach(({ u, o }, i) => shell(g, b, u, o, i, i === 0 ? plinth : u.y0));
+  if (!discards(T.l1)) shells(T.l1);
   const g = T.l0;
   if (discards(g)) return;
-  shell(g, b, t, o, 0, plinth);
-  parapet(g, o, t.y1, 0.6, plain(scaleHex(b.wall, 1.1)));
+  shells(g);
+  for (const { u, o } of parts) parapet(g, o, u.y1, 0.6, plain(scaleHex(b.wall, 1.1)));
   if (rng.chance(0.75)) {
     const p = toWorldP(
       t.x,

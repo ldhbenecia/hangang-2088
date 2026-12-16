@@ -119,6 +119,10 @@ const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['guro', { tubeScale: 0.2, vtext: false, holos: false }],
   ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
   ['dongjak', QUIET_SANGGA],
+  [
+    'gwanak',
+    { street: true, shops: true, shopScale: 0.8, vtext: true, vtextMinH: 6, vtextFromH: 12 },
+  ], // 캡슐 더미 사이 좁은 골목의 촘촘한 간판
   ['seodaemun', QUIET_SANGGA],
   ['seongbuk', QUIET_SANGGA],
   ['dongdaemun-gu', QUIET_SANGGA],
