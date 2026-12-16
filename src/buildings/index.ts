@@ -72,6 +72,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const lods = createChunkLods(ctx, group, chunks, facade, facadeNear, ci, grid);
   const detail = ci ? null : createFacadeDetail(ctx, uniforms);
   let skyworks: { dispose(): void } | null = null;
+  let skyworksPending = !ci; // SKYWORKS_FRAME에 불러와 근처 청크 LOD0을 다시 만든다. 캡처가 기다린다
   let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
@@ -156,7 +157,10 @@ export function init(ctx: Ctx): CityModuleInstance {
         skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
         ctx.requestShadowUpdate();
       })
-      .catch(() => undefined); // 없어도 도시는 그대로
+      .catch(() => undefined) // 없어도 도시는 그대로
+      .finally(() => {
+        skyworksPending = false;
+      });
     import('./streetVendors')
       .then((m) => {
         if (disposed) return;
@@ -194,7 +198,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       (blueHousePending ? 1 : 0) +
       (cityHallPending ? 1 : 0) +
       (nodeulPending ? 1 : 0) +
-      (gwanakPending ? 1 : 0),
+      (gwanakPending ? 1 : 0) +
+      (skyworksPending ? 1 : 0),
   };
   ctx.buildings = api;
 

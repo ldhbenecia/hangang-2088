@@ -21,6 +21,7 @@ interface ChunkLod {
   l1: THREE.Object3D;
   l2: THREE.Object3D;
   l0: THREE.Object3D | null; // null: 아직 안 만듦, 지오메트리 없는 Object3D: 만들었지만 빈 청크
+  stale: boolean; // l0이 늦게 붙은 디테일을 빠뜨렸다. 새 l0이 다 될 때까지 옛것을 보인다
   level: Level;
 }
 
@@ -81,6 +82,7 @@ export function createChunkLods(
       l1,
       l2,
       l0: null,
+      stale: false,
       level: 1,
     };
   });
@@ -88,21 +90,24 @@ export function createChunkLods(
 
   let lod0Count = 0;
   const shadowsChanged = (): void => ctx.requestShadowUpdate();
-  const attachLod0 = (c: ChunkLod, g: THREE.BufferGeometry | null): void => {
-    const obj = makeMesh(g, 0);
-    obj.visible = false;
-    c.group.add(obj);
-    obj.updateMatrixWorld(true);
-    c.l0 = obj;
-    lod0Count++;
-    shadowsChanged();
-  };
   const releaseLod0 = (c: ChunkLod): void => {
     if (!c.l0) return;
     c.group.remove(c.l0);
     if (c.l0 instanceof THREE.Mesh) (c.l0.geometry as THREE.BufferGeometry).dispose();
     c.l0 = null;
+    c.stale = false;
     lod0Count--;
+    shadowsChanged();
+  };
+  const attachLod0 = (c: ChunkLod, g: THREE.BufferGeometry | null): void => {
+    const shown = c.l0?.visible ?? false; // 옛 l0이 보이던 중이면 LOD1은 이미 숨어 있다
+    releaseLod0(c);
+    const obj = makeMesh(g, 0);
+    obj.visible = shown;
+    c.group.add(obj);
+    obj.updateMatrixWorld(true);
+    c.l0 = obj;
+    lod0Count++;
     shadowsChanged();
   };
   // LOD0 없는 품질로 내려가면 한꺼번에 해제해야 그림자 맵을 프레임마다가 아니라 한 번만 다시 그림
@@ -133,7 +138,7 @@ export function createChunkLods(
         farthest = c;
         farthestD = d;
       }
-      if (c.level === 0 && !c.l0 && d < nearestD) {
+      if (c.level === 0 && (!c.l0 || c.stale) && d < nearestD) {
         nearest = c;
         nearestD = d;
       }
@@ -182,7 +187,7 @@ export function createChunkLods(
     const best = byKey.get(`${i},${j}`);
     if (!best) return false;
     best.lod0.push(part);
-    if (best.l0) releaseLod0(best); // 이미 만든 LOD0은 버리고 다음 update가 디테일까지 다시 만든다
+    if (best.l0) best.stale = true;
     if (job?.c === best) job = null;
     return true;
   };
