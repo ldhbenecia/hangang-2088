@@ -62,7 +62,12 @@ function clipLine(
   return runs;
 }
 
-function underLowDeck(bridges: readonly Bridge[], x: number, z: number, half: number): boolean {
+export function underLowDeck(
+  bridges: readonly Bridge[],
+  x: number,
+  z: number,
+  half: number,
+): boolean {
   for (const br of bridges) {
     const reach = br.width / 2 + 2 * half;
     if (
