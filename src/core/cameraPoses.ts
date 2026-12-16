@@ -59,15 +59,16 @@ export function streetAnchors(
   return out;
 }
 
-function streetLook(road: Road, t: number, reverse: boolean): Pose {
+function streetLook(road: Road, t: number, reverse: boolean, side: 1 | -1, shift = 0): Pose {
   const from = reverse ? road.b : road.a;
   const to = reverse ? road.a : road.b;
   const len = Math.hypot(to.x - from.x, to.z - from.z);
   const ux = (to.x - from.x) / len;
   const uz = (to.z - from.z) / len;
-  const s = Math.min(reverse ? 1 - t : t, 1 - 160 / len) * len;
-  const px = from.x + ux * s;
-  const pz = from.z + uz * s;
+  const s = Math.max(20, Math.min((reverse ? 1 - t : t) * len + shift, len - 160));
+  const off = (road.width / 2 + STREET_CURB) * side; // 차로 밖 인도 위: 차량이 카메라를 뚫고 지나가지 않게
+  const px = from.x + ux * s - uz * off;
+  const pz = from.z + uz * s + ux * off;
   const tx = px + ux * STREET_LOOK;
   const tz = pz + uz * STREET_LOOK;
   return {
@@ -76,10 +77,19 @@ function streetLook(road: Road, t: number, reverse: boolean): Pose {
   };
 }
 
+export function onCarriageway(x: number, z: number): boolean {
+  return LAYOUT.roads.some(
+    (r) =>
+      (r.kind === 'street' || r.kind === 'arterial') &&
+      pointSegmentDistance({ x, z }, r.a, r.b) < r.width / 2,
+  );
+}
+
 // 홍대 배너(길 위 6~9 m)와 줄 전구(4.8~6.2 m, 처짐 포함) 아래에서 올려다보는 높이
 const STREET_EYE = 3.5; // m
 const STREET_LOOK = 60; // m, 이 거리에서 maxPolarAngle 여유를 지키려면 타깃이 눈보다 1.6 m 넘게 낮아야 해 비탈길이 탈락하지 않게 짧게 둔다
 const STREET_TARGET_Y = 0.5; // m
+const STREET_CURB = 0.6; // m, 연석 바깥으로 비켜 선 거리
 
 export function streetFrontage({ position: p, target: t }: Pose): number {
   const dx = t[0] - p[0];
@@ -105,7 +115,26 @@ export function streetFrontage({ position: p, target: t }: Pose): number {
 
 const MIN_DROP = Math.tan(Math.PI / 2 - CAMERA_LIMITS.maxPolarAngle + POLAR_MARGIN);
 
+const STREET_CLEAR = 3; // m, 눈높이에서 건물 벽까지 띄울 거리(ux 충돌 여백과 같은 값)
+
+function standClear(p: Tuple): boolean {
+  if (onCarriageway(p[0], p[2])) return false;
+  for (const dy of [-1, 0, 1]) {
+    if (buildingContaining(LAYOUT, p[0], p[1] + dy, p[2]) !== null) return false;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      for (const r of [STREET_CLEAR / 2, STREET_CLEAR + 0.2]) {
+        const x = p[0] + Math.cos(a) * r;
+        const z = p[2] + Math.sin(a) * r;
+        if (buildingContaining(LAYOUT, x, p[1] + dy, z) !== null) return false;
+      }
+    }
+  }
+  return true;
+}
+
 function streetViewClear({ position: p, target: t }: Pose, strict = true): boolean {
+  if (!standClear(p)) return false;
   if (p[1] - t[1] < Math.hypot(t[0] - p[0], t[2] - p[2]) * MIN_DROP) return false;
   if (!strict) return terrainClear(p, t);
   if (Math.abs(p[1] - STREET_EYE - (t[1] - STREET_TARGET_Y)) > 4) return false;
@@ -138,33 +167,41 @@ export function streetPose(roads: readonly Road[], anchor: StreetAnchor): Pose |
   const candidates: { road: Road; t: number; d: number }[] = [];
   for (const road of roads) {
     if (road.district !== anchor.kind || road.kind !== 'street') continue;
-    if (Math.hypot(road.b.x - road.a.x, road.b.z - road.a.z) <= 300) continue;
+    if (Math.hypot(road.b.x - road.a.x, road.b.z - road.a.z) <= 200) continue; // 앞으로 160 m 이상 보이게
     const t = closestSegmentT(want, road.a, road.b);
     candidates.push({ road, t, d: pointSegmentDistance(want, road.a, road.b) });
   }
   candidates.sort((x, y) => x.d - y.d);
   const near = (q: Pose): boolean =>
     Math.hypot(q.position[0] - want.x, q.position[2] - want.z) < STREET_REACH;
+  // 길을 따라 밀어 보며 연석 밖에 설 빈자리를 찾고, 양쪽 건물이 가장 많이 늘어선 곳을 고른다(같으면 앵커 쪽)
   let best: { pose: Pose; score: number } | null = null;
-  for (const { road, t } of candidates.slice(0, 8)) {
-    for (const reverse of [false, true]) {
-      const pose = streetLook(road, t, reverse);
-      if (!near(pose) || !streetViewClear(pose)) continue;
-      const score = streetFrontage(pose);
-      if (!best || score > best.score) best = { pose, score };
+  for (const shift of STREET_SHIFTS) {
+    for (const { road, t } of candidates.slice(0, 8)) {
+      for (const reverse of [false, true]) {
+        for (const side of [1, -1] as const) {
+          const pose = streetLook(road, t, reverse, side, shift);
+          if (!near(pose) || !streetViewClear(pose)) continue;
+          const score = streetFrontage(pose);
+          if (!best || score > best.score) best = { pose, score };
+        }
+      }
     }
   }
   if (best) return best.pose;
   for (const { road, t } of candidates) {
     for (const reverse of [false, true]) {
-      const pose = streetLook(road, t, reverse);
-      if (streetViewClear(pose, false)) return pose;
+      for (const side of [1, -1] as const) {
+        const pose = streetLook(road, t, reverse, side);
+        if (streetViewClear(pose, false)) return pose;
+      }
     }
   }
   return null;
 }
 
 const STREET_REACH = 380;
+const STREET_SHIFTS = [0, ...[10, 20, 30, 40, 60, 80, 100, 120].flatMap((d) => [d, -d])]; // m
 
 function findStreet(): { pose: Pose; anchor: StreetAnchor } | null {
   for (const anchor of streetAnchors(LAYOUT.districts)) {
