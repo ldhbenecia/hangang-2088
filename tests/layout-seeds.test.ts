@@ -178,7 +178,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       seongsu: 180,
       wangsimni: 145,
       seocho: 126,
-      yeongdeungpo: 450,
+      yeongdeungpo: 300, // 공장 필지(2 × 2)가 상가 필지보다 커서 동 수가 적다
       'fill-north': 810,
       'fill-south': 225,
       seodaemun: 210,

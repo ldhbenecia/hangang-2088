@@ -140,11 +140,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1494,
-        "buildings": 5172,
-        "digest": "3cc0fa1",
-        "roads": 1099,
-        "slots": 4178,
+        "blocks": 1499,
+        "buildings": 5022,
+        "digest": "61b08ff",
+        "roads": 997,
+        "slots": 4238,
       }
     `);
   });
@@ -432,8 +432,9 @@ describe('layout v3: counts (SEOUL.md 7.4)', () => {
     };
     within('streetLight', 1300, 2000);
     within('tree', 650, 2100); // 끝 구역과 이음 선형 공원 나무 포함
-    // 구로 and 관악 replaced part of 영등포's 상가 grid (SEOUL.md 4.1), so fewer sign poles.
-    within('signPole', 650, 1200);
+    // 구로 and 관악 replaced part of 영등포's 상가 grid (SEOUL.md 4.1), and 영등포·문래 is now a
+    // dead industrial quarter with tree-lined streets, so fewer sign poles.
+    within('signPole', 500, 1200);
     within('pojangmacha', 60, 130);
     within('busStop', 70, 120);
     within('stairLamp', 1, 60);
