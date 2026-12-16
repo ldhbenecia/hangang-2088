@@ -173,6 +173,8 @@ function meet(r: Road, o: Road): [t: number, u: number] | undefined {
 const lenOf = (r: Road): number => Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
 const pedNeed = (r: Road): number => (r.width + 3.2) / PED_MS + 2;
 
+const T_INSET_M = 10; // 길 끝이 상대 차도 가장자리에서 이보다 깊이 들어오면 T자 교차로 본다(얕으면 끝에서 사라지는 차라 둔다)
+
 interface Meet {
   r: Road;
   o: Road;
@@ -181,11 +183,12 @@ interface Meet {
   hr: number;
   ho: number;
   sin: number;
+  tee: Road | undefined; // 끝이 상대 차도 안 깊이 들어와 멈춘 길
 }
 
 function findMeets(live: readonly Road[]): Meet[] {
   const box = live.map((r) => {
-    const pad = 0.03 * lenOf(r); // t, u의 ±0.02 여유를 덮는다
+    const pad = Math.max(0.03 * lenOf(r), r.width / 2); // t, u 여유(T자 포함)를 덮는다
     return [
       Math.min(r.a.x, r.b.x) - pad,
       Math.max(r.a.x, r.b.x) + pad,
@@ -204,9 +207,14 @@ function findMeets(live: readonly Road[]): Meet[] {
       const tu = meet(r, o);
       if (!tu) continue;
       const [t, u] = tu;
-      if (t < -0.02 || t > 1.02 || u < -0.02 || u > 1.02) continue;
       const lr = lenOf(r);
       const lo = lenOf(o);
+      const tr = Math.max(0.02, (o.width / 2 - T_INSET_M) / lr);
+      const to = Math.max(0.02, (r.width / 2 - T_INSET_M) / lo);
+      if (t < -tr || t > 1 + tr || u < -to || u > 1 + to) continue;
+      const tee = t < -0.02 || t > 1.02 ? r : u < -0.02 || u > 1.02 ? o : undefined;
+      const sin =
+        Math.abs((r.b.x - r.a.x) * (o.b.z - o.a.z) - (r.b.z - r.a.z) * (o.b.x - o.a.x)) / (lr * lo);
       meets.push({
         r,
         o,
@@ -214,9 +222,8 @@ function findMeets(live: readonly Road[]): Meet[] {
         so: u * lo,
         hr: crossingHalf(r, o) + ZONE_PAD_M,
         ho: crossingHalf(o, r) + ZONE_PAD_M,
-        sin:
-          Math.abs((r.b.x - r.a.x) * (o.b.z - o.a.z) - (r.b.z - r.a.z) * (o.b.x - o.a.x)) /
-          (lr * lo),
+        sin,
+        tee,
       });
     }
   }
@@ -511,10 +518,14 @@ export interface TrafficPlan {
 const SHALLOW_SIN = 0.45;
 const ZONE_MAX_M = 150;
 
-// 비스듬히 만나는 두 길은 차도와 횡단보도 사이가 길어 한 신호 단계에 지나갈 수 없다: 좁은(같으면 짧은) 길의 차를 뺀다
+// 비스듬히 만나는 두 길은 차도와 횡단보도 사이가 길어 한 신호 단계에 지나갈 수 없다: 좁은(같으면 짧은) 길의 차를 뺀다. 상대 차도 안에서 끝나는 T자 길도 뺀다
 function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
-  for (const { r, o, hr, ho, sin } of findMeets(roads.filter((q) => pathOf.has(q.id)))) {
+  for (const { r, o, hr, ho, sin, tee } of findMeets(roads.filter((q) => pathOf.has(q.id)))) {
     if (!pathOf.has(r.id) || !pathOf.has(o.id)) continue;
+    if (tee) {
+      pathOf.delete(tee.id); // 차가 상대 차도 안에 비스듬히 줄을 선다. 신호로 묶으면 이웃 교차로가 합쳐져 초록이 모자란다
+      continue;
+    }
     if (sin >= SHALLOW_SIN && Math.max(hr, ho) <= ZONE_MAX_M / 2) continue;
     const loser = r.width !== o.width ? (r.width < o.width ? r : o) : lenOf(r) < lenOf(o) ? r : o;
     pathOf.delete(loser.id);
