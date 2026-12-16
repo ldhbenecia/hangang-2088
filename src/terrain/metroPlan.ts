@@ -29,9 +29,9 @@ export const METRO_CLUSTERS: readonly MetroCluster[] = [
     depth: 420,
     t: 0.4,
     fog: 0.42,
-    count: 26,
-    height: [60, 150],
-    width: [40, 80],
+    count: 60,
+    height: [45, 170],
+    width: [16, 32],
     kind: 'office',
     sign: ['KAKAO', 'NAVER'],
   },
@@ -42,9 +42,9 @@ export const METRO_CLUSTERS: readonly MetroCluster[] = [
     depth: 200,
     t: 0.3,
     fog: 0.42,
-    count: 18,
-    height: [55, 100],
-    width: [24, 40],
+    count: 40,
+    height: [45, 115],
+    width: [14, 24],
     kind: 'apartment',
   },
   {
@@ -54,9 +54,9 @@ export const METRO_CLUSTERS: readonly MetroCluster[] = [
     depth: 260,
     t: 0.6,
     fog: 0.52,
-    count: 26,
-    height: [80, 140],
-    width: [24, 44],
+    count: 56,
+    height: [60, 155],
+    width: [14, 26],
     kind: 'apartment',
   },
   {
@@ -66,9 +66,9 @@ export const METRO_CLUSTERS: readonly MetroCluster[] = [
     depth: 300,
     t: 0.75,
     fog: 0.6,
-    count: 16,
-    height: [130, 290],
-    width: [26, 46],
+    count: 36,
+    height: [90, 300],
+    width: [14, 28],
     kind: 'tower',
   },
   {
@@ -78,9 +78,9 @@ export const METRO_CLUSTERS: readonly MetroCluster[] = [
     depth: 260,
     t: 0.55,
     fog: 0.5,
-    count: 34,
-    height: [70, 125],
-    width: [24, 40],
+    count: 70,
+    height: [55, 135],
+    width: [14, 24],
     kind: 'apartment',
   },
   {
@@ -90,9 +90,9 @@ export const METRO_CLUSTERS: readonly MetroCluster[] = [
     depth: 220,
     t: 0.4,
     fog: 0.45,
-    count: 26,
-    height: [80, 135],
-    width: [24, 40],
+    count: 56,
+    height: [60, 145],
+    width: [14, 24],
     kind: 'apartment',
   },
 ];
@@ -115,6 +115,7 @@ export interface MetroBox {
   fog: number;
   lit: MetroLit;
   shade: number; // 낮 실루엣 밝기(지평선 색 배율), 능선은 0.28
+  foot: number; // 도심에서 본 앞 능선 높이(m). 연무는 이 위 FOOT_MIST m까지만
 }
 
 export interface MetroGlyph {
@@ -212,8 +213,9 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
   const glyphs: MetroGlyph[] = [];
   if (!near || !mid) return { boxes, glyphs };
   const rng = createRng(seed);
+  // 능선(0.28)보다 어둡게: 안개를 섞어도 뒤 mid 능선과 하늘보다 진해 불투명한 건물로 읽힌다
   const shadeOf = (kind: MetroCluster['kind']): number =>
-    kind === 'office' ? 0.3 : kind === 'tower' ? 0.26 : 0.24; // 앞에 서므로 능선(0.28)과 비슷하거나 어둡게
+    (kind === 'office' ? 0.2 : kind === 'tower' ? 0.18 : 0.16) * rng.range(0.85, 1.15);
 
   for (const c of METRO_CLUSTERS) {
     const r0 = near.radius + (mid.radius - near.radius) * c.t;
@@ -223,7 +225,11 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
       const r = r0 + rng.range(-c.depth / 2, c.depth / 2);
       // 앞 능선에 다 가리지 않게: 능선이 가리는 높이(원점에서 본 근사) 위로 최소 20 m
       const hidden = (ridgeProfile(near, a) * r) / near.radius;
-      const h = Math.max(rng.range(c.height[0], c.height[1]), hidden + rng.range(20, 70));
+      const tall = rng.next() ** 1.6; // 낮은 동이 많고 높은 탑은 드물게
+      const h = Math.max(
+        c.height[0] + (c.height[1] - c.height[0]) * tall,
+        hidden + 20 + 60 * rng.next() ** 2,
+      );
       const w = rng.range(c.width[0], c.width[1]);
       const d = c.kind === 'apartment' ? rng.range(12, 16) : rng.range(c.width[0], c.width[1]);
       const x = Math.cos(a) * r;
@@ -238,6 +244,7 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
         fog: c.fog,
         lit: 1,
         shade: shadeOf(c.kind),
+        foot: hidden,
       });
     }
     mine.sort((p, q) => q.h - p.h);
@@ -266,7 +273,8 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
       const off = s * (b.span / 2) + leg * 9;
       const x = cx + ux * off;
       const z = cz + uz * off;
-      boxes.push({ x, z, w: 6, d: 10, h: b.height, rotY, fog: b.fog, lit: 0, shade: 0.42 });
+      const foot = (ridgeProfile(near, a) * ra) / near.radius;
+      boxes.push({ x, z, w: 6, d: 10, h: b.height, rotY, fog: b.fog, lit: 0, shade: 0.42, foot });
       // 주탑 앞면을 따라 오르는 조명선과 꼭대기 항공 경고등
       const fx = x + nx * 5.5;
       const fz = z + nz * 5.5;
@@ -295,6 +303,7 @@ export interface MetroArrays {
 }
 
 const NIGHT_BODY = [0.024, 0.07, 0.075] as const; // sRGB, 능선 mid보다 조금 어둡게
+const FOOT_MIST = 30; // m. 능선 셰이더의 밑동 연무(aTop 0..0.7)를 앞 능선 바로 위 이 높이에만 얹는다
 
 const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const linearRgb = (r: number, g: number, b: number): [number, number, number] => [
@@ -357,6 +366,13 @@ export function buildMetroArrays(plan: MetroPlan): MetroArrays {
     ];
     let u0 = bx.x * 0.37 + bx.z * 0.61; // 동마다 창 격자를 어긋나게
     const base = -50; // 능선 baseY와 같게: 앞 능선 아래로 묻힌다
+    const slope = 0.7 / FOOT_MIST;
+    const sideTop: [number, number, number, number] = [
+      slope * (base - bx.foot),
+      slope * (base - bx.foot),
+      slope * (bx.h - bx.foot),
+      slope * (bx.h - bx.foot),
+    ];
     for (let k = 0; k < 4; k++) {
       const [ax, az] = corners[k] as [number, number];
       const [bx2, bz2] = corners[(k + 1) % 4] as [number, number];
@@ -364,7 +380,7 @@ export function buildMetroArrays(plan: MetroPlan): MetroArrays {
       quad(
         [at(ax, base, az), at(bx2, base, bz2), at(bx2, bx.h, bz2), at(ax, bx.h, az)],
         [u0, u0 + len, u0 + len, u0],
-        [0, 0, 1, 1],
+        sideTop,
         body,
         bx.fog,
         bx.shade * (k === 0 ? 1.12 : 1),
