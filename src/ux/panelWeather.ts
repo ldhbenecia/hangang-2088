@@ -1,6 +1,7 @@
 import type { Env, Weather } from '../core/types';
 import { WEATHER, WEATHERS, isWeather, weatherOf } from '../core/weather';
 import { segmentedArrows, type On } from './dom';
+import { track } from './track';
 
 export function weatherStep(env: Pick<Env, 'clearTarget' | 'rainTarget'>): number {
   return WEATHERS.indexOf(weatherOf(env.clearTarget, env.rainTarget));
@@ -28,6 +29,7 @@ export function wireWeather(env: Env, on: On, panel: HTMLElement | null): void {
     env.clearTarget = WEATHER[w].clear;
     env.rainTarget = WEATHER[w].rain;
     render();
+    track('weather_set', { weather: w });
   };
   for (const b of buttons) {
     on(b, 'click', () => {
