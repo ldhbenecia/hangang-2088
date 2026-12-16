@@ -218,6 +218,23 @@ export function lowerDeckAt(b: Bridge, f: BridgeFrame, lowY: number, s: number):
   return lowY + hump * (0.5 + 0.5 * Math.cos((Math.PI * (k - 0.5)) / 0.5));
 }
 
+// 위층을 받치는 아래층 기둥: 아래층 노면에서 위층 바닥까지
+export function lowerPosts(
+  b: Bridge,
+  f: BridgeFrame,
+  lowY: number,
+): { s: number; l: number; y0: number; y1: number }[] {
+  const half = lowerUse(b).width / 2;
+  const y1 = b.deckY - DECK_THICKNESS;
+  const out: { s: number; l: number; y0: number; y1: number }[] = [];
+  for (let s = -f.spanHalf + 5; s < f.spanHalf; s += 10) {
+    const y0 = lowerDeckAt(b, f, lowY, s);
+    if (y1 - y0 < 1.7) continue;
+    for (const sgn of [-1, 1] as const) out.push({ s, l: sgn * (half - 0.7), y0, y1 });
+  }
+  return out;
+}
+
 function buildLowerDeck(
   b: Bridge,
   f: BridgeFrame,
@@ -230,14 +247,14 @@ function buildLowerDeck(
   const half = use.width / 2;
   const y = (s: number): number => lowerDeckAt(b, f, lowY, s);
   buildDeck(f, parts, c, -h - ABUT / 2, h + ABUT / 2, y, c.steel, use);
-  const under = b.deckY - DECK_THICKNESS;
-  for (let s = -h + 5; s < h; s += 10) {
-    for (const sgn of [-1, 1] as const) {
-      const l = sgn * (half - 0.7);
-      const y0 = y(s) + 1.2;
-      if (under - y0 < 0.5) continue;
-      parts.steel.beam(bridgePoint(f, s, l, y0), bridgePoint(f, s, l, under), 0.8, 0.8, c.steel);
-    }
+  for (const q of lowerPosts(b, f, lowY)) {
+    parts.steel.beam(
+      bridgePoint(f, q.s, q.l, q.y0),
+      bridgePoint(f, q.s, q.l, q.y1),
+      0.8,
+      0.8,
+      c.steel,
+    );
   }
   if (b.motif === 'fountain') {
     for (let s = -h; s <= h; s += 8) {
