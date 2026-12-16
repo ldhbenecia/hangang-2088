@@ -3,10 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>한강 HANGANG · Neon Megacity</title>
+    <title>한강 HANGANG · 2088년 서울의 밤을 날아다니는 3D 도시</title>
     <meta
       name="description"
-      content="미래의 서울, 한강 도시를 마우스와 키보드로 날아다니며 둘러보는 3D 장면"
+      content="2088년 서울의 밤, 한강과 대교, 남산, 여의도, 강남의 네온 사이를 마우스와 키보드로 날아다니는 브라우저 3D 도시. Fly through a neon-lit 3D Seoul of 2088 in your browser."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="한강 HANGANG" />
+    <meta property="og:title" content="한강 HANGANG · 2088년 서울의 밤을 날아다니는 3D 도시" />
+    <meta
+      property="og:description"
+      content="2088년 서울의 밤, 한강과 대교, 남산, 여의도, 강남의 네온 사이를 마우스와 키보드로 날아다니는 브라우저 3D 도시. Fly through a neon-lit 3D Seoul of 2088 in your browser."
+    />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="한강 HANGANG · 2088년 서울의 밤을 날아다니는 3D 도시" />
+    <meta
+      name="twitter:description"
+      content="2088년 서울의 밤, 한강과 대교, 남산, 여의도, 강남의 네온 사이를 마우스와 키보드로 날아다니는 브라우저 3D 도시. Fly through a neon-lit 3D Seoul of 2088 in your browser."
     />
     <meta name="theme-color" content="#020a0b" />
     <meta name="color-scheme" content="dark" />
@@ -18,6 +34,31 @@
     <!-- Inline so #boot paints before any JS or CSS file. Animate only transform and opacity:
          those keep running on the compositor while module init blocks the main thread. -->
     <style>
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      .noscript {
+        position: fixed;
+        inset: auto 0 40% 0;
+        z-index: 200;
+        margin: 0 auto;
+        max-width: 32em;
+        padding: 0 1.5em;
+        color: #9fd8d3;
+        font:
+          15px/1.6 system-ui,
+          sans-serif;
+        text-align: center;
+      }
       html,
       body {
         margin: 0;
@@ -334,6 +375,23 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
+    <section class="sr-only" aria-labelledby="about-title">
+      <h1 id="about-title">한강 HANGANG: 2088년 서울의 밤</h1>
+      <p>
+        브라우저에서 마우스와 키보드로 날아다니며 둘러보는 2088년 서울의 3D 도시입니다. 한강과
+        반포대교, 한강대교 같은 대교, 남산서울타워와 북악산, 여의도의 63빌딩, 잠실의 롯데월드타워,
+        경복궁과 광화문, 강남 테헤란로, 홍대와 성수의 골목이 실제 서울의 자리에 있습니다. 시각과
+        날씨를 바꾸고 구역과 명소로 바로 이동할 수 있습니다.
+      </p>
+      <p>
+        조작: 드래그로 둘러보고, 휠로 줌하고, W A S D로 움직이고, F로 비행 모드를 켭니다. 물음표
+        키를 누르면 조작법이 나옵니다.
+      </p>
+      <p lang="en">
+        HANGANG is a neon-lit 3D Seoul of the year 2088 that you fly through in your browser: the
+        Han River and its bridges, Namsan, Yeouido, Jamsil, Gyeongbokgung and Gangnam at night.
+      </p>
+    </section>
     <div id="boot">
       <div class="boot-logo">
         <div class="boot-neon" aria-hidden="true">한강</div>
@@ -736,6 +794,12 @@
       </div>
     </div>
     <pre id="hud-stats" class="hud-stats" hidden></pre>
+    <noscript>
+      <p class="noscript">
+        한강 HANGANG은 자바스크립트와 WebGL 2로 그리는 3D 도시입니다. 자바스크립트를 켜고 다시 열어
+        주세요. This 3D city needs JavaScript and WebGL 2.
+      </p>
+    </noscript>
     <script type="module" src="./src/boot.ts"></script>
   </body>
 </html>
