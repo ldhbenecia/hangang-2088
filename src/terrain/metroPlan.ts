@@ -215,7 +215,7 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
   const rng = createRng(seed);
   // 능선(0.28)보다 어둡게: 안개를 섞어도 뒤 mid 능선과 하늘보다 진해 불투명한 건물로 읽힌다
   const shadeOf = (kind: MetroCluster['kind']): number =>
-    (kind === 'office' ? 0.2 : kind === 'tower' ? 0.18 : 0.16) * rng.range(0.85, 1.15);
+    (kind === 'office' ? 0.09 : kind === 'tower' ? 0.08 : 0.07) * rng.range(0.85, 1.15);
 
   for (const c of METRO_CLUSTERS) {
     const r0 = near.radius + (mid.radius - near.radius) * c.t;
