@@ -13,6 +13,7 @@ export {
   MOUNTAIN_RANGES,
   PALACE_RECT,
   PLAZA_FLAT,
+  CHEONGWA_FLAT,
   terrainHeight,
   terrainSlope,
   FOREST_SLOPE,
