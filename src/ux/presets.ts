@@ -196,33 +196,93 @@ function buildingLandmarkPose(L: Layout, b: BuildingSpec, bearing: number): Pose
   return frameBuildingClear(L, b, from, true);
 }
 
-function openLandmarkPose(L: Layout, lm: Landmark, bearing: number): Pose {
-  const size = Math.max(lm.h, Math.hypot(lm.w, lm.d), 60);
-  const back = lm.kind === 'floatingIslands' ? 150 : clamp(size * 1.4 + 120, 220, 900); // 강 위라 가릴 것이 없어 낮은 섬이 작게 보이지 않게 당김
-  const ground = surfaceHeight(lm.x, lm.z);
-  const ty = ground + lm.h * 0.4;
-  const target = { x: lm.x, y: ty, z: lm.z };
-  let first: Pose | null = null;
-  for (const step of BEARING_STEPS) {
-    const a = bearing + step * DEG;
-    const pose: Pose = {
-      position: { x: lm.x + Math.sin(a) * back, y: ty + back * 0.5, z: lm.z + Math.cos(a) * back },
-      target,
-    };
-    for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
-    first ??= pose;
-    const p = pose.position;
-    const seen = [0.15, 0.5, 0.9].every((f) => {
-      const hit = raycastBuildings(L, p, {
-        x: lm.x - p.x,
-        y: ground + lm.h * f - p.y,
-        z: lm.z - p.z,
-      });
-      return !hit || hit.t >= 1 || hit.id === lm.buildingId;
-    });
-    if (seen && buildingContaining(L, p.x, p.y, p.z) === null) return pose;
+const MAST_R = 30; // m, 건물 목록에 없는 탑(N서울타워)을 시선이 비껴가야 하는 반경
+
+function mastBlocks(L: Layout, self: Landmark, p: Vec3, q: Vec3): boolean {
+  for (const m of L.landmarks) {
+    if (m === self || m.kind !== 'mast') continue;
+    const dx = q.x - p.x;
+    const dz = q.z - p.z;
+    const f = clamp(
+      ((m.x - p.x) * dx + (m.z - p.z) * dz) / Math.max(dx * dx + dz * dz, 1e-6),
+      0,
+      1,
+    );
+    if (Math.hypot(p.x + dx * f - m.x, p.z + dz * f - m.z) > MAST_R) continue;
+    if (p.y + (q.y - p.y) * f < surfaceHeight(m.x, m.z) + m.h) return true;
   }
-  return first as Pose;
+  return false;
+}
+
+// 크기가 없는 경복궁은 궁궐 건물들의 범위를 쓴다
+function openExtent(L: Layout, lm: Landmark): { x: number; z: number; w: number; d: number } {
+  if (lm.w > 0 || lm.d > 0 || lm.kind !== 'palace') return lm;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const b of L.buildings) {
+    if (b.tags.palacePart === undefined) continue;
+    minX = Math.min(minX, b.x);
+    maxX = Math.max(maxX, b.x);
+    minZ = Math.min(minZ, b.z);
+    maxZ = Math.max(maxZ, b.z);
+  }
+  if (minX > maxX) return lm;
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ };
+}
+
+function openLandmarkPose(L: Layout, lm: Landmark, bearing: number): Pose {
+  const ext = openExtent(L, lm);
+  const span = Math.hypot(ext.w, ext.d);
+  const size = Math.max(lm.h, span, 60);
+  const back = lm.kind === 'floatingIslands' ? 150 : clamp(size * 1.4 + 120, 220, 900); // 강 위라 가릴 것이 없어 낮은 섬이 작게 보이지 않게 당김
+  const ground = surfaceHeight(ext.x, ext.z);
+  const ty = ground + lm.h * 0.4;
+  const target = { x: ext.x, y: ty, z: ext.z };
+  const poses: Pose[] = [];
+  for (const lift of [0.5, 1, 1.6]) {
+    // 낮은 호수와 궁궐은 둘레 빌딩을 넘겨 내려다본다
+    for (const step of BEARING_STEPS) {
+      const a = bearing + step * DEG;
+      const pose: Pose = {
+        position: {
+          x: ext.x + Math.sin(a) * back,
+          y: ty + back * lift,
+          z: ext.z + Math.cos(a) * back,
+        },
+        target,
+      };
+      for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
+      poses.push(pose);
+    }
+  }
+  const own = (id: number): boolean =>
+    lm.kind === 'palace' && L.buildings[id]?.tags.palacePart !== undefined;
+  const seen = (pose: Pose, sides: boolean): boolean => {
+    const p = pose.position;
+    if (buildingContaining(L, p.x, p.y, p.z) !== null) return false;
+    const pts = [0.15, 0.5, 0.9].map((f) => ({ x: ext.x, y: ground + lm.h * f, z: ext.z }));
+    if (sides) {
+      const dx = ext.x - p.x;
+      const dz = ext.z - p.z;
+      const k = (span * 0.35) / Math.max(Math.hypot(dx, dz), 1e-6); // 넓은 곳은 시선과 수직인 양 끝도
+      pts.push({ x: ext.x - dz * k, y: ground + lm.h * 0.5, z: ext.z + dx * k });
+      pts.push({ x: ext.x + dz * k, y: ground + lm.h * 0.5, z: ext.z - dx * k });
+    }
+    return pts.every((q) => {
+      if (mastBlocks(L, lm, p, q)) return false;
+      const hit = raycastBuildings(L, p, { x: q.x - p.x, y: q.y - p.y, z: q.z - p.z });
+      return !hit || hit.t >= 1 || hit.id === lm.buildingId || own(hit.id);
+    });
+  };
+  const near = poses.slice(0, BEARING_STEPS.length);
+  return (
+    near.find((q) => seen(q, true)) ??
+    poses.find((q) => seen(q, true)) ??
+    near.find((q) => seen(q, false)) ??
+    (poses[0] as Pose)
+  );
 }
 
 let landmarkCache: LandmarkView[] | null = null;

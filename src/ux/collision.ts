@@ -186,17 +186,29 @@ export function frameBuildingClear(L: Layout, b: BuildingSpec, camera: Vec3, who
       );
     }
   }
-  for (const c of candidates) {
+  const seen = (c: Pose, sides: boolean): boolean => {
     const p = c.position;
-    if (p.y < cameraFloor(p.x, p.z) || buildingContaining(L, p.x, p.y, p.z) !== null) continue;
+    if (p.y < cameraFloor(p.x, p.z) || buildingContaining(L, p.x, p.y, p.z) !== null) return false;
     const ys = whole ? [0.15, 0.5, 0.85].map((f) => b.baseY + b.h * f) : [c.target.y]; // 랜드마크는 아래, 가운데, 위가 모두 보여야 함
-    const seen = ys.every((y) => {
-      const hit = raycastBuildings(L, p, { x: c.target.x - p.x, y: y - p.y, z: c.target.z - p.z });
-      return !hit || hit.id === b.id;
+    const pts = ys.map((y) => ({ x: c.target.x, y, z: c.target.z }));
+    if (sides) {
+      const dx = c.target.x - p.x;
+      const dz = c.target.z - p.z;
+      const k = (Math.max(b.w, b.d) * 0.4) / Math.max(Math.hypot(dx, dz), 1e-6); // 넓은 건물은 시선과 수직인 양 끝도
+      const y = b.baseY + b.h * 0.5;
+      pts.push({ x: c.target.x - dz * k, y, z: c.target.z + dx * k });
+      pts.push({ x: c.target.x + dz * k, y, z: c.target.z - dx * k });
+    }
+    return pts.every((q) => {
+      const hit = raycastBuildings(L, p, { x: q.x - p.x, y: q.y - p.y, z: q.z - p.z });
+      return !hit || hit.t >= 1 || hit.id === b.id;
     });
-    if (seen) return c;
-  }
-  return first;
+  };
+  return (
+    (whole ? candidates.find((c) => seen(c, true)) : undefined) ??
+    candidates.find((c) => seen(c, false)) ??
+    first
+  );
 }
 
 export type Pick =
