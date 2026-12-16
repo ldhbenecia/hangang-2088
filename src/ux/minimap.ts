@@ -26,6 +26,31 @@ export function mapRect(bounds: Bounds, halfX: number, halfZ: number): Bounds {
   };
 }
 
+const DOT_R = 2.5; // css px, 랜드마크 점 반지름
+export const LANDMARK_PICK_R = DOT_R + 2; // css px. 넓히면 점이 몰린 여의도에서 구역을 누를 자리가 사라진다
+
+// px, py는 캔버스 픽셀(css px × dpr)
+export function landmarkAt(
+  t: MapTransform,
+  px: number,
+  py: number,
+  dpr: number,
+): LandmarkView | null {
+  let best: LandmarkView | null = null;
+  let bestD = LANDMARK_PICK_R * dpr;
+  for (const l of landmarkViews()) {
+    const lm = LAYOUT.landmarks.find((q) => q.id === l.id);
+    if (!lm) continue;
+    const p = t.toMap(lm.x, lm.z);
+    const d = Math.hypot(p.px - px, p.py - py);
+    if (d < bestD) {
+      bestD = d;
+      best = l;
+    }
+  }
+  return best;
+}
+
 export interface Minimap {
   update(x: number, z: number, dirX: number, dirZ: number): void;
   dispose(): void;
@@ -105,7 +130,7 @@ export function createMinimap(
     for (const l of LAYOUT.landmarks) {
       const p = t.toMap(l.x, l.z);
       g.beginPath();
-      g.arc(p.px, p.py, 2.5 * dpr, 0, Math.PI * 2);
+      g.arc(p.px, p.py, DOT_R * dpr, 0, Math.PI * 2);
       g.fill();
     }
   };
@@ -139,19 +164,7 @@ export function createMinimap(
   };
   const landmarkUnder = (e: PointerEvent): LandmarkView | null => {
     const { px, py } = mapPoint(e);
-    let best: LandmarkView | null = null;
-    let bestD = 7 * dpr; // 점보다 넉넉한 손가락 반경(px)
-    for (const l of landmarkViews()) {
-      const lm = LAYOUT.landmarks.find((q) => q.id === l.id);
-      if (!lm) continue;
-      const p = t.toMap(lm.x, lm.z);
-      const d = Math.hypot(p.px - px, p.py - py);
-      if (d < bestD) {
-        bestD = d;
-        best = l;
-      }
-    }
-    return best;
+    return landmarkAt(t, px, py, dpr);
   };
   const zoneUnder = (e: PointerEvent): string | null => {
     const { px, py } = mapPoint(e);
