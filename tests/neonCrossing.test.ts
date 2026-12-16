@@ -189,6 +189,12 @@ describe('platoon gaps on the city roads', () => {
     }
   });
 
+  it('keeps cars on the aligned cross streets visible at least half the time', () => {
+    const share = aligned.aligned.map(([xi]) => 1 / pathLoop(aligned.paths[xi] as Path));
+    expect(share.length).toBeGreaterThan(40);
+    expect(share.reduce((a, b) => a + b, 0) / share.length).toBeGreaterThan(0.5);
+  });
+
   it('lets cross-street cars enter a boulevard only while its lanes are clear there', () => {
     const index = new Map(aligned.paths.map((p, i) => [p.id, i]));
     const at = (p: Path, v: Vehicle, t: number): number | null => {
