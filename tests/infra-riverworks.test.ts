@@ -36,4 +36,20 @@ describe('강 위 구조물', () => {
       expect(uz * vx - ux * vz).toBeGreaterThan(-1e-6);
     }
   });
+  it('가는 선 부재는 너비가 가로, 높이가 세로다(수상택시 창 띠)', () => {
+    const C = infraColors();
+    const parts = createParts();
+    buildRiverworks(LAYOUT, parts, C);
+    const { positions: P, colors: K } = parts.glow;
+    const g = C.cabinGlass;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 0; i < P.length; i += 3) {
+      if (K[i] !== g[0] || K[i + 1] !== g[1] || K[i + 2] !== g[2]) continue;
+      lo = Math.min(lo, P[i + 1]!);
+      hi = Math.max(hi, P[i + 1]!);
+    }
+    expect(hi).toBeGreaterThan(lo);
+    expect(hi - lo).toBeLessThan(0.3);
+  });
 });
