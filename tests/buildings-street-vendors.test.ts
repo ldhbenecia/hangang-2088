@@ -3,7 +3,14 @@ import { LAYOUT, buildingsInAabb, zoneAt } from '../src/city/layout';
 import { GeoBuilder } from '../src/buildings/builder';
 import { SIDEWALK_H } from '../src/buildings/roads';
 import { SIZE, planStreetProps } from '../src/buildings/streetProps';
-import { VENDOR_ZONES, emitVendorRow, planVendors } from '../src/buildings/streetVendors';
+import {
+  GLYPH,
+  MENUS,
+  VENDOR_ZONES,
+  emitVendorRow,
+  glyphRects,
+  planVendors,
+} from '../src/buildings/streetVendors';
 
 describe('노점 줄', () => {
   const taken = planStreetProps(LAYOUT).map((p) => {
@@ -44,5 +51,33 @@ describe('노점 줄', () => {
     const g = new GeoBuilder(0, 0);
     for (const r of rows) emitVendorRow(g, r);
     expect(g.vertexCount).toBeGreaterThan(0);
+  });
+
+  it('메뉴판 점 글자는 모든 점을 겹치지 않게 사각형으로 덮는다', () => {
+    for (const word of MENUS) {
+      for (const ch of word) {
+        const rows = GLYPH[ch];
+        expect(rows, ch).toBeDefined();
+        if (!rows) continue;
+        const hit = rows.map((line) => Array.from(line, () => 0));
+        for (const [c, r, w, h] of glyphRects(rows))
+          for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) hit[y]![x]!++;
+        rows.forEach((line, y) =>
+          Array.from(line).forEach((d, x) => expect(hit[y]![x]).toBe(d === '#' ? 1 : 0)),
+        );
+      }
+    }
+    expect(glyphRects(['##.#', '##.#', '...#'])).toEqual([
+      [0, 0, 2, 2],
+      [3, 0, 1, 3],
+    ]);
+  });
+
+  it('조명과 메뉴판을 더해도 수레 하나가 삼각형 260개 안이다', () => {
+    const g = new GeoBuilder(0, 0);
+    for (const r of rows) emitVendorRow(g, r);
+    const tris = (g.build()?.index?.count ?? 0) / 3;
+    const carts = rows.reduce((n, r) => n + r.carts, 0);
+    expect(tris / carts).toBeLessThan(260);
   });
 });

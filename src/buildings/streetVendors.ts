@@ -169,6 +169,64 @@ export function emitVendorRow(g: GeoBuilder, row: VendorRow): void {
     for (const sx of [-0.45, 0.45]) {
       if (rng.chance(0.6)) box(x + sx, 0, 0.85, 0.3, 0.42, 0.3, plain(C.stool, 0.6));
     }
+    lightCart(g, row, x, k);
+  }
+}
+
+// 천막 아래 전구 빛, 앞 전구 줄, 김 나는 솥, 차도 쪽 메뉴판. 위 수레 rng 흐름을 밀지 않게 따로 뽑는다
+function lightCart(g: GeoBuilder, row: VendorRow, x: number, k: number): void {
+  const c = Math.cos(row.yaw);
+  const sn = Math.sin(row.yaw);
+  const wx = (lx: number, lz: number): number => row.x + c * lx + sn * lz;
+  const wz = (lx: number, lz: number): number => row.z - sn * lx + c * lz;
+  const box = (
+    lx: number,
+    ly: number,
+    lz: number,
+    w: number,
+    h: number,
+    d: number,
+    st: Style,
+    yaw = 0,
+  ) => g.box(wx(lx, lz), row.y + ly, wz(lx, lz), w, h, d, row.yaw + yaw, st);
+  const rng = createRng((row.seed ^ Math.imul(k + 1, 0x2c1b3c6d)) >>> 0);
+  const under = [
+    [x - 1.05, -0.9],
+    [x - 1.05, 0.75],
+    [x + 1.05, 0.75],
+    [x + 1.05, -0.9],
+  ].map(([lx, lz]) => ({ x: wx(lx ?? 0, lz ?? 0), z: wz(lx ?? 0, lz ?? 0) }));
+  g.cap(under, row.y + 2.31, glow(NEON.windowWarm.hex, 1.4), true); // 천막 안쪽이 전구에 밝다
+  for (const bx of [-0.75, 0, 0.75])
+    box(x + bx, 2.18, -0.86, 0.09, 0.09, 0.09, glow(NEON.neonAmber.hex, 2.6));
+  if (rng.chance(0.7)) {
+    const pot = plain(C.metal, 0.35);
+    for (const yaw of [0, Math.PI / 4]) box(x - 0.5, 1.08, -0.25, 0.4, 0.3, 0.4, pot, yaw);
+    const steam = glow(0xd8d2c8, 0.35);
+    [0.2, 0.28, 0.34].forEach((sz, i) =>
+      box(x - 0.5 + (i - 1) * 0.06, 1.48 + i * 0.26, -0.25, sz, sz * 0.8, sz, steam, i * 0.6),
+    );
+  }
+  const word = MENU_RECTS[rng.int(0, MENU_RECTS.length - 1)] ?? [];
+  const ink = glow(rng.chance(0.5) ? NEON.neonAmber.hex : NEON.neonWhite.hex, 1.6);
+  const bh = 10 * DOT;
+  box(x, 2.36, -0.9, MENU_W + 0.2, bh, 0.04, plain(0x1a1410, 0.6)); // 메뉴판 바탕
+  const z = -0.93;
+  const y1 = 2.36 + bh - DOT;
+  for (const [col, r, w, h] of word) {
+    const l0 = x + MENU_W / 2 - col * DOT; // 차도에서 보면 로컬 +x가 왼쪽이라 글자는 -x로 읽힌다
+    const l1 = l0 - w * DOT;
+    // wall의 바깥 법선이 차도 쪽(-z)을 보도록 l0(로컬 +x 쪽)에서 l1로 잇는다
+    g.wall(
+      wx(l0, z),
+      wz(l0, z),
+      wx(l1, z),
+      wz(l1, z),
+      row.y + y1 - (r + h) * DOT,
+      row.y + y1 - r * DOT,
+      0,
+      ink,
+    );
   }
 }
 
@@ -188,6 +246,39 @@ const style = (type: Style['type'], hex: number, param: number, storefront = fal
 const plain = (hex: number, rough: number): Style => style(FACADE.plain, hex, rough);
 const glow = (hex: number, hdr: number, shop = false): Style =>
   style(FACADE.emissive, hex, hdr, shop);
+
+// 메뉴판 한글: 7×8 점 글자를 가로 줄로 합친 사각형(열, 행, 너비, 높이). 텍스처 없이 같은 재질로 그린다
+export const GLYPH: Readonly<Record<string, readonly string[]>> = {
+  어: ['.##...#', '#..#..#', '#..####', '#..#..#', '.##...#', '......#', '......#', '......#'],
+  묵: ['.#####.', '.#...#.', '.#####.', '.......', '#######', '...#...', '######.', '.....#.'],
+  순: ['...#...', '..#.#..', '.#...#.', '#######', '...#...', '.......', '#......', '#######'],
+  대: ['###.#.#', '#...#.#', '#...###', '#...#.#', '###.#.#', '....#.#', '....#.#', '....#.#'],
+  김: ['####..#', '...#..#', '...#..#', '......#', '.#####.', '.#...#.', '.#...#.', '.#####.'],
+  밥: ['#..#.#.', '####.##', '#..#.#.', '####.#.', '.#...#.', '.#####.', '.#...#.', '.#####.'],
+};
+export const MENUS = ['어묵', '순대', '김밥'] as const;
+type Rect4 = readonly [col: number, row: number, w: number, h: number];
+
+export function glyphRects(rows: readonly string[]): Rect4[] {
+  const out: [number, number, number, number][] = [];
+  rows.forEach((line, r) => {
+    for (const m of line.matchAll(/#+/g)) {
+      const c = m.index;
+      const w = m[0].length;
+      const up = out.find((q) => q[0] === c && q[2] === w && q[1] + q[3] === r);
+      if (up) up[3]++;
+      else out.push([c, r, w, 1]);
+    }
+  });
+  return out;
+}
+const MENU_RECTS = MENUS.map((word) =>
+  Array.from(word).flatMap((ch, i) =>
+    glyphRects(GLYPH[ch] ?? []).map(([c, r, w, h]): Rect4 => [c + i * 9, r, w, h]),
+  ),
+);
+const DOT = 0.075; // m, 점 하나
+const MENU_W = 16 * DOT; // 두 글자와 사이 칸
 
 const CELL = 200; // m
 
