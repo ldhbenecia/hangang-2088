@@ -48,3 +48,12 @@ describe('weather', () => {
     expect(half.fogDensity).toBeCloseTo((paletteAt(0.5).fogDensity + noon.fogDensity) / 2, 10);
   });
 });
+
+describe('시간 막대 날씨 버튼', () => {
+  it('맑음 → 흐림 → 비 → 맑음으로 돈다', async () => {
+    const { nextWeather } = await import('../src/ux/panelWeather');
+    expect(nextWeather('clear')).toBe('overcast');
+    expect(nextWeather('overcast')).toBe('rain');
+    expect(nextWeather('rain')).toBe('clear');
+  });
+});

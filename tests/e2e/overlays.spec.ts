@@ -256,6 +256,28 @@ for (const g of GROUPS) {
   });
 }
 
+test.describe('time bar weather button on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('fits inside the time bar with a 44 px target and leaves the track room', async ({
+    page,
+  }) => {
+    await page.goto(app('nogui&time=0.5'));
+    await waitForCity(page);
+    const box = await page.evaluate(() => {
+      const r = (id: string): DOMRect => document.getElementById(id)!.getBoundingClientRect();
+      const track = document.querySelector('.tl-track')!.getBoundingClientRect();
+      return { bar: r('timeline'), btn: r('tl-weather'), clock: r('clock'), track };
+    });
+    expect(box.btn.width).toBeGreaterThanOrEqual(44);
+    expect(box.btn.height).toBeGreaterThanOrEqual(44);
+    expect(box.btn.right).toBeLessThanOrEqual(box.bar.right);
+    expect(box.btn.left).toBeGreaterThanOrEqual(box.track.right);
+    expect(box.track.left).toBeGreaterThanOrEqual(box.clock.right);
+    expect(box.track.width).toBeGreaterThan(120);
+  });
+});
+
 for (const touch of [true, false]) {
   test.describe(`title row on ${touch ? 'touch' : 'mouse'} screens`, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
