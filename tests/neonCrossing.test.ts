@@ -19,6 +19,7 @@ import {
   type Vehicle,
 } from '../src/neon/lanes';
 import { carPosition } from '../src/neon/vehicleLod';
+import { TEHERAN } from '../src/city/districts';
 
 const road = (length: number, hidden?: number): Path => ({
   id: 'road-1',
@@ -118,5 +119,61 @@ describe('platoon gaps on the city roads', () => {
       expect(v.speed * p.length * pathLoop(p)).toBeCloseTo(r.speed * before.length, 6); // m/s
     });
     expect(out.paths.filter((p) => p.hidden).every((p) => p.kind === 'ground')).toBe(true);
+  });
+
+  const platooned = out.paths
+    .map((p, i) => i)
+    .filter((i) => out.vehicles.some((v, k) => v.path === i && v !== raw[k]));
+
+  it('spaces cars in a platoon by speed and staggers them across lanes', () => {
+    expect(platooned.length).toBeGreaterThan(20);
+    for (const pi of platooned) {
+      const p = out.paths[pi] as Path;
+      const loopLen = p.length * pathLoop(p);
+      const cars = out.vehicles.filter((v) => v.path === pi);
+      const gapM = Math.max(14, (cars[0] as Vehicle).speed * loopLen * 2);
+      const heads = new Map<string, number[]>();
+      for (const v of cars) {
+        const key = `${v.dir}:${v.lane}`;
+        heads.set(key, [...(heads.get(key) ?? []), v.u0 * loopLen]);
+      }
+      for (const us of heads.values()) {
+        const sorted = us.sort((a, b) => a - b);
+        sorted.forEach((u, k) => {
+          const next =
+            k + 1 < sorted.length ? (sorted[k + 1] as number) : (sorted[0] as number) + loopLen;
+          if (sorted.length > 1) expect(next - u).toBeGreaterThan(gapM * 0.99);
+        });
+      }
+      if (p.lanes && p.lanes > 1) {
+        const firsts = [...heads.entries()]
+          .filter(([k]) => k.startsWith('1:'))
+          .map(([, us]) => Math.min(...us));
+        expect(new Set(firsts.map((u) => u.toFixed(1))).size).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('lets the two directions of Teheran-ro pass each other on the visible road', () => {
+    const [A, B] = TEHERAN;
+    const off = (q: { x: number; z: number }): number =>
+      Math.abs((B.x - A.x) * (q.z - A.z) - (B.z - A.z) * (q.x - A.x)) /
+      Math.hypot(B.x - A.x, B.z - A.z);
+    const ids = new Set(
+      LAYOUT.roads
+        .filter((r) => r.width >= 40 && off(r.a) < 5 && off(r.b) < 5)
+        .map((r) => `road-${r.id}`),
+    );
+    const pi = out.paths.findIndex((p) => ids.has(p.id) && p.length > 300);
+    const p = out.paths[pi] as Path;
+    expect(platooned).toContain(pi);
+    const cars = out.vehicles.filter((v) => v.path === pi);
+    const period = 1 / (cars[0] as Vehicle).speed;
+    const seen = (t: number, dir: 1 | -1): boolean =>
+      cars.some((v) => v.dir === dir && (((v.u0 + t / period) % 1) + 1) % 1 < 1 / pathLoop(p));
+    let both = 0;
+    for (let i = 0; i < 200; i++)
+      if (seen((i / 200) * period, 1) && seen((i / 200) * period, -1)) both++;
+    expect(both).toBeGreaterThan(30);
   });
 });
