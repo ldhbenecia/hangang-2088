@@ -48,7 +48,7 @@ export interface PlazaPlan {
   yi: { x: number; z: number }; // 입상, 남쪽을 본다
   pillars: { x: number; z: number }[];
   lamps: { x: number; z: number; y: number }[];
-  lawn: { x: number; z: number }[]; // 광장 남쪽 산자락과 세종대로 꺾임 사이 잔디 칸 가운데(CELL 격자)
+  lawn: { x: number; z: number; pts: { x: number; z: number }[] }[]; // 광장 남쪽 산자락과 세종대로 꺾임 사이 잔디 칸(CELL 격자). 차도에 걸친 칸은 차도 가장자리로 잘랐다
   island: { obb: Obb; stone: { x: number; z: number }[]; grass: { x: number; z: number }[] } | null; // 숭례문 둘레
 }
 
@@ -85,15 +85,61 @@ function islandPlan(L: PlanInput): PlazaPlan['island'] {
   return { obb, stone, grass };
 }
 
+type P2 = { x: number; z: number };
+
+// 칸 사각형을 도로 r의 가장자리 바깥(중심 쪽)만 남게 자른다
+function clipCell(pts: P2[], r: Road, keep: number, sign: number): P2[] {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
+  const nx = -(r.b.z - r.a.z) / len;
+  const nz = (r.b.x - r.a.x) / len;
+  const f = (p: P2): number => sign * ((p.x - r.a.x) * nx + (p.z - r.a.z) * nz) - keep;
+  const out: P2[] = [];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length] as P2;
+    const fp = f(p);
+    const fq = f(q);
+    if (fp >= 0) out.push(p);
+    if (fp >= 0 !== fq >= 0) {
+      const t = fp / (fp - fq);
+      out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
+    }
+  });
+  return out;
+}
+
 function lawnPlan(L: PlanInput, pave: Rect, roadX0: number): PlazaPlan['lawn'] {
   const near = L.roads.filter(
     (r) => Math.min(r.a.z, r.b.z) < pave.z1 + 60 && Math.max(r.a.x, r.b.x) > roadX0 - 40,
   );
   const out: PlazaPlan['lawn'] = [];
+  const h = CELL / 2 + 0.05;
   for (let x = roadX0 + CELL / 2; x < pave.x1; x += CELL) {
-    for (let z = pave.z1 - 24 + CELL / 2; z < pave.z1 + 40; z += CELL) {
-      if (x > pave.x0 - CELL / 2 && z < pave.z1 + CELL / 2) continue; // 광장 포장 아래
-      if (offRoads(near, x, z)) out.push({ x, z });
+    for (let z = pave.z1 - 48 + CELL / 2; z < pave.z1 + 40; z += CELL) {
+      if (x - h >= pave.x0 && z < pave.z1 + CELL / 2) continue; // 광장 포장 아래. 걸친 칸은 포장 판이 덮는다
+      let pts: P2[] = [
+        { x: x - h, z: z - h },
+        { x: x + h, z: z - h },
+        { x: x + h, z: z + h },
+        { x: x - h, z: z + h },
+      ];
+      if (!offRoads(near, x, z)) {
+        const r = near.reduce((m, q) =>
+          pointSegmentDistance({ x, z }, q.a, q.b) < pointSegmentDistance({ x, z }, m.a, m.b)
+            ? q
+            : m,
+        ); // 가장 가까운 토막 하나로만 자른다. 원호 이음매마다 모든 선으로 자르면 칸이 사라져 계단이 남는다
+        const side = (p: P2): number =>
+          (p.x - r.a.x) * -(r.b.z - r.a.z) + (p.z - r.a.z) * (r.b.x - r.a.x);
+        const far = pts.reduce((m, p) => (Math.abs(side(p)) > Math.abs(side(m)) ? p : m));
+        pts = clipCell(pts, r, r.width / 2 + 0.1, Math.sign(side(far)) || 1);
+        if (pts.length < 3) continue;
+      }
+      const c = pts.reduce((m, p) => ({ x: m.x + p.x / pts.length, z: m.z + p.z / pts.length }), {
+        x: 0,
+        z: 0,
+      });
+      if (near.some((q) => pointSegmentDistance(c, q.a, q.b) <= q.width / 2 + 0.3)) continue;
+      out.push({ x: c.x, z: c.z, pts });
     }
   }
   return out;
@@ -345,7 +391,13 @@ export function emitPlaza(g: GeoBuilder, plan: PlazaPlan): void {
   for (const p of plan.pillars) pillar(g, p, y);
   for (const l of plan.lamps) lamp(g, l.x, l.z, l.y, GRANITE);
   const lawn = plain(LAWN, 0.95);
-  for (const p of plan.lawn) cell(g, p.x, p.z, 0, 0.06, lawn);
+  for (const c of plan.lawn) {
+    const base = c.pts.map((p) =>
+      g.vertex([p.x, terrainHeight(p.x, p.z) + 0.06, p.z], [0, 1, 0], p.x, lawn),
+    );
+    for (let i = 1; i < base.length - 1; i++)
+      g.tri(base[0] as number, base[i + 1] as number, base[i] as number);
+  }
   southEdge(g, plan);
   if (plan.island) island(g, plan.island);
 }

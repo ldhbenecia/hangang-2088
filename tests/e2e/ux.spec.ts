@@ -2,7 +2,7 @@ import { errors, expect, test, type Page } from '@playwright/test';
 import { cameraFloor, targetFloor } from '../../src/ux/collision';
 import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
-import { mapRect, mapTransform } from '../../src/ux/minimap';
+import { LANDMARK_PICK_R, mapRect, mapTransform } from '../../src/ux/minimap';
 import { districtViews, landmarkViews } from '../../src/ux/presets';
 import { app, collectErrors, scrubTo, waitForCity, waitFrames, waitText } from './helpers';
 
@@ -291,8 +291,36 @@ test('landmark chips: one per landmark; a tower opens its card, a non-building f
   await expect(page.locator('#hud-district')).toHaveText('경복궁', { timeout: 30_000 });
 });
 
+// 구역 경계에서 3 px 안쪽이면서 랜드마크 점의 클릭 반경에서 가장 먼 지도 위 점(css px)
+function zonePoint(
+  zoneId: string,
+  box: { width: number; height: number },
+): { px: number; py: number } {
+  const t = mapTransform(mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ), box.width, box.height);
+  const dots = LAYOUT.landmarks.map((l) => t.toMap(l.x, l.z));
+  let pick: { px: number; py: number } | null = null;
+  let room = LANDMARK_PICK_R + 1;
+  for (let px = 0; px < box.width; px += 2) {
+    for (let py = 0; py < box.height; py += 2) {
+      const inside = [-3, 0, 3].every((dx) =>
+        [-3, 0, 3].every((dy) => {
+          const w = t.toWorld(px + dx, py + dy);
+          return zoneAt(w.x, w.z).id === zoneId;
+        }),
+      );
+      if (!inside) continue;
+      const d = Math.min(...dots.map((q) => Math.hypot(q.px - px, q.py - py)));
+      if (d > room) {
+        room = d;
+        pick = { px, py };
+      }
+    }
+  }
+  if (!pick) throw new Error(`no clickable ${zoneId} point on the minimap`);
+  return pick;
+}
+
 test('minimap: drawn in the panel, and clicking a zone flies there', async ({ page }) => {
-  // 여의도는 랜드마크 점이 촘촘해 288 px 지도에서 구역을 누를 자리가 거의 없다
   const view = districtViews().find((d) => d.id === 'seocho');
   if (!view) throw new Error('no seocho district view');
   const errors = collectErrors(page);
@@ -321,27 +349,7 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
   const box = await map.boundingBox();
   if (!box) throw new Error('minimap has no box');
   await map.screenshot({ path: test.info().outputPath('minimap.png') });
-  const t = mapTransform(mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ), box.width, box.height);
-  const dots = LAYOUT.landmarks.map((l) => t.toMap(l.x, l.z));
-  let pick: { px: number; py: number } | null = null;
-  let room = 8; // 랜드마크 점의 클릭 반경은 7 px
-  for (let px = 0; px < box.width; px += 2) {
-    for (let py = 0; py < box.height; py += 2) {
-      const inside = [-3, 0, 3].every((dx) =>
-        [-3, 0, 3].every((dy) => {
-          const w = t.toWorld(px + dx, py + dy);
-          return zoneAt(w.x, w.z).id === view.id;
-        }),
-      ); // 경계에서 3 px 안쪽
-      if (!inside) continue;
-      const d = Math.min(...dots.map((q) => Math.hypot(q.px - px, q.py - py)));
-      if (d > room) {
-        room = d;
-        pick = { px, py };
-      }
-    }
-  }
-  if (!pick) throw new Error(`no clickable ${view.id} point on the minimap`);
+  const pick = zonePoint(view.id, box);
   await map.click({ position: { x: pick.px, y: pick.py } });
   await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
   await page.setViewportSize({ width: 1100, height: 720 });
@@ -350,6 +358,25 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
     await page.evaluate(() => (window as unknown as { __winErrors: string[] }).__winErrors),
   ).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+// #314: 랜드마크 점이 몰린 여의도도 점 사이를 누르면 구역으로 간다
+test('minimap: clicking 여의도 between the landmark dots flies to the district', async ({
+  page,
+}) => {
+  const view = districtViews().find((d) => d.id === 'yeouido');
+  if (!view) throw new Error('no yeouido district view');
+  await page.goto(app('nogui&district=jongno&time=0'));
+  await waitForCity(page);
+  await page.click('#panel-toggle');
+  const map = page.locator('#minimap');
+  if (!(await map.isVisible())) await page.click('#district-label');
+  await expect(map).toBeVisible();
+  const box = await map.boundingBox();
+  if (!box) throw new Error('minimap has no box');
+  const { px, py } = zonePoint(view.id, box);
+  await map.click({ position: { x: px, y: py } });
+  await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
 });
 
 test('quality row: a fixed tier is applied and saved, auto goes back to the device tier', async ({
