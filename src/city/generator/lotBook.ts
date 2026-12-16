@@ -32,6 +32,7 @@ export class LotBook {
   constructor(
     private readonly obstacles: Obstacles,
     private readonly keepout: readonly Obb[],
+    private readonly open: readonly Obb[] = [], // 랜드마크 둘레 빈터: 랜드마크 필지 자신은 들어간다
   ) {}
 
   accept(o: Obb, zone: DistrictZone, own?: Obb): boolean {
@@ -44,6 +45,7 @@ export class LotBook {
     if (!sidesFlat(corners, zone)) return false;
     if (obbOverlap(o, PALACE_FRONT, -1e-6)) return false;
     if (this.keepout.some((k) => k !== own && obbOverlap(o, k, 4))) return false;
+    if (!own && this.open.some((k) => obbOverlap(o, k, 0))) return false;
     if (this.obstacles.blocked(o)) return false;
     for (const id of this.hash.query(obbBounds(o))) {
       if (obbOverlap((this.lots[id] as Lot).obb, o, -1e-6)) return false; // 맞닿는 것은 허용

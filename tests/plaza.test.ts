@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
-import { obbOverlap, pointSegmentDistance } from '../src/city/math';
+import { obbOverlap, pointSegmentDistance, toLocal } from '../src/city/math';
 import { terrainHeight } from '../src/city/mountains';
 import { PALACE_AXIS_X, palaceCenter, PALACE_BUILDINGS } from '../src/city/palace';
-import { PLAZA, nearPlaza, plazaSite, plazaWallLots } from '../src/city/plaza';
+import {
+  PLAZA,
+  bendStub,
+  nearPlaza,
+  plazaSite,
+  plazaWallLots,
+  sungnyemunIsland,
+} from '../src/city/plaza';
+import { landmarkViewById } from '../src/ux/presets';
 
 const site = plazaSite();
 const plaza = () => LAYOUT.landmarks.find((l) => l.id === 'gwanghwamun-plaza')!;
@@ -70,5 +78,34 @@ describe('광화문광장', () => {
     expect(a.x).toBe(b.x);
     expect(Math.abs(a.x - site.x)).toBeGreaterThan(site.hw + sejong.width / 2);
     expect(b.z).toBeGreaterThan(PLAZA.z0 + 100);
+  });
+
+  it('leaves no short street stubs beside the bent 세종대로 or inside the 숭례문 island', () => {
+    const sejong = LAYOUT.namedRoads.find((r) => r.id === 'rd-sejong')!;
+    const station = sejong.points.at(-1)!;
+    const gate = LAYOUT.landmarks.find((l) => l.id === 'sungnyemun')!;
+    const isl = sungnyemunIsland(gate);
+    for (const r of LAYOUT.roads) {
+      if (r.kind !== 'street') continue;
+      expect(bendStub(station, r.a, r.b), `road ${r.id}`).toBe(false);
+      for (const p of [r.a, r.b]) {
+        const l = toLocal(p.x - isl.x, p.z - isl.z, isl.rotY);
+        const inside = Math.abs(l.x) < isl.hw && Math.abs(l.z) < isl.hd;
+        expect(inside, `road ${r.id}`).toBe(false);
+      }
+    }
+    for (const b of LAYOUT.buildings) {
+      if (b.tags.landmark === 'sungnyemun') continue;
+      expect(obbOverlap(box(b), isl, -1e-6), b.tags.name).toBe(false);
+    }
+  });
+
+  it('frames the chip view from above the south end looking north at the gate', () => {
+    const v = landmarkViewById('gwanghwamun-plaza')!;
+    expect(v.position.x).toBeCloseTo(PALACE_AXIS_X);
+    expect(v.position.z).toBeGreaterThan(PLAZA.z1);
+    expect(v.position.y).toBeGreaterThan(35);
+    expect(v.position.y).toBeLessThan(60);
+    expect(v.target.z).toBeLessThan(v.position.z - 100);
   });
 });

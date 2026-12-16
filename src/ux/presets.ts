@@ -183,7 +183,11 @@ export function landmarkView(L: Layout, lm: Landmark): LandmarkView {
   const front = LANDMARK_FRONT[lm.id];
   const bearing = front !== undefined ? lm.rotY + front : north ? 0 : Math.PI;
   const b = lm.buildingId !== null ? L.buildings[lm.buildingId] : undefined;
-  const pose = b ? buildingLandmarkPose(L, b, bearing) : openLandmarkPose(L, lm, bearing);
+  const pose = b
+    ? buildingLandmarkPose(L, b, bearing)
+    : lm.id === 'gwanghwamun-plaza'
+      ? plazaPose(lm)
+      : openLandmarkPose(L, lm, bearing);
   return { id: lm.id, name: lm.name, north, buildingId: lm.buildingId, ...safePose(L, pose) };
 }
 
@@ -230,6 +234,15 @@ function openExtent(L: Layout, lm: Landmark): { x: number; z: number; w: number;
   }
   if (minX > maxX) return lm;
   return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ };
+}
+
+// 광장 남쪽 끝 위에서 북쪽을 본다: 이순신, 세종대왕, 광화문, 북악산이 한 화면에 든다(서쪽에서 보면 남산 자락이 반을 가린다)
+function plazaPose(lm: Landmark): Pose {
+  const ground = surfaceHeight(lm.x, lm.z);
+  return {
+    position: { x: lm.x, y: ground + 45, z: lm.z + lm.d / 2 + 15 },
+    target: { x: lm.x, y: ground + 5, z: lm.z - lm.d / 2 + 20 },
+  };
 }
 
 function openLandmarkPose(L: Layout, lm: Landmark, bearing: number): Pose {

@@ -4,7 +4,7 @@ import { EXTENT_X, EXTENT_Z, RIVER_CLEARANCE } from './constants';
 import { highwaySamples, makeBridges, makeHighways } from './highways';
 import { ISLANDS, MOUNTAINS, RIVER, SAETGANG, riverWidthAt } from './river';
 import { palacePonds, palaceWalls } from './palace';
-import { plazaRoadKeepout } from './plaza';
+import { bendStub, plazaRoadKeepout, sejongBendKeepout, sungnyemunIsland } from './plaza';
 import { GridHash, segmentBounds } from './spatial';
 import type {
   Block,
@@ -95,8 +95,14 @@ export function generateLayout(seed = 2077): Layout {
   const highways = makeHighways(bridges);
   const namedRoads = makeNamedRoads(bridges);
   const sites = landmarkSites(namedRoads, highways, bridges);
-  const keepout = splitLakeKeepout(sites);
-  const roads = buildRoads(seed, bridges, namedRoads, [...keepout, plazaRoadKeepout()]);
+  const gate = sites.get('sungnyemun');
+  const islands = gate ? [sungnyemunIsland(gate)] : [];
+  const keepout = [...splitLakeKeepout(sites), ...islands];
+  const sejong = namedRoads.find((r) => r.id === 'rd-sejong')?.points.at(-1);
+  const roadOnly = [plazaRoadKeepout(), ...(sejong ? [sejongBendKeepout(sejong)] : [])];
+  const roads = buildRoads(seed, bridges, namedRoads, [...keepout, ...roadOnly])
+    .filter((r) => !(sejong && r.kind === 'street' && bendStub(sejong, r.a, r.b)))
+    .map((r, i) => ({ ...r, id: i }));
 
   const obstacles = new Obstacles();
   for (const r of roads) obstacles.add(r.a, r.b, r.width / 2 + 0.5);
@@ -119,7 +125,7 @@ export function generateLayout(seed = 2077): Layout {
     obstacles.add(sg[i] as Vec2, sg[i + 1] as Vec2, SAETGANG.width / 2 + RIVER_CLEARANCE);
   }
 
-  const { lots, blocks, alleys } = buildLots(seed, obstacles, bridges, sites);
+  const { lots, blocks, alleys } = buildLots(seed, obstacles, bridges, sites, islands);
   for (const a of alleys) {
     roads.push({
       id: roads.length,

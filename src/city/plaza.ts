@@ -1,6 +1,6 @@
 // 광화문광장: 궁 남쪽 담 앞 사직로를 건너 정문 축을 따라 남쪽으로 뻗는다.
 // 남산 자락이 축 남쪽을 막아 세종대로는 광장 서쪽에 붙어 내려가다 낮은 땅을 따라 서울역으로 꺾는다(광장을 가로지르지 않는다)
-import type { Obb } from './math';
+import { toWorld, type Obb } from './math';
 import { PALACE_RECT, PLAZA_FLAT } from './mountains';
 import { PALACE_AXIS_X } from './palace';
 import type { Vec2 } from './types';
@@ -48,6 +48,38 @@ export function nearPlaza(x: number, z: number, margin = 70): boolean {
   return Math.abs(x - o.x) <= o.hw + margin && Math.abs(z - o.z) <= o.hd + margin;
 }
 
+const BEND_END = 60; // m, 서울역 갈림길 앞에서 멈춘다(용산 격자 간선을 자르지 않게)
+
+function bendFrame(station: Vec2): { a: Vec2; ux: number; uz: number; len: number } {
+  const a = { x: SEJONG.x, z: SEJONG.turnZ };
+  const len = Math.hypot(station.x - a.x, station.z - a.z);
+  return { a, ux: (station.x - a.x) / len, uz: (station.z - a.z) / len, len };
+}
+
+// 꺾인 세종대로 안쪽에 겹치는 격자 골목 토막을 지운다. 차도 가장자리 3 m 안쪽까지라 닿는 골목은 그대로 이어진다(도로 전용)
+export function sejongBendKeepout(station: Vec2): Obb {
+  const { a, ux, uz, len } = bendFrame(station);
+  const l = len - BEND_END;
+  return {
+    x: a.x + (ux * l) / 2,
+    z: a.z + (uz * l) / 2,
+    hw: l / 2,
+    hd: SEJONG.width / 2 - 3,
+    rotY: Math.atan2(-uz, ux),
+  };
+}
+
+// 꺾인 세종대로 옆(중심선에서 40 m 안)에 남은 25 m 미만 골목 토막. 어느 길에도 이어지지 않고 떠 보인다
+export function bendStub(station: Vec2, p: Vec2, q: Vec2): boolean {
+  if (Math.hypot(q.x - p.x, q.z - p.z) >= 25) return false;
+  const { a, ux, uz, len } = bendFrame(station);
+  return [p, q].every((e) => {
+    const t = (e.x - a.x) * ux + (e.z - a.z) * uz;
+    const n = Math.abs((e.x - a.x) * -uz + (e.z - a.z) * ux);
+    return t > 0 && t < len - BEND_END && n < 40;
+  });
+}
+
 export function sejongPoints(station: Vec2): Vec2[] {
   return [{ x: SEJONG.x, z: SAJIK.z }, { x: SEJONG.x, z: SEJONG.turnZ }, station];
 }
@@ -57,4 +89,10 @@ export function sajikPoints(): Vec2[] {
     { x: PALACE_RECT.x0 - 14, z: SAJIK.z },
     { x: JONGNO_X0, z: SAJIK.z },
   ];
+}
+
+// 숭례문 둘레 섬 광장: 문에서 세종대로 쪽(로컬 +x)으로 넓힌 돌 포장과 잔디. 격자 골목 토막과 필지가 들어오지 않는다
+export function sungnyemunIsland(gate: { x: number; z: number; rotY: number }): Obb {
+  const o = toWorld(12, 0, gate.rotY);
+  return { x: gate.x + o.x, z: gate.z + o.z, hw: 24, hd: 22, rotY: gate.rotY };
 }

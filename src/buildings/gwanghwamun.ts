@@ -2,8 +2,10 @@
 // 동상은 단순한 실루엣이다. 밤 조명은 wash(아래에서 위로 어두워지는 발광)라 실제 PointLight를 늘리지 않는다
 import * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
-import type { Layout } from '../city/types';
-import { GeoBuilder, UNIT_CONE8, UNIT_ICO, type Style } from './builder';
+import { pointSegmentDistance, toWorld, type Obb } from '../city/math';
+import { sungnyemunIsland } from '../city/plaza';
+import type { Layout, Road } from '../city/types';
+import { GeoBuilder, UNIT_CONE8, UNIT_CYL8, UNIT_ICO, type Style } from './builder';
 import { FACADE } from './params';
 import { SIDEWALK_H } from './roads';
 import { glow, plain, style } from './shapes';
@@ -20,6 +22,10 @@ const WATER = 0x0a1a20;
 const STEEL = 0x24282c;
 const WARM = 0xffc98a;
 const CYAN = 0x7fe8f0;
+const LAWN = 0x2c4a2a;
+const POOL = 0x6a5a44; // 가로등 아래 바닥. 가장자리는 포장 색으로 녹는다
+const CELL = 3; // m, 지면을 따라가는 잔디와 섬 포장 격자
+const LAMP_STEP = 18; // m
 const JOINT_STEP = 6; // m
 const TREE_STEP = 9; // m
 
@@ -41,9 +47,59 @@ export interface PlazaPlan {
   sejong: { x: number; z: number }; // 좌상, 남쪽을 본다
   yi: { x: number; z: number }; // 입상, 남쪽을 본다
   pillars: { x: number; z: number }[];
+  lamps: { x: number; z: number; y: number }[];
+  lawn: { x: number; z: number }[]; // 광장 남쪽 산자락과 세종대로 꺾임 사이 잔디 칸 가운데(CELL 격자)
+  island: { obb: Obb; stone: { x: number; z: number }[]; grass: { x: number; z: number }[] } | null; // 숭례문 둘레
 }
 
-export function planPlaza(L: Pick<Layout, 'landmarks' | 'namedRoads'>): PlazaPlan | null {
+type PlanInput = Pick<Layout, 'landmarks' | 'namedRoads' | 'roads'>;
+
+// 칸 네 모서리가 모든 차도 가장자리에서 0.5 m 밖에 있어야 한다
+const offRoads = (roads: readonly Road[], x: number, z: number): boolean =>
+  roads.every((r) =>
+    [-1, 1].every((sx) =>
+      [-1, 1].every(
+        (sz) =>
+          pointSegmentDistance({ x: x + (sx * CELL) / 2, z: z + (sz * CELL) / 2 }, r.a, r.b) >
+          r.width / 2 + 0.5,
+      ),
+    ),
+  );
+
+function islandPlan(L: PlanInput): PlazaPlan['island'] {
+  const gate = L.landmarks.find((l) => l.id === 'sungnyemun');
+  if (!gate) return null;
+  const obb = sungnyemunIsland(gate);
+  const near = L.roads.filter((r) => pointSegmentDistance(obb, r.a, r.b) < 80);
+  const stone: { x: number; z: number }[] = [];
+  const grass: { x: number; z: number }[] = [];
+  for (let u = -obb.hw + CELL / 2; u < obb.hw; u += CELL) {
+    for (let v = -obb.hd + CELL / 2; v < obb.hd; v += CELL) {
+      const o = toWorld(u, v, obb.rotY);
+      const p = { x: obb.x + o.x, z: obb.z + o.z };
+      if (!offRoads(near, p.x, p.z)) continue;
+      const paved = Math.abs(u + 12) < 19 && Math.abs(v) < 14; // 문(섬 가운데에서 로컬 -x 12 m) 둘레는 돌, 밖은 잔디. 격자와 같은 축이라 가장자리가 곧다
+      (paved ? stone : grass).push(p);
+    }
+  }
+  return { obb, stone, grass };
+}
+
+function lawnPlan(L: PlanInput, pave: Rect, roadX0: number): PlazaPlan['lawn'] {
+  const near = L.roads.filter(
+    (r) => Math.min(r.a.z, r.b.z) < pave.z1 + 60 && Math.max(r.a.x, r.b.x) > roadX0 - 40,
+  );
+  const out: PlazaPlan['lawn'] = [];
+  for (let x = roadX0 + CELL / 2; x < pave.x1; x += CELL) {
+    for (let z = pave.z1 - 24 + CELL / 2; z < pave.z1 + 40; z += CELL) {
+      if (x > pave.x0 - CELL / 2 && z < pave.z1 + CELL / 2) continue; // 광장 포장 아래
+      if (offRoads(near, x, z)) out.push({ x, z });
+    }
+  }
+  return out;
+}
+
+export function planPlaza(L: PlanInput): PlazaPlan | null {
   const lm = L.landmarks.find((l) => l.id === 'gwanghwamun-plaza');
   const sejong = L.namedRoads.find((r) => r.id === 'rd-sejong');
   const sajik = L.namedRoads.find((r) => r.id === 'rd-sajik');
@@ -79,6 +135,11 @@ export function planPlaza(L: Pick<Layout, 'landmarks' | 'namedRoads'>): PlazaPla
     { x: core.x0 + 6, z: core.z1 - 3 },
     { x: core.x1 - 9, z: core.z1 - 3 },
   ];
+  const lamps: PlazaPlan['lamps'] = [];
+  for (let z = core.z0 + 9; z < core.z1 - 4; z += LAMP_STEP) {
+    lamps.push({ x: core.x0 - 1, z, y }, { x: core.x1 + 1.6, z: z + LAMP_STEP / 2, y });
+  }
+  const roadX0 = (sejong.points[0]?.x ?? core.x0) - sejong.width / 2;
   return {
     y,
     pave,
@@ -90,6 +151,9 @@ export function planPlaza(L: Pick<Layout, 'landmarks' | 'namedRoads'>): PlazaPla
     sejong: sejongAt,
     yi: yiAt,
     pillars,
+    lamps,
+    lawn: lawnPlan(L, pave, roadX0),
+    island: islandPlan(L),
   };
 }
 
@@ -113,7 +177,7 @@ function joints(g: GeoBuilder, c: Rect, y: number): void {
 
 // 아래에서 위로 비추는 투광 받침: 기단 모서리의 작은 등
 function uplights(g: GeoBuilder, x: number, z: number, hw: number, hd: number, y: number): void {
-  const lamp = glow(WARM, 2.2);
+  const lamp = glow(WARM, 3);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) g.box(x + sx * hw, y, z + sz * hd, 0.35, 0.18, 0.35, 0, lamp);
   }
@@ -124,10 +188,10 @@ function sejongStatue(g: GeoBuilder, p: { x: number; z: number }, y: number): vo
   const { x, z } = p;
   const base = plain(PEDESTAL, 0.6);
   g.box(x, y, z, 12, 1.6, 8, 0, base);
-  g.box(x, y + 1.6, z, 8, 2.4, 5.6, 0, wash(PEDESTAL, y + 1.6, 0.35, 3));
+  g.box(x, y + 1.6, z, 8, 2.4, 5.6, 0, wash(PEDESTAL, y + 1.6, 1.6, 3));
   uplights(g, x, z, 6.4, 4.4, y);
   const t = y + 4;
-  const b = wash(BRONZE, t, 0.55, 7);
+  const b = wash(BRONZE, t, 3, 9); // 궁 전각 wash(5~14)보다 어둡게
   g.box(x, t, z - 1.5, 4.4, 3.4, 0.6, 0, b); // 등받이
   g.box(x, t, z, 4.2, 1.6, 3.2, 0, b); // 어좌
   g.box(x, t + 1.6, z + 0.4, 3.6, 0.9, 2.8, 0, b); // 무릎
@@ -145,11 +209,11 @@ function yiStatue(g: GeoBuilder, p: { x: number; z: number }, y: number): void {
   const { x, z } = p;
   const base = plain(PEDESTAL, 0.6);
   g.box(x, y, z, 7, 1.2, 7, 0, base);
-  g.box(x, y + 1.2, z, 4.6, 9, 4.6, 0, wash(PEDESTAL, y + 1.2, 0.5, 7));
+  g.box(x, y + 1.2, z, 4.6, 9, 4.6, 0, wash(PEDESTAL, y + 1.2, 2, 8));
   g.box(x, y + 10.2, z, 5.2, 0.6, 5.2, 0, base);
   uplights(g, x, z, 3.2, 3.2, y + 1.2);
   const t = y + 10.8;
-  const b = wash(BRONZE, t, 0.6, 6);
+  const b = wash(BRONZE, t - 2, 3, 9);
   g.box(x, t, z, 1.9, 3.2, 1.3, 0, b); // 갑옷 자락과 다리
   g.box(x, t + 3.2, z, 1.8, 1.9, 1.1, 0, b); // 몸통
   g.box(x, t + 4.9, z, 2.6, 0.5, 1.3, 0, b); // 어깨
@@ -165,6 +229,83 @@ function pillar(g: GeoBuilder, p: { x: number; z: number }, y: number): void {
   g.box(p.x, y + 0.5, p.z, 0.54, 1.5, 0.08, 0, lit);
   g.box(p.x, y + 0.5, p.z, 0.08, 1.5, 0.54, 0, lit);
   g.box(p.x, y + 2.3, p.z, 0.6, 0.06, 0.6, 0, lit);
+}
+
+// 지면을 따라가는 칸 하나(rotY로 돌린 CELL 정사각형)
+function cell(g: GeoBuilder, x: number, z: number, rotY: number, lift: number, s: Style): void {
+  const h = CELL / 2 + 0.05;
+  const idx = [
+    [-h, -h],
+    [h, -h],
+    [h, h],
+    [-h, h],
+  ].map(([u = 0, v = 0]) => {
+    const o = toWorld(u, v, rotY);
+    const px = x + o.x;
+    const pz = z + o.z;
+    return g.vertex([px, terrainHeight(px, pz) + lift, pz], [0, 1, 0], px, s);
+  });
+  const [a, b, c, d] = idx as [number, number, number, number];
+  g.tri(a, c, b);
+  g.tri(a, d, c);
+}
+
+// 가로등과 그 아래 따뜻한 빛 웅덩이(lakeside와 같은 방식). 가장자리 정점은 wash 높이를 멀리 둬 0으로 녹는다
+function lamp(g: GeoBuilder, x: number, z: number, y: number, floor: number): void {
+  g.place(UNIT_CYL8, x, y, z, 0.09, 5, 0.09, 0, plain(STEEL, 0.5));
+  g.place(UNIT_ICO, x, y + 5.15, z, 0.35, 0.3, 0.35, 0, glow(WARM, 3.2));
+  const r = 4.5;
+  const py = y + 0.03;
+  const i0 = g.vertex([x, py, z], [0, 1, 0], 2, wash(POOL, py, 6, 1));
+  const rim = wash(floor, py - 6, 6, 1);
+  const n = 10;
+  const ring: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    ring.push(g.vertex([x + Math.cos(a) * r, py, z + Math.sin(a) * r], [0, 1, 0], 2, rim));
+  }
+  for (let k = 0; k < n; k++) g.tri(i0, ring[(k + 1) % n] as number, ring[k] as number);
+}
+
+// 광장 남쪽 끝: 낮은 옹벽과 갓돌, 뒤 잔디 비탈의 나무 줄
+function southEdge(g: GeoBuilder, plan: PlazaPlan): void {
+  const { pave } = plan;
+  const g0 = plan.y - SIDEWALK_H;
+  const w = pave.x1 - pave.x0;
+  const cx = (pave.x0 + pave.x1) / 2;
+  g.box(cx, g0, pave.z1 + 0.6, w, 1.3, 1.2, 0, plain(PEDESTAL, 0.7));
+  g.box(cx, g0 + 1.3, pave.z1 + 0.6, w + 0.4, 0.15, 1.5, 0, plain(GRANITE, 0.6));
+  let i = 0;
+  for (let x = pave.x0 + 3; x < pave.x1 - 2; x += TREE_STEP) {
+    const z = pave.z1 + 5;
+    tree(
+      g,
+      { kind: 'tree', x, y: terrainHeight(x, z), z, rotY: 0, seed: 0x7b1 + i++ * 104729 },
+      {
+        base: false,
+      },
+    );
+  }
+}
+
+function island(g: GeoBuilder, isl: NonNullable<PlazaPlan['island']>): void {
+  const { obb } = isl;
+  const stone = plain(PEDESTAL, 0.7);
+  const grass = plain(LAWN, 0.95);
+  for (const p of isl.stone) cell(g, p.x, p.z, obb.rotY, SIDEWALK_H + 0.03, stone);
+  for (const p of isl.grass) cell(g, p.x, p.z, obb.rotY, 0.1, grass);
+  for (const [u, v] of [
+    [-obb.hw + 4, -obb.hd + 4],
+    [-obb.hw + 4, obb.hd - 4],
+    [obb.hw - 4, -obb.hd + 4],
+    [obb.hw - 4, obb.hd - 4],
+  ] as const) {
+    const o = toWorld(u, v, obb.rotY);
+    const x = obb.x + o.x;
+    const z = obb.z + o.z;
+    const near = [...isl.stone, ...isl.grass].some((p) => Math.hypot(p.x - x, p.z - z) < 2);
+    if (near) lamp(g, x, z, terrainHeight(x, z) + 0.1, LAWN);
+  }
 }
 
 export function emitPlaza(g: GeoBuilder, plan: PlazaPlan): void {
@@ -202,10 +343,15 @@ export function emitPlaza(g: GeoBuilder, plan: PlazaPlan): void {
   sejongStatue(g, plan.sejong, y);
   yiStatue(g, plan.yi, y);
   for (const p of plan.pillars) pillar(g, p, y);
+  for (const l of plan.lamps) lamp(g, l.x, l.z, l.y, GRANITE);
+  const lawn = plain(LAWN, 0.95);
+  for (const p of plan.lawn) cell(g, p.x, p.z, 0, 0.06, lawn);
+  southEdge(g, plan);
+  if (plan.island) island(g, plan.island);
 }
 
 export function createGwanghwamunPlaza(
-  L: Pick<Layout, 'landmarks' | 'namedRoads'>,
+  L: PlanInput,
   parent: THREE.Group,
   material: THREE.Material,
 ): { dispose(): void } | null {
