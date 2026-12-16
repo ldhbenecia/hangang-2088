@@ -21,6 +21,7 @@ uniform vec3 uGround;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uSunVis;
+uniform float uGlare;
 uniform vec3 uMoonDir;
 uniform vec3 uMoonColor;
 uniform float uMoonVis;
@@ -44,6 +45,7 @@ void main() {
   float disc = smoothstep(0.99990, 0.99994, cs) * horizonMask;
   vec3 sun = uSunColor * (disc * 18.0 + pow(cs, 600.0) * 1.2 + pow(cs, 32.0) * 0.07);
   col += sun * uSunVis;
+  col += uSunColor * (pow(cs, 8.0) * 0.1 + pow(cs, 140.0) * 0.45) * uGlare * uSunVis * horizonMask; // 맑은 낮의 옅은 글레어
 
   float cm = dot(dir, uMoonDir);
   if (uMoonVis > 0.0) {
@@ -85,6 +87,7 @@ export interface SkyUniforms {
   uSunDir: THREE.IUniform<THREE.Vector3>;
   uSunColor: THREE.IUniform<THREE.Color>;
   uSunVis: THREE.IUniform<number>;
+  uGlare: THREE.IUniform<number>;
   uMoonDir: THREE.IUniform<THREE.Vector3>;
   uMoonColor: THREE.IUniform<THREE.Color>;
   uMoonVis: THREE.IUniform<number>;
@@ -107,6 +110,7 @@ export function createSky(): Sky {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uSunColor: { value: new THREE.Color() },
     uSunVis: { value: 0 },
+    uGlare: { value: 0 },
     uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
     uMoonColor: { value: new THREE.Color() },
     uMoonVis: { value: 0 },

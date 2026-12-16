@@ -111,7 +111,7 @@ describe('parseUxQuery', () => {
 
 describe('building card (8.3)', () => {
   it('describes a building in Korean from the layout spec', () => {
-    const b = LAYOUT.buildings.find((x) => x.tags.corp && !x.tags.landmark) ?? LAYOUT.buildings[0]!;
+    const b = LAYOUT.buildings.find((x) => x.tags.mega && !x.tags.landmark) ?? LAYOUT.buildings[0]!;
     const card = buildingCard(b);
     expect(card.name).toBe(b.tags.name);
     expect(card.height).toBe(`${Math.round(b.h + b.spireH)} m`);
