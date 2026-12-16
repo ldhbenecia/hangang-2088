@@ -78,8 +78,8 @@ function islandPlan(L: PlanInput): PlazaPlan['island'] {
       const o = toWorld(u, v, obb.rotY);
       const p = { x: obb.x + o.x, z: obb.z + o.z };
       if (!offRoads(near, p.x, p.z)) continue;
-      const e = Math.hypot((u + 12) / 20, v / 17); // 문(섬 가운데에서 로컬 -x 12 m)을 둔 타원 안은 돌, 밖은 잔디
-      (e < 1 ? stone : grass).push(p);
+      const paved = Math.abs(u + 12) < 19 && Math.abs(v) < 14; // 문(섬 가운데에서 로컬 -x 12 m) 둘레는 돌, 밖은 잔디. 격자와 같은 축이라 가장자리가 곧다
+      (paved ? stone : grass).push(p);
     }
   }
   return { obb, stone, grass };
