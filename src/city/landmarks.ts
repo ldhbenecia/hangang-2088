@@ -1,4 +1,5 @@
 // 실제 상대 위치를 지도 특징에 맞춰 옮겨 놓는다(평면이 1:6으로 압축됨). buildings가 kind로 그리고, 모르는 kind는 fallback 원형으로 그린다
+import { PLAZA } from './plaza';
 import type { Archetype, LandmarkId, LandmarkKind, Vec2 } from './types';
 
 export interface LandmarkDef {
@@ -67,11 +68,11 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     id: 'sungnyemun',
     name: '숭례문',
     kind: 'cityGate',
-    at: { x: -420, z: -608 }, // 세종대로 북쪽 가: 광화문에서 서울역 쪽으로 가는 길목, 서울역의 북동
+    at: { x: -400, z: -596 }, // 광화문광장 서쪽에서 꺾인 세종대로 북쪽 가, 서울역의 북동
     w: 26,
     d: 12,
     h: 14,
-    rotY: -1.0, // 문 통로(로컬 z)를 세종대로 방향에 맞춘다
+    rotY: -1.33, // 문 통로(로컬 z)를 세종대로 방향에 맞춘다
     fallback: 'palaceHall',
   },
   {
@@ -84,6 +85,17 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     h: 22,
     rotY: Math.PI / 2, // 정면(로컬 +z)이 동쪽 광장을 보고 긴 변이 남북
     fallback: 'lowOffice',
+  },
+  {
+    id: 'gwanghwamun-plaza',
+    name: '광화문광장',
+    kind: 'plaza',
+    at: { x: PLAZA.x, z: (PLAZA.z0 + PLAZA.z1) / 2 },
+    w: PLAZA.w,
+    d: PLAZA.z1 - PLAZA.z0,
+    h: 20, // 칩 시점이 바닥 대신 동상 높이를 보게 한다
+    rotY: 0,
+    fallback: null,
   },
   {
     id: 'jongno-tower',
@@ -153,4 +165,6 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
 ];
 
-export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter((d) => d.kind !== 'floatingIslands');
+export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter(
+  (d) => d.kind !== 'floatingIslands' && d.kind !== 'plaza', // 광장 부지는 궁 축에 고정(generator/landmarks.ts)
+);

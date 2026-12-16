@@ -20,6 +20,7 @@ export interface Lot {
   aptSeq?: number; // 묶음 안 순서. 빠진 번호는 틈
   palace?: PalaceBuilding;
   landmark?: LandmarkDef;
+  plazaWall?: string; // 광화문광장 양옆 가로벽의 실제 건물 이름
 }
 
 export class LotBook {

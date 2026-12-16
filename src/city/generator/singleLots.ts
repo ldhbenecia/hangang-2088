@@ -13,6 +13,7 @@ import {
   terrainHeight,
 } from '../river';
 import { PALACE_BUILDINGS, palaceCenter } from '../palace';
+import { plazaWallLots } from '../plaza';
 import type { Bridge, DistrictZone, LandmarkId, Vec2 } from '../types';
 import { type MegaPlan, MAX_SLENDER, crowdsLandmark, TOWER_GAP } from './megaPlan';
 import { LotBook } from './lotBook';
@@ -36,6 +37,13 @@ export function placeLandmarks(book: LotBook, sites: ReadonlyMap<LandmarkId, Obb
     if (!book.accept(obb, zone, obb))
       throw new Error(`landmark ${def.id}: site rejected by the lot pass`);
     book.addSingle(zone, obb, { landmark: def }, { w: def.w, d: def.d, rotY: def.rotY });
+  }
+}
+
+export function plazaWalls(book: LotBook): void {
+  for (const { obb, name } of plazaWallLots()) {
+    const zone = zoneAt(obb.x, obb.z);
+    if (book.accept(obb, zone)) book.addSingle(zone, obb, { plazaWall: name });
   }
 }
 

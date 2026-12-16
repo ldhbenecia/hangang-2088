@@ -154,8 +154,19 @@ const NAMSAN = PEAKS.find((m) => m.id === 'namsan') as (typeof PEAKS)[number];
 const NAMSAN_PAD = { x: NAMSAN.peak.x, z: NAMSAN.peak.z, r: 35, blend: 30, h: NAMSAN.height - 5 };
 
 export const PALACE_RECT = { x0: -320, x1: -60, z0: -880, z1: -720 } as const;
+export const PLAZA_FLAT = { x0: -285, x1: -140, z0: PALACE_RECT.z1, z1: -560 } as const; // 광화문광장과 양옆 가로벽: 남산 자락을 깎아 평평하게
 const PALACE_FADE = 25;
 const PALACE_FADE_MAX = 120;
+
+const rectOut = (
+  r: { x0: number; x1: number; z0: number; z1: number },
+  x: number,
+  z: number,
+): number => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+
+// 광화문광장에서 멀어질수록 허용 높이가 0에서 곡선으로 올라 60 % 경사로 이어진다. 곱하는 페이드는 남산 비탈을 100 % 넘게 만든다
+const PLAZA_SMOOTH = 6; // m
+const plazaCap = (d: number): number => (d < 30 ? (d * d) / 100 : 0.6 * (d - 15));
 
 // 강 수로를 파지 않은 자연 지면
 export function terrainHeight(x: number, z: number): number {
@@ -193,11 +204,12 @@ function terrainSample(x: number, z: number): { h: number; top: number } {
   }
   if (h === 0) return { h: 0, top: 0 };
   // 궁궐 뜰은 평평하고, 경사로 돌아가는 폭은 만나는 땅 높이에 따라 늘어 절벽 대신 약 60 % 경사가 된다
-  const dx = Math.max(PALACE_RECT.x0 - x, 0, x - PALACE_RECT.x1);
-  const dz = Math.max(PALACE_RECT.z0 - z, 0, z - PALACE_RECT.z1);
-  const out = Math.hypot(dx, dz);
+  const out = rectOut(PALACE_RECT, x, z);
   const fade = clamp(2.5 * h, PALACE_FADE, PALACE_FADE_MAX);
-  return { h: out >= fade ? h : h * smoothstep(0, fade, out), top };
+  const ph = out >= fade ? h : h * smoothstep(0, fade, out);
+  const cap = plazaCap(rectOut(PLAZA_FLAT, x, z));
+  const m = clamp(0.5 + (0.5 * (cap - ph)) / PLAZA_SMOOTH, 0, 1); // 부드러운 최솟값: 꺾인 능선 위를 도로 조각이 파고들지 않게
+  return { h: Math.max(0, cap + (ph - cap) * m - PLAZA_SMOOTH * m * (1 - m)), top };
 }
 
 export function terrainSlope(x: number, z: number): number {

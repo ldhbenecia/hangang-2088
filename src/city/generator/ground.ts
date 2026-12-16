@@ -64,7 +64,7 @@ export function buildableGround(zone: DistrictZone, x: number, z: number): boole
   return !isForest(x, z);
 }
 
-export const PALACE_FRONT_DEPTH = 40; // m, 광화문 앞 세종대로 쪽 빈 띠
+export const PALACE_FRONT_DEPTH = 24; // m, 궁 담 앞 보도와 사직로 띠
 export const inKeepout = (keepout: readonly Obb[], x: number, z: number, pad: number): boolean =>
   keepout.some((k) => {
     const l = toLocal(x - k.x, z - k.z, k.rotY);

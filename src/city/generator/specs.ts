@@ -8,6 +8,7 @@ import {
 } from '../archetypes';
 import { TEHERAN, ZONES } from '../districts';
 import { closestSegmentT, obbCorners, toLocal } from '../math';
+import { nearPlaza } from '../plaza';
 import { riverFrame, terrainHeight } from '../river';
 import { GridHash } from '../spatial';
 import type { Block, BuildingSpec, DistrictZone, LandmarkId, Road, Side, Vec2 } from '../types';
@@ -83,6 +84,8 @@ const LANDMARK_YARD: Partial<Record<LandmarkId, number>> = {
   'jamsil-stadium': 120,
 };
 
+const prefer = (name: string | undefined, fallback: string): string => name ?? fallback; // 두 인자를 다 평가해 난수를 소비
+
 export function buildSpecs(
   seed: number,
   lots: Lot[],
@@ -141,7 +144,9 @@ export function buildSpecs(
         (STOREFRONT_KINDS.has(lot.zone.kind) && rng.chance(0.4)) ||
         (d.archetype === 'hillHouse' && rng.chance(0.1)),
       // 궁궐 외 모든 필지가 이름을 뽑는다: 랜드마크도 난수 흐름을 똑같이 소비해야 시드 결과가 유지된다
-      name: lot.palace?.name ?? landmarkName(lot, fictionalName(rng, d.archetype, lot.zone)),
+      name:
+        lot.palace?.name ??
+        prefer(lot.plazaWall, landmarkName(lot, fictionalName(rng, d.archetype, lot.zone))),
       ...(lot.palace ? { palacePart: lot.palace.part, palaceId: lot.palace.id } : {}),
     };
     if (lot.zone.kind === 'campus' && !lot.landmark) {
@@ -150,7 +155,7 @@ export function buildSpecs(
       tags.name = `${lot.zone.name} ${n}동`;
     }
     if (d.archetype === 'hillHouse' || d.archetype === 'sangga') {
-      if (rng.chance(0.07)) tags.cross = true;
+      if (rng.chance(0.07) && !nearPlaza(x, z)) tags.cross = true; // 난수는 광장 옆에서도 똑같이 소비
     }
     if (d.corp) {
       tags.corp = d.corp;

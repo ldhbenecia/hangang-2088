@@ -12,6 +12,7 @@ export {
   TERRAIN,
   MOUNTAIN_RANGES,
   PALACE_RECT,
+  PLAZA_FLAT,
   terrainHeight,
   terrainSlope,
   FOREST_SLOPE,

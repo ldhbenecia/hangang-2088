@@ -1,4 +1,5 @@
 import { TEHERAN } from './districts';
+import { JONGNO_X0, SAJIK, SEJONG, sajikPoints, sejongPoints } from './plaza';
 import type { Bridge, NamedRoad, Vec2 } from './types';
 
 function landing(bridges: readonly Bridge[], id: string, side: 'north' | 'south'): Vec2 {
@@ -9,15 +10,15 @@ function landing(bridges: readonly Bridge[], id: string, side: 'north' | 'south'
 
 export function makeNamedRoads(bridges: readonly Bridge[]): NamedRoad[] {
   const seoulStation = { x: -480, z: -520 }; // 실제 투영(-282, -456)은 남산 위라 비탈 아래로 옮겼다
-  const gwanghwamun = { x: -190, z: -705 };
   return [
-    { id: 'rd-sejong', name: '세종대로', width: 50, points: [gwanghwamun, seoulStation] },
+    { id: 'rd-sejong', name: '세종대로', width: SEJONG.width, points: sejongPoints(seoulStation) },
+    { id: 'rd-sajik', name: '사직로', width: SAJIK.width, points: sajikPoints() },
     {
       id: 'rd-jongno',
       name: '종로',
       width: 30,
       points: [
-        { x: -190, z: -690 },
+        { x: JONGNO_X0, z: -690 },
         { x: 290, z: -640 },
       ],
     },

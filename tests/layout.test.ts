@@ -62,6 +62,7 @@ import {
 } from '../src/city/generate';
 import {
   PALACE_RECT,
+  PLAZA_FLAT,
   TALL_GROUND,
   TALL_H,
   isForest,
@@ -139,11 +140,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1507,
-        "buildings": 5399,
-        "digest": "f3054fe",
-        "roads": 1160,
-        "slots": 4181,
+        "blocks": 1510,
+        "buildings": 5410,
+        "digest": "ae843496",
+        "roads": 1161,
+        "slots": 4180,
       }
     `);
   });
@@ -1225,10 +1226,9 @@ describe('layout v3: mountain slopes', () => {
         Math.hypot(x - m.peak.x, z - m.peak.z) < Math.hypot(x - a.peak.x, z - a.peak.z) ? m : a,
       );
     const terrace = (x: number, z: number) =>
-      x > PALACE_RECT.x0 - 120 &&
-      x < PALACE_RECT.x1 + 120 &&
-      z > PALACE_RECT.z0 - 120 &&
-      z < PALACE_RECT.z1 + 120;
+      [PALACE_RECT, PLAZA_FLAT].some(
+        (r) => x > r.x0 - 120 && x < r.x1 + 120 && z > r.z0 - 120 && z < r.z1 + 120,
+      );
     for (const m of MOUNTAINS) {
       let max = 0;
       let midSum = 0;
