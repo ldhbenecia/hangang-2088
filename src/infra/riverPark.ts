@@ -84,7 +84,18 @@ function inward(x: number, side: -1 | 1, q: number): V3 {
 
 const flat = (p: V3): boolean => Math.abs(surfaceHeight(p[0], p[2]) - PARK) < 0.01;
 
+const planCache = new WeakMap<object, Map<number, ParkPlan>>();
+
+// infra와 neon(역 간판)이 같이 부르므로 layout마다 한 번만 계산한다. 결과를 고치지 않는다
 export function planRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>, seed = 0x9a2c): ParkPlan {
+  let bySeed = planCache.get(L);
+  if (!bySeed) planCache.set(L, (bySeed = new Map<number, ParkPlan>()));
+  let plan = bySeed.get(seed);
+  if (!plan) bySeed.set(seed, (plan = computeRiverPark(L, seed)));
+  return plan;
+}
+
+function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>, seed: number): ParkPlan {
   const rng = createRng(seed);
   const hs = hubs();
   const piers = riverSites(L as Layout).map((s) => s.edge);
