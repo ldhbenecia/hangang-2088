@@ -28,16 +28,21 @@ function countBy(cars: readonly Vehicle[]): Map<string, number> {
 
 const ALWAYS: CrossingWindow = { period: 0, open: [0, 0] };
 
+interface Spans {
+  period: number;
+  busy: [number, number][]; // s, 한 바퀴 [0, period) 안에서 차가 횡단 반경 안에 있는 구간
+}
+
 // 지상 경로의 차는 경로마다 속도가 같아(lanes.ts의 vehicleStreams) 빈틈이 period마다 같은 자리로 돌아온다
-export function crossingSchedule(
+function busySpans(
   path: Path,
   cars: readonly Vehicle[],
   s: number,
-  clear = CROSSING_CLEAR_M,
-): CrossingWindow {
+  clear: number,
+): Spans | undefined {
   const L = Math.max(path.length, 1e-6);
   const first = cars.find((v) => v.speed > 0);
-  if (!first) return ALWAYS;
+  if (!first) return undefined;
   const period = 1 / first.speed;
   const loop = pathLoop(path);
   const lo = (s - clear) / L;
@@ -51,10 +56,14 @@ export function crossingSchedule(
     ];
     const t0 = ((((a - v.u0) % 1) + 1) % 1) * period;
     const t1 = t0 + (b - a) * period;
-    if (t1 >= period * 2) return { period, open: [0, 0] };
+    if (t1 >= period * 2) return { period, busy: [[0, period]] };
     if (t1 > period) busy.push([t0, period], [0, t1 - period]);
     else busy.push([t0, t1]);
   }
+  return { period, busy };
+}
+
+function widestGap(period: number, busy: [number, number][]): CrossingWindow {
   busy.sort((p, q) => p[0] - q[0]);
   const start = (busy[0] as [number, number])[0];
   let best: [number, number] = [0, 0];
@@ -65,6 +74,29 @@ export function crossingSchedule(
   }
   if (start + period - end > best[1] - best[0]) best = [end, start + period]; // 마지막 차 뒤에서 다음 바퀴 첫 차까지
   return { period, open: best };
+}
+
+export function crossingSchedule(
+  path: Path,
+  cars: readonly Vehicle[],
+  s: number,
+  clear = CROSSING_CLEAR_M,
+): CrossingWindow {
+  const sp = busySpans(path, cars, s, clear);
+  return sp ? widestGap(sp.period, sp.busy) : ALWAYS;
+}
+
+// 한 바퀴를 m 토막으로 접어 토막마다 같은 자리에 열리는 창. 무리가 한 바퀴에 여럿인 대로는 period / m마다 빈틈이 돌아온다
+function foldedWindow(sp: Spans, m: number): CrossingWindow {
+  const sub = sp.period / m;
+  const busy: [number, number][] = [];
+  for (const [a, b] of sp.busy) {
+    if (b - a >= sub) return { period: sub, open: [0, 0] };
+    const f = a % sub;
+    if (f + b - a > sub) busy.push([f, sub], [0, f + b - a - sub]);
+    else busy.push([f, f + b - a]);
+  }
+  return widestGap(sub, busy);
 }
 
 export function crossingOpenAt(w: CrossingWindow, t: number): boolean {
@@ -231,7 +263,7 @@ interface Hit {
 }
 
 // 대로(차로 수가 있는 지상 경로)를 가로지르는 길의 차가 대로 교차로를 대로의 빈틈 창 안에서만 지나게 한다.
-// 두 길의 한 바퀴가 다르면 창이 맞지 않으므로 가로 길의 한 바퀴를 대로 한 바퀴의 정수배로 늘린다(숨은 구간, 보이는 속도는 그대로).
+// 두 길의 한 바퀴가 다르면 창이 맞지 않으므로 가로 길의 한 바퀴를 대로 빈틈 주기(한 바퀴 또는 그 1/m)의 정수배로 늘린다(숨은 구간, 보이는 속도는 그대로).
 // 맞추면 자기 횡단보도 빈틈이 모자라는 길은 그대로 둔다. 맞춘 길과 대로의 짝을 aligned에 돌려준다
 export function alignCrossStreets(
   roads: readonly Road[],
@@ -278,27 +310,51 @@ export function alignCrossStreets(
     const own = xc.map((i) => vehicles[i] as Vehicle);
     const first = own[0];
     if (!hit || !first || first.speed <= 0) continue;
-    const win = crossingSchedule(
+    const spans = busySpans(
       paths[hit.wi] as Path,
       hit.n.map((i) => vehicles[i] as Vehicle),
       hit.sw,
       x.width / 2 + CROSSING_CLEAR_M,
     );
+    if (!spans) continue;
     const vel = first.speed * X.length * pathLoop(X); // m/s
     const pass = (hit.width / 2 + CROSSING_CLEAR_M) / vel; // s, 가로 차가 대로 차도를 막는 시간의 반
-    const room = win.open[1] - win.open[0] - 2 * pass;
-    if (win.period <= 0 || room <= 0) continue;
-    const laps = Math.max(1, Math.ceil((X.length + (X.hidden ?? 0)) / vel / win.period));
-    const path: Path = { ...X, hidden: vel * win.period * laps - X.length };
-    const speed = 1 / (win.period * laps);
-    const at = hit.sx / X.length / pathLoop(path);
-    const placed = own.map((v, k) => {
-      const tau = win.open[0] + pass + ((k + 0.5) / own.length) * room; // s, 교차로에 닿는 시각
-      const u0 = (v.dir > 0 ? at : 1 / pathLoop(path) - at) - tau * speed;
-      return { ...v, speed, u0: ((u0 % 1) + 1) % 1 };
-    });
-    if (crossings.some((c) => c.path === xi && gapOf(crossingSchedule(path, placed, c.s)) < c.need))
-      continue;
+    const travel = (X.length + (X.hidden ?? 0)) / vel; // s, 맞추기 전 한 바퀴
+    let pick: { path: Path; placed: Vehicle[]; lap: number } | undefined;
+    // 대로 빈틈이 period / m마다 돌아오면 가로 길의 한 바퀴도 그 정수배면 된다. 숨은 구간이 짧을수록 길에 차가 오래 보인다
+    for (let m = 1; m <= MAX_GROUPS; m++) {
+      const win = foldedWindow(spans, m);
+      const room = win.open[1] - win.open[0] - 2 * pass;
+      if (room <= 0) continue;
+      const lap = win.period * Math.max(1, Math.ceil(travel / win.period));
+      if (pick && lap >= pick.lap - 1e-6) continue;
+      const turns = Math.round(lap / win.period); // 한 바퀴에 지나는 창 수. 차로마다 차를 창마다 나눠 무리를 여럿 둔다
+      const perWin = Math.max(...[...countBy(own).values()].map((c) => Math.ceil(c / turns)));
+      if ((room / perWin) * vel < Math.max(PLATOON_GAP_M, vel * HEADWAY_S)) continue;
+      const path: Path = { ...X, hidden: vel * lap - X.length };
+      const speed = 1 / lap;
+      const at = hit.sx / X.length / pathLoop(path);
+      const rank = new Map<string, number>();
+      const placed = own.map((v) => {
+        const key = `${v.dir}:${v.lane}`;
+        const r = rank.get(key) ?? 0;
+        rank.set(key, r + 1);
+        const tau =
+          win.open[0] +
+          pass +
+          (r % turns) * win.period +
+          ((Math.floor(r / turns) + 0.5) / perWin) * room; // s, 교차로에 닿는 시각
+        const u0 = (v.dir > 0 ? at : 1 / pathLoop(path) - at) - tau * speed;
+        return { ...v, speed, u0: ((u0 % 1) + 1) % 1 };
+      });
+      if (
+        crossings.some((c) => c.path === xi && gapOf(crossingSchedule(path, placed, c.s)) < c.need)
+      )
+        continue;
+      pick = { path, placed, lap };
+    }
+    if (!pick) continue;
+    const { path, placed } = pick;
     outPaths[xi] = path;
     xc.forEach((i, k) => (out[i] = placed[k] as Vehicle));
     aligned.push([xi, hit.wi]);
