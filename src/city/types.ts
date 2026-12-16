@@ -152,7 +152,8 @@ export type LandmarkId =
   | 'jamsil-stadium'
   | 'banpo-floating'
   | 'seokchon-lake'
-  | 'gwanghwamun-plaza';
+  | 'gwanghwamun-plaza'
+  | 'seoul-cityhall';
 
 export type LandmarkKind =
   | 'mast'
@@ -169,7 +170,8 @@ export type LandmarkKind =
   | 'stadium'
   | 'floatingIslands'
   | 'lake'
-  | 'plaza';
+  | 'plaza'
+  | 'cityHall';
 
 export interface Landmark {
   id: LandmarkId;

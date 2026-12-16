@@ -101,6 +101,18 @@ export function init(ctx: Ctx): CityModuleInstance {
     .finally(() => {
       plazaPending = false;
     });
+  let cityHall: { dispose(): void } | null = null;
+  let cityHallPending = true;
+  import('./seoulCityHall')
+    .then((m) => {
+      if (disposed) return;
+      cityHall = m.createCityHall(LAYOUT, group, facade);
+      ctx.requestShadowUpdate();
+    })
+    .catch(() => undefined) // 없어도 시청 부지는 빈 땅으로 남는다
+    .finally(() => {
+      cityHallPending = false;
+    });
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -139,7 +151,11 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
-    lod0Pending: () => lods.pending() + (lakesidePending ? 1 : 0) + (plazaPending ? 1 : 0),
+    lod0Pending: () =>
+      lods.pending() +
+      (lakesidePending ? 1 : 0) +
+      (plazaPending ? 1 : 0) +
+      (cityHallPending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -182,6 +198,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       vendors?.dispose();
       lakeside?.dispose();
       plaza?.dispose();
+      cityHall?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();
