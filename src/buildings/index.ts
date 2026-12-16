@@ -137,6 +137,18 @@ export function init(ctx: Ctx): CityModuleInstance {
     .finally(() => {
       nodeulPending = false;
     });
+  let gwanak: { dispose(): void } | null = null;
+  let gwanakPending = true;
+  import('./gwanak')
+    .then((m) => {
+      if (disposed) return;
+      gwanak = m.createGwanak(group, facade);
+      ctx.requestShadowUpdate();
+    })
+    .catch(() => undefined) // 없어도 산동네와 캠퍼스는 그대로다
+    .finally(() => {
+      gwanakPending = false;
+    });
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -181,7 +193,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       (plazaPending ? 1 : 0) +
       (blueHousePending ? 1 : 0) +
       (cityHallPending ? 1 : 0) +
-      (nodeulPending ? 1 : 0),
+      (nodeulPending ? 1 : 0) +
+      (gwanakPending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -227,6 +240,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       blueHouse?.dispose();
       cityHall?.dispose();
       nodeul?.dispose();
+      gwanak?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();
