@@ -2,6 +2,7 @@ import type { HtmlTagDescriptor, Plugin } from 'vite';
 
 export const SITE_NAME = '한강 HANGANG';
 export const SITE_TITLE = '한강 HANGANG · 2088년 서울의 밤을 날아다니는 3D 도시';
+export const OG_IMAGE = 'og-image.jpg'; // public/, 1200×630
 export const SITE_DESCRIPTION =
   '2088년 서울의 밤, 한강과 대교, 남산, 여의도, 강남의 네온 사이를 마우스와 키보드로 날아다니는 브라우저 3D 도시. Fly through a neon-lit 3D Seoul of 2088 in your browser.';
 
@@ -32,7 +33,7 @@ export function jsonLd(url: string | null, owner: string | undefined): Record<st
     inLanguage: ['ko', 'en'],
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' },
-    ...(url ? { url } : {}),
+    ...(url ? { url, image: url + OG_IMAGE } : {}),
     ...(owner
       ? { author: { '@type': 'Person', name: owner, url: `https://github.com/${owner}` } }
       : {}),
@@ -50,6 +51,8 @@ export function headTags(url: string | null, owner: string | undefined): HtmlTag
     tags.push(
       { tag: 'link', attrs: { rel: 'canonical', href: url }, injectTo: 'head' },
       meta({ property: 'og:url', content: url }),
+      meta({ property: 'og:image', content: url + OG_IMAGE }), // 공유 미리보기는 절대 주소만 읽는다
+      meta({ name: 'twitter:image', content: url + OG_IMAGE }),
     );
   }
   tags.push({

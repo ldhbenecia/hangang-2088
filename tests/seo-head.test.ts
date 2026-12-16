@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   SITE_DESCRIPTION,
@@ -29,7 +29,11 @@ describe('index.html head', () => {
     expect(metaContent('og:description')).toBe(SITE_DESCRIPTION);
     expect(metaContent('og:type')).toBe('website');
     expect(metaContent('og:locale')).toBe('ko_KR');
-    expect(metaContent('twitter:card')).toMatch(/^summary/);
+    expect(metaContent('twitter:card')).toBe('summary_large_image');
+    expect(metaContent('og:image:width')).toBe('1200');
+    expect(metaContent('og:image:height')).toBe('630');
+    expect(head).toMatch(/rel="apple-touch-icon" href="\/apple-touch-icon.png"/);
+    expect(head).toMatch(/rel="manifest" href="\/manifest.webmanifest"/);
     expect(metaContent('twitter:title')).toBe(SITE_TITLE);
   });
 
@@ -76,6 +80,12 @@ describe('headTags', () => {
     expect(tags).toContainEqual(
       expect.objectContaining({ attrs: { property: 'og:url', content: url } }),
     );
+    expect(tags).toContainEqual(
+      expect.objectContaining({ attrs: { property: 'og:image', content: `${url}og-image.jpg` } }),
+    );
+    expect(tags).toContainEqual(
+      expect.objectContaining({ attrs: { name: 'twitter:image', content: `${url}og-image.jpg` } }),
+    );
   });
 
   it('주소를 모르면 절대 주소 태그 없이 JSON-LD만 낸다', () => {
@@ -96,6 +106,27 @@ describe('headTags', () => {
     });
     const children = headTags(null, undefined)[0]?.children;
     expect(typeof children === 'string' && !children.includes('<')).toBe(true);
+  });
+});
+
+describe('public 정적 파일', () => {
+  const pub = (f: string): URL => new URL(`../public/${f}`, import.meta.url);
+
+  it('공유 이미지가 있고 200 KB 이하다', () => {
+    expect(statSync(pub('og-image.jpg')).size).toBeLessThanOrEqual(200 * 1024);
+  });
+
+  it('manifest의 아이콘이 모두 있고 경로가 base를 따르는 상대 경로다', () => {
+    const m = JSON.parse(readFileSync(pub('manifest.webmanifest'), 'utf8')) as {
+      start_url: string;
+      icons: { src: string }[];
+    };
+    expect(m.start_url).toBe('./');
+    for (const icon of m.icons) {
+      expect(icon.src).not.toMatch(/^\//);
+      expect(statSync(pub(icon.src)).isFile()).toBe(true);
+    }
+    expect(statSync(pub('apple-touch-icon.png')).isFile()).toBe(true);
   });
 });
 
