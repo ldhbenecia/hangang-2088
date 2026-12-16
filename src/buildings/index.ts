@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
-import { buildingTop } from '../city/layout';
+import { buildingTop, type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
 import { reducedMotion } from '../core/reducedMotion';
 import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
@@ -54,6 +54,28 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   };
 }
 
+type Site = { dispose(): void };
+type CreateSite = (L: Layout, group: THREE.Group, facade: THREE.Material) => Site | null;
+
+// 첫 프레임 뒤에 붙는 랜드마크 부지. 새 부지는 여기에 한 줄을 더한다(문자열 import라야 청크가 나뉜다)
+const LAZY_SITES: readonly {
+  load: () => Promise<CreateSite>;
+  skip?: (L: Layout, ci: boolean) => boolean;
+}[] = [
+  {
+    load: () => import('./lakeside').then((m) => m.createLakeside),
+    skip: (L, ci) => ci || L.lakes.length === 0, // 없어도 호수 수면과 산책로는 terrain이 그린다
+  },
+  { load: () => import('./gwanghwamun').then((m) => m.createGwanghwamunPlaza) },
+  { load: () => import('./cheongwadae').then((m) => m.createBlueHouse) },
+  { load: () => import('./seoulCityHall').then((m) => m.createCityHall) },
+  { load: () => import('./nodeul').then((m) => m.createNodeul) },
+  {
+    load: () =>
+      import('./gwanak').then((m) => (_L, group, facade) => m.createGwanak(group, facade)),
+  },
+];
+
 export function init(ctx: Ctx): CityModuleInstance {
   const { scene, LAYOUT, CITY, env, gui } = ctx;
   const group = new THREE.Group();
@@ -76,80 +98,24 @@ export function init(ctx: Ctx): CityModuleInstance {
   let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
-  let lakeside: { dispose(): void } | null = null;
-  let lakesidePending = !ci && LAYOUT.lakes.length > 0; // 붙기 전에는 lod0Pending에 1을 더해 캡처가 기다린다
-  if (lakesidePending) {
-    import('./lakeside')
-      .then((m) => {
+  const sites: Site[] = [];
+  let sitesPending = 0; // 붙기 전에는 lod0Pending에 더해 캡처가 기다린다
+  for (const site of LAZY_SITES) {
+    if (site.skip?.(LAYOUT, ci)) continue;
+    sitesPending++;
+    site
+      .load()
+      .then((create) => {
         if (disposed) return;
-        lakeside = m.createLakeside(LAYOUT, group, facade);
+        const site = create(LAYOUT, group, facade);
+        if (site) sites.push(site);
         ctx.requestShadowUpdate();
       })
-      .catch(() => undefined) // 없어도 호수 수면과 산책로는 terrain이 그린다
+      .catch(() => undefined) // 없어도 그 자리는 빈 땅이나 terrain이 그린 바닥으로 남는다
       .finally(() => {
-        lakesidePending = false;
+        sitesPending--;
       });
   }
-  let plaza: { dispose(): void } | null = null;
-  let plazaPending = true;
-  import('./gwanghwamun')
-    .then((m) => {
-      if (disposed) return;
-      plaza = m.createGwanghwamunPlaza(LAYOUT, group, facade);
-      ctx.requestShadowUpdate();
-    })
-    .catch(() => undefined) // 없어도 광장 자리는 빈 땅으로 남는다
-    .finally(() => {
-      plazaPending = false;
-    });
-  let blueHouse: { dispose(): void } | null = null;
-  let blueHousePending = true;
-  import('./cheongwadae')
-    .then((m) => {
-      if (disposed) return;
-      blueHouse = m.createBlueHouse(LAYOUT, group, facade);
-      ctx.requestShadowUpdate();
-    })
-    .catch(() => undefined) // 없어도 청와대 터는 빈 땅으로 남는다
-    .finally(() => {
-      blueHousePending = false;
-    });
-  let cityHall: { dispose(): void } | null = null;
-  let cityHallPending = true;
-  import('./seoulCityHall')
-    .then((m) => {
-      if (disposed) return;
-      cityHall = m.createCityHall(LAYOUT, group, facade);
-      ctx.requestShadowUpdate();
-    })
-    .catch(() => undefined) // 없어도 시청 부지는 빈 땅으로 남는다
-    .finally(() => {
-      cityHallPending = false;
-    });
-  let nodeul: { dispose(): void } | null = null;
-  let nodeulPending = true;
-  import('./nodeul')
-    .then((m) => {
-      if (disposed) return;
-      nodeul = m.createNodeul(LAYOUT, group, facade);
-      ctx.requestShadowUpdate();
-    })
-    .catch(() => undefined) // 없어도 섬은 terrain이 그린다
-    .finally(() => {
-      nodeulPending = false;
-    });
-  let gwanak: { dispose(): void } | null = null;
-  let gwanakPending = true;
-  import('./gwanak')
-    .then((m) => {
-      if (disposed) return;
-      gwanak = m.createGwanak(group, facade);
-      ctx.requestShadowUpdate();
-    })
-    .catch(() => undefined) // 없어도 산동네와 캠퍼스는 그대로다
-    .finally(() => {
-      gwanakPending = false;
-    });
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -191,15 +157,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
-    lod0Pending: () =>
-      lods.pending() +
-      (lakesidePending ? 1 : 0) +
-      (plazaPending ? 1 : 0) +
-      (blueHousePending ? 1 : 0) +
-      (cityHallPending ? 1 : 0) +
-      (nodeulPending ? 1 : 0) +
-      (gwanakPending ? 1 : 0) +
-      (skyworksPending ? 1 : 0),
+    lod0Pending: () => lods.pending() + sitesPending + (skyworksPending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -240,12 +198,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposed = true;
       skyworks?.dispose();
       vendors?.dispose();
-      lakeside?.dispose();
-      plaza?.dispose();
-      blueHouse?.dispose();
-      cityHall?.dispose();
-      nodeul?.dispose();
-      gwanak?.dispose();
+      for (const site of sites) site.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();
