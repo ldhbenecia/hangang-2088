@@ -1,4 +1,5 @@
 // 실제 상대 위치를 지도 특징에 맞춰 옮겨 놓는다(평면이 1:6으로 압축됨). buildings가 kind로 그리고, 모르는 kind는 fallback 원형으로 그린다
+import { CHEONGWA_FLAT } from './mountains';
 import { PLAZA } from './plaza';
 import type { Archetype, LandmarkId, LandmarkKind, Vec2 } from './types';
 
@@ -98,6 +99,20 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     fallback: null,
   },
   {
+    id: 'cheongwadae',
+    name: '청와대',
+    kind: 'residence',
+    at: {
+      x: (CHEONGWA_FLAT.x0 + CHEONGWA_FLAT.x1) / 2,
+      z: (CHEONGWA_FLAT.z0 + CHEONGWA_FLAT.z1) / 2,
+    },
+    w: CHEONGWA_FLAT.x1 - CHEONGWA_FLAT.x0,
+    d: CHEONGWA_FLAT.z1 - CHEONGWA_FLAT.z0,
+    h: 22,
+    rotY: 0,
+    fallback: null,
+  },
+  {
     id: 'jongno-tower',
     name: '종로타워',
     kind: 'ringTower',
@@ -165,6 +180,5 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
   },
 ];
 
-export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter(
-  (d) => d.kind !== 'floatingIslands' && d.kind !== 'plaza', // 광장 부지는 궁 축에 고정(generator/landmarks.ts)
-);
+const FIXED_SITE: ReadonlySet<LandmarkKind> = new Set(['floatingIslands', 'plaza', 'residence']); // 광장과 청와대 부지는 궁 축에 고정(generator/landmarks.ts)
+export const LANDMARK_KEEPOUT = LANDMARK_DEFS.filter((d) => !FIXED_SITE.has(d.kind));
