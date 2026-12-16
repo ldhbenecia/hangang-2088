@@ -7,6 +7,7 @@ const PLACE_RULES: readonly { landmark: LandmarkId; name: string; padW: number; 
   { landmark: 'seoul-station', name: '서울역', padW: 45, padD: 40 },
   { landmark: 'cheongwadae', name: '청와대', padW: 15, padD: 15 },
   { landmark: 'seoul-cityhall', name: '서울시청', padW: 10, padD: 10 },
+  { landmark: 'noryangjin-market', name: '노량진수산시장', padW: 20, padD: 20 }, // 하역장
 ];
 
 export function makePlaces(landmarks: readonly Landmark[]): Place[] {

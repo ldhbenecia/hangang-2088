@@ -640,7 +640,7 @@ const DEFS: ZoneDef[] = [
     name: '국립서울현충원',
     nameEn: 'NATIONAL CEMETERY',
     side: 'south',
-    polygon: rect(-420, -250, 620, 860), // 동작 동쪽 끝 너른 녹지(실제는 동작대교 남단)
+    polygon: rect(-430, -250, 620, 860), // 동작 동쪽 끝 너른 녹지(실제는 동작대교 남단). 서쪽 변은 동작 격자 끝에 맞춘다
     gridAngle: 0,
     origin: { x: -335, z: 740 },
     pitch: [0, 0],
