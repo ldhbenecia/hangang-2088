@@ -111,13 +111,16 @@ void main() {
 `;
 
 export interface Searchlights {
-  readonly spots: readonly Vector4[];
-  readonly colors: readonly Color[];
   update(elapsed: number, level: number, fogK: number): void;
   dispose(): void;
 }
 
-export function createSearchlights(ctx: Ctx): Searchlights {
+// spots와 colors는 구름이 먼저 받아 둔 배열(SEARCHLIGHT_BEAMS개)이다: 이 lazy 청크가 오면 채운다
+export function createSearchlights(
+  ctx: Ctx,
+  spots: readonly Vector4[],
+  colors: readonly Color[],
+): Searchlights {
   const { scene, LAYOUT } = ctx;
   const mounts = searchlightMounts(LAYOUT.buildings, SEARCHLIGHT_ZONES.length, SEARCHLIGHT_ZONES);
 
@@ -134,8 +137,7 @@ export function createSearchlights(ctx: Ctx): Searchlights {
 
   const origins = DEFS.map(() => new Vector4());
   const dirs = DEFS.map(() => new Vector4(0, 1, 0, 1));
-  const colors = DEFS.map((d) => new Color(d.color));
-  const spots = DEFS.map(() => new Vector4());
+  DEFS.forEach((d, i) => colors[i]?.set(d.color));
   const uniforms: Record<string, IUniform> = {
     uOrigin: { value: origins },
     uDir: { value: dirs },
@@ -165,8 +167,6 @@ export function createSearchlights(ctx: Ctx): Searchlights {
   const dir: [number, number, number] = [0, 1, 0];
 
   return {
-    spots,
-    colors,
     update(elapsed, level, fogK) {
       mesh.visible = level > 0.002 && mounts.length > 0;
       for (let i = 0; i < DEFS.length; i++) {
