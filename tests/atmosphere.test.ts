@@ -10,11 +10,8 @@ import {
   stepWetness,
   wetnessTarget,
 } from '../src/atmosphere/weather';
-import {
-  beamLength,
-  searchlightDirection,
-  searchlightLevelAt,
-} from '../src/atmosphere/searchlightPath';
+import { beamLength, searchlightDirection } from '../src/atmosphere/searchlightPath';
+import { searchlightLevelAt } from '../src/atmosphere/searchlightLevel';
 import {
   bloomMipsFor,
   bloomScaleFor,

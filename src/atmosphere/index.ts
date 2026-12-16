@@ -1,17 +1,17 @@
 // env.rainTarget은 ux 소유. main이 ?rain으로 둘 다 채워서 사용자가 바꿀 때까지 그 값을 유지한다
-import { Color } from 'three';
+import { Color, Vector4 } from 'three';
 import { NIGHT, paletteAt, type PaletteSample } from '../core/palette';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
 import { createClouds } from './clouds';
 import { mapFogScale } from './fog';
 import { createFogDriver, setSrgb } from './fogDriver';
 import { rainAltitudeFade, lensDropsFor, stepRain, stepWetness, wetnessTarget } from './weather';
-import { searchlightLevelAt } from './searchlightPath';
+import { SEARCHLIGHT_BEAMS, searchlightLevelAt } from './searchlightLevel';
 import { rainPoolFor, skyExtrasFor, userTier } from './tiers';
 import { createPost } from './post';
 import { createRain } from './rain';
-import { createSearchlights } from './searchlights';
-import { createStars } from './stars';
+import type { Searchlights } from './searchlights';
+import type { Stars } from './stars';
 
 const PALETTE_EPSILON = 1e-4;
 
@@ -35,9 +35,26 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   env.wetness = Math.max(env.wetness, wetnessTarget(env.rain));
 
-  const searchlights = createSearchlights(ctx);
-  const stars = createStars(ctx);
-  const clouds = createClouds(ctx, searchlights.spots, searchlights.colors);
+  // 별과 서치라이트는 첫 프레임에 없어도 되어 lazy 청크로 받는다
+  let disposed = false;
+  const spots = Array.from({ length: SEARCHLIGHT_BEAMS }, () => new Vector4());
+  const spotColors = Array.from({ length: SEARCHLIGHT_BEAMS }, () => new Color());
+  let searchlights: Searchlights | null = null;
+  let stars: Stars | null = null;
+  // 부팅 중에 도착한다. 워밍업이 기다려 프로그램이 첫 프레임 전에 만들어진다
+  const extras = Promise.all([
+    import('./searchlights')
+      .then((m) => {
+        if (!disposed) searchlights = m.createSearchlights(ctx, spots, spotColors);
+      })
+      .catch(() => undefined),
+    import('./stars')
+      .then((m) => {
+        if (!disposed) stars = m.createStars(ctx);
+      })
+      .catch(() => undefined),
+  ]);
+  const clouds = createClouds(ctx, spots, spotColors);
   const rain = low ? null : createRain(ctx);
   const post = createPost(ctx);
   let tier = low ? 0 : userTier(env.quality);
@@ -57,9 +74,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   // main이 renderer.compile 대신 부르고 Promise를 기다린다: HDR 타깃은 캔버스와 프로그램 변형이 다르다
   const userData = scene.userData as { compile?: CompileHook };
   const warmup = async (): Promise<void> => {
-    await post?.warmup();
+    await extras;
+    if (post) await post.warmup();
+    else await ctx.renderer.compileAsync(scene, camera);
   };
-  if (post) userData.compile = warmup;
+  userData.compile = warmup;
 
   applyTier();
 
@@ -124,11 +143,11 @@ export function init(ctx: Ctx): CityModuleInstance {
       rain?.update(elapsed, r, env.fogColor, below);
 
       const starVis = palette.stars * (1 - 0.6 * Math.min(1, r)) * (1 + 0.8 * env.clear); // 맑은 밤은 별이 또렷하다
-      stars.update(elapsed, settings.stars ? starVis : 0);
+      stars?.update(elapsed, settings.stars ? starVis : 0);
 
       // 맵 배율을 곱한 밤 안개 기준이라 맵이 넓어도 빔 헤일로가 같다
       const fogK = Math.min(2, Math.max(0.5, f.density / (NIGHT.fogDensity * mapFog)));
-      searchlights.update(
+      searchlights?.update(
         elapsed,
         settings.searchlights && skyExtrasFor(tier) ? searchlightLevelAt(env.timeOfDay) : 0,
         fogK,
@@ -155,9 +174,10 @@ export function init(ctx: Ctx): CityModuleInstance {
       ctx.render = previousRender;
       post?.dispose();
       rain?.dispose();
+      disposed = true;
       clouds.dispose();
-      stars.dispose();
-      searchlights.dispose();
+      stars?.dispose();
+      searchlights?.dispose();
       fog.dispose();
       folder.destroy();
     },
