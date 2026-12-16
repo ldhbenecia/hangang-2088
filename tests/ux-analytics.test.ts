@@ -59,11 +59,11 @@ describe('analytics load conditions', () => {
 
 describe('analytics config', () => {
   it('turns ad features off and sends the page without its query or referrer', () => {
-    const c = configParams({ origin: 'https://ldhbenecia.github.io', pathname: '/neon-megacity/' });
+    const c = configParams({ origin: 'https://ldhbenecia.github.io', pathname: '/hangang-2088/' });
     expect(c).toEqual({
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
-      page_location: 'https://ldhbenecia.github.io/neon-megacity/',
+      page_location: 'https://ldhbenecia.github.io/hangang-2088/',
       page_referrer: '',
     });
     expect(JSON.stringify(c)).not.toContain('?');
@@ -113,7 +113,7 @@ describe('analytics loading', () => {
       hostname: 'ldhbenecia.github.io',
       search: '',
       origin: 'https://ldhbenecia.github.io',
-      pathname: '/neon-megacity/',
+      pathname: '/hangang-2088/',
     });
     vi.stubGlobal('navigator', { webdriver: false, doNotTrack: '0' });
     vi.stubGlobal('document', {
@@ -157,7 +157,7 @@ describe('analytics loading', () => {
       hostname: 'ldhbenecia.github.io',
       search: '',
       origin: 'https://ldhbenecia.github.io',
-      pathname: '/neon-megacity/',
+      pathname: '/hangang-2088/',
     });
     vi.stubGlobal('navigator', { webdriver: false, doNotTrack: '0' });
     vi.stubGlobal('document', { documentElement: { dataset } });
