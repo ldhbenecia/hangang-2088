@@ -1,15 +1,13 @@
 import * as THREE from 'three';
-import type { Layout } from '../city/layout';
 import { MATERIAL, NEON, type NeonName } from '../core/palette';
 import type { Quality } from '../core/types';
-import { lodDistancesFor } from '../buildings/params';
-import { planStreetProps, type StreetProp } from '../buildings/streetProps';
-import { FONT } from './atlas';
+import type { StreetProp } from '../buildings/streetProps';
 import type { NeonUniforms } from './glsl';
-import { Anim, type FlatSign } from './signBase';
-import { buildFlatSigns } from './signs';
+import type { FlatSign } from './signBase';
+import type { buildFlatSigns } from './signs';
 
-// 지하철 입구 기둥 위 이름판(#291)의 양면 글자. 첫 프레임 뒤에 불러온다
+// 지하철 입구 기둥 위 이름판(#291)의 양면 글자. 첫 프레임 뒤에 불러온다.
+// neonCore와 같이 쓰는 모듈을 값으로 import하면 부팅 청크가 갈라져 first load가 는다. 필요한 것은 인자로 받는다
 const CELL_W = 256;
 const CELL_H = 88;
 const COLS = 8;
@@ -60,7 +58,7 @@ export function lineColor(name: string): NeonName {
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
 
-function bake(names: readonly string[]): THREE.CanvasTexture | null {
+function bake(names: readonly string[], font: string): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = CELL_W * COLS;
@@ -79,7 +77,7 @@ function bake(names: readonly string[]): THREE.CanvasTexture | null {
     g.arc(x0 + CELL_H * 0.42, y0 + CELL_H / 2, CELL_H * 0.24, 0, Math.PI * 2); // 노선 색 원
     g.fill();
     g.fillStyle = css(NEON.neonWhite.hex);
-    g.font = `700 ${CELL_H * 0.46}px ${FONT}`;
+    g.font = `700 ${CELL_H * 0.46}px ${font}`;
     const left = CELL_H * 0.78;
     g.fillText(name, x0 + left + (CELL_W - left) / 2 - 4, y0 + CELL_H / 2, CELL_W - left - 12);
   });
@@ -97,11 +95,21 @@ export interface StationSigns {
   dispose(): void;
 }
 
-export function buildStationSigns(shared: NeonUniforms, L: Layout): StationSigns | null {
-  const faces = stationFaces(planStreetProps(L));
+export interface StationSignDeps {
+  props: readonly StreetProp[];
+  font: string;
+  reach: (q: Quality) => number; // 입구 소품과 같은 LOD0 거리, low는 0
+  buildFlatSigns: typeof buildFlatSigns;
+}
+
+export function buildStationSigns(
+  shared: NeonUniforms,
+  deps: StationSignDeps,
+): StationSigns | null {
+  const faces = stationFaces(deps.props);
   if (faces.length === 0) return null;
   const names = [...new Set(faces.map((f) => f.name))];
-  const tex = bake(names);
+  const tex = bake(names, deps.font);
   if (!tex) return null;
   const W = CELL_W * COLS;
   const H = CELL_H * Math.ceil(names.length / COLS);
@@ -129,7 +137,7 @@ export function buildStationSigns(shared: NeonUniforms, L: Layout): StationSigns
     h: f.h,
     cell: index.get(f.name) ?? 0,
     color: 'neonWhite',
-    anim: Anim.none,
+    anim: 0, // Anim.none
     zone: 0,
     seed: i * 7919,
     doubleSided: false,
@@ -139,7 +147,7 @@ export function buildStationSigns(shared: NeonUniforms, L: Layout): StationSigns
     y1: f.y + f.h / 2,
     vol: null,
   }));
-  const mesh = buildFlatSigns(shared, tex, { cells }, signs);
+  const mesh = deps.buildFlatSigns(shared, tex, { cells }, signs);
   mesh.name = 'neon-station-signs';
   const geo = mesh.geometry;
   if (!(geo instanceof THREE.InstancedBufferGeometry)) throw new Error('flat signs not instanced');
@@ -156,7 +164,7 @@ export function buildStationSigns(shared: NeonUniforms, L: Layout): StationSigns
     update(camera, quality) {
       const cx = Math.floor(camera.x / CELL);
       const cz = Math.floor(camera.z / CELL);
-      const r = lodDistancesFor(quality)[1]; // 입구 소품과 같은 LOD0 거리, low는 0
+      const r = deps.reach(quality);
       if (cx === cellX && cz === cellZ && r === reach) return;
       cellX = cx;
       cellZ = cz;

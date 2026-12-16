@@ -9,7 +9,7 @@ import {
 } from '../city/layout';
 import { MATERIAL, NEON, SCREEN_MIN_GAIN } from '../core/palette';
 import type { CityModuleInstance, Ctx, Quality } from '../core/types';
-import { buildAtlas } from './atlas';
+import { buildAtlas, FONT } from './atlas';
 import { buildCatalog } from './catalog';
 import { createNeonUniforms } from './glsl';
 import { linearRgb } from '../core/color';
@@ -26,6 +26,8 @@ import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
 import { crossingHalf } from '../buildings/roads';
+import { lodDistancesFor } from '../buildings/params';
+import { planStreetProps } from '../buildings/streetProps';
 import { crossingTable, platoonCrossings, roadCrossings } from './crossing';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
@@ -252,7 +254,12 @@ export function init(ctx: Ctx): CityModuleInstance {
   let stationSigns: import('./stationSigns').StationSigns | null = null;
   void import('./stationSigns').then(({ buildStationSigns }) => {
     if (disposed) return;
-    stationSigns = buildStationSigns(shared, L);
+    stationSigns = buildStationSigns(shared, {
+      props: planStreetProps(L),
+      font: FONT,
+      reach: (q) => lodDistancesFor(q)[1],
+      buildFlatSigns,
+    });
     if (!stationSigns) return;
     group.add(stationSigns.mesh);
     disposables.push(stationSigns);
