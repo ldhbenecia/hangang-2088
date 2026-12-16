@@ -226,7 +226,10 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     hud.toast(l.name);
     track('landmark_used', { landmark: l.name });
     if (l.buildingId !== null) select(l.buildingId, true, l);
-    else flyTo(l);
+    else {
+      select(null); // 앞서 고른 건물의 카드가 남지 않게
+      flyTo(l);
+    }
     return true;
   };
 
