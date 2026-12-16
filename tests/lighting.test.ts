@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SKY_FRAGMENT } from '../src/lighting/sky';
 import {
   advanceTime,
   blendFillTint,
@@ -274,5 +275,13 @@ describe('lampsOnAt', () => {
     const sunset = lampsOnAt(sunDirectionAt(0.76).y);
     expect(sunset).toBeGreaterThan(0.4);
     expect(sunset).toBeGreaterThan(1 - dayFactorAt(sunDirectionAt(0.76).y));
+  });
+});
+
+describe('moon disc', () => {
+  it('draws only on the moon side: the tangent-plane uv is also 0 at the antipode', () => {
+    const body = SKY_FRAGMENT.slice(SKY_FRAGMENT.indexOf('float moon ='));
+    const line = body.slice(0, body.indexOf(';'));
+    expect(line).toContain('step(0.0, cm)');
   });
 });
