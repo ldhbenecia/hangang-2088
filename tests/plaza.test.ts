@@ -77,7 +77,7 @@ describe('광화문광장', () => {
     const [a, b] = sejong.points as [{ x: number; z: number }, { x: number; z: number }];
     expect(a.x).toBe(b.x);
     expect(Math.abs(a.x - site.x)).toBeGreaterThan(site.hw + sejong.width / 2);
-    expect(b.z).toBeGreaterThan(PLAZA.z0 + 100);
+    expect(b.z).toBeGreaterThan(PLAZA.z0 + 70); // 꺾임 원호는 광장 남쪽 끝 40 m 앞에서 시작한다
   });
 
   it('leaves no short street stubs beside the bent 세종대로 or inside the 숭례문 island', () => {
