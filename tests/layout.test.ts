@@ -140,11 +140,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1507,
-        "buildings": 5400,
-        "digest": "7ee99a04",
-        "roads": 1162,
-        "slots": 4175,
+        "blocks": 1494,
+        "buildings": 5172,
+        "digest": "aba16c06",
+        "roads": 1099,
+        "slots": 4178,
       }
     `);
   });
@@ -225,7 +225,9 @@ describe('open blocks', () => {
 
 describe('edge seam', () => {
   it('leaves the band between the old map edge and the edge strips as open blocks with trees', () => {
-    const seam = LAYOUT.blocks.filter((bl) => bl.open && Math.abs(bl.x) > 1800 && bl.d === 50);
+    const seam = LAYOUT.blocks.filter(
+      (bl) => bl.open && Math.abs(bl.x) > 1800 && bl.rotY === 0 && bl.d <= 50 && bl.d >= 12,
+    ); // 도로가 지나는 줄은 도로 밖으로 나뉜다
     expect(seam.filter((bl) => bl.x < 0).length).toBeGreaterThan(10);
     expect(seam.filter((bl) => bl.x > 0).length).toBeGreaterThan(5);
     for (const bl of seam) {
@@ -241,7 +243,7 @@ describe('edge seam', () => {
     const trees = LAYOUT.slots.filter(
       (s) =>
         s.kind === 'tree' &&
-        seam.some((bl) => Math.abs(s.x - bl.x) < bl.w / 2 && Math.abs(s.z - bl.z) < 25),
+        seam.some((bl) => Math.abs(s.x - bl.x) < bl.w / 2 && Math.abs(s.z - bl.z) < bl.d / 2),
     );
     expect(trees.length).toBeGreaterThan(100);
   });
