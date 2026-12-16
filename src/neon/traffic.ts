@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../city/math';
 import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
-import { PATH_PARS, type NeonUniforms } from './glsl';
+import { PATH_PARS, SCHED_W, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import { toInstanced } from './geom';
 import { packPaths, pathLoop, type Path, type Vehicle } from './lanes';
@@ -33,6 +33,21 @@ function pathTexture(paths: readonly Path[]): THREE.DataTexture {
   return tex;
 }
 
+function schedTexture(data: Float32Array): THREE.DataTexture {
+  const tex = new THREE.DataTexture(
+    data,
+    SCHED_W,
+    Math.max(1, data.length / 4 / SCHED_W),
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  );
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const PAINT_TOTAL = CAR_PAINT.reduce((a, [, w]) => a + w, 0);
 
 export function carPaint(seed: number): number {
@@ -44,7 +59,7 @@ export function carPaint(seed: number): number {
   return (CAR_PAINT[0] as readonly [number, number])[0];
 }
 
-const SIZES = { iPath: 4, iMotion: 4, iExtra: 2, iPaint: 3, iDim: 3 } as const;
+const SIZES = { iPath: 4, iMotion: 4, iExtra: 4, iPaint: 3, iDim: 3 } as const;
 type Packed = Record<keyof typeof SIZES, Float32Array>;
 type Dim = readonly [number, number, number];
 const ONE: Dim = [1, 1, 1];
@@ -53,7 +68,7 @@ function emptyPacked(n: number): Packed {
   return {
     iPath: new Float32Array(n * 4),
     iMotion: new Float32Array(n * 4),
-    iExtra: new Float32Array(n * 2),
+    iExtra: new Float32Array(n * 4),
     iPaint: new Float32Array(n * 3),
     iDim: new Float32Array(n * 3),
   };
@@ -78,8 +93,11 @@ function pack(
       ],
       i * 4,
     );
-    out.iMotion.set([v.u0, v.speed, v.dir, v.lane], i * 4);
-    out.iExtra.set([v.lift, v.seed % 1000], i * 2);
+    out.iMotion.set([v.sched ? v.sched.phase : v.u0, v.speed, v.dir, v.lane], i * 4);
+    out.iExtra.set(
+      [v.lift, v.seed % 1000, v.sched ? v.sched.base + 1 : 0, v.sched?.back ?? 0],
+      i * 4,
+    );
     c.setHex(paint(v)).toArray(out.iPaint, i * 3);
     out.iDim.set(dim(v), i * 3);
   });
@@ -269,11 +287,13 @@ export function trainCars(trains: readonly Vehicle[], paths: readonly Path[]): V
 function lightMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
+  schedTex: THREE.DataTexture,
   nearOnly = 0, // m, 0이면 거리 제한 없음, 음수면 그 거리 밖만
 ): THREE.ShaderMaterial {
   return glowMaterial(shared, GlowMode.vehicle, {
     uniforms: {
       uPath: { value: pathTex },
+      uSched: { value: schedTex },
       uVehNear: { value: nearOnly },
       uHead: { value: new THREE.Color(MATERIAL.headlight).multiplyScalar(3.5) },
       uTail: { value: new THREE.Color(MATERIAL.taillight).multiplyScalar(3.2) },
@@ -287,6 +307,7 @@ function lightMaterial(
 export function bodyMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
+  schedTex: THREE.DataTexture,
   lod: 0 | 1 | 2 = 0,
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.4 });
@@ -294,6 +315,7 @@ export function bodyMaterial(
   const cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12);
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uPath = { value: pathTex };
+    shader.uniforms.uSched = { value: schedTex };
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uGlass = { value: glass };
     shader.uniforms.uCabin = { value: cabin };
@@ -392,11 +414,13 @@ export function buildTraffic(
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
   camera?: THREE.Camera,
+  sched: Float32Array = new Float32Array(SCHED_W * 4),
 ): Traffic {
   const group = new THREE.Group();
   group.name = 'neon-traffic';
   const tex = pathTexture(paths);
-  const disposables: { dispose(): void }[] = [tex];
+  const stex = schedTexture(sched);
+  const disposables: { dispose(): void }[] = [tex, stex];
   const kindOf = (v: Vehicle): 'car' | 'fly' | 'train' => {
     const k = paths[v.path]?.kind;
     return k === 'flying' ? 'fly' : k === 'rail' ? 'train' : 'car';
@@ -408,12 +432,12 @@ export function buildTraffic(
     paths,
   );
   const scaled: { geo: THREE.InstancedBufferGeometry; n: number }[] = [];
-  const bm = bodyMaterial(shared, tex);
-  const bmNear = bodyMaterial(shared, tex, 1);
-  const bmFar = bodyMaterial(shared, tex, 2);
-  const lm = lightMaterial(shared, tex);
-  const lmNear = lightMaterial(shared, tex, NEAR_R);
-  const lmFar = lightMaterial(shared, tex, -NEAR_R);
+  const bm = bodyMaterial(shared, tex, stex);
+  const bmNear = bodyMaterial(shared, tex, stex, 1);
+  const bmFar = bodyMaterial(shared, tex, stex, 2);
+  const lm = lightMaterial(shared, tex, stex);
+  const lmNear = lightMaterial(shared, tex, stex, NEAR_R);
+  const lmFar = lightMaterial(shared, tex, stex, -NEAR_R);
   disposables.push(bm, bmNear, bmFar, lm, lmNear, lmFar);
   const addMesh = (
     geo: THREE.BufferGeometry,
@@ -501,6 +525,7 @@ export function buildTraffic(
       NEAR_R + NEAR_MARGIN,
       limit,
       NEAR_MAX,
+      sched,
     );
     for (const nm of nearMeshes) {
       let k = 0;

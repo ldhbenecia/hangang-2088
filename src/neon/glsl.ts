@@ -64,11 +64,15 @@ float flicker(float seed) {
 }
 `;
 
+export const SCHED_W = 1024; // 신호 궤적 텍스처 폭(텍셀)
+
+// iExtra: (높이, 시드, 궤적 머리 텍셀 + 1 또는 0, 앞차 뒤로 물러선 거리(경로 비율)). 궤적 차는 iMotion.x가 위상(s)
 export const PATH_PARS = /* glsl */ `
 uniform sampler2D uPath;
+uniform sampler2D uSched;
 attribute vec4 iPath;
 attribute vec4 iMotion;
-attribute vec2 iExtra;
+attribute vec4 iExtra;
 vec3 pathAt(float row, float u) {
   int r = int(row + 0.5);
   float n = texelFetch(uPath, ivec2(0, r), 0).w;
@@ -78,11 +82,33 @@ vec3 pathAt(float row, float u) {
   vec3 b = texelFetch(uPath, ivec2(int(i) + 1, r), 0).xyz;
   return mix(a, b, f - i);
 }
+vec4 schedTexel(int k) { return texelFetch(uSched, ivec2(k % ${SCHED_W}, k / ${SCHED_W}), 0); }
+float schedU(int base, float phase, float back) {
+  vec4 h = schedTexel(base); // 한 바퀴 s, 한 바퀴 길이, 구간 수, 출발점 앞 여유(경로 비율)
+  float tau = mod(uTime - phase, h.x);
+  int lo = 0;
+  int hi = int(h.z + 0.5) - 1;
+  for (int it = 0; it < 8; it++) {
+    if (lo >= hi) break;
+    int mid = (lo + hi + 1) / 2;
+    if (schedTexel(base + 1 + mid).x <= tau) lo = mid;
+    else hi = mid - 1;
+  }
+  vec4 sg = schedTexel(base + 1 + lo);
+  float dt = tau - sg.x;
+  return mod(sg.y + (sg.z + 0.5 * sg.w * dt) * dt - back, h.y) - h.w;
+}
 float wrapU(float u, float closed) { return closed > 0.5 ? fract(u) : clamp(u, 0.0, 1.0); }
 void vehicleFrame(out vec3 P, out vec3 F, out vec3 R, out float fade) {
-  float u = fract(iMotion.x + iMotion.y * uTime) * max(-iPath.y, 1.0); // 1 넘는 구간은 끝 뒤에 숨는다
   float ff = iPath.z;
-  fade = iPath.y > 0.5 ? 1.0 : smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);
+  float u;
+  if (iExtra.z > 0.5) {
+    u = schedU(int(iExtra.z + 0.5) - 1, iMotion.x, iExtra.w); // 0..1 밖은 숨는다
+    fade = smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);
+  } else {
+    u = fract(iMotion.x + iMotion.y * uTime) * max(-iPath.y, 1.0); // 1 넘는 구간은 끝 뒤에 숨는다
+    fade = iPath.y > 0.5 ? 1.0 : smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);
+  }
   float uu = iMotion.z > 0.0 ? u : 1.0 - u;
   float n = texelFetch(uPath, ivec2(0, int(iPath.x + 0.5)), 0).w;
   float du = 1.0 / max(n - 1.0, 1.0);

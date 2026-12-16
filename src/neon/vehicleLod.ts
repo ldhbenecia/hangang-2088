@@ -5,14 +5,46 @@ export const LOD_BAND = 10; // m, NEAR_R 앞뒤로 두 단계가 디더로 섞�
 export const NEAR_MARGIN = 30; // m, 목록을 고르는 사이 차와 카메라가 움직이는 여유
 export const NEAR_MAX = 240;
 
-// 셰이더 vehicleFrame과 같은 식(차선 옆 밀림은 여유로 덮는다)
+const mod = (x: number, m: number): number => x - m * Math.floor(x / m);
+
+// 셰이더 schedU와 같은 계산: 경로 위 비율, 0..1 밖은 숨은 구간
+export function schedU(
+  sched: Float32Array,
+  s: NonNullable<Vehicle['sched']>,
+  time: number,
+): number {
+  const at = (k: number, c: number): number => sched[k * 4 + c] ?? 0; // 폭 SCHED_W 행 우선이라 텍셀 k는 그대로 k번째
+  const P = at(s.base, 0);
+  const tau = mod(time - s.phase, P);
+  let lo = 0;
+  let hi = Math.round(at(s.base, 2)) - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (at(s.base + 1 + mid, 0) <= tau) lo = mid;
+    else hi = mid - 1;
+  }
+  const k = s.base + 1 + lo;
+  const dt = tau - at(k, 0);
+  return (
+    mod(at(k, 1) + (at(k, 2) + 0.5 * at(k, 3) * dt) * dt - s.back, at(s.base, 1)) - at(s.base, 3)
+  );
+}
+
+// 셰이더 vehicleFrame과 같은 식(차선 옆 밀림은 여유로 덮는다). 숨은 차는 null
 export function carPosition(
   v: Vehicle,
   p: Path,
   time: number,
-): { x: number; y: number; z: number } {
-  const t = v.u0 + v.speed * time;
-  const u = (t - Math.floor(t)) * pathLoop(p);
+  sched?: Float32Array,
+): { x: number; y: number; z: number } | null {
+  let u: number;
+  if (v.sched && sched) {
+    u = schedU(sched, v.sched, time);
+    if (u < 0 || u > 1) return null;
+  } else {
+    const t = v.u0 + v.speed * time;
+    u = (t - Math.floor(t)) * pathLoop(p);
+  }
   const q = pathPoint(p, v.dir > 0 ? u : 1 - u);
   return { x: q.x, y: q.y + v.lift, z: q.z };
 }
@@ -26,6 +58,7 @@ export function nearCars(
   r: number,
   limit: number,
   max: number,
+  sched?: Float32Array,
 ): number[] {
   const hits: { i: number; d: number }[] = [];
   const r2 = r * r;
@@ -34,7 +67,8 @@ export function nearCars(
     const v = list[i] as Vehicle;
     const p = paths[v.path];
     if (!p) continue;
-    const q = carPosition(v, p, time);
+    const q = carPosition(v, p, time, sched);
+    if (!q) continue;
     const d = (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2;
     if (d < r2) hits.push({ i, d });
   }

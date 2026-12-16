@@ -21,6 +21,7 @@ export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
   brickWarehouse: '벽돌 창고',
   showroomBox: '쇼룸',
   skeleton: '미완공 골조',
+  serverBlock: '데이터센터',
 };
 
 export const DISTRICT_KO: Readonly<Record<string, string>> = {
@@ -39,6 +40,7 @@ export const DISTRICT_KO: Readonly<Record<string, string>> = {
   nightlife: '유흥가',
   showroom: '쇼룸 거리',
   campus: '대학 캠퍼스',
+  datacenter: '데이터센터 단지',
   park: '공원',
 };
 

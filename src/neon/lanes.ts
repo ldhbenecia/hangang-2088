@@ -26,12 +26,17 @@ export interface Vehicle {
   lane: number;
   lift: number;
   seed: number;
+  sched?: { base: number; phase: number; back: number }; // 신호 궤적: 텍셀 번호, s, 앞차 뒤로 물러선 거리(경로 길이 비율)
 }
 
 export const LANE_W = 3.3;
 export const WIDE_ROAD_M = 30; // 테헤란로, 세종대로, 강남대로 같은 대로
 export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
 const WIDE_DENSITY = 10; // 대/km/차로
+const GROUND_DENSITY = 2.2;
+
+export const groundDensity = (p: Pick<Path, 'lanes'>): number =>
+  p.lanes ? WIDE_DENSITY : GROUND_DENSITY;
 
 export function resample(pts: readonly Vec3[], n: number): { points: Vec3[]; length: number } {
   const cum: number[] = [0];
@@ -239,6 +244,7 @@ const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
 };
 
 export const GROUND_CAP = 1200; // ART_DIRECTION 6.2
+const MIN_HEADWAY_M = 14; // 버스 길이 11 + 여유
 
 export function vehicleStreams(
   paths: readonly Path[],
@@ -247,7 +253,14 @@ export function vehicleStreams(
 ): Vehicle[] {
   const rng = createRng(opts.seed ?? 6060);
   const hw = new Map(highways.map((h) => [h.id, h]));
-  const density = { ground: 2.2, bridge: 26, highway: 34, flying: 3, rail: 1.2, ...opts.density };
+  const density = {
+    ground: GROUND_DENSITY,
+    bridge: 26,
+    highway: 34,
+    flying: 3,
+    rail: 1.2,
+    ...opts.density,
+  };
   const perKm = (p: Path): number =>
     p.kind === 'ground' && p.lanes ? WIDE_DENSITY : density[p.kind];
   const perLane = (p: Path): number => Math.max(1, Math.round((perKm(p) * p.length) / 1000));
@@ -288,10 +301,13 @@ export function vehicleStreams(
       const [amin, amax] = p.altitude ?? [80, 260];
       const lift = p.kind === 'flying' ? rng.range(amin, amax) - (p.points[0]?.y ?? 0) : 0;
       const lane = p.kind === 'flying' ? rng.range(-6, 6) : slot.lane;
+      const spacing = (p.length * pathLoop(p)) / Math.max(count, 1); // m, 같은 차로 차 사이 평균
+      const jitter =
+        p.kind === 'flying' ? 1 : Math.max(0, Math.min(1, (1 - MIN_HEADWAY_M / spacing) / 0.6)); // 같은 차로의 앞뒤 차가 겹치지 않게 흔들림을 줄인다
       for (let k = 0; k < count; k++) {
         out.push({
           path: pi,
-          u0: (base + (k + rng.range(-0.3, 0.3)) / count + 1) % 1,
+          u0: (base + (k + rng.range(-0.3, 0.3) * jitter) / count + 1) % 1,
           speed,
           dir: slot.dir,
           lane,

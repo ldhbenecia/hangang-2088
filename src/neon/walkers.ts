@@ -6,7 +6,7 @@ import type { DistrictKind } from '../city/types';
 import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
-import type { CrossingWindow } from './crossing';
+import type { CrossingWindow } from './signals';
 
 export const WALK = 0;
 export const WAIT = 1; // 횡단보도 끝에서 기다리다 그 자리의 차량 빈틈 창(crossing.ts)에만 건넌다
@@ -40,6 +40,7 @@ const WEIGHT: Partial<Record<DistrictKind, number>> = {
   riverside: 0.2,
   hillside: 0.08,
   industrial: 0.06,
+  datacenter: 0.03,
 };
 
 const CLOTHES: readonly number[] = [

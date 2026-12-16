@@ -50,6 +50,7 @@ const BASE_ARCHETYPES = [
   'brickWarehouse',
   'showroomBox',
   'skeleton',
+  'serverBlock',
 ] as const;
 
 export type BaseArchetype = Extract<Archetype, (typeof BASE_ARCHETYPES)[number]>;
@@ -102,6 +103,7 @@ export function windowStyle(
     case 'palaceHall':
     case 'showroomBox':
     case 'skeleton':
+    case 'serverBlock':
       return { type: FACADE.plain, cellW: 3, winW: 0, winH: 0 };
     case 'lowOffice':
       return { type: FACADE.punched, cellW: 2.2, winW: 0.8, winH: 1.9 };
