@@ -87,6 +87,8 @@ export interface InfraColors {
   parkLamp: RGB;
   kioskBody: RGB;
   kioskWindow: RGB;
+  kioskShelf: RGB;
+  kioskGoods: readonly RGB[];
   kioskSign: RGB;
   kioskTable: RGB;
   gymFrame: RGB;
@@ -201,7 +203,15 @@ export function infraColors(): InfraColors {
     parkLantern: lin(NEON.windowWarm.hex, 1.6),
     parkLamp: lin(MATERIAL.streetLightCore, 2.4),
     kioskBody: lin(KIOSK),
-    kioskWindow: lin(NEON.windowCool.hex, 0.55),
+    kioskWindow: lin(NEON.windowWarm.hex, 0.5), // 따뜻한 실내 불빛
+    kioskShelf: lin(MATERIAL.facadeDark, 0.6), // 진열대 실루엣
+    kioskGoods: [
+      lin(NEON.neonAmber.hex, 0.35),
+      lin(NEON.neonRed.hex, 0.3),
+      lin(NEON.neonTeal.hex, 0.3),
+      lin(NEON.windowWarm.hex, 0.25),
+      lin(NEON.neonMagenta.hex, 0.25),
+    ],
     kioskSign: lin(NEON.neonCyan.hex, 1.4),
     kioskTable: lin(MATERIAL.concrete),
     gymFrame: lin(GYM),

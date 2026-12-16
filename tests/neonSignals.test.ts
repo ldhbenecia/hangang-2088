@@ -10,8 +10,16 @@ import {
   type Path,
   type Vehicle,
 } from '../src/neon/lanes';
-import { CYCLE_S, crossingWindows, planTraffic, signalGreen } from '../src/neon/signals';
+import {
+  CYCLE_S,
+  crossingWindows,
+  planTraffic,
+  signalGreen,
+  ZONE_PAD_M,
+  type Junction,
+} from '../src/neon/signals';
 import { carModel, CAR_MODELS } from '../src/neon/vehicleModels';
+import { signalHeads } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
@@ -236,5 +244,43 @@ describe('보행 신호', () => {
     });
     expect(onRoad).toBeGreaterThan(5000);
     expect(hit / onRoad).toBeLessThanOrEqual(0.001);
+  });
+});
+
+describe('신호등', () => {
+  const heads = signalHeads(plan, LAYOUT.roads, (x, z) => surfaceHeight(x, z));
+
+  it('교차로로 다가오는 쪽마다 차로 위에 등이 걸리고 그 길의 신호를 보인다', () => {
+    const near = (x: number, z: number) =>
+      heads.filter((h) => Math.abs(h.x - x) < 1e-6 && Math.abs(h.z - z) < 1e-6);
+    let expected = 0;
+    for (const [roadId, zones] of plan.zones) {
+      const r = roads.get(roadId) as Road;
+      const L = lenOf(r);
+      const dx = (r.b.x - r.a.x) / L;
+      const dz = (r.b.z - r.a.z) / L;
+      const side = r.width / 2 - 1.5;
+      for (const z of zones) {
+        const J = plan.junctions[z.j] as Junction;
+        for (const dir of [1, -1]) {
+          const s = dir > 0 ? z.s0 + ZONE_PAD_M - 2 : z.s1 - ZONE_PAD_M + 2;
+          if (s < 0 || s > L) continue;
+          expected++;
+          const mine = near(r.a.x + dx * s - dz * side * dir, r.a.z + dz * s + dx * side * dir);
+          expect(mine.length).toBeGreaterThan(0);
+          const h = mine.find(
+            (m) => Math.abs(m.fx + dx * dir) < 1e-6 && Math.abs(m.fz + dz * dir) < 1e-6,
+          );
+          expect(h).toBeDefined();
+          if (!h) continue;
+          for (let t = 0; t < CYCLE_S; t += 2.5) {
+            const on = (t - h.green0 + CYCLE_S) % CYCLE_S < h.green;
+            expect(on).toBe(signalGreen(J, z.c, t));
+          }
+        }
+      }
+    }
+    expect(expected).toBeGreaterThan(1000);
+    expect(heads.length).toBe(expected);
   });
 });
