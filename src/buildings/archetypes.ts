@@ -45,6 +45,7 @@ import { spire, bracing, cantilever, skybridge, fins, roofMechanical, helipad } 
 import { sanggaProps, storefront, apartment, hillHouse } from './lowRise';
 import { skeletonFrame, warehouseProps, warehouseRoof } from './industrial';
 import { serverBands, serverRoof } from './datacenter';
+import { marketRoof } from './market';
 import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
 import { formSpec, futureKind } from './futureForm';
 
@@ -279,6 +280,9 @@ function seoulExtras(g: GeoBuilder, b: Bld, lv: 0 | 1 | 2): void {
     case 'serverBlock':
       serverBands(g, b, lv);
       break;
+    case 'marketHall':
+      marketRoof(g, b, lv);
+      break;
     case 'taperTower':
       if (lv < 2) {
         const hex = seeded01(spec.seed + 41) < 0.6 ? NEON.neonCyan.hex : NEON.neonAmber.hex;
@@ -290,7 +294,14 @@ function seoulExtras(g: GeoBuilder, b: Bld, lv: 0 | 1 | 2): void {
   }
 }
 
-const NO_PARAPET = new Set(['warehouse', 'pavilion', 'hanokRow', 'palaceHall', 'showroomBox']);
+const NO_PARAPET = new Set([
+  'warehouse',
+  'pavilion',
+  'hanokRow',
+  'palaceHall',
+  'showroomBox',
+  'marketHall',
+]);
 
 function detail(b: Bld, g: GeoBuilder): void {
   const { spec, rng } = b;

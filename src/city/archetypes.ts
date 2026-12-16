@@ -32,6 +32,8 @@ export const FLOOR_H: Record<Archetype, [number, number]> = {
   showroomBox: [5, 6],
   skeleton: [3.8, 5],
   serverBlock: [4.5, 6],
+  marketHall: [5, 7],
+  gosiwon: [2.8, 4.2],
 };
 
 export function floorsFor(h: number, floorH: number, groundH: number): number {
@@ -309,6 +311,7 @@ const WORKSHOP_SUFFIX = ['철공소', '금속', '정밀', '공업사', '기계',
 const OLDTOWN_SUFFIX = ['빌딩', '회관', '상사', '인쇄소', '귀금속', '악기상가'];
 const NIGHTLIFE_SUFFIX = ['라운지', '클럽', '포차', '라이브홀', '빌딩'];
 const BRICK_SUFFIX = [' 공방', ' 로스터리', ' 스튜디오', '제화', ' 창고'];
+const GOSIWON_SUFFIX = ['고시원', '고시텔', '학원', '독서실', '원룸텔'];
 const SHOWROOM_SUFFIX = [' 쇼룸', ' 갤러리', ' 플래그십', ' 아틀리에'];
 
 export function fictionalName(
@@ -347,6 +350,8 @@ export function fictionalName(
       return `${stem} 강변 매점`;
     case 'serverBlock':
       return `${place} 제${rng.int(1, 60)}데이터센터`;
+    case 'gosiwon':
+      return `${stem}${rng.pick(GOSIWON_SUFFIX)}`;
     default:
       return `${stem}${rng.pick(OFFICE_SUFFIX)}`;
   }

@@ -51,6 +51,8 @@ const BASE_ARCHETYPES = [
   'showroomBox',
   'skeleton',
   'serverBlock',
+  'marketHall',
+  'gosiwon',
 ] as const;
 
 export type BaseArchetype = Extract<Archetype, (typeof BASE_ARCHETYPES)[number]>;
@@ -97,6 +99,12 @@ export function windowStyle(
       return { type: FACADE.plain, cellW: 3, winW: 0, winH: 0 };
     case 'hillHouse':
       return { type: FACADE.punched, cellW: 2.6, winW: 0.9, winH: 1.1 };
+    case 'gosiwon':
+      return role === 'back' // 방 하나에 창 하나: 촘촘한 작은 창
+        ? { type: FACADE.plain, cellW: 3, winW: 0, winH: 0 }
+        : { type: FACADE.punched, cellW: 1.5, winW: 0.6, winH: 0.8 };
+    case 'marketHall':
+      return { type: FACADE.punched, cellW: 5, winW: 4.2, winH: 3.2 }; // 활짝 연 셔터
     case 'warehouse':
       return { type: FACADE.corrugated, cellW: 4, winW: 3, winH: 0.8 };
     case 'pavilion':

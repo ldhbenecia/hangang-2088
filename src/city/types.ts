@@ -156,7 +156,8 @@ export type LandmarkId =
   | 'gwanghwamun-plaza'
   | 'cheongwadae'
   | 'seoul-cityhall'
-  | 'nodeul';
+  | 'nodeul'
+  | 'noryangjin-market';
 
 export type LandmarkKind =
   | 'mast'
@@ -176,7 +177,8 @@ export type LandmarkKind =
   | 'plaza'
   | 'residence'
   | 'cityHall'
-  | 'islandPark';
+  | 'islandPark'
+  | 'market';
 
 export interface Landmark {
   id: LandmarkId;
@@ -310,7 +312,9 @@ export type Archetype =
   | 'brickWarehouse'
   | 'showroomBox'
   | 'skeleton' // 짓다 만 골조
-  | 'serverBlock'; // 창 없는 데이터센터·변전 설비
+  | 'serverBlock' // 창 없는 데이터센터·변전 설비
+  | 'marketHall' // 넓고 낮은 시장 지붕
+  | 'gosiwon'; // 작은 창이 촘촘한 고시원 빌딩
 
 export type TierShape = 'box' | 'cylinder' | 'chamfer';
 

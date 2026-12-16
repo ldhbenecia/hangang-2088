@@ -99,6 +99,10 @@ function footprint(rng: Rng, a: Archetype, lw: number, ld: number): { w: number;
     }
     case 'sangga':
       return { w: clamp(lw * 0.92, 8, 25), d: clamp(ld * 0.92, 8, 25) };
+    case 'gosiwon':
+      return { w: clamp(lw * 0.85, 8, 14), d: clamp(ld * 0.9, 8, 20) };
+    case 'marketHall':
+      return { w: lw * 0.98, d: ld * 0.98 };
     case 'hillHouse': {
       const s = rng.range(6, 10);
       return { w: Math.min(s * rng.range(0.9, 1.1), lw * 0.8), d: Math.min(s, ld * 0.8) }; // 필지 약 11 m: 이웃 사이 2~3 m 골목
@@ -196,7 +200,7 @@ export function draftsFor(zone: DistrictZone, zoneLots: Lot[], rng: Rng): Draft[
     return { lot, archetype, w, d, h: hh, ox, oz, jitter, ...extra };
   };
 
-  const drafter = DRAFTERS[zone.kind];
+  const drafter = ZONE_DRAFTERS[zone.id] ?? DRAFTERS[zone.kind];
   if (!drafter) throw new Error(`layout generator does not support zone kind ${zone.kind}`);
   drafter({ zone, lots, rng, H, drafts, make });
   return EDGE_ZONE_IDS.has(zone.id) ? edgeFade(drafts, zone, rng) : drafts;
@@ -478,6 +482,21 @@ function sanggaDrafts({ zone, lots, rng, H, drafts, make }: DraftCtx): void {
   }
 }
 
+// 노량진 고시촌: 상가 골목 사이로 작은 창이 촘촘한 좁고 높은 고시원 빌딩
+function gosichonDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
+  for (const lot of lots) {
+    if (rng.chance(0.1)) continue;
+    const a = rng.chance(H.tallShare) ? 'gosiwon' : rng.chance(0.12) ? 'officeSlab' : 'sangga';
+    const h =
+      a === 'gosiwon'
+        ? rng.range(H.max * 0.55, H.max)
+        : a === 'officeSlab'
+          ? rng.range(H.max, H.tallMax)
+          : Math.min(H.max, sanggaHeight(rng));
+    drafts.push(make(lot, a, h));
+  }
+}
+
 function apartmentDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
   const fMin = Math.ceil(H.min / 2.8);
   const fMax = Math.floor(H.max / 2.8);
@@ -582,6 +601,8 @@ function hillsideDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
 function riversideDrafts({ lots, rng, drafts, make }: DraftCtx): void {
   for (const lot of lots) drafts.push(make(lot, 'pavilion', rng.range(3, 8)));
 }
+
+const ZONE_DRAFTERS: Readonly<Record<string, (c: DraftCtx) => void>> = { dongjak: gosichonDrafts };
 
 const DRAFTERS: Partial<Record<DistrictZone['kind'], (c: DraftCtx) => void>> = {
   megacore: megacoreDrafts,
