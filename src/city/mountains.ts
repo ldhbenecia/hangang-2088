@@ -181,6 +181,12 @@ const PLAZA_SMOOTH = 6; // m
 const fillCap = (d: number): number => (d < 20 ? (0.9 * d * d) / 40 : 0.9 * (d - 10)); // 앞쪽 돋운 터가 궁 담(20 m) 전에 땅에 닿는다
 const plazaCap = (d: number): number => (d < 60 ? (0.8 * d * d) / 120 : 0.8 * (d - 30));
 
+// 부드러운 최솟값(0 아래는 자른다): 꺾인 능선 위를 도로 조각이 파고들지 않게
+function softMin(a: number, b: number): number {
+  const m = clamp(0.5 + (0.5 * (b - a)) / PLAZA_SMOOTH, 0, 1);
+  return Math.max(0, b + (a - b) * m - PLAZA_SMOOTH * m * (1 - m));
+}
+
 // 강 수로를 파지 않은 자연 지면
 export function terrainHeight(x: number, z: number): number {
   return terrainSample(x, z).h;
@@ -221,9 +227,8 @@ function terrainSample(x: number, z: number): { h: number; top: number } {
   const fade = clamp(2.5 * h, PALACE_FADE, PALACE_FADE_MAX);
   const ph = out >= fade ? h : h * smoothstep(0, fade, out);
   const cap = plazaCap(rectOut(PLAZA_FLAT, x, z));
-  const m = clamp(0.5 + (0.5 * (cap - ph)) / PLAZA_SMOOTH, 0, 1); // 부드러운 최솟값: 꺾인 능선 위를 도로 조각이 파고들지 않게
-  const sh = Math.max(0, cap + (ph - cap) * m - PLAZA_SMOOTH * m * (1 - m));
-  const ch = Math.min(sh, plazaCap(Math.max(0, obbOut(CITYHALL_FLAT, x, z) - CITYHALL_APRON)));
+  const sh = softMin(ph, cap);
+  const ch = softMin(sh, plazaCap(Math.max(0, obbOut(CITYHALL_FLAT, x, z) - CITYHALL_APRON)));
   const co = rectOut(CHEONGWA_FLAT, x, z);
   const pad = CHEONGWA_FLAT.y;
   return { h: Math.max(pad - fillCap(co), Math.min(ch, pad + plazaCap(co))), top };
