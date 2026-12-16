@@ -51,11 +51,12 @@ if (vLake > 0.5 && uNight > 0.01) {
   vec2 toCamL = vWaterXZ - cameraPosition.xz;
   vec2 fwdL = toCamL / max(length(toCamL), 1e-3);
   vec2 acrossL = vec2(-fwdL.y, fwdL.x);
-  float a = dot(vWaterXZ, acrossL);
+  vec3 nWL = transformDirectionByInverseViewMatrix(geometryNormal, viewMatrix);
+  float a = dot(vWaterXZ, acrossL) + dot(nWL.xz, acrossL) * 40.0; // 잔물결 기울기만큼 줄을 옆으로 흔든다
   float b = dot(vWaterXZ, fwdL);
-  float n = vnoise(vec2(a * 0.2, b * 0.06 + uTime * 0.12));
-  float band = 1.0 - smoothstep(0.05, 0.55, vShore);
-  float lamps = band * (0.12 + 1.6 * smoothstep(0.45, 0.85, n));
+  float n = vnoise(vec2(a * 0.07, b * 0.025 + uTime * 0.05)) * 0.65 + vnoise(vec2(a * 0.16, b * 0.05 - uTime * 0.08)) * 0.35;
+  float band = 1.0 - smoothstep(0.0, 0.7, vShore);
+  float lamps = band * (0.12 + 1.3 * smoothstep(0.35, 0.95, n)); // 가로 주파수를 낮추고 문턱을 넓혀 빗살 대신 물결 따라 늘어진 띠
   vec3 rdL = transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryNormal), viewMatrix);
   vec2 d2 = rdL.xz;
   vec2 rel = uLakeCastle.xz - vWaterXZ;
