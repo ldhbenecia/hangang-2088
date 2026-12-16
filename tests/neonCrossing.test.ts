@@ -3,6 +3,7 @@ import { LAYOUT, deckHeightAt, highwaySamples, surfaceHeight } from '../src/city
 import { crossingHalf } from '../src/buildings/roads';
 import {
   CROSSING_CLEAR_M,
+  alignCrossStreets,
   crossingOpenAt,
   crossingSchedule,
   crossingTable,
@@ -175,5 +176,64 @@ describe('platoon gaps on the city roads', () => {
     for (let i = 0; i < 200; i++)
       if (seen((i / 200) * period, 1) && seen((i / 200) * period, -1)) both++;
     expect(both).toBeGreaterThan(30);
+  });
+
+  const aligned = alignCrossStreets(LAYOUT.roads, out.paths, out.vehicles, crossings);
+
+  it('keeps every crosswalk gap after aligning cross streets to the boulevards', () => {
+    const byPath = new Map<number, Vehicle[]>();
+    for (const v of aligned.vehicles) byPath.set(v.path, [...(byPath.get(v.path) ?? []), v]);
+    for (const c of crossings) {
+      const w = crossingSchedule(aligned.paths[c.path] as Path, byPath.get(c.path) ?? [], c.s);
+      if (w.period > 0) expect(w.open[1] - w.open[0]).toBeGreaterThanOrEqual(c.need);
+    }
+  });
+
+  it('lets cross-street cars enter a boulevard only while its lanes are clear there', () => {
+    const index = new Map(aligned.paths.map((p, i) => [p.id, i]));
+    const at = (p: Path, v: Vehicle, t: number): number | null => {
+      const f = ((((v.u0 + t * v.speed) % 1) + 1) % 1) * pathLoop(p);
+      if (f > 1) return null;
+      return (v.dir > 0 ? f : 1 - f) * p.length;
+    };
+    let checked = 0;
+    for (const x of LAYOUT.roads) {
+      const xi = index.get(`road-${x.id}`);
+      if (xi === undefined) continue;
+      const X = aligned.paths[xi] as Path;
+      for (const w of LAYOUT.roads) {
+        const wi = index.get(`road-${w.id}`);
+        if (wi === undefined || !aligned.aligned.some(([a, b]) => a === xi && b === wi)) continue;
+        const rx = w.b.x - w.a.x;
+        const rz = w.b.z - w.a.z;
+        const sx = x.b.x - x.a.x;
+        const sz = x.b.z - x.a.z;
+        const den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((x.a.x - w.a.x) * sz - (x.a.z - w.a.z) * sx) / den;
+        const u = ((x.a.x - w.a.x) * rz - (x.a.z - w.a.z) * rx) / den;
+        if (t < 0 || t > 1 || u < -0.02 || u > 1.02) continue;
+        const W = aligned.paths[wi] as Path;
+        const xs = Math.min(1, Math.max(0, u)) * X.length;
+        const ws = t * W.length;
+        const xc = aligned.vehicles.filter((v) => v.path === xi);
+        const wc = aligned.vehicles.filter((v) => v.path === wi);
+        const lap = 1 / (xc[0] as Vehicle).speed;
+        for (let k = 0; k < lap * 4; k++) {
+          const time = k / 4;
+          const xIn = xc.some((v) => {
+            const s = at(X, v, time);
+            return s !== null && Math.abs(s - xs) < w.width / 2 + 2.5;
+          });
+          const wIn = wc.some((v) => {
+            const s = at(W, v, time);
+            return s !== null && Math.abs(s - ws) < x.width / 2 + 2.5;
+          });
+          expect(xIn && wIn, `road-${x.id} x road-${w.id} at ${time}s`).toBe(false);
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(5);
   });
 });
