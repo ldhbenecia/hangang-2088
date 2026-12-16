@@ -64,6 +64,7 @@ export default defineConfig({
   plugins: [preloadApp()],
   build: {
     target: 'es2022',
+    modulePreload: { polyfill: false }, // es2022 브라우저는 modulepreload를 지원하고, 없는 브라우저도 링크만 무시한다
     chunkSizeWarningLimit: 1500,
     rolldownOptions: {
       output: {
