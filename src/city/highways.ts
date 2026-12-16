@@ -518,10 +518,3 @@ export function makeHighways(bridges: readonly Bridge[]): Highway[] {
     return { ...d, pillars, corridorHalf: (d.width + CORRIDOR_MARGIN) / 2 };
   });
 }
-
-export function bridgeAlong(br: Bridge): Vec2 {
-  const dx = br.b.x - br.a.x;
-  const dz = br.b.z - br.a.z;
-  const len = Math.hypot(dx, dz);
-  return { x: dz / len, z: -dx / len };
-}
