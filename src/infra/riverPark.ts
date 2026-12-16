@@ -277,28 +277,33 @@ function normalOf(a: V3, b: V3, c: V3): V3 {
   return [n[0] / l, n[1] / l, n[2] / l];
 }
 
-// 편의점 컨테이너: 6 × 2.6 m, 물 쪽 면에 유리창과 간판 띠
+// 편의점 컨테이너: 6 × 2.6 m, 물 쪽 면에 진열대가 비치는 유리창과 간판 띠
 function kiosk(S: Spot, P: InfraParts, c: InfraColors): void {
   S.box(P.concrete, 0, 0, 6, 2.6, 0, 2.7, c.kioskBody);
   S.box(P.steel, 0, 0.2, 6.6, 3.4, 2.7, 2.85, c.canopyDark);
-  facing(
-    P.glow,
-    S.p(-2.6, 1.32, 0.5),
-    S.p(1.4, 1.32, 0.5),
-    S.p(1.4, 1.32, 2.1),
-    S.p(-2.6, 1.32, 2.1),
-    c.kioskWindow,
-    S.it.out,
-  );
-  facing(
-    P.glow,
-    S.p(-3, 1.33, 2.3),
-    S.p(3, 1.33, 2.3),
-    S.p(3, 1.33, 2.62),
-    S.p(-3, 1.33, 2.62),
-    c.kioskSign,
-    S.it.out,
-  );
+  const pane = (x0: number, x1: number, y0: number, y1: number, d: number, col: RGB): void =>
+    facing(P.glow, S.p(x0, d, y0), S.p(x1, d, y0), S.p(x1, d, y1), S.p(x0, d, y1), col, S.it.out);
+  pane(-2.6, 1.4, 0.5, 1.95, 1.32, c.kioskWindow);
+  pane(-2.6, 1.4, 0.5, 0.72, 1.326, c.kioskShelf); // 계산대
+  for (const y of [0.98, 1.38, 1.78]) {
+    let x = -2.5;
+    for (let k = 0; x < 1.25; k++) {
+      const w = 0.12 + ((k * 7 + y * 10) % 5) * 0.04; // 상품 상자 폭과 높이를 고정 순서로 섞는다
+      const h = 0.14 + ((k * 3 + y * 20) % 4) * 0.035;
+      pane(
+        x,
+        Math.min(x + w, 1.3),
+        y + 0.02,
+        y + 0.02 + h,
+        1.323,
+        c.kioskGoods[(k + Math.round(y * 10)) % c.kioskGoods.length] as RGB,
+      );
+      x += w + 0.05;
+    }
+    pane(-2.6, 1.4, y - 0.03, y + 0.02, 1.326, c.kioskShelf);
+  }
+  for (const x of [-2.6, -1.25, 0.1, 1.36]) pane(x, x + 0.05, 0.72, 1.95, 1.326, c.kioskShelf);
+  pane(-3, 3, 2.02, 2.62, 1.33, c.kioskSign);
   for (const a of [-2, 0, 2]) {
     S.post(P.steel, a, 3.4, 0, 0.72, 0.08, c.steel);
     S.box(P.concrete, a, 3.4, 1.4, 0.8, 0.72, 0.78, c.kioskTable);
