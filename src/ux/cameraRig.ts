@@ -30,7 +30,7 @@ import {
   rigPresets,
 } from './presets';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraRing } from '../core/query';
-import { createRigCinematic } from './rigCinematic';
+import type { RigCinematic } from './rigCinematic';
 import { MOVE_KEYS, isHudButton, isTyping, keyboardStep } from './rigKeys';
 import { createRigPicker, toV3 } from './rigPicker';
 import { createRigZoom } from './rigZoom';
@@ -111,7 +111,16 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   let fovTarget = BASE_FOV;
   const picker = createRigPicker(canvas, camera);
   const zoom = createRigZoom(camera, controls, picker, ring);
-  const cinematic = createRigCinematic(camera);
+  let cinematic: RigCinematic | null = null; // 첫 프레임에 필요 없어 lazy 청크로 받는다
+  let wantCinematic = false;
+  let rigDisposed = false;
+  import('./rigCinematic')
+    .then((m) => {
+      if (rigDisposed) return;
+      cinematic = m.createRigCinematic(camera);
+      if (wantCinematic) enterCinematic();
+    })
+    .catch(() => undefined);
 
   let flight: Flight | null = null;
   let flightTime = 0;
@@ -275,6 +284,8 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
 
   const enterCinematic = (): void => {
     if (mode === 'cinematic') return;
+    wantCinematic = cinematic === null;
+    if (!cinematic) return;
     if (mode === 'fly') exitFly();
     cancelFlight();
     cinematic.start(currentPose());
@@ -282,7 +293,8 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     hud.toast('시네마틱 카메라 · 아무 입력으로 중단');
   };
   function exitCinematic(): void {
-    if (mode !== 'cinematic') return;
+    wantCinematic = false;
+    if (mode !== 'cinematic' || !cinematic) return;
     const raw: Pose = { position: toV3(camera.position), target: toV3(cinematic.target) };
     orbitAround(raw);
     fovTarget = BASE_FOV;
@@ -641,11 +653,11 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
           updateFlight(dt);
           break;
         case 'cinematic':
-          fovTarget = cinematic.step(dt, elapsed);
+          if (cinematic) fovTarget = cinematic.step(dt, elapsed);
           break;
       }
       clampCamera();
-      if (mode === 'cinematic') camera.lookAt(cinematic.target);
+      if (mode === 'cinematic' && cinematic) camera.lookAt(cinematic.target);
       else if (mode === 'flight') camera.lookAt(controls.target);
       const df = fovTarget - camera.fov;
       if (Math.abs(df) > 1e-3) {
@@ -676,13 +688,14 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       return {
         mode,
         position: toV3(camera.position),
-        target: toV3(mode === 'cinematic' ? cinematic.target : controls.target),
+        target: toV3(mode === 'cinematic' && cinematic ? cinematic.target : controls.target),
         fov: camera.fov,
         selected: env.selectedBuilding,
       };
     },
     buildingPoint: () => picker.buildingPoint(),
     dispose() {
+      rigDisposed = true;
       detachWheel();
       window.removeEventListener('keydown', onKeyDownCapture, { capture: true });
       window.removeEventListener('keydown', onKeyDown);
