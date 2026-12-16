@@ -42,6 +42,7 @@ test.describe('performance budget', () => {
   test.describe.configure({ mode: 'parallel' });
 
   test('full quality: topdown @ noon', async ({ page }) => {
+    test.setTimeout(240_000); // 혼자 35초, 전체 실행에서 다른 워커와 CPU를 나누면 90초를 넘는다(SwiftShader 그림자 포함)
     const errors = collectErrors(page);
     // A manual pick: no GPU guess (SwiftShader would be 'low') and no automatic changes.
     await page.goto('./?nogui&stats&cam=topdown&time=0.5&rain=0.35&quality=high');

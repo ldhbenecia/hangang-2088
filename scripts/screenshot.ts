@@ -274,16 +274,21 @@ async function main(): Promise<void> {
       if (!want(shot.name)) continue;
       const page = await browser.newPage({ viewport: VIEWPORT });
       const errors = collectErrors(page);
-      await page.goto(`${BASE}?nogui&${shot.query}`);
-      await waitPowered(page);
-      await page.waitForTimeout(ANIMATION_MS);
-      const file = resolve(outDir, `${shot.name}.png`);
-      const l = await measure(page, await page.screenshot({ path: file }));
-      console.log(`${file}  ${fmt(l)}`);
-      const limit = limitFor(shot.limit);
-      if (l.black > limit) failures.push(`${shot.name}: black ${fmt(l)} > ${limit}%`);
-      if (errors.length > 0) failures.push(`${shot.name}: ${errors.join(' | ')}`);
-      await page.close();
+      try {
+        await page.goto(`${BASE}?nogui&${shot.query}`);
+        await waitPowered(page);
+        await page.waitForTimeout(ANIMATION_MS);
+        const file = resolve(outDir, `${shot.name}.png`);
+        const l = await measure(page, await page.screenshot({ path: file }));
+        console.log(`${file}  ${fmt(l)}`);
+        const limit = limitFor(shot.limit);
+        if (l.black > limit) failures.push(`${shot.name}: black ${fmt(l)} > ${limit}%`);
+        if (errors.length > 0) failures.push(`${shot.name}: ${errors.join(' | ')}`);
+      } catch (err) {
+        failures.push(`${shot.name}: ${err instanceof Error ? err.message : String(err)}`); // 한 장면이 시간을 넘겨도 나머지는 찍는다
+      } finally {
+        await page.close();
+      }
     }
     if (flags.has('--burst')) {
       for (const scene of BURST_SCENES) {

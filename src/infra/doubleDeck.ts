@@ -2,7 +2,7 @@
 import { CITY, type Bridge } from '../city/layout';
 import { bridgeFrame, bridgePoint } from './bridgeFrame';
 import type { InfraColors } from './colors';
-import { deckRings, type DeckRing, type HwPath } from './highways';
+import { deckRings, type DeckRing, type HwPath, type LampGap } from './highways';
 import type { Frame, ProfileEdge, V3 } from './mesh';
 import type { InfraParts } from './parts';
 import { BARRIER, DECK_THICKNESS, barrierEdges, boxEdges, slabEdges, slabLoop } from './profile';
@@ -88,6 +88,21 @@ export function doubleDeckRange(
     }
   }
   return best;
+}
+
+// 위층 데크가 덮는 곡선 길이 구간: 아래층 가로등을 여기서 뺀다
+export function doubleDeckSpan(
+  paths: readonly HwPath[],
+  bridges: readonly Bridge[],
+): LampGap | null {
+  const path = paths.find((p) => p.hw.id === DOUBLE_DECK.highway);
+  if (!path) return null;
+  const rings = deckRings(path, paths);
+  const range = doubleDeckRange(path, rings, paths, bridges);
+  if (!range) return null;
+  const s0 = (rings[range[0]] as DeckRing).s;
+  const s1 = (rings[range[1]] as DeckRing).s;
+  return { highway: DOUBLE_DECK.highway, s0, s1 };
 }
 
 const lift = (edges: readonly ProfileEdge[], dy: number): ProfileEdge[] =>

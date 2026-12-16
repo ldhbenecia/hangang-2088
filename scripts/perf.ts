@@ -3,7 +3,7 @@
 // 실제 GPU(Metal ANGLE)의 헤드리스 Chromium에서 재고 표(docs/PERF.md)와 perf-results/<label>.json을 낸다.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type Browser } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import { SWIFTSHADER_ARGS, collectErrors, localPort } from '../tests/e2e/helpers';
 import { TIER_DPR, type UserTier } from '../src/ux/quality';
 import { bundleGzip } from './bundle';
@@ -82,6 +82,14 @@ async function measure(
   time: number,
 ): Promise<Result> {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 2 });
+  try {
+    return await measurePage(page, name, query, time);
+  } finally {
+    await page.close(); // 시간 초과로 남은 페이지가 다음 시나리오의 GPU를 같이 쓰지 않게
+  }
+}
+
+async function measurePage(page: Page, name: string, query: string, time: number): Promise<Result> {
   const errors = collectErrors(page);
   await page.goto(`${BASE}?${query}`);
   await page.waitForFunction(() => window.__city?.powered === true, undefined, {
@@ -118,7 +126,6 @@ async function measure(
       screenCheck = { rest: none, move: none, failures: [`screen check error: ${String(err)}`] };
     }
   }
-  await page.close();
   const sorted = [...result.deltas].sort((a, b) => a - b);
   const q = (p: number): number =>
     sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
@@ -190,6 +197,7 @@ async function main(): Promise<void> {
   const server = await startPreview(PORT);
   const browser = await chromium.launch({ args: swiftshader ? SWIFTSHADER_ARGS : GPU_ARGS });
   const results: Result[] = [];
+  const broken: string[] = [];
   try {
     // 앱이 아닌 빈 페이지: 여기서 도시를 띄우면 첫 시나리오의 셰이더 캐시가 데워진다.
     const probe = await browser.newPage();
@@ -205,7 +213,14 @@ async function main(): Promise<void> {
         const name = `${vname} · ${tname}`;
         if (only && !name.includes(only)) continue;
         const query = `nogui&stats&${view}&time=${time}&rain=0.35${quality ? `&quality=${quality}` : ''}`;
-        const r = await measure(browser, name, query, time);
+        let r: Result;
+        try {
+          r = await measure(browser, name, query, time);
+        } catch (err) {
+          console.error(`  FAILED ${name}: ${err instanceof Error ? err.message : String(err)}`); // 나머지 시나리오와 결과 파일은 남긴다
+          broken.push(name);
+          continue;
+        }
         console.log(
           `${name}: ${r.frame.mean.toFixed(1)} ms, ${r.stats.calls} calls, ` +
             `${(r.stats.triangles / 1e6).toFixed(2)} M tris, boot ${ms(r.boot.interactive)} ms` +
@@ -225,6 +240,10 @@ async function main(): Promise<void> {
       resolve('perf-results', `${label}.json`),
       JSON.stringify({ gpu, swiftshader, quality, frames, results, bundle }, null, 2),
     );
+    if (broken.length) {
+      console.error(`\n${broken.length} scenario(s) did not finish: ${broken.join(', ')}`);
+      process.exitCode = 1;
+    }
     const failed = results.filter((r) => r.screen?.failures.length);
     if (failed.length) {
       console.error(

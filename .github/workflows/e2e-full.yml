@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
 
       - name: Build
-        run: npm run build
+        run: npx vite build # typecheck는 check 잡의 Typecheck 단계가 한 번만 돈다
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

@@ -65,6 +65,10 @@ function readStoredTier(): Quality | null {
   }
 }
 
+// 접힌 iframe이나 모바일 크기 변경 중에는 0이 온다: 종횡비가 Infinity·NaN이 되어 투영 행렬이 NaN으로 찬다
+const viewWidth = (): number => Math.max(1, window.innerWidth);
+const viewHeight = (): number => Math.max(1, window.innerHeight);
+
 function rendererName(renderer: THREE.WebGLRenderer): string | null {
   const gl = renderer.getContext();
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -89,7 +93,7 @@ function createView(renderer: THREE.WebGLRenderer): {
 } {
   const camera = new THREE.PerspectiveCamera(
     CAMERA_FOV,
-    window.innerWidth / window.innerHeight,
+    viewWidth() / viewHeight(),
     0.5,
     Math.max(8000, cameraFar()),
   );
@@ -197,7 +201,7 @@ async function boot(): Promise<void> {
   const renderer = createRenderer();
   const autoTier = tierFromRenderer(rendererName(renderer), navigator.maxTouchPoints > 1);
   if (!manualQuality) quality = autoTier;
-  renderer.setSize(window.innerWidth, window.innerHeight); // 픽셀 비율은 ux/perf가 정한다
+  renderer.setSize(viewWidth(), viewHeight()); // 픽셀 비율은 ux/perf가 정한다
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = NIGHT.toneMappingExposure; // 이후 노출은 lighting 소유
   // 셰이더 오류 검사는 첫 사용 때 드라이버를 막는다(M4에서 약 500 ms). 개발, 자동화, ?debug에서만 켠다.
@@ -214,8 +218,8 @@ async function boot(): Promise<void> {
   const resizeHandlers: ((w: number, h: number) => void)[] = [];
   const qualityHandlers: ((q: Quality) => void)[] = []; // ux가 env.quality를 바꾼 뒤 호출한다
   const resize = (): void => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = viewWidth();
+    const h = viewHeight();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
