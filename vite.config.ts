@@ -70,7 +70,8 @@ export default defineConfig({
         // 기능 폴더의 index.ts 청크(부팅 병렬 infra)는 폴더 이름을 단다: scripts/bundle-size.ts가 이름으로 찾는다
         chunkFileNames: (c) => {
           const dir = /\/src\/(\w+)\/index\.ts$/.exec(c.facadeModuleId ?? '')?.[1];
-          return `assets/${dir ?? '[name]'}-[hash].js`;
+          const three = c.moduleIds.some((id) => id.endsWith('/three/build/three.core.js')); // 공유 청크는 안에 든 아무 모듈 이름을 받는다
+          return `assets/${dir ?? (three ? 'three' : '[name]')}-[hash].js`;
         },
       },
     },

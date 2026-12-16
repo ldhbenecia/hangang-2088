@@ -224,7 +224,6 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', resize); // 부팅이 비동기라 컴파일 중에도 창이 바뀔 수 있다
 
   const ctx: Ctx = {
-    THREE,
     scene,
     camera,
     renderer,

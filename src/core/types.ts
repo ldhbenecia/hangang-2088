@@ -64,7 +64,6 @@ export interface InfraApi {
 }
 
 export interface Ctx {
-  THREE: typeof THREE;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
