@@ -164,7 +164,10 @@ function roadHeight(r: Road, x: number, z: number): number {
   return raised(r) ? roadSurfaceY(x, z, r) : ROAD_Y;
 }
 
-function crossT(a: Road['a'], b: Road['a'], c: Road['a'], d: Road['a']): number | null {
+// 끝이 상대 도로 면 안에서 멈춘 T자 교차도 교차로 본다(허용 폭은 m 단위로 상대 반폭 + 1)
+function crossT(r: Road, o: Road): number | null {
+  const { a, b } = r;
+  const { a: c, b: d } = o;
   const rx = b.x - a.x;
   const rz = b.z - a.z;
   const sx = d.x - c.x;
@@ -173,19 +176,23 @@ function crossT(a: Road['a'], b: Road['a'], c: Road['a'], d: Road['a']): number 
   if (Math.abs(den) < 1e-9) return null;
   const t = ((c.x - a.x) * sz - (c.z - a.z) * sx) / den;
   const u = ((c.x - a.x) * rz - (c.z - a.z) * rx) / den;
-  if (t < -0.02 || t > 1.02 || u < -0.02 || u > 1.02) return null;
+  const tt = Math.max(0.02, (o.width / 2 + 1) / (Math.hypot(rx, rz) || 1));
+  const tu = Math.max(0.02, (r.width / 2 + 1) / (Math.hypot(sx, sz) || 1));
+  if (t < -tt || t > 1 + tt || u < -tu || u > 1 + tu) return null;
   return t;
 }
 
 const JOINT_COS = Math.cos((25 * Math.PI) / 180);
 
-// 같은 폭의 도로가 끝점을 맞대고 25° 안으로 꺾이면(둥글린 대로의 토막) 교차가 아니라 이어지는 길이다. r의 어느 끝인지 돌려준다
-function joint(r: Road, o: Road): 'a' | 'b' | null {
-  if (o.width !== r.width || o.kind !== r.kind) return null;
+// 끝점을 맞대고 25° 안으로 꺾이면(둥글린 대로의 토막, 구역 경계에서 폭이 바뀌는 길) 교차가 아니라 이어지는 길이다. r의 어느 끝인지 돌려준다
+export function joint(r: Road, o: Road): 'a' | 'b' | null {
+  if (r.kind === 'alley' || o.kind === 'alley' || r.kind === 'stair' || o.kind === 'stair')
+    return null;
+  if (o.width === r.width && o.kind !== r.kind) return null;
   const rl = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
   const ol = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z) || 1;
   const cos = ((r.b.x - r.a.x) * (o.b.x - o.a.x) + (r.b.z - r.a.z) * (o.b.z - o.a.z)) / (rl * ol);
-  const at = (p: Road['a'], q: Road['a']): boolean => Math.hypot(p.x - q.x, p.z - q.z) < 0.5;
+  const at = (p: Road['a'], q: Road['a']): boolean => Math.hypot(p.x - q.x, p.z - q.z) < 1;
   if (cos >= JOINT_COS && at(r.b, o.a)) return 'b';
   if (cos >= JOINT_COS && at(r.a, o.b)) return 'a';
   return null;
@@ -216,6 +223,26 @@ function jointWedge(B: FlatBuilder, r: Road, o: Road): void {
       : [v(p.x, p.z), v(ax, az), v(bx, bz), v(bx, bz)];
     B.quad(tri, ROAD.asphalt);
   }
+}
+
+export const taperLength = (narrow: number, wide: number): number => wide - narrow + 6; // m
+
+// 좁은 길 끝을 넓은 길 폭까지 사다리꼴로 벌린다
+function taper(B: FlatBuilder, r: Road, o: Road, end: 'a' | 'b'): number {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const T = Math.min(len / 2, taperLength(r.width, o.width));
+  const dx = (r.b.x - r.a.x) / len;
+  const dz = (r.b.z - r.a.z) / len;
+  const P = (s: number, l: number): [number, number, number] => {
+    const x = r.a.x + dx * s - dz * l;
+    const z = r.a.z + dz * s + dx * l;
+    return [x, roadHeight(r, x, z), z];
+  };
+  const hn = r.width / 2;
+  const hw = o.width / 2;
+  if (end === 'b') B.quad([P(len - T, hn), P(len, hw), P(len, -hw), P(len - T, -hn)], ROAD.asphalt);
+  else B.quad([P(0, hw), P(T, hn), P(T, -hn), P(0, -hw)], ROAD.asphalt);
+  return T;
 }
 
 // 각도 θ에서 o의 폭은 r을 따라 w / sin θ, r의 반폭은 hw · cot θ만큼 더 덮음
@@ -285,19 +312,23 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
     const crossings: { t: number; half: number }[] = [];
     let joinA = false;
     let joinB = false;
+    let edgeA = 0;
+    let edgeB = 0;
     for (const id of grid.query(crossBounds(r))) {
       const o = roads[id];
       if (!o || o === r || o.kind === 'alley') continue;
       const j = joint(r, o);
       if (j) {
         if (j === 'a') joinA = true;
-        else {
-          joinB = true;
-          jointWedge(B, r, o);
-        }
+        else joinB = true;
+        if (o.width > r.width) {
+          const T = taper(B, r, o, j);
+          if (j === 'a') edgeA = T;
+          else edgeB = T;
+        } else if (j === 'b' && o.width === r.width) jointWedge(B, r, o);
         continue;
       }
-      const t = crossT(r.a, r.b, o.a, o.b);
+      const t = crossT(r, o);
       if (t !== null) crossings.push({ t, half: crossingHalf(r, o) });
     }
     const iv = mergeIntervals(crossings, len);
@@ -361,8 +392,12 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       } else {
         dashes(0, 8);
       }
-      strip(B, r, m0, m1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
-      strip(B, r, m0, m1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
+      const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
+      const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
+      if (e1 - e0 > 1) {
+        strip(B, r, e0, e1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
+        strip(B, r, e0, e1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
+      }
     }
   }
   const groups: [number, number, number][] = [[0, B.idx.length, 0]];
