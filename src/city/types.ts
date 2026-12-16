@@ -366,7 +366,9 @@ export interface BuildingSpec {
     cross?: boolean;
     dong?: number;
     complex?: string;
-    corp?: string;
+    corp?: string; // 실제 주인이 맞는 건물만(63빌딩 한화, 롯데월드타워 롯데)
+    mega?: boolean; // 메가타워(높이 규칙 예외)
+    crown?: string; // 옥상 크라운 영어 표기(기업 크라운이 없는 메가타워)
     name: string;
     mediaFace?: Side;
     landmark?: LandmarkId;
