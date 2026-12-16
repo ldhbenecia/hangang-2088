@@ -271,14 +271,16 @@ export function placeMediaScreen(
   rng: Rng,
   zone: number,
   mainGap: (x: number, z: number) => number,
+  only?: number, // 이 면에만 면 전체 화면(테헤란로 고정 자리, mediaAnchors.ts)
 ): boolean {
-  const media = b.tags.mediaFace;
+  const media = only === undefined ? b.tags.mediaFace : c.faces[b.id]?.[only]?.side;
   const toMain = (f: BuildingFace): number =>
     Math.min(MEDIA_MAIN_GAP, mainGap(f.center.x + f.normal.x * 8, f.center.z + f.normal.z * 8));
   const cands = (c.faces[b.id] ?? [])
     .map((f, fi) => ({ f, fi, main: toMain(f) }))
     .filter(
-      ({ f }) =>
+      ({ f, fi }) =>
+        (only === undefined || fi === only) &&
         f.shape !== 'cylinder' &&
         f.stack === 0 &&
         usable(f) &&
