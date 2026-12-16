@@ -940,8 +940,23 @@ body {
     display: grid !important;
   }
   .help-mouse,
+  .help-keys,
   .hint {
     display: none !important;
+  }
+  /* 손가락으로 누르는 곳은 44 px 이상 */
+  .tl-play {
+    width: 44px;
+    height: 44px;
+  }
+  .tl-ticks button::after {
+    inset: -14px -11px -13px;
+  }
+  .icon-btn::after {
+    inset: -6px;
+  }
+  .district-row button {
+    min-width: 44px;
   }
   :root {
     --toggle-size: 44px;
