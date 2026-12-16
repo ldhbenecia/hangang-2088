@@ -234,6 +234,7 @@ body {
 }
 .panel-toggle:active,
 .tl-play:active,
+.tl-weather:active,
 .chips button:active,
 .segmented button:active {
   scale: 0.96;
@@ -513,12 +514,13 @@ body {
   align-items: center;
   gap: 12px;
   width: min(560px, calc(100vw - 32px));
-  padding: 8px 18px 8px 8px;
+  padding: 8px;
   box-sizing: border-box;
   border-radius: 999px;
   pointer-events: auto;
 }
-.tl-play {
+.tl-play,
+.tl-weather {
   position: relative;
   flex: none;
   display: grid;
@@ -532,7 +534,8 @@ body {
   color: var(--c-cyan);
   transition: scale 150ms var(--ease);
 }
-.tl-play svg {
+.tl-play svg,
+.tl-weather svg {
   position: absolute;
   transition:
     opacity 180ms var(--ease),
@@ -548,6 +551,21 @@ body {
   opacity: 0;
   scale: 0.25;
   filter: blur(4px);
+}
+.tl-weather svg {
+  opacity: 0;
+  scale: 0.25;
+  filter: blur(4px);
+}
+.tl-weather[data-state='clear'] .w-clear,
+.tl-weather[data-state='overcast'] .w-overcast,
+.tl-weather[data-state='rain'] .w-rain {
+  opacity: 1;
+  scale: 1;
+  filter: none;
+}
+.tl-weather[data-state='clear'] {
+  color: #ffd27a;
 }
 .tl-clock {
   flex: none;
@@ -945,7 +963,8 @@ body {
     display: none !important;
   }
   /* 손가락으로 누르는 곳은 44 px 이상 */
-  .tl-play {
+  .tl-play,
+  .tl-weather {
     width: 44px;
     height: 44px;
   }
@@ -979,7 +998,7 @@ body {
 
 @media (max-width: 640px) {
   .timeline {
-    padding-right: 14px;
+    gap: 8px;
   }
   .panel {
     left: var(--gutter);
