@@ -21,6 +21,7 @@ import {
   streetAnchors,
   streetFallback,
   nearBlockers,
+  onCarriageway,
   streetFrontage,
   streetPose,
   streetPreset,
@@ -62,21 +63,31 @@ describe('parseQuery', () => {
 });
 
 describe('CAMERA_PRESETS', () => {
-  it('places the street camera on the center line of an anchor-kind street, looking along it', () => {
+  it('places the street camera just past the curb of an anchor-kind street, looking along it', () => {
     const anchor = usedAnchor();
     const { position, target } = CAMERA_PRESETS.street;
     const p = { x: position[0], z: position[2] };
     const tx = target[0] - position[0];
     const tz = target[2] - position[2];
-    // Target lies on the same line (cross product ~ 0); the camera may sit on a crossing.
     const along = LAYOUT.roads.some((r) => {
       if (r.kind !== 'street' || r.district !== anchor.kind) return false;
-      if (pointSegmentDistance(p, r.a, r.b) > 1e-6) return false;
+      if (Math.abs(pointSegmentDistance(p, r.a, r.b) - (r.width / 2 + 0.6)) > 1e-6) return false;
       const dx = r.b.x - r.a.x;
       const dz = r.b.z - r.a.z;
       return Math.abs(dx * tz - dz * tx) / Math.hypot(dx, dz) / Math.hypot(tx, tz) < 1e-9;
     });
     expect(along).toBe(true);
+  });
+
+  it('keeps the street camera off every carriageway, so traffic never drives through it', () => {
+    const [x, , z] = CAMERA_PRESETS.street.position;
+    expect(onCarriageway(x, z)).toBe(false);
+    for (const r of LAYOUT.roads) {
+      if (r.kind !== 'street' && r.kind !== 'arterial') continue;
+      expect(pointSegmentDistance({ x, z }, r.a, r.b), `road ${r.id}`).toBeGreaterThanOrEqual(
+        r.width / 2,
+      );
+    }
   });
 
   it('keeps every preset camera outside buildings and above the ground', () => {
