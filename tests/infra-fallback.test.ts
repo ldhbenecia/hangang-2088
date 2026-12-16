@@ -18,6 +18,7 @@ import {
   buildBridge,
   deckYAt,
   lowerDeckAt,
+  lowerPosts,
   lowerDeckY,
   pierStations,
   spanCount,
@@ -237,6 +238,18 @@ describe('infra fallback: bridge kinds', () => {
     const limit = above[bridgeShape(b)] ?? 1;
     expect(maxY(parts.concrete)).toBeLessThan(s.deckY + Math.max(1, limit));
     expect(maxY(parts.steel)).toBeLessThan(s.deckY + Math.max(1.5, limit));
+  });
+
+  it('stands the upper-deck posts on the lower roadway', () => {
+    for (const b of LAYOUT.bridges) {
+      const low = lowerDeckY(b);
+      if (low === undefined) continue;
+      const f = bridgeFrame(b);
+      for (const q of lowerPosts(b, f, low)) {
+        expect(q.y0).toBeCloseTo(lowerDeckAt(b, f, low, q.s), 9);
+        expect(q.y1).toBeCloseTo(b.deckY - DECK_THICKNESS, 9);
+      }
+    }
   });
 
   it('draws a lower deck that rises mid-span near the water, uplights only with room', () => {

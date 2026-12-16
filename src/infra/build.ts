@@ -1,7 +1,7 @@
 import type { Layout } from '../city/layout';
 import { buildBridge } from './bridges';
 import type { InfraColors } from './colors';
-import { buildDoubleDeck } from './doubleDeck';
+import { buildDoubleDeck, doubleDeckSpan } from './doubleDeck';
 import { buildHighways, hwPath } from './highways';
 import { createParts, type InfraParts } from './parts';
 import { pillarInstances, pillarSpecs } from './pillars';
@@ -12,7 +12,7 @@ import { buildRiverworks } from './riverworks';
 export function buildInfra(L: Layout, c: InfraColors, bridgeDetail = true): InfraParts {
   const parts = createParts();
   const paths = L.highways.map((hw) => hwPath(hw));
-  buildHighways(paths, parts, c);
+  buildHighways(paths, parts, c, doubleDeckSpan(paths, L.bridges));
   buildDoubleDeck(paths, L.bridges, parts, c);
   for (const spec of pillarSpecs(L, paths)) {
     const { column, beams } = pillarInstances(spec);
