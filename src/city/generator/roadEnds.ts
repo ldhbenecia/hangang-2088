@@ -9,7 +9,7 @@ import { underLowDeck } from './roads';
 export type EndKind =
   'joined' | 'bridge' | 'edge' | 'water' | 'park' | 'hill' | 'keepout' | 'deck' | 'dead';
 
-const REACH = 90; // m, 끊긴 끝을 이웃 도로까지 늘리는 최대 길이
+const REACH = 60; // m, 끊긴 끝을 이웃 도로까지 늘리는 최대 길이
 const TRIM = 70; // m, 이웃이 없으면 마지막 교차점까지 잘라 내는 최대 토막
 const STEP = 2;
 const PARALLEL_COS = 0.97;
