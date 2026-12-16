@@ -2,7 +2,7 @@
 import { Color } from 'three';
 import { NIGHT, paletteAt, type PaletteSample } from '../core/palette';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
-import { createClouds, idleSpots } from './clouds';
+import { compileShown, createClouds, idleSpots } from './clouds';
 import { mapFogScale } from './fog';
 import { createFogDriver, setSrgb } from './fogDriver';
 import { rainAltitudeFade, lensDropsFor, stepRain, stepWetness, wetnessTarget } from './weather';
@@ -75,8 +75,12 @@ export function init(ctx: Ctx): CityModuleInstance {
   const userData = scene.userData as { compile?: CompileHook };
   const warmup = async (): Promise<void> => {
     await extras;
-    if (post) await post.warmup();
-    else await ctx.renderer.compileAsync(scene, camera);
+    // 프로그램은 호출 안에서 동기로 만들어지고 링크만 기다린다
+    await compileShown(
+      clouds,
+      () => (post ? post.warmup() : ctx.renderer.compileAsync(scene, camera)),
+      applyClouds,
+    );
   };
   userData.compile = warmup;
 

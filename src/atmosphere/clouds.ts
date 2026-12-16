@@ -141,6 +141,20 @@ export function idleSpots(n: number): Vector4[] {
   return Array.from({ length: n }, () => new Vector4(0, 0, 0, 0));
 }
 
+// compile은 보이는 물체만 돌아 숨긴 구름은 품질을 올릴 때 프레임 중간에 컴파일된다
+export function compileShown<T>(
+  clouds: Pick<Clouds, 'setVisible'>,
+  compile: () => T,
+  restore: () => void,
+): T {
+  clouds.setVisible(true);
+  try {
+    return compile();
+  } finally {
+    restore();
+  }
+}
+
 export function cloudsSeenFromAbove(cameraY: number): boolean {
   return cameraY > CLOUDS.highY;
 }
