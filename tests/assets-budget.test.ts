@@ -60,7 +60,7 @@ describe('checkAssets', () => {
     mkdirSync(join(d, 'assets'));
     writeFileSync(
       join(d, 'index.html'),
-      '<link rel="stylesheet" href="/neon-megacity/assets/i.css">',
+      '<link rel="stylesheet" href="/hangang-2088/assets/i.css">',
     );
     writeFileSync(join(d, 'assets', 'i.css'), '@font-face{src:url(./sign.woff2)}');
     expect(firstLoadText(d)).toContain('sign.woff2');

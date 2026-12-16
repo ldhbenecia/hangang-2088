@@ -3,7 +3,7 @@
 미래의 서울을 사이버펑크 야경으로 옮긴, 브라우저에서 날아다니며 둘러보는 3D 도시입니다.
 한강과 대교 11개, 남산과 북악, 용산·여의도·잠실의 타워, 종로와 경복궁, 홍대와 성수의 골목이 실제 서울의 자리에 놓여 있습니다.
 
-**라이브 데모:** https://ldhbenecia.github.io/neon-megacity/
+**라이브 데모:** https://ldhbenecia.github.io/hangang-2088/
 
 ![밤의 한강과 용산, 여의도](docs/images/night-overview.jpg)
 
