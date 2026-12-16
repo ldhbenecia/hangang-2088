@@ -140,7 +140,7 @@ export function riverZ(x: number): number {
   return a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x);
 }
 
-export function riverSlope(x: number): number {
+function riverSlope(x: number): number {
   const h = 30;
   return (riverZ(x + h) - riverZ(x - h)) / (2 * h);
 }
@@ -327,7 +327,7 @@ export function isNorthOfRiver(x: number, z: number): boolean {
   return z < riverZ(x);
 }
 
-export function bankOffset(x: number, side: -1 | 1, outside: number): number {
+function bankOffset(x: number, side: -1 | 1, outside: number): number {
   let k = riverWidthAt(x) / 2 + outside;
   for (let i = 0; i < 4; i++) {
     const p = riverOffset(x, side * k);
