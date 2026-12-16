@@ -80,8 +80,24 @@ export function bendStub(station: Vec2, p: Vec2, q: Vec2): boolean {
   });
 }
 
+const BEND_R = 30; // m, 꺾임 모서리를 둥글린 중심선 반지름. 더 키우면 세종문화회관 필지에 닿는다
+const BEND_SEGS = 4; // 토막마다 8 m 이상이어야 roads.ts clipped에서 살아남는다
+
+// 남북 토막과 서울역 쪽 토막을 원호로 잇는다. 꼭짓점에서 만나면 교차 면이 차선 없는 민짜 아스팔트와 쐐기 끝으로 남는다
 export function sejongPoints(station: Vec2): Vec2[] {
-  return [{ x: SEJONG.x, z: SAJIK.z }, { x: SEJONG.x, z: SEJONG.turnZ }, station];
+  const { a: c, ux, uz } = bendFrame(station);
+  const turn = Math.acos(Math.max(-1, Math.min(1, uz)));
+  const t = BEND_R * Math.tan(turn / 2);
+  const side = Math.sign(ux) || 1;
+  const o = { x: c.x + side * BEND_R, z: c.z - t };
+  const a0 = Math.atan2(-t - o.z + c.z, c.x - o.x);
+  const pts: Vec2[] = [{ x: SEJONG.x, z: SAJIK.z }];
+  for (let i = 0; i <= BEND_SEGS; i++) {
+    const a = a0 - side * turn * (i / BEND_SEGS);
+    pts.push({ x: o.x + Math.cos(a) * BEND_R, z: o.z + Math.sin(a) * BEND_R });
+  }
+  pts.push(station);
+  return pts;
 }
 
 export function sajikPoints(): Vec2[] {

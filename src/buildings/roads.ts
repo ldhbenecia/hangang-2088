@@ -177,6 +177,47 @@ function crossT(a: Road['a'], b: Road['a'], c: Road['a'], d: Road['a']): number 
   return t;
 }
 
+const JOINT_COS = Math.cos((25 * Math.PI) / 180);
+
+// 같은 폭의 도로가 끝점을 맞대고 25° 안으로 꺾이면(둥글린 대로의 토막) 교차가 아니라 이어지는 길이다. r의 어느 끝인지 돌려준다
+function joint(r: Road, o: Road): 'a' | 'b' | null {
+  if (o.width !== r.width || o.kind !== r.kind) return null;
+  const rl = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
+  const ol = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z) || 1;
+  const cos = ((r.b.x - r.a.x) * (o.b.x - o.a.x) + (r.b.z - r.a.z) * (o.b.z - o.a.z)) / (rl * ol);
+  const at = (p: Road['a'], q: Road['a']): boolean => Math.hypot(p.x - q.x, p.z - q.z) < 0.5;
+  if (cos >= JOINT_COS && at(r.b, o.a)) return 'b';
+  if (cos >= JOINT_COS && at(r.a, o.b)) return 'a';
+  return null;
+}
+
+// 이음매 바깥쪽에 벌어지는 쐐기 틈을 아스팔트 삼각형으로 메운다
+function jointWedge(B: FlatBuilder, r: Road, o: Road): void {
+  const side = (s: Road, at: Road['a']): [number, number][] => {
+    const l = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z) || 1;
+    const px = (-(s.b.z - s.a.z) / l) * (s.width / 2);
+    const pz = ((s.b.x - s.a.x) / l) * (s.width / 2);
+    return [
+      [at.x + px, at.z + pz],
+      [at.x - px, at.z - pz],
+    ];
+  };
+  const p = r.b;
+  const y = (x: number, z: number): number => roadHeight(r, x, z); // 안쪽 겹침은 같은 색, 같은 법선이라 깜박임이 안 보인다
+  const sr = side(r, p);
+  const so = side(o, p);
+  for (let k = 0; k < 2; k++) {
+    const [ax, az] = sr[k] as [number, number];
+    const [bx, bz] = so[k] as [number, number];
+    const cw = (ax - p.x) * (bz - p.z) - (az - p.z) * (bx - p.x) > 0;
+    const v = (x: number, z: number): [number, number, number] => [x, y(x, z), z];
+    const tri: [number, number, number][] = cw
+      ? [v(p.x, p.z), v(bx, bz), v(ax, az), v(ax, az)]
+      : [v(p.x, p.z), v(ax, az), v(bx, bz), v(bx, bz)];
+    B.quad(tri, ROAD.asphalt);
+  }
+}
+
 // 각도 θ에서 o의 폭은 r을 따라 w / sin θ, r의 반폭은 hw · cot θ만큼 더 덮음
 export function crossingHalf(r: Road, o: Road): number {
   const rl = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
@@ -242,9 +283,20 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
     if (r.kind === 'alley' || isHill(r)) continue;
 
     const crossings: { t: number; half: number }[] = [];
+    let joinA = false;
+    let joinB = false;
     for (const id of grid.query(crossBounds(r))) {
       const o = roads[id];
       if (!o || o === r || o.kind === 'alley') continue;
+      const j = joint(r, o);
+      if (j) {
+        if (j === 'a') joinA = true;
+        else {
+          joinB = true;
+          jointWedge(B, r, o);
+        }
+        continue;
+      }
       const t = crossT(r.a, r.b, o.a, o.b);
       if (t !== null) crossings.push({ t, half: crossingHalf(r, o) });
     }
@@ -278,8 +330,8 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         }
         if (last > -hw + 0.8) strip(far, r, s0, s1, -hw + 0.8, last, lift, zebraFar);
       }
-      const m0 = f0 + 4.5;
-      const m1 = f1 - 4.5;
+      const m0 = f0 + (f0 === 0 && joinA ? 0 : 4.5);
+      const m1 = f1 - (f1 === len && joinB ? 0 : 4.5);
       if (m1 - m0 < 2) continue;
       const dashes = (lane: number, step: number): void => {
         let from = -1;

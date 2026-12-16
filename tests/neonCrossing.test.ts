@@ -4,6 +4,7 @@ import { crossingHalf } from '../src/buildings/roads';
 import {
   CROSSING_CLEAR_M,
   alignCrossStreets,
+  alignWideCrossings,
   crossingOpenAt,
   crossingSchedule,
   crossingTable,
@@ -178,7 +179,40 @@ describe('platoon gaps on the city roads', () => {
     expect(both).toBeGreaterThan(30);
   });
 
-  const aligned = alignCrossStreets(LAYOUT.roads, out.paths, out.vehicles, crossings);
+  const wide = alignWideCrossings(LAYOUT.roads, out.paths, out.vehicles);
+  const aligned = alignCrossStreets(LAYOUT.roads, wide.paths, wide.vehicles, crossings);
+
+  it('lets platoons of two boulevards take turns where they meet', () => {
+    expect(wide.aligned.length).toBeGreaterThan(8);
+    for (const [mi, Mi] of wide.aligned) {
+      const [x, w] = [mi, Mi].map((i) =>
+        LAYOUT.roads.find((r) => `road-${r.id}` === wide.paths[i]?.id),
+      ) as [(typeof LAYOUT.roads)[number], (typeof LAYOUT.roads)[number]];
+      const rx = w.b.x - w.a.x;
+      const rz = w.b.z - w.a.z;
+      const sx = x.b.x - x.a.x;
+      const sz = x.b.z - x.a.z;
+      const den = rx * sz - rz * sx;
+      const t = ((x.a.x - w.a.x) * sz - (x.a.z - w.a.z) * sx) / den;
+      const u = ((x.a.x - w.a.x) * rz - (x.a.z - w.a.z) * rx) / den;
+      const X = wide.paths[mi] as Path;
+      const W = wide.paths[Mi] as Path;
+      const near = (p: Path, i: number, s: number, r: number, time: number): boolean =>
+        wide.vehicles.some((v) => {
+          if (v.path !== i) return false;
+          const f = ((((v.u0 + time * v.speed) % 1) + 1) % 1) * pathLoop(p);
+          return f <= 1 && Math.abs((v.dir > 0 ? f : 1 - f) * p.length - s) < r;
+        });
+      const lap = 1 / (wide.vehicles.find((v) => v.path === mi) as Vehicle).speed;
+      for (let k = 0; k < lap * 4; k++) {
+        const time = k / 4;
+        const both =
+          near(X, mi, u * X.length, w.width / 2 + 2.5, time) &&
+          near(W, Mi, t * W.length, x.width / 2 + 2.5, time);
+        expect(both, `${X.id} x ${W.id} at ${time}s`).toBe(false);
+      }
+    }
+  });
 
   it('keeps every crosswalk gap after aligning cross streets to the boulevards', () => {
     const byPath = new Map<number, Vehicle[]>();
