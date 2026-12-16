@@ -184,7 +184,7 @@ describe.each(SEEDS)('seed %i', (seed) => {
       seodaemun: 210,
       seongbuk: 160,
       'dongdaemun-gu': 180,
-      dongjak: 120,
+      dongjak: 90, // 동쪽 끝은 국립서울현충원 녹지, 북쪽 큰 필지는 노량진수산시장
       gwanak: 300,
       'gwanak-campus': 11,
       guro: 400,

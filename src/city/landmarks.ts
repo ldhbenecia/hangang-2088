@@ -193,6 +193,18 @@ export const LANDMARK_DEFS: readonly LandmarkDef[] = [
     fallback: null,
   },
   {
+    id: 'noryangjin-market',
+    name: '노량진수산시장',
+    kind: 'market',
+    at: { x: -650, z: 610 }, // 한강대교 남단 서쪽, 노량진역 북쪽. 밤새 불이 켜진 넓은 지붕
+    w: 96,
+    d: 48,
+    h: 15,
+    rotY: 8 * (Math.PI / 180), // 동작 격자각
+    fallback: 'marketHall',
+    zone: 'dongjak',
+  },
+  {
     id: 'seokchon-lake',
     name: '석촌호수',
     kind: 'lake',

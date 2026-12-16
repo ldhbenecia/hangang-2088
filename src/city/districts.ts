@@ -635,6 +635,22 @@ const DEFS: ZoneDef[] = [
     litScale: 0,
   },
   {
+    id: 'hyeonchungwon',
+    kind: 'park',
+    name: '국립서울현충원',
+    nameEn: 'NATIONAL CEMETERY',
+    side: 'south',
+    polygon: rect(-420, -250, 620, 860), // 동작 동쪽 끝 너른 녹지(실제는 동작대교 남단)
+    gridAngle: 0,
+    origin: { x: -335, z: 740 },
+    pitch: [0, 0],
+    roadWidth: 0,
+    roadKind: 'alley',
+    heights: H(0, 0),
+    coverage: 0,
+    litScale: 0,
+  },
+  {
     id: 'dongjak',
     kind: 'sangga',
     name: '동작·노량진',
@@ -646,9 +662,9 @@ const DEFS: ZoneDef[] = [
     pitch: [64, 64],
     roadWidth: 12,
     roadKind: 'street',
-    heights: H(12, 40, 0.1, 70),
+    heights: H(12, 40, 0.35, 70), // tallShare: 고시원 빌딩
     coverage: 0.5,
-    litScale: 1,
+    litScale: 1.4, // 고시촌과 수산시장은 밤새 불이 켜져 있다
   },
   {
     id: 'gwanak-campus',
