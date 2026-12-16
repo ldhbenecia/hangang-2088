@@ -85,6 +85,10 @@ export const PROP = {
   rawConcrete: 0x5c5b56,
   rust: [0x5a3222, 0x6a3a1e, 0x4a2a1e, 0x3e3830],
   rustShade: 0x2a2826,
+  serverWall: 0x2c3134,
+  serverRoof: 0x6c7274, // 조감에서 녹슨 영등포, 검은 업무지구와 갈리는 흰 지붕
+  serverFan: 0x1a1d1f,
+  transformer: 0x4a5250,
 } as const;
 
 export const PLAZA = {

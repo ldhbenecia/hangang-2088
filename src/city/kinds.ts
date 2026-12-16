@@ -27,6 +27,7 @@ const TABLE: Record<DistrictKind, BaseKind> = {
   nightlife: 'sangga',
   showroom: 'sangga',
   campus: 'midtown',
+  datacenter: 'industrial',
   palace: 'palace',
   park: 'park',
 };
