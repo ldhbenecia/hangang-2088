@@ -11,7 +11,7 @@ import * as terrain from './terrain/index';
 import * as buildings from './buildings/index';
 import * as neon from './neon/index';
 import * as atmosphere from './atmosphere/index';
-import { startAnalytics, track } from './ux/analytics';
+import { bindTrack } from './ux/track';
 import { createGui } from './ux/gui';
 import { createLoader, initUx, nextFrame, parseUxQuery, type Ux } from './ux/index';
 import { QUALITY_STORAGE_KEY, storedTier, tierFromRenderer } from './ux/quality';
@@ -296,12 +296,13 @@ async function boot(): Promise<void> {
 }
 
 function report(boot: { result: 'ready' | 'error'; readyMs: number }, quality?: Quality): void {
-  try {
-    startAnalytics(boot);
-    if (quality && quality !== 'ci') track('quality_tier', { tier: quality });
-  } catch {
-    // 통계는 선택 사항이다.
-  }
+  import('./ux/analytics')
+    .then((a) => {
+      a.startAnalytics(boot);
+      bindTrack(a.track);
+      if (quality && quality !== 'ci') a.track('quality_tier', { tier: quality });
+    })
+    .catch(() => undefined); // 통계는 선택 사항이다
 }
 
 // LAYOUT이 공개된 뒤 src/boot.ts가 호출한다. loader.fail은 멱등이라 같은 실패를 두 번 기록하지 않는다.

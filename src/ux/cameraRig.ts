@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LAYOUT, buildingTop, surfaceHeight, type Vec3 } from '../city/layout';
 import type { Ctx } from '../core/types';
-import { track } from './analytics';
+import { track } from './track';
 import {
   WALL_MARGIN,
   cameraFloor,
