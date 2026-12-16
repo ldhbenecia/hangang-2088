@@ -1,8 +1,8 @@
 // env.rainTarget은 ux 소유. main이 ?rain으로 둘 다 채워서 사용자가 바꿀 때까지 그 값을 유지한다
-import { Color, Vector4 } from 'three';
+import { Color } from 'three';
 import { NIGHT, paletteAt, type PaletteSample } from '../core/palette';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
-import { createClouds } from './clouds';
+import { createClouds, idleSpots } from './clouds';
 import { mapFogScale } from './fog';
 import { createFogDriver, setSrgb } from './fogDriver';
 import { rainAltitudeFade, lensDropsFor, stepRain, stepWetness, wetnessTarget } from './weather';
@@ -37,7 +37,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   // 별과 서치라이트는 첫 프레임에 없어도 되어 lazy 청크로 받는다
   let disposed = false;
-  const spots = Array.from({ length: SEARCHLIGHT_BEAMS }, () => new Vector4());
+  const spots = idleSpots(SEARCHLIGHT_BEAMS);
   const spotColors = Array.from({ length: SEARCHLIGHT_BEAMS }, () => new Color());
   let searchlights: Searchlights | null = null;
   let stars: Stars | null = null;

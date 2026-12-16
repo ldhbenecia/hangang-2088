@@ -12,7 +12,7 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
-  type Vector4,
+  Vector4,
 } from 'three';
 import { SKYLINE_PEAK } from '../city/layout';
 import { MATERIAL } from '../core/palette';
@@ -134,6 +134,11 @@ export interface Clouds {
   update(elapsed: number, inputs: CloudInputs): void;
   setVisible(v: boolean): void;
   dispose(): void;
+}
+
+// w가 빔 세기라 기본값(1)이면 서치라이트 청크가 없을 때 구름에 검은 원이 생긴다
+export function idleSpots(n: number): Vector4[] {
+  return Array.from({ length: n }, () => new Vector4(0, 0, 0, 0));
 }
 
 export function cloudsSeenFromAbove(cameraY: number): boolean {
