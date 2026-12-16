@@ -336,7 +336,7 @@ const PAINT_CHANCE = 0.85;
 export const PAINT_PAD_X = 1.15;
 export const PAINT_RISE = 2.0;
 export const PAINT_BELOW = 0.2;
-const PAINT_ROAD_GAP = 14;
+export const PAINT_ROAD_GAP = 14;
 
 // 성수: 창고 벽 큰 페인트 글씨. buildings의 blank가 없으면 같은 규칙으로 계산
 function isBlank(f: SignFace, b: BuildingSpec, base: BaseArchetype): boolean {

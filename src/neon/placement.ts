@@ -28,6 +28,7 @@ import {
   placePaint,
   placeTubes,
   placeVText,
+  PAINT_ROAD_GAP,
   shopFaces,
 } from './wallSigns';
 
@@ -56,6 +57,9 @@ export interface PlacementOptions {
 }
 
 // `faces[id]`는 buildingFaces(L.buildings[id])와 같아야 한다
+// 색인은 자기 칸만 본다: pad가 호출부가 묻는 가장 먼 거리(페인트 14 m, 상점면 6 m)보다 작으면 칸 경계 너머 도로를 놓친다
+export const SIGN_ROAD_REACH = PAINT_ROAD_GAP;
+
 export function placeSigns(
   L: Layout,
   faces: readonly (readonly SignFace[])[],
@@ -69,7 +73,7 @@ export function placeSigns(
     cat,
     out: { flats: [], tubes: [], crosses: [], screens: [], rings: [], holos: [] },
     occupied: new Map(),
-    roadGap: roadGapIndex(L),
+    roadGap: roadGapIndex(L, SIGN_ROAD_REACH),
     bladeCursor: 0,
     decks: opts.decks ?? new Map(),
   };

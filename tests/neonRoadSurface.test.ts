@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT, roadSurfaceY, surfaceHeight, terrainHeight } from '../src/city/layout';
 import { pointSegmentDistance } from '../src/city/math';
 import { groundPaths } from '../src/neon/lanes';
-import { nearestRoadIndex, roadGapIndex } from '../src/neon/placement';
+import { SIGN_ROAD_REACH, nearestRoadIndex, roadGapIndex } from '../src/neon/placement';
 
 describe('neon on the road surface', () => {
   it('ground traffic starts on each road surface, hillside roads included', () => {
@@ -80,5 +80,29 @@ describe('neon on the road surface', () => {
         9,
       );
     }
+  });
+
+  it('the sign placement index finds every road within its reach, across grid cells', () => {
+    const gap = roadGapIndex(LAYOUT, SIGN_ROAD_REACH);
+    const roads = LAYOUT.roads.filter((r) => r.kind !== 'stair');
+    const brute = (x: number, z: number): number =>
+      Math.min(...roads.map((r) => pointSegmentDistance({ x, z }, r.a, r.b) - r.width / 2));
+    let checked = 0;
+    for (const r of roads.slice(0, 300)) {
+      const nx = -(r.b.z - r.a.z);
+      const nz = r.b.x - r.a.x;
+      const l = Math.hypot(nx, nz) || 1;
+      for (const d of [3, 7, 11, 13.5]) {
+        for (const side of [-1, 1]) {
+          const x = (r.a.x + r.b.x) / 2 + (nx / l) * side * (r.width / 2 + d);
+          const z = (r.a.z + r.b.z) / 2 + (nz / l) * side * (r.width / 2 + d);
+          const b = brute(x, z);
+          if (b >= SIGN_ROAD_REACH) continue;
+          expect(gap(x, z)).toBeCloseTo(b, 9);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
   });
 });
