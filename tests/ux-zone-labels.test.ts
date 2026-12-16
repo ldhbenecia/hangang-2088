@@ -11,12 +11,14 @@ describe('zone labels', () => {
     expect(labelAlpha(3000)).toBe(1);
   });
 
-  it('label 8 to 10 main quarters, each once', () => {
+  it('label 8 to 14 main quarters, each once', () => {
     const zones = labelZones();
     expect(zones.length).toBeGreaterThanOrEqual(8);
-    expect(zones.length).toBeLessThanOrEqual(10);
+    expect(zones.length).toBeLessThanOrEqual(14); // 남서쪽 넷(영등포, 구로, 동작, 관악)을 더했다
     expect(new Set(zones.map((z) => z.id)).size).toBe(zones.length);
-    expect(zones.map((z) => z.name)).toEqual(expect.arrayContaining(['여의도']));
+    expect(zones.map((z) => z.name)).toEqual(
+      expect.arrayContaining(['여의도', '영등포·문래', '구로·가산', '관악·신림']),
+    );
   });
 
   it('drop labels off screen, over a panel, or over a label placed before them', () => {

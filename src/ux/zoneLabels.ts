@@ -9,6 +9,8 @@ const CLICK_ALPHA = 0.5; // 이보다 흐리면 클릭이 도시로 통과
 const DRAG_PX = 5; // 이보다 움직이면 궤도 드래그로 캔버스에 넘긴다
 
 const LABEL_KINDS = new Set([...MAJOR_KINDS, 'palace', 'showroom']);
+// 종류로는 주요 구역이 아니지만 성격이 뚜렷한 한강 남서쪽 구역: 조감에서 강북·강남처럼 이름이 뜨게
+const LABEL_IDS = new Set(['yeongdeungpo', 'guro', 'dongjak', 'gwanak']);
 
 const BLOCKERS =
   '#panel, #hud-card, #timeline, #panel-toggle, .hud-brand, #hud-hint, #help, #hud-toast, .touch-pad';
@@ -40,7 +42,7 @@ export function placeLabels(
 }
 
 export function labelZones(): DistrictView[] {
-  return districtViews().filter((d) => LABEL_KINDS.has(d.kind));
+  return districtViews().filter((d) => LABEL_KINDS.has(d.kind) || LABEL_IDS.has(d.id));
 }
 
 export interface ZoneLabels {

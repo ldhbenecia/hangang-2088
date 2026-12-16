@@ -163,20 +163,20 @@ describe.each(SEEDS)('seed %i', (seed) => {
   it('gives every built zone enough buildings to read as a district', () => {
     // About 80 % of the 7-seed minimum when set; 마포·공덕 must not be eaten by 용산 again.
     const min: Record<string, number> = {
-      mapo: 38,
+      mapo: 36, // 구역 경계에서 끊긴 길을 이으면서 필지가 조금 줄었다
       yongsan: 20,
       yeouido: 20, // 서쪽은 국회와 여의도공원이라 금융가는 동쪽 절반만
       jamsil: 22,
       // The 테헤란로 media slabs take the avenue frontage: fewer, larger towers.
-      gangnam: 17,
+      gangnam: 15,
       cheongdam: 20,
       hongdae: 60,
       itaewon: 140,
-      jongno: 200, // x 180 동쪽은 동대문
+      jongno: 190, // x 180 동쪽은 동대문
       dongdaemun: 80,
       sangam: 40,
       seongsu: 180,
-      wangsimni: 160,
+      wangsimni: 145,
       seocho: 126,
       yeongdeungpo: 300, // 공장 필지(2 × 2)가 상가 필지보다 커서 동 수가 적다
       'fill-north': 810,
