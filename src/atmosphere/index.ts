@@ -41,16 +41,19 @@ export function init(ctx: Ctx): CityModuleInstance {
   const spotColors = Array.from({ length: SEARCHLIGHT_BEAMS }, () => new Color());
   let searchlights: Searchlights | null = null;
   let stars: Stars | null = null;
-  import('./searchlights')
-    .then((m) => {
-      if (!disposed) searchlights = m.createSearchlights(ctx, spots, spotColors);
-    })
-    .catch(() => undefined);
-  import('./stars')
-    .then((m) => {
-      if (!disposed) stars = m.createStars(ctx);
-    })
-    .catch(() => undefined);
+  // 부팅 중에 도착한다. 워밍업이 기다려 프로그램이 첫 프레임 전에 만들어진다
+  const extras = Promise.all([
+    import('./searchlights')
+      .then((m) => {
+        if (!disposed) searchlights = m.createSearchlights(ctx, spots, spotColors);
+      })
+      .catch(() => undefined),
+    import('./stars')
+      .then((m) => {
+        if (!disposed) stars = m.createStars(ctx);
+      })
+      .catch(() => undefined),
+  ]);
   const clouds = createClouds(ctx, spots, spotColors);
   const rain = low ? null : createRain(ctx);
   const post = createPost(ctx);
@@ -71,9 +74,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   // main이 renderer.compile 대신 부르고 Promise를 기다린다: HDR 타깃은 캔버스와 프로그램 변형이 다르다
   const userData = scene.userData as { compile?: CompileHook };
   const warmup = async (): Promise<void> => {
-    await post?.warmup();
+    await extras;
+    if (post) await post.warmup();
+    else await ctx.renderer.compileAsync(scene, camera);
   };
-  if (post) userData.compile = warmup;
+  userData.compile = warmup;
 
   applyTier();
 
