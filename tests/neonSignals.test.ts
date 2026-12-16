@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, deckHeightAt, highwaySamples, surfaceHeight } from '../src/city/layout';
 import type { Road } from '../src/city/types';
@@ -22,7 +23,7 @@ import {
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS } from '../src/neon/vehicleModels';
-import { signalHeads } from '../src/neon/trafficLights';
+import { HEAD_H, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
@@ -354,5 +355,20 @@ describe('신호등', () => {
     }
     expect(expected).toBeGreaterThan(1000);
     expect(heads.length).toBe(expected);
+  });
+
+  it('등마다 보도 위 기둥 하나와 등 위로 뻗은 팔 하나가 있다', () => {
+    const poles = signalPoles(heads);
+    expect(poles.length).toBe(heads.length * 2);
+    const p = new THREE.Vector3();
+    const tip = new THREE.Vector3();
+    heads.forEach((h, i) => {
+      p.setFromMatrixPosition(poles[i * 2] as THREE.Matrix4);
+      expect(Math.hypot(p.x - h.x, p.z - h.z)).toBeGreaterThan(1.5);
+      expect(p.y).toBeCloseTo(h.y - HEAD_H, 5);
+      tip.set(0, 1, 0).applyMatrix4(poles[i * 2 + 1] as THREE.Matrix4);
+      expect(Math.hypot(tip.x - h.x, tip.z - h.z)).toBeLessThan(0.5);
+      expect(tip.y).toBeGreaterThan(h.y);
+    });
   });
 });

@@ -305,9 +305,11 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(traffic.group);
     disposables.push(traffic);
     applyQuality(env.quality);
-    void import('./trafficLights').then(({ buildTrafficLights, signalHeads }) => {
+    void import('./trafficLights').then(({ buildTrafficLights, signalHeads, signalPoles }) => {
       if (disposed) return;
-      const lamps = buildTrafficLights(shared, signalHeads(plan, L.roads, roadSurfaceY));
+      const heads = signalHeads(plan, L.roads, roadSurfaceY);
+      const lamps = buildTrafficLights(shared, heads);
+      streetMeshes.addPoles(signalPoles(heads));
       group.add(lamps);
       disposables.push(lamps.geometry, lamps.material as THREE.Material);
       publish();

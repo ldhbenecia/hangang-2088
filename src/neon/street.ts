@@ -72,6 +72,7 @@ function tentGeometry(): THREE.BufferGeometry {
 
 export interface StreetMeshes {
   group: THREE.Group;
+  addPoles(mats: readonly THREE.Matrix4[]): void; // 나중에 오는 기둥(신호등)을 같은 인스턴스 메시에 더한다: 드로콜 +0
   dispose(): void;
 }
 
@@ -137,14 +138,9 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
   disposables.push(lampGeo);
 
   const poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 1, 6).translate(0, 0.5, 0);
-  group.add(
-    instancedBody(
-      poleGeo,
-      metal,
-      plan.poles.map((p) => trs(p.x, p.y, p.z, 0, 1, p.h, 1)),
-      'sign-poles',
-    ),
-  );
+  const poleMats = plan.poles.map((p) => trs(p.x, p.y, p.z, 0, 1, p.h, 1));
+  let poles = instancedBody(poleGeo, metal, poleMats, 'sign-poles');
+  group.add(poles);
   disposables.push(poleGeo);
 
   const shelterGeo = shelterGeometry();
@@ -248,6 +244,14 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
 
   return {
     group,
+    addPoles(mats) {
+      if (!mats.length) return;
+      const next = instancedBody(poleGeo, metal, [...poleMats, ...mats], 'sign-poles');
+      group.remove(poles);
+      poles.dispose();
+      poles = next;
+      group.add(poles);
+    },
     dispose() {
       for (const d of disposables) d.dispose();
       for (const c of group.children) if (c instanceof THREE.InstancedMesh) c.dispose();
