@@ -48,9 +48,9 @@ export interface Catalog {
   byKind: Readonly<Record<CellKind, readonly number[]>>;
 }
 
-export const ATLAS_WIDTH = 2048;
-export const VCHAR_PX = 96;
 const PAD = 2;
+export const ATLAS_WIDTH = 4 * (512 + 2 * PAD); // 512 px 띠·크라운 셀이 한 줄에 넷(2048이면 셋이라 높이가 7488 px까지 늘었다)
+export const VCHAR_PX = 96;
 
 // flipY 때문에 글자 0은 셀 위쪽(v 최대). atlas와 테스트가 이 함수를 같이 씀
 export function glyphSlotY(i: number, cellPx: number): number {

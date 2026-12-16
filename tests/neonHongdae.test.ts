@@ -15,6 +15,7 @@ import {
   bulbPositions,
   bulbStrings,
   stringBlocked,
+  stringBlocker,
   stringObstacles,
 } from '../src/neon/strings';
 
@@ -90,6 +91,25 @@ describe('bulb strings', () => {
     // Without the obstacle check some strings would have crossed a sign: the check does work.
     const free = bulbStrings(LAYOUT, banners);
     expect(free.some((s) => stringBlocked(s, obstacles))).toBe(true);
+  });
+
+  it('the grid blocker gives the same verdict as the linear check', () => {
+    const blocked = stringBlocker(obstacles);
+    const free = bulbStrings(LAYOUT, banners);
+    const probes = free.flatMap((s) =>
+      [-1.5, -0.5, 0, 0.5, 1.5].map((d) => ({
+        ...s,
+        a: { ...s.a, x: s.a.x + d, y: s.a.y + d },
+        b: { ...s.b, z: s.b.z + d, y: s.b.y - d },
+      })),
+    );
+    let hits = 0;
+    for (const p of [...strings, ...probes]) {
+      const linear = stringBlocked(p, obstacles);
+      expect(blocked(p)).toBe(linear);
+      if (linear) hits++;
+    }
+    expect(hits).toBeGreaterThan(0);
   });
 
   it('spaces bulbs evenly between the ends, below the anchors', () => {
