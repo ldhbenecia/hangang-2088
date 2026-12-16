@@ -31,6 +31,7 @@ export const FLOOR_H: Record<Archetype, [number, number]> = {
   brickWarehouse: [4.5, 5],
   showroomBox: [5, 6],
   skeleton: [3.8, 5],
+  serverBlock: [4.5, 6],
 };
 
 export function floorsFor(h: number, floorH: number, groundH: number): number {
@@ -321,6 +322,8 @@ export function fictionalName(
       return `${place} ${rng.int(1, 9)}구역 미완공 타워`;
     case 'pavilion':
       return `${stem} 강변 매점`;
+    case 'serverBlock':
+      return `${place} 제${rng.int(1, 60)}데이터센터`;
     default:
       return `${stem}${rng.pick(OFFICE_SUFFIX)}`;
   }

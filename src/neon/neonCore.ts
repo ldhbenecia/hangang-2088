@@ -26,17 +26,9 @@ import {
 import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
-import { crossingHalf } from '../buildings/roads';
 import { lodDistancesFor } from '../buildings/params';
 import { planStreetProps } from '../buildings/streetProps';
 import { planRiverPark } from '../infra/riverPark';
-import {
-  alignCrossStreets,
-  alignWideCrossings,
-  crossingTable,
-  platoonCrossings,
-  roadCrossings,
-} from './crossing';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -58,7 +50,7 @@ import {
 import { buildStreet } from './street';
 import { planStreet } from './streetPlan';
 import { bulbPositions, bulbStrings, stringObstacles } from './strings';
-import { buildTraffic } from './traffic';
+import { buildTraffic, type Traffic } from './traffic';
 import {
   DECAL_ROAD_GAP,
   bannerWires,
@@ -251,14 +243,6 @@ export function init(ctx: Ctx): CityModuleInstance {
     disposables.push(drones.geometry, drones.material as THREE.Material);
   });
   let peds: import('./pedestrians').Pedestrians | null = null;
-  if (env.quality !== 'ci') {
-    void import('./pedestrians').then(({ buildPedestrians }) => {
-      if (disposed) return;
-      peds = buildPedestrians(shared, L, crossingTable(lanePaths, vehicles));
-      group.add(peds.mesh);
-      disposables.push(peds);
-    });
-  }
   let stationSigns: import('./stationSigns').StationSigns | null = null;
   void import('./stationSigns').then(({ buildStationSigns }) => {
     if (disposed) return;
@@ -312,15 +296,24 @@ export function init(ctx: Ctx): CityModuleInstance {
   paths.push(...skyPaths(L.skyLanes));
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
-  const crossings = roadCrossings(L.roads, paths, crossingHalf);
-  const platooned = platoonCrossings(paths, vehicleStreams(paths, L.highways), crossings);
-  const wide = alignWideCrossings(L.roads, platooned.paths, platooned.vehicles);
-  const streams = alignCrossStreets(L.roads, wide.paths, wide.vehicles, crossings);
-  const lanePaths = streams.paths;
-  const vehicles = streams.vehicles;
-  const traffic = buildTraffic(shared, lanePaths, vehicles, ctx.camera);
-  group.add(traffic.group);
-  disposables.push(traffic);
+  const streams = vehicleStreams(paths, L.highways);
+  let traffic: Traffic | null = null;
+  void import('./signals').then(async ({ planTrafficLater, crossingWindows }) => {
+    const plan = await planTrafficLater(L.roads, paths, streams); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
+    if (disposed) return;
+    traffic = buildTraffic(shared, paths, plan.vehicles, ctx.camera, plan.sched);
+    group.add(traffic.group);
+    disposables.push(traffic);
+    applyQuality(env.quality);
+    if (env.quality === 'ci') return;
+    const windows = crossingWindows(plan, paths);
+    void import('./pedestrians').then(({ buildPedestrians }) => {
+      if (disposed) return;
+      peds = buildPedestrians(shared, L, windows);
+      group.add(peds.mesh);
+      disposables.push(peds);
+    });
+  });
   let ribbons: THREE.Mesh | null = null;
   void import('./skyRibbons').then(({ buildSkyRibbons }) => {
     if (disposed) return;
@@ -353,7 +346,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let tier: UserTier = 'high';
   const publish = (): void => {
     if (typeof window === 'undefined') return;
-    const drawn = traffic.drawn();
+    const drawn = traffic?.drawn() ?? { vehicles: 0, flying: 0 };
     window.__neon = {
       quality: tier,
       signs: P.flats.length + street.flats.length,
@@ -367,7 +360,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       lamps: street.lamps.length,
       vehicles: drawn.vehicles,
       flying: drawn.flying,
-      trains: traffic.trains,
+      trains: traffic?.trains ?? 0,
       fountainJets: fountains.visible ? jets.length : 0,
       pointLights: Object.values(LIGHT_BUDGETS[tier]).reduce((a, n) => a + n, 0),
       drawCalls: countDrawables(group),
@@ -377,7 +370,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const applyVisibility = (): void => {
     for (const m of signMeshes) m.visible = view.signs;
     bulbMesh.visible = view.signs && !lowFx;
-    traffic.group.visible = view.traffic;
+    if (traffic) traffic.group.visible = view.traffic;
     halos.visible = view.halos && !lowFx;
     decals.visible = view.reflections && !lowFx;
     holos.visible = view.holograms;
@@ -389,7 +382,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     lights.setBudget(LIGHT_BUDGETS[tier]);
     applyVisibility();
     bannerCables.count = lowFx ? bannerWireList.length : wires.length;
-    traffic.setShare(TRAFFIC_SHARE[tier]);
+    traffic?.setShare(TRAFFIC_SHARE[tier]);
     publish();
   };
   applyQuality(env.quality);
@@ -412,7 +405,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (drones) drones.visible = view.holograms && env.nightFactor > 0.45; // 낮에는 그리지 않음
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = ctx.renderer.getDrawingBufferSize(viewSize).y;
-      traffic.update(dt);
+      traffic?.update(dt);
       peds?.update(ctx.camera.position, env);
       stationSigns?.update(ctx.camera.position, env.quality);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);

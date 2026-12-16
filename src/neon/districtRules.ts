@@ -116,7 +116,7 @@ const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
 // 구역 분할(#207)로 생긴 주거·저층 위주 구역: 같은 kind의 도심보다 어둡게(ART_DIRECTION "어둠이 기본")
 const QUIET_SANGGA: Partial<DistrictSigns> = { shopScale: 0.65, bladeScale: 0.5 };
 const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
-  ['guro', { tubeScale: 0.2, vtext: false, holos: false }],
+  ['guro', { tubes: false, vtext: false, holos: false, shopScale: 0.15 }], // 서버 블록의 빛은 buildings의 상태등 띠
   ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
   ['dongjak', QUIET_SANGGA],
   ['yeongdeungpo', { shopScale: 0.35, vtext: false }], // 문 닫은 철공소 거리
