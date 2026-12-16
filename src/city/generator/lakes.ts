@@ -3,7 +3,7 @@ import { terrainHeight } from '../river';
 import type { Lake, LandmarkId, Vec2 } from '../types';
 
 const LAKE_ID: LandmarkId = 'seokchon-lake';
-export const LAKE_GAP = 32; // m, 두 호수 사이로 송파대로(잠실 격자 x=1650, 24 m)가 지나간다
+const LAKE_GAP = 32; // m, 두 호수 사이로 송파대로(잠실 격자 x=1650, 24 m)가 지나간다
 const SHORE_W = 12; // m, 산책로 띠. 이 띠까지 부지 안이라 도로, 건물, 슬롯이 들어오지 않는다
 const WATER_DROP = 1.2; // m, 지면 아래 수면
 
