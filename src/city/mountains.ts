@@ -164,9 +164,9 @@ const rectOut = (
   z: number,
 ): number => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
 
-// 광화문광장에서 멀어질수록 허용 높이가 0에서 곡선으로 올라 60 % 경사로 이어진다. 곱하는 페이드는 남산 비탈을 100 % 넘게 만든다
+// 광화문광장에서 멀어질수록 허용 높이가 0에서 곡선으로 올라 80 % 경사로 이어진다(남산 정상 95 m에는 닿지 않는다). 곱하는 페이드는 남산 비탈을 100 % 넘게 만든다
 const PLAZA_SMOOTH = 6; // m
-const plazaCap = (d: number): number => (d < 30 ? (d * d) / 100 : 0.6 * (d - 15));
+const plazaCap = (d: number): number => (d < 60 ? (0.8 * d * d) / 120 : 0.8 * (d - 30));
 
 // 강 수로를 파지 않은 자연 지면
 export function terrainHeight(x: number, z: number): number {
