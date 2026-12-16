@@ -118,7 +118,7 @@ const QUIET_SANGGA: Partial<DistrictSigns> = { shopScale: 0.65, bladeScale: 0.5 
 const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['guro', { tubeScale: 0.2, vtext: false, holos: false }],
   ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
-  ['dongjak', QUIET_SANGGA],
+  ['dongjak', { shopScale: 1.1, vtextFromH: 12 }], // 노량진 고시촌: 학원·고시원 간판이 촘촘하다
   ['yeongdeungpo', { shopScale: 0.35, vtext: false }], // 문 닫은 철공소 거리
   ['seodaemun', QUIET_SANGGA],
   ['seongbuk', QUIET_SANGGA],

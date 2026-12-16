@@ -21,6 +21,8 @@ export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
   brickWarehouse: '벽돌 창고',
   showroomBox: '쇼룸',
   skeleton: '미완공 골조',
+  marketHall: '시장',
+  gosiwon: '고시원',
 };
 
 export const DISTRICT_KO: Readonly<Record<string, string>> = {
@@ -70,6 +72,7 @@ export const LANDMARK_KO: Readonly<Record<string, string>> = {
   'yeouido-gold': '초고층 업무',
   'yeouido-parc1': '초고층 업무',
   'jamsil-blade': '초고층 전망탑',
+  'noryangjin-market': '수산시장',
 };
 
 export function buildingKindLabel(b: Pick<BuildingSpec, 'archetype' | 'tags'>): string {
