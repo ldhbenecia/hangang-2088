@@ -26,6 +26,7 @@ export type DistrictKind =
   | 'nightlife'
   | 'showroom'
   | 'campus'
+  | 'datacenter'
   | 'park';
 
 export type RoadKind = 'arterial' | 'street' | 'alley' | 'stair';
@@ -311,6 +312,7 @@ export type Archetype =
   | 'brickWarehouse'
   | 'showroomBox'
   | 'skeleton' // 짓다 만 골조
+  | 'serverBlock' // 창 없는 데이터센터·변전 설비
   | 'marketHall' // 넓고 낮은 시장 지붕
   | 'gosiwon'; // 작은 창이 촘촘한 고시원 빌딩
 

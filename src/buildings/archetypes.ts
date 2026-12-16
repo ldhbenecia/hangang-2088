@@ -44,6 +44,7 @@ import { roleOf, faceStyle, shell, lowBox } from './facade';
 import { spire, bracing, cantilever, skybridge, fins, roofMechanical, helipad } from './towerProps';
 import { sanggaProps, storefront, apartment, hillHouse } from './lowRise';
 import { skeletonFrame, warehouseProps, warehouseRoof } from './industrial';
+import { serverBands, serverRoof } from './datacenter';
 import { marketRoof } from './market';
 import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
 import { formSpec, futureKind } from './futureForm';
@@ -111,6 +112,8 @@ function facadeHex(spec: BuildingSpec, rng: Rng): number {
       return mixHex(rng.pick(SEOUL_COLORS.plaster), MATERIAL.facadeDark, 0.3 * t);
     case 'palaceHall':
       return SEOUL_COLORS.wood;
+    case 'serverBlock':
+      return mixHex(PROP.serverWall, MATERIAL.facadeDark, 0.5 * t);
     default:
       return mixHex(MATERIAL.facadeDark, MATERIAL.facadeLight, t);
   }
@@ -161,7 +164,10 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     seed01: seeded01(spec.seed),
     lit: districtLitFactor(spec.district) * zoneLitScale(spec.zoneId),
     wall,
-    roof: scaleHex(wall, spec.archetype === 'apartmentSlab' ? 0.7 : 0.9),
+    roof:
+      spec.archetype === 'serverBlock'
+        ? PROP.serverRoof
+        : scaleHex(wall, spec.archetype === 'apartmentSlab' ? 0.7 : 0.9),
     windowY: spec.baseY + spec.groundFloorH,
     inL2: keepInLod2(spec) || spec.tags.landmark !== undefined,
     tower: TOWERS.has(spec.archetype),
@@ -176,7 +182,10 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
   if (spec.archetype === 'hillHouse') return hillHouse(b, T);
   if (spec.archetype === 'skeleton') return skeletonFrame(b, T);
   if (b.inL2) levels.push([T.l2, 2]);
-  else if (!discards(T.l2)) lowBox(b, T.l2);
+  else if (!discards(T.l2)) {
+    lowBox(b, T.l2);
+    if (spec.archetype === 'serverBlock') serverBands(T.l2, b, 2);
+  }
 
   if (spec.archetype === 'palaceHall') {
     const form = palaceForm(spec.tags.palaceId, spec.tags.palacePart);
@@ -268,6 +277,9 @@ function seoulExtras(g: GeoBuilder, b: Bld, lv: 0 | 1 | 2): void {
     case 'showroomBox':
       showroomSlab(g, spec);
       break;
+    case 'serverBlock':
+      serverBands(g, b, lv);
+      break;
     case 'marketHall':
       marketRoof(g, b, lv);
       break;
@@ -332,6 +344,9 @@ function detail(b: Bld, g: GeoBuilder): void {
       break;
     case 'brickWarehouse':
       brickProps(g, spec, rng);
+      break;
+    case 'serverBlock':
+      serverRoof(g, b);
       break;
     case 'lowOffice': {
       const t = spec.tiers[spec.tiers.length - 1];

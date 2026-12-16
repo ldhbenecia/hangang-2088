@@ -571,6 +571,19 @@ function industrialDrafts({ zone, lots, rng, H, drafts, make }: DraftCtx): void 
   }
 }
 
+// 데이터센터 벨트: 큰 필지마다 창 없는 서버 블록, 몇 블록은 낮은 변전 설비
+const SUBSTATION_BLOCKS = 0.12;
+
+function datacenterDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
+  const substation = new Map<number, boolean>();
+  for (const lot of lots) {
+    let sub = substation.get(lot.blockId);
+    if (sub === undefined) substation.set(lot.blockId, (sub = rng.chance(SUBSTATION_BLOCKS)));
+    if (rng.chance(0.05)) continue;
+    drafts.push(make(lot, 'serverBlock', sub ? rng.range(5, 8) : rng.range(H.min, H.max)));
+  }
+}
+
 function hillsideDrafts({ lots, rng, drafts, make }: DraftCtx): void {
   for (const lot of lots) {
     const up = clamp(terrainHeight(lot.obb.x, lot.obb.z) / HILL_TOP, 0, 1);
@@ -598,6 +611,7 @@ const DRAFTERS: Partial<Record<DistrictZone['kind'], (c: DraftCtx) => void>> = {
   apartment: apartmentDrafts,
   campus: campusDrafts,
   industrial: industrialDrafts,
+  datacenter: datacenterDrafts,
   hillside: hillsideDrafts,
   riverside: riversideDrafts,
   park: () => {},

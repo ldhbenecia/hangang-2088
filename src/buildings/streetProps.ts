@@ -50,7 +50,7 @@ const DENSE = new Set<DistrictKind>([
   'nightlife',
   'corridor',
 ]);
-const SPARSE = new Set<DistrictKind>(['hillside', 'industrial', 'palace']);
+const SPARSE = new Set<DistrictKind>(['hillside', 'industrial', 'datacenter', 'palace']);
 
 export function densityOf(d: DistrictKind): Density {
   if (DENSE.has(d)) return 'dense';

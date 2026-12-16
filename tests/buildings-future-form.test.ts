@@ -28,7 +28,8 @@ describe('2088 tower forms', () => {
       (b) => b.h >= FUTURE_MIN_H && ['setbackTower', 'officeSlab'].includes(b.archetype),
     );
     expect(formed.length / eligible.length).toBeGreaterThan(0.4);
-    for (const zone of ['guro', 'seocho', 'mapo']) {
+    for (const zone of ['fill-south', 'seocho', 'mapo']) {
+      // 구로는 데이터센터 벨트라 고층이 없다
       expect(
         formed.some(({ b }) => b.zoneId === zone),
         zone,
