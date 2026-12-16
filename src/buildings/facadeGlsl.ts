@@ -413,7 +413,8 @@ export const FRAG_MAIN = /* glsl */ `
     fRough = clamp(fRough + 0.12 * dt.x * (1.0 - fGlass) + 0.6 * max(dt.y, 0.0), 0.04, 1.0);
   }
 #endif
-  if (fType < 4.5 || fType > 6.5) { // 5 발광, 6 동 번호는 자체 발광이라 제외
+  bool wash = fType > 4.5 && fType < 5.5 && fParam < 0.0 && fShop < 0.5; // 벽 알베도를 쓰니 채움도 받는다
+  if (fType < 4.5 || fType > 6.5 || wash) { // 5 발광, 6 동 번호는 자체 발광이라 제외
     float bounce = exp(-max(f.y + 4.0, 0.0) / ${glslFloat(NIGHT_FILL.bounceFalloff)});
     float brick = step(8.5, fType);
     fEmit += uFillColor * (1.0 - 0.6 * brick) + ${vec3(NIGHT_FILL.bounce)} * bounce * uNight;

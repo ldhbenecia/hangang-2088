@@ -92,6 +92,23 @@ export function skyFillAt(
   return out;
 }
 
+// 하늘 채움 색조: 흐리면 천정색, 맑을수록 clearTint. 둘 다 가장 밝은 채널을 1로 맞춰 섞는다
+export function blendFillTint(
+  zenith: readonly [number, number, number],
+  clearTint: readonly [number, number, number],
+  clear: number,
+  out: [number, number, number] = [0, 0, 0],
+): [number, number, number] {
+  const c = Math.min(1, Math.max(0, clear));
+  const zMax = Math.max(zenith[0], zenith[1], zenith[2], 1e-6);
+  const tMax = Math.max(clearTint[0], clearTint[1], clearTint[2], 1e-6);
+  for (let i = 0; i < 3; i++) {
+    const z = (zenith[i] ?? 0) / zMax;
+    out[i] = z + ((clearTint[i] ?? 0) / tMax - z) * c;
+  }
+  return out;
+}
+
 // 밤 곡선을 0.2 늦춘 것: 낮은 해의 역광도 채우고, nightFactor 아래로 내려가지 않는다(테스트가 확인)
 export function fillFactorAt(sunElevation: number): number {
   return 1 - smoothstep(0.1, 0.35, sunElevation);

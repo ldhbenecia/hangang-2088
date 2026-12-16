@@ -191,12 +191,13 @@ export const CLEAR_DAY: PaletteKey = {
   fogSunColor: 0xe6dcc6,
   fogDensity: 0.00011,
   hemiSky: 0x8fbcec,
-  hemiGround: 0x6a5a44,
-  hemiIntensity: 0.85,
-  sunColor: 0xffe2b8,
-  sunIntensity: 14, // 알베도가 밤 기준으로 어둡고 벽은 고도 62°의 해를 cos 0.47로만 받는다. 그늘 채움의 약 4배
-  toneMappingExposure: 0.95,
+  hemiGround: 0xb0a796, // 햇빛 받은 콘크리트 바닥의 반사광. 환경맵 아랫면도 이 색이라 구름다리 아랫면이 검게 꺼지지 않는다
+  hemiIntensity: 1.0,
+  sunColor: 0xfff1de, // 노란 해는 밝은 바닥을 모래색으로 물들인다
+  sunIntensity: 10, // 알베도가 밤 기준으로 어둡고 벽은 고도 62°의 해를 cos 0.47로만 받는다. 양지 벽은 그늘의 약 2.5배
+  toneMappingExposure: 1.05,
   envMapIntensity: 1.2,
+  bloomThreshold: 3.5, // 흰 차 지붕과 흰 컨테이너(선형 2~3)는 번지지 않고 해 반사만 번진다
 };
 
 export const CLEAR_DAWN: PaletteKey = {
@@ -218,7 +219,8 @@ const CLEAR_OF: ReadonlyMap<PaletteKey, PaletteKey> = new Map([
   [DAWN, CLEAR_DAWN],
 ]);
 
-export const CLEAR_SKY_FILL_GAIN = 0.9; // 맑은 낮 그늘의 하늘 채움 배율(DAY_SKY_FILL에 곱한다). 낮추면 양지와 그늘 대비가 커진다
+export const CLEAR_SKY_FILL_GAIN = 1.8; // 맑은 낮 그늘의 하늘 채움 배율(DAY_SKY_FILL에 곱한다). 낮추면 양지와 그늘 대비가 커진다
+export const CLEAR_SKY_FILL_TINT = 0xb4c4d4; // 맑은 낮 그늘 채움 색. 천정색만 쓰면 빨강·초록이 거의 없어 그늘이 검은 남색이 된다
 
 /**
  * Keyframes over timeOfDay (0 = midnight). Plateaus hold the 3.1 ranges; between keys
@@ -421,8 +423,7 @@ export const GREENBELT_COLORS = {
 } as const;
 
 export const TERRAIN_COLORS = {
-  /** Flat districts between roads and lots (worn asphalt / packed earth). */
-  groundUrban: 0x15191c,
+  groundUrban: 0x1d1c14, // 도로도 건물도 없는 맨땅: 다진 흙과 마른 풀. 아스팔트(0x16181a)와 색조로 구별되고 밤 휘도는 비슷하다
   /** 별계단동 slopes: dark soil with scrub. */
   groundHill: 0x111a17,
   /** Wooded patches on the slopes and everything past the map edge. */

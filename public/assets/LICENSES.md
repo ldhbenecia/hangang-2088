@@ -14,3 +14,7 @@
 | 1.R         | Tiles107                | https://ambientcg.com/view?id=Tiles107                | ambientCG | CC0 1.0  |
 | 1.G         | Concrete034             | https://ambientcg.com/view?id=Concrete034             | ambientCG | CC0 1.0  |
 | 1.B         | Plaster001              | https://ambientcg.com/view?id=Plaster001              | ambientCG | CC0 1.0  |
+
+## 프로젝트 자체 렌더 (`public/` 루트)
+
+`og-image.jpg`(공유 이미지, 반포 밤 화면 1200 × 630), `apple-touch-icon.png`, `icons/`(파비콘 SVG와 그 PNG 렌더)는 이 프로젝트가 직접 렌더한 화면과 그림이다. 외부 에셋이 아니며 저장소의 라이선스를 따른다.
