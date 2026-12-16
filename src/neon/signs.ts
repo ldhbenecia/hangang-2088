@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
 import { FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
-import type { Catalog } from './catalog';
+import type { Cell } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
 import { linearRgb } from '../core/color';
 import { mergeParts, setInstanceAttributes, toInstanced } from './geom';
@@ -20,7 +20,7 @@ const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
 export function buildFlatSigns(
   shared: NeonUniforms,
   atlas: THREE.Texture,
-  cat: Catalog,
+  cat: { cells: readonly Pick<Cell, 'uv' | 'aspect' | 'chars' | 'text'>[] },
   flats: readonly FlatSign[],
 ): THREE.Mesh {
   const n = flats.length;
