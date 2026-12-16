@@ -28,7 +28,7 @@ import { planPodiums } from '../buildings/megaworks';
 import { crossingHalf } from '../buildings/roads';
 import { lodDistancesFor } from '../buildings/params';
 import { planStreetProps } from '../buildings/streetProps';
-import { crossingTable, platoonCrossings, roadCrossings } from './crossing';
+import { alignCrossStreets, crossingTable, platoonCrossings, roadCrossings } from './crossing';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -302,11 +302,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   paths.push(...skyPaths(L.skyLanes));
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
-  const streams = platoonCrossings(
-    paths,
-    vehicleStreams(paths, L.highways),
-    roadCrossings(L.roads, paths, crossingHalf),
-  );
+  const crossings = roadCrossings(L.roads, paths, crossingHalf);
+  const platooned = platoonCrossings(paths, vehicleStreams(paths, L.highways), crossings);
+  const streams = alignCrossStreets(L.roads, platooned.paths, platooned.vehicles, crossings);
   const lanePaths = streams.paths;
   const vehicles = streams.vehicles;
   const traffic = buildTraffic(shared, lanePaths, vehicles, ctx.camera);

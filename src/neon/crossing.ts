@@ -222,3 +222,86 @@ export function crossingTable(
     return crossingSchedule(path, byPath.get(pi) ?? [], s);
   };
 }
+
+interface Hit {
+  wi: number; // 대로 경로
+  sw: number; // m, 대로 위 교차 지점
+  sx: number; // m, 가로 길 위 교차 지점
+  width: number; // m, 대로 폭
+}
+
+// 대로(차로 수가 있는 지상 경로)를 가로지르는 길의 차가 대로 교차로를 대로의 빈틈 창 안에서만 지나게 한다.
+// 두 길의 한 바퀴가 다르면 창이 맞지 않으므로 가로 길의 한 바퀴를 대로 한 바퀴의 정수배로 늘린다(숨은 구간, 보이는 속도는 그대로).
+// 맞추면 자기 횡단보도 빈틈이 모자라는 길은 그대로 둔다. 맞춘 길과 대로의 짝을 aligned에 돌려준다
+export function alignCrossStreets(
+  roads: readonly Road[],
+  paths: readonly Path[],
+  vehicles: readonly Vehicle[],
+  crossings: readonly Crossing[],
+): { paths: Path[]; vehicles: Vehicle[]; aligned: [cross: number, wide: number][] } {
+  const index = new Map(paths.map((p, i) => [p.id, i]));
+  const aligned: [number, number][] = [];
+  const outPaths = paths.slice();
+  const out = vehicles.slice();
+  const groups = new Map<number, number[]>();
+  vehicles.forEach((v, k) => groups.set(v.path, [...(groups.get(v.path) ?? []), k]));
+  const carsOf = (i: number): number[] => groups.get(i) ?? [];
+  const wide = roads.flatMap((w) => {
+    const wi = index.get(`road-${w.id}`) ?? -1;
+    const n = paths[wi]?.lanes ? carsOf(wi) : [];
+    return n.length ? [{ w, wi, n }] : [];
+  });
+  for (const x of roads) {
+    const xi = index.get(`road-${x.id}`) ?? -1;
+    const X = paths[xi];
+    const xc = carsOf(xi);
+    if (!X || X.kind !== 'ground' || X.lanes || !xc.length) continue;
+    let hit: (Hit & { n: number[] }) | undefined; // 한 바퀴는 대로 하나에만 맞출 수 있어 차가 가장 많은 대로를 고른다
+    for (const { w, wi, n } of wide) {
+      const rx = w.b.x - w.a.x;
+      const rz = w.b.z - w.a.z;
+      const sx = x.b.x - x.a.x;
+      const sz = x.b.z - x.a.z;
+      const den = rx * sz - rz * sx;
+      const t = ((x.a.x - w.a.x) * sz - (x.a.z - w.a.z) * sx) / den;
+      const u = ((x.a.x - w.a.x) * rz - (x.a.z - w.a.z) * rx) / den;
+      if (!(t >= 0 && t <= 1 && u > -0.02 && u < 1.02) || (hit && hit.n.length >= n.length))
+        continue;
+      hit = {
+        wi,
+        n,
+        sw: t * Math.hypot(rx, rz),
+        sx: Math.min(1, Math.max(0, u)) * X.length,
+        width: w.width,
+      };
+    }
+    const own = xc.map((i) => vehicles[i] as Vehicle);
+    const first = own[0];
+    if (!hit || !first || first.speed <= 0) continue;
+    const win = crossingSchedule(
+      paths[hit.wi] as Path,
+      hit.n.map((i) => vehicles[i] as Vehicle),
+      hit.sw,
+      x.width / 2 + CROSSING_CLEAR_M,
+    );
+    const vel = first.speed * X.length * pathLoop(X); // m/s
+    const pass = (hit.width / 2 + CROSSING_CLEAR_M) / vel; // s, 가로 차가 대로 차도를 막는 시간의 반
+    const room = win.open[1] - win.open[0] - 2 * pass;
+    if (win.period <= 0 || room <= 0) continue;
+    const laps = Math.max(1, Math.ceil((X.length + (X.hidden ?? 0)) / vel / win.period));
+    const path: Path = { ...X, hidden: vel * win.period * laps - X.length };
+    const speed = 1 / (win.period * laps);
+    const at = hit.sx / X.length / pathLoop(path);
+    const placed = own.map((v, k) => {
+      const tau = win.open[0] + pass + ((k + 0.5) / own.length) * room; // s, 교차로에 닿는 시각
+      const u0 = (v.dir > 0 ? at : 1 / pathLoop(path) - at) - tau * speed;
+      return { ...v, speed, u0: ((u0 % 1) + 1) % 1 };
+    });
+    if (crossings.some((c) => c.path === xi && gapOf(crossingSchedule(path, placed, c.s)) < c.need))
+      continue;
+    outPaths[xi] = path;
+    xc.forEach((i, k) => (out[i] = placed[k] as Vehicle));
+    aligned.push([xi, hit.wi]);
+  }
+  return { paths: outPaths, vehicles: out, aligned };
+}
