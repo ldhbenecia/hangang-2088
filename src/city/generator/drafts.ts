@@ -514,10 +514,41 @@ function campusDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
   }
 }
 
-function industrialDrafts({ lots, rng, drafts, make }: DraftCtx): void {
+// 쇠락한 공업 지대: 블록마다 공터(고물 야적장), 저층 무허가 상가, 철공소·창고 중 하나. 구역 가운데 큰 필지 몇 곳에 짓다 만 골조
+const SKELETONS = 2;
+const SKELETON_GAP = 300; // m, 골조끼리 떨어진 거리
+const SKELETON_REACH = 550; // m, 구역 원점에서. 지도 끝이 아니라 조감 가운데에 서게
+const YARD_BLOCKS = 0.08;
+const SHACK_BLOCKS = 0.25;
+
+function industrialDrafts({ zone, lots, rng, H, drafts, make }: DraftCtx): void {
+  const frames: Lot[] = [];
+  const near = (l: Lot): number => Math.hypot(l.obb.x - zone.origin.x, l.obb.z - zone.origin.z);
+  const big = lots
+    .filter((l) => Math.min(l.obb.hw, l.obb.hd) >= 11 && near(l) < SKELETON_REACH)
+    .sort((a, b) => b.obb.hw * b.obb.hd - a.obb.hw * a.obb.hd);
+  for (const l of big) {
+    if (frames.length >= SKELETONS) break;
+    const far = frames.every(
+      (f) => Math.hypot(f.obb.x - l.obb.x, f.obb.z - l.obb.z) > SKELETON_GAP,
+    );
+    if (far) frames.push(l);
+  }
+  const blockMode = new Map<number, number>(); // 0 공터, 1 저층 상가, 2 철공소·창고
   for (const lot of lots) {
-    if (rng.chance(0.1)) continue;
-    drafts.push(make(lot, 'warehouse', rng.range(10, 30)));
+    if (frames.includes(lot)) {
+      drafts.push(make(lot, 'skeleton', rng.range(H.tallMax * 0.7, H.tallMax)));
+      continue;
+    }
+    let mode = blockMode.get(lot.blockId);
+    if (mode === undefined) {
+      const u = rng.next();
+      mode = u < YARD_BLOCKS ? 0 : u < YARD_BLOCKS + SHACK_BLOCKS ? 1 : 2;
+      blockMode.set(lot.blockId, mode);
+    }
+    if (mode === 0 || rng.chance(0.05)) continue;
+    if (mode === 1) drafts.push(make(lot, 'sangga', 4.2 + 3.3 * rng.int(1, 3)));
+    else drafts.push(make(lot, 'warehouse', rng.range(H.min, H.max)));
   }
 }
 

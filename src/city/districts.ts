@@ -749,8 +749,8 @@ const DEFS: ZoneDef[] = [
   },
   {
     id: 'yeongdeungpo',
-    kind: 'sangga',
-    name: '영등포',
+    kind: 'industrial', // 2088년: 공장이 떠난 철공소 골목과 짓다 만 재개발 골조
+    name: '영등포·문래',
     nameEn: 'YEONGDEUNGPO',
     side: 'south',
     polygon: rect(-CORE_HALF_X, -700, -1000, HALF_Z),
@@ -759,9 +759,9 @@ const DEFS: ZoneDef[] = [
     pitch: [72, 72],
     roadWidth: 12,
     roadKind: 'street',
-    heights: H(12, 40, 0.1, 120),
+    heights: H(7, 16, 0, 150), // tallMax는 미완공 골조
     coverage: 0.55,
-    litScale: 1,
+    litScale: 0.35, // 조감에서 어두운 얼룩으로 읽히게
   },
   {
     id: 'fill-south',
