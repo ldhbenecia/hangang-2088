@@ -14,7 +14,9 @@ export interface Crossing {
 
 export const CROSSING_CLEAR_M = 9; // 횡단보도 중심에서 차 중심까지: 버스 반 길이 5.5 + 보행자가 서는 폭 3 + 여유
 export const CROSSING_WALK_MS = 1.2; // 보행자 속도 1.1~1.5 m/s의 아래쪽
-const PLATOON_GAP_M = 14; // 무리 안 같은 차선 차 사이
+const PLATOON_GAP_M = 14; // 무리 안 같은 차선 차 사이의 최소
+const HEADWAY_S = 2; // 무리 안 차간 시간. 간격은 속도에 비례한다
+const GOLDEN = 0.618; // 차로마다 무리 안 자리를 어긋나게 하는 비율
 const OFFSETS = 32;
 const MAX_GROUPS = 6; // 경로 한 바퀴에 둘 무리 수 상한(신호 주기처럼 여러 번 지나감)
 
@@ -106,7 +108,7 @@ export function roadCrossings(
   return out;
 }
 
-// 빈틈이 모자란 지상 경로만 방향마다 차를 한 무리로 모으고, 역방향 무리의 위상을 그 경로 횡단보도들의 최소 여유가 가장 큰 값으로 고른다
+// 빈틈이 모자란 지상 경로만 방향마다 차를 무리로 모은다. 두 방향 무리가 길 가운데서 엇갈리는 배치를 먼저 쓰고, 횡단 여유가 모자라면 역방향 위상을 최소 여유가 가장 큰 값으로 고른다
 export function platoonCrossings(
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
@@ -136,34 +138,56 @@ export function platoonCrossings(
     const raw = idx.map((i) => vehicles[i] as Vehicle);
     const rawSlack = slackOn(orig, raw);
     if (rawSlack >= 1) continue;
-    // 한 바퀴가 가장 긴 횡단 시간보다 짧으면 끝 뒤에 숨는 구간을 붙여 늘린다(보이는 속도는 그대로)
     const vel = (raw[0] as Vehicle).speed * orig.length * pathLoop(orig); // m/s
     const needMax = Math.max(...cs.map((c) => c.need));
-    const lapMin = (needMax + (2 * CROSSING_CLEAR_M) / vel) * 2.2 * vel; // m, 두 방향 무리가 차지하고도 need가 남는 길이
+    const gapM = Math.max(PLATOON_GAP_M, vel * HEADWAY_S);
+    const perLane = Math.max(...[...countBy(raw).values()]);
+    // 한 바퀴를 늘려 두 방향 무리가 길 가운데서 엇갈려도 가장 먼 횡단보도에 need가 남게 한다. 늘린 몫은 끝 뒤에 숨어 달린다(보이는 속도는 그대로)
+    const busy = (perLane * gapM + 2 * CROSSING_CLEAR_M) / vel; // s, 한 방향 무리가 한 횡단보도를 막는 시간
+    const lapMeet = (needMax + busy + orig.length / vel) * 1.1 * vel;
+    const lapMin = Math.max((needMax + (2 * CROSSING_CLEAR_M) / vel) * 2.2 * vel, lapMeet);
     const hidden = Math.max(orig.hidden ?? 0, lapMin - orig.length);
     const path: Path = hidden > 0 ? { ...orig, hidden } : orig;
     const loopLen = path.length * pathLoop(path);
     const cars = raw.map((v) => ({ ...v, speed: vel / loopLen }));
     const slack = (list: readonly Vehicle[]): number => slackOn(path, list);
-    const step = PLATOON_GAP_M / Math.max(loopLen, 1);
+    const step = gapM / Math.max(loopLen, 1);
     const base = (cars[0] as Vehicle).u0;
-    // 차선마다 k번째 차는 무리 k % groups의 floor(k / groups)번째 자리. 무리는 한 바퀴에 고르게, 역방향만 off만큼 민다
+    const laneRank = new Map<string, number>();
+    for (const dir of [1, -1])
+      [...new Set(cars.filter((v) => v.dir === dir).map((v) => v.lane))]
+        .sort((a, b) => a - b)
+        .forEach((lane, j) => laneRank.set(`${dir}:${lane}`, j));
+    // 차선마다 k번째 차는 무리 k % groups의 floor(k / groups)번째 자리. 무리는 한 바퀴에 고르게, 차로마다 조금씩 어긋나고, 역방향만 off만큼 민다.
+    // off가 0이면 같은 번호의 두 방향 무리가 길 가운데서 엇갈린다
     const placed = (groups: number, off: number): Vehicle[] => {
       const rank = new Map<string, number>();
       return cars.map((v) => {
         const key = `${v.dir}:${v.lane}`;
         const k = rank.get(key) ?? 0;
         rank.set(key, k + 1);
+        const stagger = (((laneRank.get(key) ?? 0) * GOLDEN) % 1) * step;
         const u =
-          base + (v.dir > 0 ? 0 : off) + (k % groups) / groups + Math.floor(k / groups) * step;
+          base +
+          (v.dir > 0 ? 0 : off) +
+          (k % groups) / groups +
+          Math.floor(k / groups) * step +
+          stagger;
         return { ...v, u0: ((u % 1) + 1) % 1 };
       });
     };
     let best = cars;
     let bestSlack = -Infinity;
-    const perLane = Math.max(...[...countBy(cars).values()]);
     for (let groups = Math.min(MAX_GROUPS, perLane); groups >= 1 && bestSlack < 1; groups--) {
-      for (let k = 0; k < OFFSETS && bestSlack < 1.5; k++) {
+      const cand = placed(groups, 0);
+      const sl = slack(cand);
+      if (sl > bestSlack) {
+        best = cand;
+        bestSlack = sl;
+      }
+    }
+    for (let groups = Math.min(MAX_GROUPS, perLane); groups >= 1 && bestSlack < 1; groups--) {
+      for (let k = 1; k < OFFSETS && bestSlack < 1.5; k++) {
         const cand = placed(groups, k / OFFSETS / groups);
         const sl = slack(cand);
         if (sl > bestSlack) {
