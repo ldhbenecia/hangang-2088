@@ -464,6 +464,30 @@ export const ISLANDS: readonly Island[] = [
   { id: 'seonyu', name: '선유도', kind: 'park', polygon: ellipse(-1262, 90, 60, 30), y: 0 },
 ];
 
+// ellipse()로 만든 섬의 둘레 사각형: 로컬 x가 강을 따른다(polygon[0]이 +x 끝, [n/4]가 +z 끝)
+export function islandObb(id: Island['id']): {
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+  rotY: number;
+} {
+  const poly = (ISLANDS.find((i) => i.id === id) as Island).polygon;
+  const n = poly.length;
+  const e = poly[0] as Vec2;
+  const w = poly[n / 2] as Vec2;
+  const s = poly[n / 4] as Vec2;
+  const x = (e.x + w.x) / 2;
+  const z = (e.z + w.z) / 2;
+  return {
+    x,
+    z,
+    hw: Math.hypot(e.x - x, e.z - z),
+    hd: Math.hypot(s.x - x, s.z - z),
+    rotY: Math.atan2(-(e.z - w.z), e.x - w.x),
+  };
+}
+
 export function islandAt(x: number, z: number): Island | null {
   const p = { x, z };
   for (const isl of ISLANDS) if (pointInPolygon(p, isl.polygon)) return isl;
