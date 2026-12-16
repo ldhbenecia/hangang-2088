@@ -113,6 +113,18 @@ export function init(ctx: Ctx): CityModuleInstance {
     .finally(() => {
       blueHousePending = false;
     });
+  let cityHall: { dispose(): void } | null = null;
+  let cityHallPending = true;
+  import('./seoulCityHall')
+    .then((m) => {
+      if (disposed) return;
+      cityHall = m.createCityHall(LAYOUT, group, facade);
+      ctx.requestShadowUpdate();
+    })
+    .catch(() => undefined) // 없어도 시청 부지는 빈 땅으로 남는다
+    .finally(() => {
+      cityHallPending = false;
+    });
   let nodeul: { dispose(): void } | null = null;
   let nodeulPending = true;
   import('./nodeul')
@@ -168,6 +180,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       (lakesidePending ? 1 : 0) +
       (plazaPending ? 1 : 0) +
       (blueHousePending ? 1 : 0) +
+      (cityHallPending ? 1 : 0) +
       (nodeulPending ? 1 : 0),
   };
   ctx.buildings = api;
@@ -212,6 +225,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       lakeside?.dispose();
       plaza?.dispose();
       blueHouse?.dispose();
+      cityHall?.dispose();
       nodeul?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();

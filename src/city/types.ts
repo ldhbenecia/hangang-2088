@@ -154,6 +154,7 @@ export type LandmarkId =
   | 'seokchon-lake'
   | 'gwanghwamun-plaza'
   | 'cheongwadae'
+  | 'seoul-cityhall'
   | 'nodeul';
 
 export type LandmarkKind =
@@ -173,6 +174,7 @@ export type LandmarkKind =
   | 'lake'
   | 'plaza'
   | 'residence'
+  | 'cityHall'
   | 'islandPark';
 
 export interface Landmark {
