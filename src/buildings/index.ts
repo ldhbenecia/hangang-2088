@@ -89,6 +89,18 @@ export function init(ctx: Ctx): CityModuleInstance {
         lakesidePending = false;
       });
   }
+  let plaza: { dispose(): void } | null = null;
+  let plazaPending = true;
+  import('./gwanghwamun')
+    .then((m) => {
+      if (disposed) return;
+      plaza = m.createGwanghwamunPlaza(LAYOUT, group, facade);
+      ctx.requestShadowUpdate();
+    })
+    .catch(() => undefined) // 없어도 광장 자리는 빈 땅으로 남는다
+    .finally(() => {
+      plazaPending = false;
+    });
   const loadSkyworks = (): void => {
     import('./skyworks')
       .then((m) => {
@@ -127,7 +139,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
-    lod0Pending: () => lods.pending() + (lakesidePending ? 1 : 0),
+    lod0Pending: () => lods.pending() + (lakesidePending ? 1 : 0) + (plazaPending ? 1 : 0),
   };
   ctx.buildings = api;
 
@@ -169,6 +181,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       skyworks?.dispose();
       vendors?.dispose();
       lakeside?.dispose();
+      plaza?.dispose();
       if (detail) detail.dispose();
       else uniforms.uDetail.value.dispose();
       folder.destroy();

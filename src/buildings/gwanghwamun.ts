@@ -1,0 +1,234 @@
+// 광화문광장 바닥과 시설: 화강석 포장, 가로수 줄, 화단, 역사물길, 바닥분수, 세종대왕 좌상, 이순신 장군 동상, 안내 기둥. 첫 프레임 뒤 동적 import (초기 묶음 밖)
+// 동상은 단순한 실루엣이다. 밤 조명은 wash(아래에서 위로 어두워지는 발광)라 실제 PointLight를 늘리지 않는다
+import * as THREE from 'three';
+import { terrainHeight } from '../city/layout';
+import type { Layout } from '../city/types';
+import { GeoBuilder, UNIT_CONE8, UNIT_ICO, type Style } from './builder';
+import { FACADE } from './params';
+import { SIDEWALK_H } from './roads';
+import { glow, plain, style } from './shapes';
+import { tree } from './trees';
+
+const GRANITE = 0x7e7b74; // 광장 화강석
+const JOINT = 0x55534e; // 줄눈
+const WALK = 0x4c4c49; // 세종대로 쪽 보도
+const PEDESTAL = 0x9a958a;
+const BRONZE = 0x3c3326;
+const SOIL = 0x2a2620;
+const BLOOM = 0x355a34; // 화단 식재
+const WATER = 0x0a1a20;
+const STEEL = 0x24282c;
+const WARM = 0xffc98a;
+const CYAN = 0x7fe8f0;
+const JOINT_STEP = 6; // m
+const TREE_STEP = 9; // m
+
+interface Rect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+export interface PlazaPlan {
+  y: number; // 포장 윗면
+  pave: Rect; // 세종대로 가장자리부터 동쪽 가로벽 앞까지
+  core: Rect; // 화강석 광장
+  trees: { x: number; z: number }[];
+  planters: Rect[];
+  channel: Rect; // 역사물길(동쪽)
+  jets: { x: number; z: number }[]; // 바닥분수 노즐 자리
+  sejong: { x: number; z: number }; // 좌상, 남쪽을 본다
+  yi: { x: number; z: number }; // 입상, 남쪽을 본다
+  pillars: { x: number; z: number }[];
+}
+
+export function planPlaza(L: Pick<Layout, 'landmarks' | 'namedRoads'>): PlazaPlan | null {
+  const lm = L.landmarks.find((l) => l.id === 'gwanghwamun-plaza');
+  const sejong = L.namedRoads.find((r) => r.id === 'rd-sejong');
+  const sajik = L.namedRoads.find((r) => r.id === 'rd-sajik');
+  if (!lm || !sejong || !sajik) return null;
+  const core = {
+    x0: lm.x - lm.w / 2,
+    x1: lm.x + lm.w / 2,
+    z0: lm.z - lm.d / 2,
+    z1: lm.z + lm.d / 2,
+  };
+  const roadEdge = (sejong.points[0]?.x ?? core.x0) + sejong.width / 2;
+  const north = (sajik.points[0]?.z ?? core.z0) + sajik.width / 2 + 0.5;
+  const pave = { x0: roadEdge + 0.3, x1: core.x1 + 3, z0: north, z1: core.z1 };
+  const y = terrainHeight(lm.x, lm.z) + SIDEWALK_H;
+  const trees: PlazaPlan['trees'] = [];
+  const westX = (roadEdge + core.x0) / 2;
+  for (let z = core.z0 + 4; z <= core.z1 - 3; z += TREE_STEP) {
+    trees.push({ x: westX, z }, { x: core.x1 - 5.5, z: z + TREE_STEP / 2 });
+  }
+  const planters: Rect[] = [];
+  for (let z = core.z0 + 8; z + 16 <= core.z1 - 6; z += 22) {
+    planters.push({ x0: core.x0 + 2, x1: core.x0 + 4.5, z0: z, z1: z + 16 });
+  }
+  const sejongAt = { x: lm.x, z: core.z0 + lm.d * 0.42 };
+  const yiAt = { x: lm.x, z: core.z1 - 18 };
+  const jets: PlazaPlan['jets'] = [];
+  for (let i = 0; i < 4; i++) {
+    for (let j = -3; j <= 3; j++) jets.push({ x: lm.x + j * 2.4, z: sejongAt.z + 12 + i * 3 });
+  }
+  const pillars = [
+    { x: core.x0 + 6, z: core.z0 + 3 },
+    { x: core.x1 - 9, z: core.z0 + 3 },
+    { x: core.x0 + 6, z: core.z1 - 3 },
+    { x: core.x1 - 9, z: core.z1 - 3 },
+  ];
+  return {
+    y,
+    pave,
+    core,
+    trees,
+    planters,
+    channel: { x0: core.x1 - 2.6, x1: core.x1 - 1.2, z0: core.z0 + 2, z1: core.z1 - 2 },
+    jets,
+    sejong: sejongAt,
+    yi: yiAt,
+    pillars,
+  };
+}
+
+const wash = (hex: number, y0: number, gain: number, reach: number): Style =>
+  style(FACADE.emissive, hex, { param: -gain, windowY: y0, cellH: reach });
+
+function slab(g: GeoBuilder, r: Rect, y: number, h: number, s: Style): void {
+  g.box((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2, r.x1 - r.x0, h, r.z1 - r.z0, 0, s);
+}
+
+function joints(g: GeoBuilder, c: Rect, y: number): void {
+  const s = plain(JOINT, 0.9);
+  const t = 0.18;
+  for (let z = c.z0 + JOINT_STEP; z < c.z1; z += JOINT_STEP) {
+    slab(g, { x0: c.x0, x1: c.x1, z0: z - t / 2, z1: z + t / 2 }, y, 0.01, s);
+  }
+  for (let x = c.x0 + JOINT_STEP; x < c.x1; x += JOINT_STEP) {
+    slab(g, { x0: x - t / 2, x1: x + t / 2, z0: c.z0, z1: c.z1 }, y, 0.01, s);
+  }
+}
+
+// 아래에서 위로 비추는 투광 받침: 기단 모서리의 작은 등
+function uplights(g: GeoBuilder, x: number, z: number, hw: number, hd: number, y: number): void {
+  const lamp = glow(WARM, 2.2);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) g.box(x + sx * hw, y, z + sz * hd, 0.35, 0.18, 0.35, 0, lamp);
+  }
+}
+
+// 세종대왕 좌상: 넓은 2단 기단 위 어좌에 앉아 책을 든 모습(남향)
+function sejongStatue(g: GeoBuilder, p: { x: number; z: number }, y: number): void {
+  const { x, z } = p;
+  const base = plain(PEDESTAL, 0.6);
+  g.box(x, y, z, 12, 1.6, 8, 0, base);
+  g.box(x, y + 1.6, z, 8, 2.4, 5.6, 0, wash(PEDESTAL, y + 1.6, 0.35, 3));
+  uplights(g, x, z, 6.4, 4.4, y);
+  const t = y + 4;
+  const b = wash(BRONZE, t, 0.55, 7);
+  g.box(x, t, z - 1.5, 4.4, 3.4, 0.6, 0, b); // 등받이
+  g.box(x, t, z, 4.2, 1.6, 3.2, 0, b); // 어좌
+  g.box(x, t + 1.6, z + 0.4, 3.6, 0.9, 2.8, 0, b); // 무릎
+  g.box(x, t, z + 1.7, 3.4, 1.7, 0.7, 0, b); // 옷자락
+  g.box(x, t + 2.3, z - 0.5, 2.6, 2.3, 1.6, 0, b); // 몸통
+  g.box(x, t + 4.4, z - 0.5, 3.3, 0.6, 1.8, 0, b); // 어깨
+  g.place(UNIT_ICO, x, t + 5.6, z - 0.4, 0.75, 0.85, 0.75, 0.4, b); // 머리
+  g.box(x, t + 6.1, z - 0.5, 1.1, 0.9, 1.0, 0, b); // 익선관
+  g.box(x, t + 6.5, z - 0.9, 1.9, 0.35, 0.2, 0, b);
+  g.box(x - 0.7, t + 2.4, z + 1.2, 1.0, 0.2, 0.75, 0.2, b); // 책
+}
+
+// 이순신 장군 동상: 높은 기단 위에 칼을 짚고 선 갑옷 입상(남향)
+function yiStatue(g: GeoBuilder, p: { x: number; z: number }, y: number): void {
+  const { x, z } = p;
+  const base = plain(PEDESTAL, 0.6);
+  g.box(x, y, z, 7, 1.2, 7, 0, base);
+  g.box(x, y + 1.2, z, 4.6, 9, 4.6, 0, wash(PEDESTAL, y + 1.2, 0.5, 7));
+  g.box(x, y + 10.2, z, 5.2, 0.6, 5.2, 0, base);
+  uplights(g, x, z, 3.2, 3.2, y + 1.2);
+  const t = y + 10.8;
+  const b = wash(BRONZE, t, 0.6, 6);
+  g.box(x, t, z, 1.9, 3.2, 1.3, 0, b); // 갑옷 자락과 다리
+  g.box(x, t + 3.2, z, 1.8, 1.9, 1.1, 0, b); // 몸통
+  g.box(x, t + 4.9, z, 2.6, 0.5, 1.3, 0, b); // 어깨
+  g.place(UNIT_ICO, x, t + 5.75, z, 0.5, 0.6, 0.5, 0.3, b); // 머리
+  g.place(UNIT_CONE8, x, t + 6.1, z, 0.68, 1.1, 0.68, 0, b); // 투구
+  g.box(x, t + 0.4, z + 1.0, 0.16, 3.8, 0.16, 0, b); // 칼
+  g.box(x, t + 3.4, z + 0.9, 0.9, 0.4, 0.5, 0, b); // 칼자루를 쥔 손
+}
+
+function pillar(g: GeoBuilder, p: { x: number; z: number }, y: number): void {
+  g.box(p.x, y, p.z, 0.5, 2.3, 0.5, 0, plain(STEEL, 0.4));
+  const lit = glow(CYAN, 1.1);
+  g.box(p.x, y + 0.5, p.z, 0.54, 1.5, 0.08, 0, lit);
+  g.box(p.x, y + 0.5, p.z, 0.08, 1.5, 0.54, 0, lit);
+  g.box(p.x, y + 2.3, p.z, 0.6, 0.06, 0.6, 0, lit);
+}
+
+export function emitPlaza(g: GeoBuilder, plan: PlazaPlan): void {
+  const { y, core } = plan;
+  const g0 = y - SIDEWALK_H;
+  slab(g, plan.pave, g0, SIDEWALK_H, plain(WALK, 0.85));
+  slab(g, core, g0, SIDEWALK_H + 0.02, plain(GRANITE, 0.7));
+  joints(g, core, y + 0.02);
+  for (const r of plan.planters) {
+    slab(g, r, y, 0.5, plain(PEDESTAL, 0.7));
+    slab(
+      g,
+      { x0: r.x0 + 0.2, x1: r.x1 - 0.2, z0: r.z0 + 0.2, z1: r.z1 - 0.2 },
+      y + 0.5,
+      0.05,
+      plain(SOIL, 0.95),
+    );
+    for (let z = r.z0 + 1.2; z < r.z1 - 0.8; z += 1.6) {
+      g.place(UNIT_ICO, (r.x0 + r.x1) / 2, y + 0.75, z, 0.9, 0.45, 0.8, z, plain(BLOOM, 0.9));
+    }
+  }
+  const c = plan.channel;
+  slab(g, c, y + 0.02, 0.02, plain(WATER, 0.1));
+  slab(
+    g,
+    { x0: c.x0 + 0.6, x1: c.x0 + 0.75, z0: c.z0, z1: c.z1 },
+    y + 0.04,
+    0.01,
+    glow(CYAN, 0.35),
+  ); // 물길 바닥 빛줄
+  for (const j of plan.jets) g.box(j.x, y + 0.02, j.z, 0.35, 0.02, 0.35, 0, glow(CYAN, 0.6));
+  plan.trees.forEach((t, i) =>
+    tree(g, { kind: 'tree', x: t.x, y: g0, z: t.z, rotY: 0, seed: 0x6a3d + i * 7919 }),
+  );
+  sejongStatue(g, plan.sejong, y);
+  yiStatue(g, plan.yi, y);
+  for (const p of plan.pillars) pillar(g, p, y);
+}
+
+export function createGwanghwamunPlaza(
+  L: Pick<Layout, 'landmarks' | 'namedRoads'>,
+  parent: THREE.Group,
+  material: THREE.Material,
+): { dispose(): void } | null {
+  const plan = planPlaza(L);
+  if (!plan) return null;
+  const cx = (plan.core.x0 + plan.core.x1) / 2;
+  const cz = (plan.core.z0 + plan.core.z1) / 2;
+  const g = new GeoBuilder(cx, cz);
+  emitPlaza(g, plan);
+  const geo = g.build();
+  if (!geo) return null;
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = 'gwanghwamun-plaza';
+  mesh.position.set(cx, 0, cz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.updateMatrix();
+  mesh.matrixAutoUpdate = false;
+  parent.add(mesh);
+  return {
+    dispose(): void {
+      mesh.removeFromParent();
+      geo.dispose();
+    },
+  };
+}
