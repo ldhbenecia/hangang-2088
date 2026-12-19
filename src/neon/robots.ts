@@ -1,0 +1,105 @@
+import { mixHex } from '../core/color';
+import { MATERIAL, NEON } from '../core/palette';
+import type { DistrictKind } from '../city/types';
+import type { V3 } from './sidewalks';
+
+export const RobotKind = {
+  delivery: 0, // 바퀴 여섯 상자, 뚜껑 조명 띠
+  cleaner: 1, // 연석을 따라 느리게
+  patrol: 2, // 경광 표시등, 큰 교차로와 역 앞
+  guide: 3, // 역 앞에 서서 천천히 돈다
+  quad: 4, // 사족 보행
+  biped: 5, // 이족 서비스
+  dock: 6, // 바닥 충전 고리
+} as const;
+export type RobotKind = (typeof RobotKind)[keyof typeof RobotKind];
+export const ROBOT_KINDS = 7;
+
+export const RobotMode = { track: 0, cross: 1, stay: 2 } as const;
+export type RobotMode = (typeof RobotMode)[keyof typeof RobotMode];
+
+export interface Robot {
+  kind: RobotKind;
+  mode: RobotMode;
+  a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
+  b: V3;
+  speed: number; // m/s
+  phase: number; // track: 0..1
+  side: number;
+  shift: number;
+  yaw: number; // stay: 바라보는 방향(rotation.y)
+  road: number; // cross: 건너는 도로 id
+  s: number;
+  seed: number; // 0..1
+  shell: number;
+  accent: number;
+}
+
+export const ROBOT_LEN: Record<RobotKind, number> = [0.78, 0.9, 0.7, 0.6, 0.95, 0.45, 1.2]; // m, 진행 방향 길이
+
+// 트랙 위 보행자 하나를 로봇으로 바꿀 확률(이족 5~10%가 사람 무리에 섞인다)
+export interface RobotMix {
+  biped: number;
+  delivery: number;
+  quad: number;
+  cleaner: number; // 연석 쪽 트랙 하나를 청소 로봇 트랙으로 둘 확률
+  patrol: number; // 간선 교차로 모서리에 순찰 로봇을 세울 확률
+}
+
+const NONE: RobotMix = { biped: 0, delivery: 0, quad: 0, cleaner: 0, patrol: 0 };
+const BUSY: RobotMix = { biped: 0.08, delivery: 0.08, quad: 0.03, cleaner: 0.25, patrol: 0.35 };
+const MID: RobotMix = { biped: 0.06, delivery: 0.05, quad: 0.02, cleaner: 0.2, patrol: 0.2 };
+const HOME: RobotMix = { biped: 0.03, delivery: 0.07, quad: 0.04, cleaner: 0.15, patrol: 0.08 };
+const WORK: RobotMix = { biped: 0.1, delivery: 0.06, quad: 0.05, cleaner: 0.3, patrol: 0.5 };
+
+const MIX: Partial<Record<DistrictKind, RobotMix>> = {
+  core: MID,
+  midtown: MID,
+  megacore: BUSY,
+  corridor: BUSY,
+  nightlife: { ...BUSY, delivery: 0.12, biped: 0.09 },
+  sangga: { ...MID, delivery: 0.08 },
+  oldtown: { ...HOME, biped: 0.02 },
+  brick: HOME,
+  apartment: HOME,
+  showroom: MID,
+  campus: MID,
+  industrial: { ...WORK, biped: 0.05, quad: 0.08 },
+  datacenter: WORK,
+  riverside: { ...HOME, quad: 0.02 },
+  hillside: { ...NONE, delivery: 0.04 },
+  palace: NONE, // 궁궐 둘레는 안내 로봇만
+};
+
+export function robotMix(d: DistrictKind): RobotMix {
+  return MIX[d] ?? HOME;
+}
+
+const ACCENT: Partial<Record<DistrictKind, readonly number[]>> = {
+  nightlife: [NEON.neonMagenta.hex, NEON.neonCyan.hex],
+  megacore: [NEON.neonCyan.hex, NEON.neonWhite.hex],
+  corridor: [NEON.neonCyan.hex, NEON.neonMagenta.hex],
+  core: [NEON.neonTeal.hex, NEON.neonWhite.hex],
+  midtown: [NEON.neonWhite.hex, NEON.neonCyan.hex],
+  sangga: [NEON.neonAmber.hex, NEON.neonOrange.hex],
+  oldtown: [NEON.neonAmber.hex, NEON.neonTeal.hex],
+  industrial: [NEON.neonOrange.hex, NEON.neonAmber.hex],
+  datacenter: [NEON.neonCyan.hex, NEON.neonTeal.hex],
+  palace: [NEON.neonAmber.hex],
+};
+
+export function robotAccent(d: DistrictKind, roll: number): number {
+  const list = ACCENT[d] ?? [NEON.neonTeal.hex, NEON.neonCyan.hex];
+  return list[Math.min(list.length - 1, Math.floor(roll * list.length))] as number;
+}
+
+const LIGHT = MATERIAL.dongNumber;
+export const ROBOT_SHELL: Record<RobotKind, number> = [
+  mixHex(LIGHT, MATERIAL.laneWhite, 0.5),
+  mixHex(MATERIAL.laneYellow, LIGHT, 0.35),
+  mixHex(MATERIAL.archSteel, LIGHT, 0.25),
+  LIGHT,
+  mixHex(MATERIAL.concrete, LIGHT, 0.3),
+  mixHex(LIGHT, MATERIAL.archSteel, 0.2),
+  MATERIAL.archSteel,
+];

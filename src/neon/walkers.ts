@@ -2,25 +2,39 @@ import { createRng } from '../core/random';
 import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { districtAt, terrainHeight, type Layout, type Road } from '../city/layout';
+import { SIZE, planStreetProps } from '../buildings/streetProps';
+import { Obstacles, freeSpans, loopLength, type Loop, type V3 } from './sidewalks';
+import {
+  ROBOT_LEN,
+  ROBOT_SHELL,
+  RobotKind,
+  RobotMode,
+  robotAccent,
+  robotMix,
+  type Robot,
+  type RobotMix,
+} from './robots';
 import type { DistrictKind } from '../city/types';
 import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
 import type { CrossingWindow } from './signals';
 
-export const WALK = 0;
+export const WALK = 0; // 인도 트랙을 돈다(sidewalks.ts)
 export const WAIT = 1; // 횡단보도 끝에서 기다리다 그 자리의 차량 빈틈 창(crossing.ts)에만 건넌다
 
 export interface Walker {
   kind: typeof WALK | typeof WAIT;
-  a: readonly [number, number, number];
-  b: readonly [number, number, number];
+  a: V3; // WALK: 트랙 시작
+  b: V3;
   speed: number; // m/s
-  phase: number; // WALK: 왕복 위상 0..1
+  phase: number; // WALK: 트랙 위상 0..1
   delay: number; // WAIT: 몸을 흔드는 위상
   act: number; // 0..1, 시간대 혼잡도보다 작으면 보인다
   color: number;
   umbrella: number;
+  side: number; // WALK: 트랙(sidewalks.ts Loop)
+  shift: number;
   road: number; // WAIT: 건너는 도로 id, WALK는 -1
   s: number; // m, WAIT: 그 도로 a에서 건너는 자리까지
 }
@@ -113,41 +127,152 @@ function crossT(r: Road, o: Road): number | null {
   return t;
 }
 
-export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
+export interface StreetLife {
+  walkers: Walker[];
+  robots: Robot[];
+}
+
+const TRACK_PITCH = 1.3; // m, 트랙(왕복 두 차선) 하나의 폭
+const LANE_GAP = 0.65; // m, 트랙 안 두 차선 사이
+const BODY_HALF = 0.35; // m, 트랙 띠를 막힘 검사할 때 몸 반폭
+const STAND_END = 3.0; // m, 횡단 대기 무리가 서는 범위의 끝(교차로 가장자리에서)
+const ROBOT_CROSS_S = 3.6; // m, 로봇은 사람 대기 무리 바깥 한 칸에서 건넌다
+const TRACK_FROM = 4.3; // m, 트랙은 대기 자리와 정지 로봇 바깥에서 시작한다
+const AGENT_GAP = 0.55; // m, 트랙 위 앞뒤 몸 사이 최소 틈
+const CONVOY_GAP = 0.3; // m
+
+const PED_LEN = 0.45;
+
+const cache = new WeakMap<Layout, StreetLife>();
+
+export function planWalkers(L: Layout): Walker[] {
+  return planStreetLife(L).walkers;
+}
+
+export function planStreetLife(L: Layout): StreetLife {
+  let out = cache.get(L);
+  if (!out) cache.set(L, (out = computeStreetLife(L, 0x9ed)));
+  return out;
+}
+
+function tracksFor(walk: number): { x0: number; shift: number }[] {
+  if (walk < 1.5) return [{ x0: 0.25, shift: Math.max(0.5, walk - 0.5) }];
+  const n = Math.min(3, Math.floor((walk - 1.5) / TRACK_PITCH) + 1);
+  return Array.from({ length: n }, (_, k) => ({ x0: 0.45 + TRACK_PITCH * k, shift: LANE_GAP }));
+}
+
+const SLOPE_ERR = 0.08; // m, 셰이더가 트랙 끝 높이를 선형 보간하므로 언덕길은 짧게 끊는다
+
+function evenSlope(
+  P: (s: number, l: number) => readonly number[],
+  s0: number,
+  s1: number,
+  l: number,
+): [number, number][] {
+  const y0 = P(s0, l)[1] ?? 0;
+  const y1 = P(s1, l)[1] ?? 0;
+  let err = 0;
+  for (const o of [0, LANE_GAP * Math.sign(l)]) {
+    for (let k = 0; k <= 8; k++) {
+      const y = P(s0 + ((s1 - s0) * k) / 8, l + o)[1] ?? 0;
+      err = Math.max(err, Math.abs(y - (y0 + ((y1 - y0) * k) / 8)));
+    }
+  }
+  if (err < SLOPE_ERR) return [[s0, s1]];
+  if (s1 - s0 < 6) return [];
+  const m = (s0 + s1) / 2;
+  return [...evenSlope(P, s0, m - 0.6, l), ...evenSlope(P, m + 0.6, s1, l)];
+}
+
+function computeStreetLife(L: Layout, seed: number): StreetLife {
   const rng = createRng(seed);
+  const bot = createRng(seed ^ 0x5a17);
   const all = L.roads.filter((r) => r.kind !== 'stair');
   const roads = all.filter((r) => r.kind === 'arterial' || r.kind === 'street');
   const grid = new GridHash();
   all.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
-  const clear = (w: Walker): boolean => {
+  const obstacles = new Obstacles(L, all);
+  const clear = (w: Pick<Walker, 'a'>): boolean => {
     const p = { x: w.a[0], z: w.a[2] };
-    const q = w.kind === WAIT ? p : { x: w.b[0], z: w.b[2] };
-    for (const id of grid.query(segmentBounds(p, q, 0.5))) {
+    for (const id of grid.query(segmentBounds(p, p, 0.5))) {
       const r = all[id];
-      if (r && segmentGap(p, q, r.a, r.b) < r.width / 2 + 0.3) return false;
+      if (r && segmentGap(p, p, r.a, r.b) < r.width / 2 + 0.3) return false;
     }
     return true;
   };
-  const out: Walker[] = [];
+  const walkers: Walker[] = [];
+  const robots: Robot[] = [];
+  const robot = (
+    kind: RobotKind,
+    mode: RobotMode,
+    district: DistrictKind,
+    rest: Partial<Robot> & Pick<Robot, 'a'>,
+  ): Robot => {
+    const r: Robot = {
+      kind,
+      mode,
+      b: rest.a,
+      speed: 0,
+      phase: 0,
+      side: 1,
+      shift: 0,
+      yaw: 0,
+      road: -1,
+      s: 0,
+      ...rest,
+      seed: bot.next(),
+      shell: ROBOT_SHELL[kind],
+      accent: robotAccent(district, bot.next()),
+    };
+    robots.push(r);
+    return r;
+  };
   const look = (): Pick<Walker, 'act' | 'color' | 'umbrella'> => ({
     act: rng.next(),
     color: rng.pick(CLOTHES),
     umbrella: rng.pick(UMBRELLAS),
   });
+
+  for (const p of planStreetProps(L)) {
+    if (p.kind !== 'subway' && p.kind !== 'robotPod') continue;
+    const district = districtAt(p.x, p.z);
+    const guide = p.kind === 'subway';
+    if (!bot.chance(guide ? 0.5 : 0.6)) continue;
+    const [w, d] = SIZE[p.kind];
+    const dir = bot.chance(0.5) ? 1 : -1;
+    const r = guide ? 0.45 : 0.7;
+    const off = Math.hypot(w, d) / 2 + 0.15 + r; // Obstacles가 소품을 감싸는 원 바깥
+    const x = p.x + Math.cos(p.yaw) * off * dir;
+    const z = p.z - Math.sin(p.yaw) * off * dir;
+    if (!obstacles.freeAt(x, z, r)) continue;
+    obstacles.add({ x, z, r: r + 0.1 });
+    const a: V3 = [x, p.y, z];
+    if (guide) robot(RobotKind.guide, RobotMode.stay, district, { a, yaw: p.yaw });
+    else {
+      robot(RobotKind.dock, RobotMode.stay, district, { a, yaw: p.yaw });
+      if (bot.chance(0.7)) robot(RobotKind.delivery, RobotMode.stay, district, { a, yaw: p.yaw });
+    }
+  }
+
+  interface Plan {
+    r: Road;
+    len: number;
+    district: DistrictKind;
+    w: number;
+    walk: number;
+    free: [number, number][];
+    P: (s: number, l: number) => [number, number, number];
+  }
+  const plans: Plan[] = [];
   for (const r of roads) {
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 12) continue;
     const district = districtAt((r.a.x + r.b.x) / 2, (r.a.z + r.b.z) / 2);
-    const w = WEIGHT[district] ?? 0.15;
-    const walk = SIDEWALK[district] ?? 2;
     const dx = (r.b.x - r.a.x) / len;
     const dz = (r.b.z - r.a.z) / len;
-    const px = -dz;
-    const pz = dx;
-    const hw = r.width / 2;
     const P = (s: number, l: number): [number, number, number] => {
-      const x = r.a.x + dx * s + px * l;
-      const z = r.a.z + dz * s + pz * l;
+      const x = r.a.x + dx * s - dz * l;
+      const z = r.a.z + dz * s + dx * l;
       return [x, terrainHeight(x, z) + SIDEWALK_H, z];
     };
     const cuts: [number, number][] = [];
@@ -159,33 +284,63 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
       const h = crossingHalf(r, o);
       cuts.push([t * len - h, t * len + h]);
     }
-    cuts.sort((p, q) => p[0] - q[0]);
-    const free: [number, number][] = [];
-    let cur = 0;
-    for (const [a, b] of cuts) {
-      if (a > cur) free.push([cur, a]);
-      cur = Math.max(cur, b);
-    }
-    if (cur < len) free.push([cur, len]);
+    const free = freeSpans(0, len, cuts, 10);
+    const walk = SIDEWALK[district] ?? 2;
+    plans.push({ r, len, district, w: WEIGHT[district] ?? 0.15, walk, free, P });
+    const mix = robotMix(district);
+    if (r.kind !== 'arterial' || walk < 2.5) continue;
     for (const [f0, f1] of free) {
-      const span = f1 - f0;
-      if (span < 10) continue;
+      for (const [edge, dir] of [
+        [f0, 1],
+        [f1, -1],
+      ] as const) {
+        if (edge <= 0.01 || edge >= len - 0.01 || !bot.chance(mix.patrol)) continue;
+        const side = bot.chance(0.5) ? 1 : -1;
+        const a = P(edge + dir * ROBOT_CROSS_S, side * (r.width / 2 + walk - 0.5));
+        if (!obstacles.freeAt(a[0], a[2], 0.45)) continue;
+        obstacles.add({ x: a[0], z: a[2], r: 0.5 });
+        robot(RobotKind.patrol, RobotMode.stay, district, {
+          a,
+          yaw: Math.atan2(dx * dir, dz * dir),
+        });
+      }
+    }
+  }
+
+  for (const { r, len, district, w, walk, free, P } of plans) {
+    const hw = r.width / 2;
+    const mix = robotMix(district);
+    const tracks = tracksFor(walk);
+    for (const [f0, f1] of free) {
       for (const side of [-1, 1]) {
-        const n = Math.floor((span / 12) * w * rng.range(0.6, 1.2));
-        for (let k = 0; k < n; k++) {
-          const lane = side * (hw + Math.min(walk, 4) * rng.range(0.3, 0.75) + 0.2);
-          out.push({
-            kind: WALK,
-            a: P(f0 + 1.5, lane),
-            b: P(f1 - 1.5, lane),
-            speed: rng.range(1.0, 1.6),
-            phase: rng.next(),
-            delay: 0,
-            road: -1,
-            s: 0,
-            ...look(),
-          });
-        }
+        tracks.forEach(({ x0, shift }, k) => {
+          const inner = side * (hw + x0);
+          const l0 = Math.min(side * (hw + x0 - BODY_HALF), side * (hw + x0 + shift + BODY_HALF));
+          const l1 = Math.max(side * (hw + x0 - BODY_HALF), side * (hw + x0 + shift + BODY_HALF));
+          const sA = f0 + TRACK_FROM; // 도로 끝(꺾인 길의 이음매)에서도 띄워 이웃 도로 트랙과 겹치지 않게
+          const sB = f1 - TRACK_FROM;
+          if (sB - sA < 6) return;
+          const cuts = obstacles
+            .blocked(r, sA, sB, l0, l1)
+            .map(([p, q]) => [p - BODY_HALF, q + BODY_HALF] as const); // 몸 길이만큼 앞뒤로도 비운다
+          const spans = freeSpans(sA, sB, cuts, 6);
+          for (const [s0, s1] of spans.flatMap(([p, q]) => evenSlope(P, p, q, inner))) {
+            const loop: Loop = { a: P(s0, inner), b: P(s1, inner), side, shift };
+            const span = s1 - s0;
+            if (k === 0 && tracks.length >= 2 && bot.chance(mix.cleaner)) {
+              const n = span > 40 ? 2 : 1;
+              for (let i = 0; i < n; i++) {
+                robot(RobotKind.cleaner, RobotMode.track, district, {
+                  ...loop,
+                  speed: 0.5,
+                  phase: i / n,
+                });
+              }
+              continue;
+            }
+            fillTrack(loop, span, district, w, mix, tracks.length);
+          }
+        });
       }
       for (const [edge, dir] of [
         [f0, 1],
@@ -194,24 +349,101 @@ export function planWalkers(L: Pick<Layout, 'roads'>, seed = 0x9ed): Walker[] {
         if (edge <= 0.01 || edge >= len - 0.01 || w < 0.45) continue;
         const n = Math.round(rng.range(2, 5) * w);
         for (let k = 0; k < n; k++) {
-          const s = edge + dir * rng.range(1.2, 3.0);
+          const s = edge + dir * rng.range(1.2, STAND_END - 0.4);
           const start = rng.chance(0.5) ? -1 : 1;
-          out.push({
+          const wk: Walker = {
             kind: WAIT,
             a: P(s, start * (hw + rng.range(0.6, 1.6))),
-            b: P(s + rng.range(-0.6, 0.6), -start * (hw + rng.range(0.6, 1.6))),
+            b: P(s + dir * rng.range(-0.4, 0.4), -start * (hw + rng.range(0.6, 1.6))),
             speed: rng.range(1.1, 1.5),
             phase: 0,
             delay: rng.range(0, 6.28),
             road: r.id,
             s,
+            side: 1,
+            shift: 0,
             ...look(),
-          });
+          };
+          if (clear(wk)) walkers.push(wk);
         }
+        if (!bot.chance(Math.min(0.5, (mix.delivery + mix.biped) * 3))) continue;
+        const s = edge + dir * ROBOT_CROSS_S;
+        const start = bot.chance(0.5) ? -1 : 1;
+        const a = P(s, start * (hw + 0.7));
+        if (!clear({ a }) || !clear({ a: P(s, -start * (hw + 0.7)) })) continue;
+        robot(bot.chance(0.7) ? RobotKind.delivery : RobotKind.biped, RobotMode.cross, district, {
+          a,
+          b: P(s, -start * (hw + 0.7)),
+          speed: 1.2,
+          road: r.id,
+          s,
+        });
       }
     }
   }
-  return out.filter(clear); // 골목·T자 끝처럼 구간을 끊지 못한 곳에서 차로에 걸치는 보행자를 뺀다
+  return { walkers, robots };
+
+  function fillTrack(
+    loop: Loop,
+    span: number,
+    district: DistrictKind,
+    w: number,
+    mix: RobotMix,
+    count: number,
+  ): void {
+    const speed = rng.range(1.05, 1.45);
+    const want = Math.round((span / 9) * w * rng.range(0.7, 1.2) * (2 / (count + 1)));
+    const items: { kind: RobotKind | -1; gap: number }[] = [];
+    for (let i = 0; i < want; i++) {
+      const roll = bot.next();
+      if (roll < mix.biped) items.push({ kind: RobotKind.biped, gap: AGENT_GAP });
+      else if (roll < mix.biped + mix.quad) items.push({ kind: RobotKind.quad, gap: AGENT_GAP });
+      else if (roll < mix.biped + mix.quad + mix.delivery) {
+        items.push({ kind: RobotKind.delivery, gap: AGENT_GAP });
+        if (bot.chance(0.35)) {
+          for (let c = bot.int(1, 2); c > 0; c--)
+            items.push({ kind: RobotKind.delivery, gap: CONVOY_GAP }); // 줄지어 가는 배달 로봇
+        }
+      } else items.push({ kind: -1, gap: AGENT_GAP });
+    }
+    const total = loopLength(loop);
+    const size = (k: RobotKind | -1): number => (k < 0 ? PED_LEN : ROBOT_LEN[k as RobotKind]);
+    let used = 0;
+    const fit: typeof items = [];
+    for (const it of items) {
+      const need = size(it.kind) + it.gap;
+      if (used + need > total) break;
+      used += need;
+      fit.push(it);
+    }
+    if (fit.length === 0) return;
+    const slack = total - used;
+    const weights = fit.map((it) => (it.gap === CONVOY_GAP ? 0 : rng.next()));
+    const sum = weights.reduce((p, q) => p + q, 0) || 1;
+    let d = rng.next() * total;
+    for (let i = 0; i < fit.length; i++) {
+      const it = fit[i] as (typeof fit)[number];
+      const prev = i > 0 ? (fit[i - 1] as (typeof fit)[number]) : it;
+      if (i > 0)
+        d +=
+          (size(prev.kind) + size(it.kind)) / 2 + it.gap + (slack * (weights[i] as number)) / sum;
+      const phase = (d / total) % 1;
+      if (it.kind < 0) {
+        walkers.push({
+          kind: WALK,
+          ...loop,
+          speed,
+          phase,
+          delay: 0,
+          road: -1,
+          s: 0,
+          ...look(),
+        });
+      } else {
+        robot(it.kind as RobotKind, RobotMode.track, district, { ...loop, speed, phase });
+      }
+    }
+  }
 }
 
 export const CROSS_MAX_MS = 2.0; // m/s, 빈틈이 짧으면 이 속도까지 서둘러 건넌다
@@ -224,7 +456,11 @@ export interface CrossPlan {
 }
 
 // 주기마다 한 번, 창 안에서만 건너고 다음 주기에 되돌아온다. rnd는 0..1
-export function crossingPlan(w: Walker, win: CrossingWindow, rnd: number): CrossPlan {
+export function crossingPlan(
+  w: Pick<Walker, 'kind' | 'a' | 'b' | 'speed'>,
+  win: CrossingWindow,
+  rnd: number,
+): CrossPlan {
   const none: CrossPlan = { period: 0, t0: 0, start: 0, speed: w.speed };
   if (w.kind !== WAIT) return none;
   const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);
@@ -239,7 +475,7 @@ export function crossingPlan(w: Walker, win: CrossingWindow, rnd: number): Cross
 }
 
 // pedestrians.ts 셰이더의 WAIT 분기와 같은 계산: a에서 b 쪽으로 간 비율 0..1
-export function crossingAt(w: Walker, plan: CrossPlan, t: number): number {
+export function crossingAt(w: Pick<Walker, 'a' | 'b'>, plan: CrossPlan, t: number): number {
   if (plan.period <= 0) return 0;
   const walk = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / plan.speed;
   const x = t - plan.t0;
@@ -251,11 +487,11 @@ export function crossingAt(w: Walker, plan: CrossPlan, t: number): number {
 // 카메라가 칸을 옮길 때만 가까운 순서로 다시 고른다. 프레임마다 돌리지 않는다
 export class WalkerIndex {
   private grid = new GridHash(48);
-  constructor(readonly walkers: readonly Walker[]) {
+  constructor(readonly walkers: readonly Pick<Walker, 'a' | 'b' | 'shift'>[]) {
     walkers.forEach((w, i) => {
       const x = (w.a[0] + w.b[0]) / 2;
       const z = (w.a[2] + w.b[2]) / 2;
-      const r = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / 2;
+      const r = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / 2 + w.shift;
       this.grid.insert(i, { minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r });
     });
   }
