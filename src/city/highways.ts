@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { pointSegmentDistance } from './math';
+import { GridHash } from './spatial';
 import {
   HALF_X,
   HALF_Z,
@@ -223,6 +224,30 @@ let olympicSampleCache: Vec3[] | null = null;
 function olympicSamples(): Vec3[] {
   olympicSampleCache ??= highwaySamples({ points: olympicPoints(), closed: false }, 4);
   return olympicSampleCache;
+}
+
+let olympicGrid: GridHash | null = null;
+
+// 지면 도로가 올림픽대로(지면 고속도로) 차도와 방호벽 위로 지나는지. margin은 지면 도로 반폭(m)
+export function onAtGradeHighway(x: number, z: number, margin: number): boolean {
+  const pts = olympicSamples();
+  if (!olympicGrid) {
+    olympicGrid = new GridHash(32);
+    pts.forEach((p, i) => olympicGrid?.insert(i, { minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z }));
+  }
+  const r = OLYMPIC_WIDTH / 2 + margin;
+  for (const i of olympicGrid.query({
+    minX: x - r - 4,
+    minZ: z - r - 4,
+    maxX: x + r + 4,
+    maxZ: z + r + 4,
+  })) {
+    const a = pts[i] as Vec3;
+    const b = pts[i + 1];
+    if (b ? pointSegmentDistance({ x, z }, a, b) < r : Math.hypot(a.x - x, a.z - z) < r)
+      return true;
+  }
+  return false;
 }
 
 function southRamp(c: Vec2, south: Vec2, half: number, width: number, deckY: number): number {

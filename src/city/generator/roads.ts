@@ -1,5 +1,5 @@
 import { EDGE_ZONE_IDS, ZONES, edgeHalfX, zoneAt, zoneBank } from '../districts';
-import { MAX_DECK_THICKNESS, MIN_ROAD_CLEARANCE, bridgeDeckY } from '../highways';
+import { MAX_DECK_THICKNESS, MIN_ROAD_CLEARANCE, bridgeDeckY, onAtGradeHighway } from '../highways';
 import { toLocal, type Obb } from '../math';
 import { terrainHeight, waterClear } from '../river';
 import type { Bridge, DistrictZone, NamedRoad, Road, RoadKind, Vec2 } from '../types';
@@ -51,7 +51,8 @@ function clipLine(
       edgesOk(p) &&
       !inKeepout(keepout, p.x, p.z, half) &&
       waterClear(p.x, p.z, half) &&
-      !underLowDeck(bridges, p.x, p.z, half);
+      !underLowDeck(bridges, p.x, p.z, half) &&
+      !onAtGradeHighway(p.x, p.z, half);
     if (inside && start === null) start = t;
     if (!inside && start !== null) {
       const end = t - ROAD_STEP;
@@ -93,6 +94,38 @@ export function underLowDeck(
   return false;
 }
 
+const RAMP_RUN = 90; // m, 진입로 끝에서 곧게 이어 가는 도로 길이(buildRoads 끝)
+
+// 진입로 끝(land)에서 꺾여 나가는 도로는 진입로 낮은 끝 밑을 지난다. 곧게 이어 가는 도로 위에서 진입로를 비키는 곳까지 갈림목을 민다
+export function offRamp(br: Bridge, e: Vec2, other: Vec2, width: number): Vec2 {
+  const ends = [
+    [br.landA, br.a],
+    [br.landB, br.b],
+  ] as const;
+  const hit = ends.find(([l]) => Math.hypot(l.x - e.x, l.z - e.z) < 1);
+  if (!hit) return e;
+  const [land, abut] = hit;
+  const ol = Math.hypot(land.x - abut.x, land.z - abut.z);
+  const ox = (land.x - abut.x) / ol;
+  const oz = (land.z - abut.z) / ol;
+  const half = width / 2 + 1;
+  const clear = (j: Vec2): boolean => {
+    const len = Math.hypot(other.x - j.x, other.z - j.z);
+    const n = Math.ceil(len / ROAD_STEP);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      if (underLowDeck([br], j.x + (other.x - j.x) * t, j.z + (other.z - j.z) * t, half))
+        return false;
+    }
+    return true;
+  };
+  for (let k = 0; k <= RAMP_RUN; k += 2) {
+    const j = { x: land.x + ox * k, z: land.z + oz * k };
+    if (clear(j)) return j;
+  }
+  return e;
+}
+
 export function buildRoads(
   seed: number,
   bridges: readonly Bridge[],
@@ -112,7 +145,11 @@ export function buildRoads(
     let start: number | null = null;
     for (let k = 0; k <= n + 1; k++) {
       const p = at(Math.min(1, k / n));
-      const ok = k <= n && waterClear(p.x, p.z, half) && !underLowDeck(others, p.x, p.z, half);
+      const ok =
+        k <= n &&
+        waterClear(p.x, p.z, half) &&
+        !underLowDeck(others, p.x, p.z, half) &&
+        !onAtGradeHighway(p.x, p.z, half);
       if (ok && start === null) start = Math.min(1, k / n);
       if (!ok && start !== null) {
         const end = Math.max(start, (k - 1) / n);
@@ -127,10 +164,14 @@ export function buildRoads(
   };
   for (const nr of named) {
     for (let i = 0; i < nr.points.length - 1; i++) {
-      const a = nr.points[i] as Vec2;
-      const b = nr.points[i + 1] as Vec2;
+      let a = nr.points[i] as Vec2;
+      let b = nr.points[i + 1] as Vec2;
       const own = (br: Bridge): boolean =>
         [a, b].some((e) => [br.landA, br.landB].some((l) => Math.hypot(l.x - e.x, l.z - e.z) < 1));
+      for (const br of bridges.filter(own)) {
+        a = offRamp(br, a, b, nr.width);
+        b = offRamp(br, b, a, nr.width);
+      }
       clipped(a, b, nr.width, own);
     }
   }
@@ -185,7 +226,7 @@ export function buildRoads(
       const dx = land.x - abut.x;
       const dz = land.z - abut.z;
       const len = Math.hypot(dx, dz);
-      const end = { x: land.x + (dx / len) * 90, z: land.z + (dz / len) * 90 };
+      const end = { x: land.x + (dx / len) * RAMP_RUN, z: land.z + (dz / len) * RAMP_RUN };
       clipped(land, end, br.width, (o) => o === br);
     }
   }

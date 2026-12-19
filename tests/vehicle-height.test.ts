@@ -7,7 +7,7 @@ import { auditVehicleHeights, vehiclePaths, type HeightDefect } from './vehicleH
 
 // 남은 표본 수(2 m 간격, 차로마다). 줄이면 같이 내리고 늘리지 않는다
 const ALLOWED: Record<string, Record<HeightDefect, number>> = {
-  ground: { buried: 1844, floating: 71 }, // 진입로·교대 밑 지상 도로, 지도 가장자리, taper 조각, 차도로 넘어온 보도 슬래브(paveRect)에 바깥 차로 모서리가 닿는 곳
+  ground: { buried: 1588, floating: 54 }, // 지도 가장자리, taper 조각, 차도로 넘어온 보도 슬래브(paveRect)에 바깥 차로 모서리가 닿는 곳, 비탈에서 겹치는 다른 도로 면
   bridge: { buried: 169, floating: 0 }, // 동호대교와 성수대교의 남단 진입로가 평면에서 겹친다(레이아웃)
   highway: { buried: 0, floating: 50 }, // 내부순환로 진입로가 본선에 붙는 곳에서 차 모서리가 본선 위로 30~50 cm 뜬다
 };
@@ -28,6 +28,13 @@ describe('vehicles drive on the drawn surface', () => {
     for (const [kind, lim] of Object.entries(ALLOWED))
       for (const d of ['buried', 'floating'] as const)
         expect(n[kind]?.[d] ?? 0, `${kind} ${d} ${JSON.stringify(n)}`).toBeLessThanOrEqual(lim[d]);
+  });
+
+  it('keeps ground cars clear of ramp feet and the at-grade expressway', () => {
+    const hits = audit.defects.filter(
+      (d) => kindOf.get(d.path) === 'ground' && d.kind === 'buried' && d.surface === 'infra',
+    );
+    expect(hits.map((d) => `${d.path} (${d.x.toFixed(0)}, ${d.z.toFixed(0)})`)).toEqual([]);
   });
 
   it('counts ground cars under a deck apart from defects', () => {

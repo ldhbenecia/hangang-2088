@@ -1,4 +1,5 @@
 import { zoneAt, zoneBank } from '../districts';
+import { onAtGradeHighway } from '../highways';
 import type { Obb } from '../math';
 import { waterClear } from '../river';
 import { GridHash, segmentBounds, type Bounds } from '../spatial';
@@ -7,7 +8,16 @@ import { buildableGround, hasGrid, inKeepout } from './ground';
 import { underLowDeck } from './roads';
 
 export type EndKind =
-  'joined' | 'bridge' | 'edge' | 'water' | 'park' | 'hill' | 'keepout' | 'deck' | 'dead';
+  | 'joined'
+  | 'bridge'
+  | 'edge'
+  | 'water'
+  | 'park'
+  | 'hill'
+  | 'keepout'
+  | 'deck'
+  | 'highway' // 올림픽대로(지면 고속도로) 앞에서 끝남
+  | 'dead';
 
 const REACH = 40; // m, 끊긴 끝을 이웃 도로까지 늘리는 최대 길이
 const TRIM = 70; // m, 이웃이 없으면 마지막 교차점까지 잘라 내는 최대 토막
@@ -45,6 +55,7 @@ function blockedAt(r: Road, x: number, z: number, ctx: EndContext): EndKind | nu
   if (!buildableGround(zone, x, z)) return 'hill';
   if (inKeepout(ctx.keepout, x, z, half)) return 'keepout';
   if (underLowDeck(ctx.bridges, x, z, half)) return 'deck';
+  if (onAtGradeHighway(x, z, half)) return 'highway';
   return null;
 }
 
