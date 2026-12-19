@@ -505,6 +505,68 @@ function travelZones(
     .sort((a, b) => a.x0 - b.x0);
 }
 
+const WAVE_N = 3; // 물결을 맞출 때 가정하는 무리 크기
+
+// 구간 [s, s + T]가 창 [w, w + gl] 밖으로 나간 길이(주기 위)
+function overflow(s: number, T: number, w: number, gl: number): number {
+  const d = mod(s - w, CYCLE_S);
+  return Math.min(Math.max(0, d + T - gl), CYCLE_S - d + Math.max(0, T - (CYCLE_S - d) - gl));
+}
+
+// 한 길의 교차로 오프셋: 두 방향 무리가 모두 초록에 지나가게 맞은편 물결의 시차(c2)를 고르고, 아직 정하지 않은 교차로는 두 무리 사이 가운데에 초록을 둔다
+function waveOffsets(
+  zs: readonly Zone[],
+  L: number,
+  V: number,
+  junctions: readonly Junction[],
+  timed: Set<number>,
+): void {
+  const seen = new Set<number>();
+  const list = zs.filter((z) => !seen.has(z.j) && seen.add(z.j));
+  if (!list.length) return;
+  const back = (WAVE_N - 1) * (LEN_MAX + STAND_GAP_M);
+  const lag = (WAVE_N - 1) * HEADWAY_S + LANE_LAG_S;
+  const pass = (z: Zone): number => (z.s1 - z.s0 + back) / V + lag;
+  const win = (z: Zone): [g0: number, gl: number] => {
+    const [g0, g1] = (junctions[z.j] as Junction).green[z.c] as readonly [number, number];
+    return [g0, g1 - g0 + ALL_RED_S - EXIT_MARGIN_S];
+  };
+  const fixed = list.some((z) => timed.has(z.j));
+  const step = fixed ? 2 : 1;
+  let best = { c1: 0, c2: 0, cost: Infinity };
+  for (let c1 = 0; c1 < (fixed ? CYCLE_S : 1); c1 += step)
+    for (let c2 = 0; c2 < CYCLE_S; c2 += step) {
+      let cost = 0;
+      for (const z of list) {
+        const T = pass(z);
+        const a = z.s0 / V + c1;
+        const b = (L - z.s1) / V + c2;
+        const [g0, gl] = win(z);
+        if (timed.has(z.j)) {
+          const w = (junctions[z.j] as Junction).offset + g0;
+          cost += overflow(a, T, w, gl) + overflow(b, T, w, gl);
+        } else cost += Math.max(0, cover(a, b, T)[1] - gl);
+      }
+      if (cost < best.cost - 1e-9) best = { c1, c2, cost };
+    }
+  for (const z of list) {
+    if (timed.has(z.j)) continue;
+    timed.add(z.j);
+    const T = pass(z);
+    const [g0, gl] = win(z);
+    const [start, len] = cover(z.s0 / V + best.c1, (L - z.s1) / V + best.c2, T);
+    const J = junctions[z.j] as Junction;
+    J.offset = mod(start - Math.max(1, (gl - len) / 2) - g0, CYCLE_S);
+  }
+}
+
+// 길이 T인 두 구간을 덮는 가장 짧은 호: 시작과 길이
+function cover(a: number, b: number, T: number): [start: number, len: number] {
+  const fromA = Math.max(T, mod(b - a, CYCLE_S) + T);
+  const fromB = Math.max(T, mod(a - b, CYCLE_S) + T);
+  return fromA <= fromB ? [a, fromA] : [b, fromB];
+}
+
 export interface Row {
   path: number;
   dir: 1 | -1;
@@ -605,14 +667,9 @@ function* planSteps(
   );
   const timed = new Set<number>();
   for (const pi of order) {
+    yield;
     const r = roadOfPath.get(pi) as Road;
-    const V = speedOf(pi);
-    for (const z of zones.get(r.id) ?? []) {
-      if (timed.has(z.j)) continue;
-      timed.add(z.j);
-      const J = junctions[z.j] as Junction;
-      J.offset = mod(z.s0 / V - (J.green[z.c] as readonly [number, number])[0] - 1, CYCLE_S); // 차가 많은 길부터 초록 물결
-    }
+    waveOffsets(zones.get(r.id) ?? [], (paths[pi] as Path).length, speedOf(pi), junctions, timed); // 차가 많은 길부터 초록 물결
   }
   const texels: number[] = [];
   const rows: Row[] = [];
