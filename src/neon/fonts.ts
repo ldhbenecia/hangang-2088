@@ -69,6 +69,7 @@ export function cellFonts(c: { kind: string; text: string }): { text: FontRole; 
 
 export const STATION_FONT: FontRole = 'gothic';
 export const SKY_COLUMN_FONT: FontRole = 'title';
+export const DRONE_FONT: FontRole = 'title'; // drones.ts 대형 글자
 export const SKY_BAND_FONT: FontRole = 'tech';
 
 const FONT_DIR = 'assets/fonts/'; // 문서 기준 상대 경로라 BASE_PATH 배포에서도 맞다
