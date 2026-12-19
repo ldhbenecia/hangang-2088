@@ -33,7 +33,15 @@ export interface AptGround {
   x: number; // 칸 격자 원점(구역 격자 기준)
   z: number;
   rotY: number;
-  rects: { u0: number; v0: number; u1: number; v1: number; path: boolean; hi: boolean }[]; // 로컬 m
+  rects: {
+    u0: number; // 로컬 m
+    v0: number;
+    u1: number;
+    v1: number;
+    path: boolean;
+    hi: boolean;
+    near: boolean; // 가까운 층(길 띠, 계단진 가장자리)
+  }[];
   trees: Spot[]; // 로컬 m
   beds: { u: number; v: number; along: boolean; hi: boolean }[];
   plays: Spot[];
@@ -57,6 +65,8 @@ const LAWN = 1;
 const PATH = 2;
 const LAWN_HI = 3; // 동 보도 슬래브 윗면
 const PATH_HI = 4;
+const EDGE_PATH = 5; // 먼 잔디 묶음 위의 길 칸
+const EDGE_PATH_HI = 6;
 const PAD_EDGE = 1.5; // m, 슬래브 가장자리 연석 띠는 남긴다
 const WALK = 6; // m, 동 둘레 보도
 
@@ -481,21 +491,62 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const keep =
       trees.length > cap ? trees.filter((_, n) => hash(n, 5, zs) < cap / trees.length) : trees;
     const rects: AptGround['rects'] = [];
+    // 먼 층 잔디는 2×2 칸이 모두 같은 높이인 묶음만 4 m 격자로 합치고, 계단진 가장자리 칸은 가까운 층에 그린다
+    const cu = nu >> 1;
+    const cv = nv >> 1;
+    const coarse = new Uint8Array(cu * cv);
+    const rest = mask.slice();
+    for (let k = 0; k < cv; k++)
+      for (let i = 0; i < cu; i++) {
+        const q = [
+          mask[2 * k * nu + 2 * i],
+          mask[2 * k * nu + 2 * i + 1],
+          mask[(2 * k + 1) * nu + 2 * i],
+          mask[(2 * k + 1) * nu + 2 * i + 1],
+        ];
+        const lvl = q.every((m) => m === LAWN || m === PATH)
+          ? LAWN
+          : q.every((m) => m === LAWN_HI || m === PATH_HI)
+            ? LAWN_HI
+            : NONE;
+        if (lvl === NONE) continue;
+        coarse[k * cu + i] = lvl;
+        for (const c of [
+          2 * k * nu + 2 * i,
+          2 * k * nu + 2 * i + 1,
+          (2 * k + 1) * nu + 2 * i,
+          (2 * k + 1) * nu + 2 * i + 1,
+        ])
+          if (rest[c] === LAWN || rest[c] === LAWN_HI) rest[c] = NONE;
+          else rest[c] = rest[c] === PATH ? EDGE_PATH : EDGE_PATH_HI; // 잔디는 덮였고 길 띠만 남는다
+      }
+    const push = (
+      r: { i0: number; k0: number; i1: number; k1: number },
+      size: number,
+      path: boolean,
+      hi: boolean,
+      near: boolean,
+    ): void => {
+      rects.push({
+        u0: u0 + r.i0 * size,
+        v0: v0 + r.k0 * size,
+        u1: u0 + r.i1 * size,
+        v1: v0 + r.k1 * size,
+        path,
+        hi,
+        near,
+      });
+    };
+    for (const hi of [false, true])
+      for (const r of greedy(coarse, cu, cv, [hi ? LAWN_HI : LAWN]))
+        push(r, 2 * C, false, hi, false);
     for (const [vals, path, hi] of [
-      [[LAWN, PATH], false, false], // 잔디는 길 밑까지 크게 깔고 길은 위에 띠로 얹는다
-      [[PATH], true, false],
+      [[LAWN, PATH], false, false], // 가장자리 잔디(길 밑까지)
       [[LAWN_HI, PATH_HI], false, true],
-      [[PATH_HI], true, true],
+      [[PATH, EDGE_PATH], true, false],
+      [[PATH_HI, EDGE_PATH_HI], true, true],
     ] as const)
-      for (const r of greedy(mask, nu, nv, vals))
-        rects.push({
-          u0: u0 + r.i0 * C,
-          v0: v0 + r.k0 * C,
-          u1: u0 + r.i1 * C,
-          v1: v0 + r.k1 * C,
-          path,
-          hi,
-        });
+      for (const r of greedy(rest, nu, nv, vals)) push(r, C, path, hi, true);
     out.push({ zoneId: zone.id, x: ox, z: oz, rotY, rects, trees: keep, beds, plays, gates, seed });
   }
   return out;
@@ -592,7 +643,7 @@ export function groundPieces(G: AptGround): GroundPiece[] {
       x: p.x,
       z: p.z,
       draw: (g, mode) => {
-        if (mode !== (r.path ? 'near' : 'far')) return; // 길 띠는 가까이서만(먼 삼각형 절약)
+        if (mode !== (r.near ? 'near' : 'far')) return;
         const S = frame(G, g, mode, G.seed);
         S.layer = mode;
         flat(
