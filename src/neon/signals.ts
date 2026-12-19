@@ -1,7 +1,7 @@
 import { crossingHalf } from '../buildings/roads';
 import type { Road } from '../city/types';
 import { createRng } from '../core/random';
-import { groundDensity, laneSlots, type Path, type Vehicle } from './lanes';
+import { groundDensity, laneSlots, WIDE_ROAD_M, type Path, type Vehicle } from './lanes';
 import { SCHED_W } from './glsl';
 import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
 
@@ -585,7 +585,7 @@ export interface TrafficPlan {
 const SHALLOW_SIN = 0.45;
 const ZONE_MAX_M = 150;
 
-// 비스듬히 만나는 두 길은 차도와 횡단보도 사이가 길어 한 신호 단계에 지나갈 수 없다: 좁은(같으면 짧은) 길의 차를 뺀다. 상대 차도 안에서 끝나는 T자 길도 뺀다
+// 비스듬히 만나는 두 길은 차도와 횡단보도 사이가 길어 한 신호 단계에 지나갈 수 없다: 구역이 길거나 대로가 끼면 좁은(같으면 짧은) 길의 차를 뺀다. 상대 차도 안에서 끝나는 T자 길도 뺀다
 function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
   for (const { r, o, hr, ho, sin, tee } of findMeets(roads.filter((q) => pathOf.has(q.id)))) {
     if (!pathOf.has(r.id) || !pathOf.has(o.id)) continue;
@@ -593,7 +593,8 @@ function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
       pathOf.delete(tee.id); // 차가 상대 차도 안에 비스듬히 줄을 선다. 신호로 묶으면 이웃 교차로가 합쳐져 초록이 모자란다
       continue;
     }
-    if (sin >= SHALLOW_SIN && Math.max(hr, ho) <= ZONE_MAX_M / 2) continue;
+    const narrow = Math.max(r.width, o.width) < WIDE_ROAD_M; // 좁은 길끼리는 비스듬해도 구역이 짧으면 신호로 묶는다. 대로는 단계가 늘어 이웃 대로의 초록을 깎는다
+    if ((sin >= SHALLOW_SIN || narrow) && Math.max(hr, ho) <= ZONE_MAX_M / 2) continue;
     const loser = r.width !== o.width ? (r.width < o.width ? r : o) : lenOf(r) < lenOf(o) ? r : o;
     pathOf.delete(loser.id);
   }
