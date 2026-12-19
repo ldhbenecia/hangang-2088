@@ -2,22 +2,25 @@ import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { FONT_FILES, FONT_ROLES, cellFonts, shopFont } from '../src/neon/fonts';
-import { fontText } from '../scripts/fontText';
+import { fontText, layoutText } from '../scripts/fontText';
 import { woff2Chars, woff2Names } from './woff2Cmap';
 
 const DIR = 'public/assets/fonts/';
 
 describe('sign fonts', () => {
-  const text = fontText(LAYOUT);
+  const text = fontText();
 
-  it.each(FONT_ROLES)(
-    '%s subset has every glyph its signs draw (else run npm run fonts)',
-    (role) => {
-      const have = woff2Chars(readFileSync(DIR + FONT_FILES[role].file));
-      const missing = Array.from(text[role]).filter((ch) => !have.has(ch.codePointAt(0) ?? 0));
-      expect(missing.join('')).toBe('');
-    },
-  );
+  it.each(FONT_ROLES)('%s subset has every glyph of its pool (else run npm run fonts)', (role) => {
+    const have = woff2Chars(readFileSync(DIR + FONT_FILES[role].file));
+    const missing = Array.from(text[role]).filter((ch) => !have.has(ch.codePointAt(0) ?? 0));
+    expect(missing.join('')).toBe('');
+  });
+
+  it.each(FONT_ROLES)('%s: what the current layout draws comes from the name pools', (role) => {
+    const pool = new Set(Array.from(text[role]));
+    const outside = Array.from(layoutText(LAYOUT)[role]).filter((ch) => !pool.has(ch));
+    expect(outside.join('')).toBe(''); // 새 이름 출처가 생겼으면 scripts/fontText.ts의 풀에 넣는다
+  });
 
   it.each(FONT_ROLES)(
     '%s subset keeps its copyright and OFL notice (OFL 1.1 condition 2)',
