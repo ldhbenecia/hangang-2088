@@ -140,10 +140,12 @@ export function buildFlatSigns(
         // 낮에는 빛나는 판 대신 인쇄된 판: 어두운 바탕은 간판 색의 밝은 판, 빛나던 글자는 진한 같은 색 글자
         float day = smoothstep(0.04, 0.25, max(uSkyFill.r, max(uSkyFill.g, uSkyFill.b)));
         if (day > 0.0) {
-          float ink = smoothstep(0.06, 0.3, lum);
+          float ink = smoothstep(0.05, 0.25, max(col.r, max(col.g, col.b))); // 휘도로 재면 빨강·파랑 글자가 흰 판에서 사라진다
           bool white = fract(vAnim.y * 7.0) < 0.5; // 반은 흰 판에 색 글자, 반은 색 판에 검은 글자
           vec3 paper = white ? vec3(0.78) : mix(vHue.rgb, vec3(1.0), 0.25) * 0.75;
-          vec3 inkC = white ? vHue.rgb * 0.45 : vec3(0.015);
+          float hueMax = max(vHue.r, max(vHue.g, vHue.b));
+          float pale = min(vHue.r, min(vHue.g, vHue.b)) / max(hueMax, 0.001); // 흰빛·연한 색 글자는 흰 판에서 검게
+          vec3 inkC = white ? mix(vHue.rgb * 0.3 / max(hueMax, 0.3), vec3(0.015), pale) : vec3(0.015);
           vec3 printed = mix(paper, inkC, ink) * uSkyFill * DAY_LIGHT;
           lit = mix(lit, printed + col * boost * uGain * on * 0.3, day);
         }
