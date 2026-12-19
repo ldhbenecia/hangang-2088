@@ -397,7 +397,7 @@ export function bodyMaterial(
         float flash = step(0.5, fract(uTime * 1.2 + iExtra.y * 0.37));
         vFlash = aLite > ${(LITE.patrolRed - 0.5).toFixed(1)} && aLite < ${(LITE.patrolRed + 0.5).toFixed(1)} ? flash
           : aLite > ${(LITE.patrolBlue - 0.5).toFixed(1)} && aLite < ${(LITE.patrolBlue + 0.5).toFixed(1)} ? 1.0 - flash
-          : aLite > ${(LITE.beacon - 0.5).toFixed(1)} && aLite < ${(LITE.beacon + 0.5).toFixed(1)} ? 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 5.0 + iExtra.y), 4.0)
+          : aLite > ${(LITE.beacon - 0.5).toFixed(1)} && aLite < ${(LITE.beacon + 0.5).toFixed(1)} ? 0.35 + 0.65 * pow(max(0.5 + 0.5 * sin(uTime * 5.0 + iExtra.y), 0.0), 4.0)
           : 1.0;
         if (uLod.x > 0.5) {
           float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
