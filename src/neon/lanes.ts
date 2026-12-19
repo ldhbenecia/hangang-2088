@@ -8,7 +8,10 @@ import {
   type Vec3,
 } from '../city/layout';
 import { bridgeLanes } from '../infra/bridges';
+import { BANK_PACK } from './glsl';
 import { smoothstep } from '../city/math';
+import { GridHash, segmentBounds } from '../city/spatial';
+import { stripStations } from '../buildings/roads';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
 
@@ -25,6 +28,8 @@ export interface Path {
   lanes?: number; // 지상 대로의 한 방향 차로 수(폭 WIDE_ROAD_M 이상)
   hidden?: number; // m, 열린 경로 끝 뒤에 차가 보이지 않게 달리는 길이(짧은 길의 횡단 빈틈, crossing.ts)
   laneOffs?: readonly number[]; // m, 대교 상판 차선(진행 방향 오른쪽 +), 두 방향이 거울상
+  bank?: readonly number[]; // m/m, points마다 a → b 오른쪽으로 오르는 노면 가로 기울기
+  width?: number; // m, 지상 도로 폭
 }
 
 export interface Vehicle {
@@ -39,6 +44,10 @@ export interface Vehicle {
 }
 
 export const LANE_W = 3.3;
+export const CAR_HALF_W = 1.25; // m, 가장 넓은 차(버스) 반폭
+export const CURB_GAP = 0.25; // m, 차 옆과 연석 사이
+const CAR_HALF_LEN = 2.7; // m, 버스를 뺀 차의 반길이
+const TWO_LANE_HALF = LANE_W * 1.5 + CAR_HALF_W + CURB_GAP; // 한 방향 두 차로가 들어가는 반폭
 export const WIDE_ROAD_M = 30; // 테헤란로, 세종대로, 강남대로 같은 대로
 export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
 const WIDE_DENSITY = 10; // 대/km/차로
@@ -78,39 +87,131 @@ export function endFade(u: number, path: Pick<Path, 'closed' | 'fade' | 'length'
 export const ROAD_SAMPLE_M = 3;
 const ROAD_FLAT_TOL = 0.005;
 
-export function groundPaths(
-  roads: readonly Road[],
-  roadY: (x: number, z: number, road: Road) => number,
-): Path[] {
+const OVERLAP_STEP = 1.5; // m, 교차로에서 다른 도로 메시와 비교하는 가로 간격
+
+type RoadY = (x: number, z: number, road: Road) => number;
+
+// buildRoads의 strip과 같은 면: stripStations의 정점, 가로는 두 가장자리 사이 직선
+interface MeshProfile {
+  s: number[];
+  yl: number[];
+  yr: number[];
+}
+
+function meshProfile(r: Road, roadY: RoadY): MeshProfile {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const ux = (r.b.x - r.a.x) / len;
+  const uz = (r.b.z - r.a.z) / len;
+  const hw = r.width / 2;
+  const y = (s: number, l: number): number =>
+    roadY(r.a.x + ux * s - uz * l, r.a.z + uz * s + ux * l, r);
+  const st = stripStations(r, 0, len, -hw, hw);
+  return { s: st, yl: st.map((s) => y(s, -hw)), yr: st.map((s) => y(s, hw)) };
+}
+
+function profileAt(p: MeshProfile, s: number): [yl: number, yr: number] {
+  let i = 0;
+  while (i < p.s.length - 2 && (p.s[i + 1] as number) < s) i++;
+  const s0 = p.s[i] as number;
+  const s1 = p.s[i + 1] ?? s0;
+  const t = s1 > s0 ? Math.min(1, Math.max(0, (s - s0) / (s1 - s0))) : 0;
+  const yl0 = p.yl[i] as number;
+  const yr0 = p.yr[i] as number;
+  return [yl0 + ((p.yl[i + 1] ?? yl0) - yl0) * t, yr0 + ((p.yr[i + 1] ?? yr0) - yr0) * t];
+}
+
+export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
   const out: Path[] = [];
+  const drawn = roads.filter(
+    (r) => r.kind !== 'stair' && Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) >= 0.5,
+  );
+  const grid = new GridHash();
+  drawn.forEach((r, i) => grid.insert(i, segmentBounds(r.a, r.b, r.width / 2)));
+  const profiles = new Map<Road, MeshProfile>();
+  const profile = (r: Road): MeshProfile => {
+    let p = profiles.get(r);
+    if (!p) profiles.set(r, (p = meshProfile(r, roadY)));
+    return p;
+  };
+  const meshY = (o: Road, x: number, z: number): number | null => {
+    const len = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z);
+    const ux = (o.b.x - o.a.x) / len;
+    const uz = (o.b.z - o.a.z) / len;
+    const s = (x - o.a.x) * ux + (z - o.a.z) * uz;
+    const l = -(x - o.a.x) * uz + (z - o.a.z) * ux;
+    const hw = o.width / 2;
+    if (s < 0 || s > len || Math.abs(l) > hw) return null;
+    const [yl, yr] = profileAt(profile(o), s);
+    return yl + ((yr - yl) * (l + hw)) / (2 * hw);
+  };
   for (const r of roads) {
     if (r.kind !== 'arterial' && r.kind !== 'street') continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 40) continue;
-    // 경사가 꺾이는 곳마다 표본을 둬 차가 노면을 따름
     const n = Math.max(1, Math.ceil(len / ROAD_SAMPLE_M));
-    const pts: Vec3[] = [];
+    const hw = r.width / 2;
+    const ux = (r.b.x - r.a.x) / len;
+    const uz = (r.b.z - r.a.z) / len;
+    const own = profile(r);
+    const base: number[] = [];
+    const bank: number[] = [];
+    const lifts: number[] = [];
+    const e = Math.max(0, hw - CURB_GAP);
+    const k = Math.max(1, Math.ceil((2 * e) / OVERLAP_STEP));
     for (let i = 0; i <= n; i++) {
-      const x = r.a.x + ((r.b.x - r.a.x) * i) / n;
-      const z = r.a.z + ((r.b.z - r.a.z) * i) / n;
-      pts.push({ x, y: roadY(x, z, r), z });
+      const s = (len * i) / n;
+      const x = r.a.x + ux * s;
+      const z = r.a.z + uz * s;
+      const [yl, yr] = profileAt(own, s);
+      const b = hw > 0 ? (yr - yl) / (2 * hw) : 0;
+      const y = (yr + yl) / 2;
+      let lift = 0; // 교차로에서는 더 높은 다른 도로 메시가 보이는 면이라 차를 그만큼 올린다
+      const others = grid
+        .query({ minX: x - e, maxX: x + e, minZ: z - e, maxZ: z + e })
+        .map((q) => drawn[q] as Road)
+        .filter((o) => o !== r);
+      for (let j = 0; j <= k && others.length > 0; j++) {
+        const l = -e + (2 * e * j) / k;
+        for (const o of others) {
+          const h = meshY(o, x - uz * l, z + ux * l);
+          if (h !== null) lift = Math.max(lift, h - (y + b * l));
+        }
+      }
+      base.push(y);
+      bank.push(b);
+      lifts.push(lift);
     }
+    const reach = Math.ceil(CAR_HALF_LEN / (len / n)); // 차 앞뒤가 먼저 교차로에 들어간다
+    const pts: Vec3[] = base.map((y, i) => {
+      let lift = 0;
+      for (let j = Math.max(0, i - reach); j <= Math.min(n, i + reach); j++)
+        lift = Math.max(lift, lifts[j] as number);
+      const s = (len * i) / n;
+      return { x: r.a.x + ux * s, y: y + lift, z: r.a.z + uz * s };
+    });
     const first = pts[0];
     const last = pts[n];
     if (!first || !last) continue;
     const y0 = first.y;
     const y1 = last.y;
+    const b0 = bank[0] as number;
+    const b1 = bank[n] as number;
     const straight = pts.every(
-      (p, i) => Math.abs(p.y - (y0 + ((y1 - y0) * i) / n)) < ROAD_FLAT_TOL,
+      (p, i) =>
+        Math.abs(p.y - (y0 + ((y1 - y0) * i) / n)) < ROAD_FLAT_TOL &&
+        Math.abs((bank[i] as number) - (b0 + ((b1 - b0) * i) / n)) * hw < ROAD_FLAT_TOL,
     );
+    const flat = bank.every((b) => b === 0);
     out.push({
       id: `road-${r.id}`,
       points: straight ? [first, last] : pts,
+      ...(flat ? {} : { bank: straight ? [b0, b1] : bank }),
       length: len,
       closed: false,
       kind: 'ground',
       fade: 10,
       arterial: r.kind === 'arterial',
+      width: r.width,
       ...(r.width >= WIDE_ROAD_M
         ? { lanes: Math.min(5, Math.max(2, Math.floor((r.width / 2 - 2) / LANE_W))) }
         : {}),
@@ -258,8 +359,11 @@ export function laneSlots(
   if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
   if (p.kind === 'ground' && p.lanes)
     return both(Array.from({ length: p.lanes }, (_, i) => LANE_W * (i + 0.5)));
-  if (p.kind === 'ground')
-    return both(p.length > 300 ? [LANE_W * 0.5, LANE_W * 1.5] : [LANE_W * 0.5]);
+  if (p.kind === 'ground') {
+    const hw = (p.width ?? 2 * TWO_LANE_HALF) / 2;
+    if (p.length > 300 && hw >= TWO_LANE_HALF) return both([LANE_W * 0.5, LANE_W * 1.5]);
+    return both([Math.max(LANE_W * 0.5, hw / 2)]); // 한 차로는 반폭 가운데: 연석과 맞은편 차 사이를 고르게
+  }
   if (p.kind === 'bridge') return both([...(p.laneOffs ?? [LANE_W * 0.5, LANE_W * 1.5])]);
   const h = hw.get(p.id);
   if (!h) return both([LANE_W * 0.5]);
@@ -353,16 +457,27 @@ export function vehicleStreams(
   return out;
 }
 
+// w = 점 수 + 0.5 + 가로 기울기: 셰이더는 floor로 점 수를, 나머지로 기울기를 읽는다
+export const packW = (n: number, bank: number): number =>
+  n + 0.5 + Math.max(-1, Math.min(1, bank)) * BANK_PACK; // m/m, ±1에서 자른다
+
 export function packPaths(paths: readonly Path[], width: number): Float32Array {
   const data = new Float32Array(width * paths.length * 4);
   paths.forEach((p, row) => {
     const pts = p.points.length > width ? resample(p.points, width).points : p.points;
+    const bankAt = (i: number): number => {
+      const b = p.bank;
+      if (!b || b.length < 2) return 0;
+      const f = (i / Math.max(pts.length - 1, 1)) * (b.length - 1); // 지상 경로는 등간격이라 점 번호 비율이 곧 거리 비율
+      const k = Math.min(Math.floor(f), b.length - 2);
+      return (b[k] as number) + ((b[k + 1] as number) - (b[k] as number)) * (f - k);
+    };
     pts.forEach((v, i) => {
       const o = (row * width + i) * 4;
       data[o] = v.x;
       data[o + 1] = v.y;
       data[o + 2] = v.z;
-      data[o + 3] = pts.length;
+      data[o + 3] = packW(pts.length, bankAt(i));
     });
   });
   return data;

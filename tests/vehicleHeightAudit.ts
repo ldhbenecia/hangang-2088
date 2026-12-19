@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { roadSurfaceY, type Vec3 } from '../src/city/layout';
+import { roadHeight } from '../src/buildings/roads';
+import type { Vec3 } from '../src/city/layout';
 import type { Layout } from '../src/city/types';
 import { hwPath, visiblePoints } from '../src/infra/highwayPath';
 import {
@@ -8,9 +9,10 @@ import {
   groundPaths,
   highwayPath,
   laneSlots,
-  resample,
+  packPaths,
   type Path,
 } from '../src/neon/lanes';
+import { BANK_PACK } from '../src/neon/glsl';
 import { PATH_TEX_WIDTH } from '../src/neon/traffic';
 import type { SurfaceGrid, SurfaceKind } from './surfaceAudit';
 
@@ -18,7 +20,7 @@ const CURVE_SAMPLES = 400; // neonCore.ts와 같은 수
 
 // neonCore.ts가 차에 주는 경로(비행·철도 제외) 그대로
 export function vehiclePaths(L: Layout): Path[] {
-  const out = groundPaths(L.roads, roadSurfaceY);
+  const out = groundPaths(L.roads, (x, z, r) => roadHeight(r, x, z));
   out.push(...bridgePaths(L.bridges));
   for (const hw of L.highways) {
     const pts = visiblePoints(hwPath(hw));
@@ -73,14 +75,36 @@ export function checkPoint(
   return { kind: over ? 'under' : 'ok', gap: 0 };
 }
 
-const at = (pts: readonly Vec3[], u: number): Vec3 => {
+type Pt = Vec3 & { bank: number };
+
+// 셰이더가 읽는 그대로: 경로 텍스처 한 줄을 풀어 점과 가로 기울기를 얻는다
+function texturePoints(p: Path): Pt[] {
+  const d = packPaths([p], PATH_TEX_WIDTH);
+  const n = Math.floor(d[3] as number);
+  return Array.from({ length: n }, (_, i) => {
+    const w = d[i * 4 + 3] as number;
+    return {
+      x: d[i * 4] as number,
+      y: d[i * 4 + 1] as number,
+      z: d[i * 4 + 2] as number,
+      bank: (w - Math.floor(w) - 0.5) / BANK_PACK,
+    };
+  });
+}
+
+const at = (pts: readonly Pt[], u: number): Pt => {
   const n = pts.length;
   const f = Math.min(Math.max(u, 0), 1) * (n - 1);
   const i = Math.min(Math.floor(f), n - 2);
-  const a = pts[i] as Vec3;
-  const b = pts[i + 1] as Vec3;
+  const a = pts[i] as Pt;
+  const b = pts[i + 1] ?? a;
   const t = f - i;
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    z: a.z + (b.z - a.z) * t,
+    bank: a.bank + (b.bank - a.bank) * t,
+  };
 };
 
 export interface AuditOptions {
@@ -104,8 +128,7 @@ export function auditVehicleHeights(
   let samples = 0;
   let under = 0;
   for (const p of paths) {
-    const pts =
-      p.points.length > PATH_TEX_WIDTH ? resample(p.points, PATH_TEX_WIDTH).points : p.points;
+    const pts = texturePoints(p);
     const du = 1 / Math.max(pts.length - 1, 1);
     const n = Math.max(2, Math.ceil(p.length / step));
     for (const slot of laneSlots(p, hw)) {
@@ -126,6 +149,8 @@ export function auditVehicleHeights(
         const rx = -fz / rl;
         const rz = fx / rl;
         const c = at(pts, uu);
+        const ry = c.bank * slot.dir; // 셰이더의 R.y
+        const cy = c.y + ry * slot.lane;
         const cx = c.x + rx * slot.lane;
         const cz = c.z + rz * slot.lane;
         let worst: HeightSample | null = null;
@@ -138,7 +163,7 @@ export function auditVehicleHeights(
           [-hl, -hwd],
         ] as const) {
           const x = cx + fx * lx + rx * lz;
-          const y = c.y + fy * lx;
+          const y = cy + fy * lx + ry * lz;
           const z = cz + fz * lx + rz * lz;
           const r = checkPoint(s, x, y, z);
           if (r.kind === 'under') isUnder = true;
