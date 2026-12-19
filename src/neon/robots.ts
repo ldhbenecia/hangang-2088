@@ -47,7 +47,7 @@ export interface RobotMix {
 }
 
 const NONE: RobotMix = { biped: 0, delivery: 0, quad: 0, cleaner: 0, patrol: 0 };
-const BUSY: RobotMix = { biped: 0.08, delivery: 0.08, quad: 0.03, cleaner: 0.25, patrol: 0.35 };
+const BUSY: RobotMix = { biped: 0.09, delivery: 0.08, quad: 0.03, cleaner: 0.25, patrol: 0.35 };
 const MID: RobotMix = { biped: 0.06, delivery: 0.05, quad: 0.02, cleaner: 0.2, patrol: 0.2 };
 const HOME: RobotMix = { biped: 0.03, delivery: 0.07, quad: 0.04, cleaner: 0.15, patrol: 0.08 };
 const WORK: RobotMix = { biped: 0.1, delivery: 0.06, quad: 0.05, cleaner: 0.3, patrol: 0.5 };
