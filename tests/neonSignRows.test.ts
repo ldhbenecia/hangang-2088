@@ -38,7 +38,9 @@ describe('commercial sign rows', () => {
   });
 
   it('leave part of each row dark so the wall does not burn white', () => {
-    const rows = P.flats.filter((s) => s.dim !== undefined);
+    const rows = P.flats.filter(
+      (s) => s.dim !== undefined && (s.kind === 'band' || s.kind === 'blade'),
+    );
     expect(rows.length).toBeGreaterThan(500);
     const off = rows.filter((s) => s.dim === 0).length / rows.length;
     const half = rows.filter((s) => s.dim! > 0 && s.dim! < 1).length / rows.length;
@@ -49,7 +51,7 @@ describe('commercial sign rows', () => {
 
   it('keep rows out of residential and office districts', () => {
     for (const s of P.flats) {
-      if (s.dim === undefined) continue;
+      if (s.dim === undefined || (s.kind !== 'band' && s.kind !== 'blade')) continue;
       const b = LAYOUT.buildings[s.building]!;
       expect(['hongdae', 'jongno', 'gangnam']).toContain(b.zoneId);
     }
