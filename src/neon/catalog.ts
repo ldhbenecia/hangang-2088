@@ -53,6 +53,8 @@ export interface Catalog {
 }
 
 const PAD = 2;
+const BAND_PX = [640, 80] as const; // 눈높이 상가 간판이 가까이서 뭉개지지 않게(512×64에서 키움)
+const BLADE_PX = [80, 400] as const;
 export const ATLAS_WIDTH = 4 * (512 + 2 * PAD); // 512 px 띠·크라운 셀이 한 줄에 넷(2048이면 셋이라 높이가 7488 px까지 늘었다)
 export const VCHAR_PX = 96;
 
@@ -109,8 +111,8 @@ function specs(
       pooled,
     });
   SHOPS.forEach((s) => {
-    if (s.kind === 'band') add('band', s.name, s.sub, s.color, 512, 64);
-    if (s.kind === 'blade') add('blade', s.name, s.sub, s.color, 64, 320);
+    if (s.kind === 'band') add('band', s.name, s.sub, s.color, BAND_PX[0], BAND_PX[1]);
+    if (s.kind === 'blade') add('blade', s.name, s.sub, s.color, BLADE_PX[0], BLADE_PX[1]);
     if (s.kind === 'vtext') {
       const g = verticalGlyphs(s.name.split(' ')[0] ?? s.name);
       out.push({
@@ -125,8 +127,8 @@ function specs(
       });
     }
   });
-  GENERIC_BANDS.forEach((b, i) => add('band', b.name, b.sub, color(i), 512, 64));
-  GENERIC_BLADES.forEach((t, i) => add('blade', t, '', color(i + 3), 64, 320));
+  GENERIC_BANDS.forEach((b, i) => add('band', b.name, b.sub, color(i), BAND_PX[0], BAND_PX[1]));
+  GENERIC_BLADES.forEach((t, i) => add('blade', t, '', color(i + 3), BLADE_PX[0], BLADE_PX[1]));
   GENERIC_VTEXT.forEach((t, i) => {
     const g = verticalGlyphs(t);
     out.push({
