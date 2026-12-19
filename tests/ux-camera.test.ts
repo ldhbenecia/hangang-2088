@@ -39,7 +39,9 @@ import {
 import {
   CINEMATIC_ORDER,
   cinematicKeys,
+  DISTRICT_BLOCK_LIMIT,
   districtViews,
+  viewBlocked,
   landmarkViews,
   DEFAULT_PRESET,
   camPose,
@@ -275,6 +277,14 @@ describe('district views', () => {
     '%s looks at a point inside its own zone',
     (id, v) => {
       expect(zoneAt(v.target.x, v.target.z).id).toBe(id);
+    },
+  );
+
+  // ?district=namsan이 타워 벽 앞에서, gwanak과 apt-ichon이 이웃 구역 원통탑 옆에서 시작하던 것
+  it.each(views.map((v) => [v.id, v] as const))(
+    '%s is not hidden behind a nearby building',
+    (id, v) => {
+      expect(viewBlocked(LAYOUT, v, { zoneId: id })).toBeLessThanOrEqual(DISTRICT_BLOCK_LIMIT);
     },
   );
 
