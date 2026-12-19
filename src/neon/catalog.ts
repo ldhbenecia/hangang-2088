@@ -7,6 +7,7 @@ import {
   campusKey,
   CORP_EN,
   SCREEN_LINES,
+  INFO_LINES,
   GENERIC_BANDS,
   GENERIC_BLADES,
   GENERIC_COLORS,
@@ -147,6 +148,7 @@ function specs(
   TENT_COPY.forEach((t) => add('tent', t, '', 'neonOrange', 256, 64));
   PAINT_COPY.forEach((t) => add('paint', t, '', 'neonWhite', 512, 96));
   SCREEN_LINES.forEach((t, i) => add('line', t, '', i % 2 ? 'neonCyan' : 'neonOrange', 512, 64));
+  INFO_LINES.forEach((t) => add('info', t, '', 'neonWhite', 512, 64));
   CORPS.forEach((c, i) =>
     add('logo', CORP_EN[c].name, CORP_EN[c].tag, i % 2 ? 'neonCyan' : 'neonOrange', 256, 256),
   );
@@ -192,6 +194,7 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     panel: [],
     ring: [],
     line: [],
+    info: [],
     ad: [],
     tent: [],
     logo: [],
