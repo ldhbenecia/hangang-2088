@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { NEON } from '../core/palette';
 import { createRng } from '../core/random';
 import type { Layout } from '../city/layout';
-import { FONT } from './atlas';
 import {
   DRONE_COUNT,
   DRONE_FORMATIONS,
@@ -11,6 +10,7 @@ import {
   scatterCloud,
   swarmAnchor,
 } from './droneSwarm';
+import { DRONE_FONT, fontStack } from './fonts';
 import { setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
 import type { NeonUniforms } from './glsl';
@@ -38,7 +38,7 @@ function rasterize(kind: string): { data: Uint8ClampedArray; w: number; h: numbe
     g.arc(w / 2, MASK_H / 2, MASK_H * 0.2, 0, Math.PI * 2);
     g.stroke();
   } else {
-    g.font = `500 ${MASK_H * 0.85}px ${FONT}`;
+    g.font = `500 ${MASK_H * 0.85}px ${fontStack(DRONE_FONT)}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(kind, w / 2, MASK_H / 2, w * 0.96);
