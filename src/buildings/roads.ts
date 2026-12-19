@@ -438,8 +438,18 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
   return g;
 }
 
-export function buildSidewalks(L: Layout): THREE.BufferGeometry {
-  const B = new FlatBuilder();
+export type PaveRect = { x0: number; x1: number; z0: number; z1: number };
+
+const PAVE_GAP = 0.05; // m, 보도 판과 차도 가장자리 사이
+
+// 보도 판이 깔리는 블록과 그 판(블록 좌표). buildSidewalks와 보행자가 같은 판을 쓴다
+export function pavedBlocks(
+  L: Pick<Layout, 'blocks' | 'buildings' | 'roads'>,
+): { block: Block; rect: PaveRect }[] {
+  const roads = L.roads.filter((r) => r.kind !== 'alley' && r.kind !== 'stair');
+  const grid = new GridHash();
+  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2)));
+  const out: { block: Block; rect: PaveRect }[] = [];
   for (const block of L.blocks) {
     // 궁궐 마당은 palace.ts가 포장하므로 보도 슬래브로 덮으면 안 됨
     if (
@@ -450,27 +460,107 @@ export function buildSidewalks(L: Layout): THREE.BufferGeometry {
       continue;
     const walk = SIDEWALK[block.district];
     if (walk === undefined) continue;
-    if (block.open) {
-      slab(B, block, { x0: -block.w / 2, x1: block.w / 2, z0: -block.d / 2, z1: block.d / 2 }); // 빈터는 통째로 포장하고 plazas.ts가 위를 채운다
-      continue;
+    let rect: PaveRect | null;
+    if (block.open)
+      rect = { x0: -block.w / 2, x1: block.w / 2, z0: -block.d / 2, z1: block.d / 2 }; // 빈터는 통째로 포장하고 plazas.ts가 위를 채운다
+    else {
+      if (block.buildingIds.length === 0) continue;
+      rect = paveRect(
+        block,
+        block.buildingIds.map((id) => L.buildings[id]).filter((b): b is BuildingSpec => !!b),
+        walk,
+      );
     }
-    if (block.buildingIds.length === 0) continue;
-    const rect = paveRect(
-      block,
-      block.buildingIds.map((id) => L.buildings[id]).filter((b): b is BuildingSpec => !!b),
-      walk,
-    );
     if (!rect) continue;
-    slab(B, block, rect);
+    const e = Math.hypot(Math.max(-rect.x0, rect.x1), Math.max(-rect.z0, rect.z1));
+    const near = grid
+      .query({ minX: block.x - e, minZ: block.z - e, maxX: block.x + e, maxZ: block.z + e })
+      .map((id) => roads[id] as Road);
+    rect = clipToRoads(block, rect, near);
+    if (rect) out.push({ block, rect });
   }
+  return out;
+}
+
+export function buildSidewalks(L: Layout): THREE.BufferGeometry {
+  const B = new FlatBuilder();
+  for (const { block, rect } of pavedBlocks(L)) slab(B, block, rect);
   return B.build();
+}
+
+// 블록 좌표의 사각형과 도로 차도(폭 + PAVE_GAP)가 겹치는지(분리축 검사)
+function hitsRoad(
+  block: Pick<Block, 'x' | 'z' | 'rotY'>,
+  r: PaveRect,
+  road: Pick<Road, 'a' | 'b' | 'width'>,
+): boolean {
+  const a = toLocal(road.a.x - block.x, road.a.z - block.z, block.rotY);
+  const b = toLocal(road.b.x - block.x, road.b.z - block.z, block.rotY);
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  if (len < 1e-6) return false;
+  const ux = (b.x - a.x) / len;
+  const uz = (b.z - a.z) / len;
+  const cx = (a.x + b.x) / 2;
+  const cz = (a.z + b.z) / 2;
+  const hl = len / 2;
+  const hw = road.width / 2 + PAVE_GAP;
+  const rx = (r.x0 + r.x1) / 2;
+  const rz = (r.z0 + r.z1) / 2;
+  const ex = (r.x1 - r.x0) / 2;
+  const ez = (r.z1 - r.z0) / 2;
+  const axes: [number, number, number, number][] = [
+    [1, 0, ex, hl * Math.abs(ux) + hw * Math.abs(uz)],
+    [0, 1, ez, hl * Math.abs(uz) + hw * Math.abs(ux)],
+    [ux, uz, ex * Math.abs(ux) + ez * Math.abs(uz), hl],
+    [-uz, ux, ex * Math.abs(uz) + ez * Math.abs(ux), hw],
+  ];
+  for (const [nx, nz, pr, pq] of axes)
+    if (Math.abs((cx - rx) * nx + (cz - rz) * nz) >= pr + pq - 1e-9) return false;
+  return true;
+}
+
+const CLIP_ITER = 24;
+
+// 보도 판이 차도를 덮으면 겹치는 도로마다 변 하나를 가장 적게 줄여 비킨다. 블록 밖으로 나온 링과 블록을 가로지르지 않는 도로만 해당
+export function clipToRoads(
+  block: Pick<Block, 'x' | 'z' | 'rotY'>,
+  rect: PaveRect,
+  roads: readonly Pick<Road, 'a' | 'b' | 'width'>[],
+): PaveRect | null {
+  let r = { ...rect };
+  for (const road of roads) {
+    if (!hitsRoad(block, r, road)) continue;
+    let best: PaveRect | null = null;
+    let bestLoss = Infinity;
+    for (const side of ['x0', 'x1', 'z0', 'z1'] as const) {
+      const span = side[0] === 'x' ? r.x1 - r.x0 : r.z1 - r.z0;
+      const dir = side[1] === '0' ? 1 : -1;
+      const at = (d: number): PaveRect => ({ ...r, [side]: r[side] + dir * d });
+      if (hitsRoad(block, at(span - 1), road)) continue;
+      let lo = 0;
+      let hi = span - 1;
+      for (let i = 0; i < CLIP_ITER; i++) {
+        const mid = (lo + hi) / 2;
+        if (hitsRoad(block, at(mid), road)) lo = mid;
+        else hi = mid;
+      }
+      const loss = hi * (side[0] === 'x' ? r.z1 - r.z0 : r.x1 - r.x0);
+      if (loss < bestLoss) {
+        bestLoss = loss;
+        best = at(hi);
+      }
+    }
+    if (!best) return null;
+    r = best;
+  }
+  return r.x1 - r.x0 > 1 && r.z1 - r.z0 > 1 ? r : null;
 }
 
 export function paveRect(
   block: Pick<Block, 'x' | 'z' | 'w' | 'd' | 'rotY'>,
   buildings: readonly Pick<BuildingSpec, 'x' | 'z' | 'w' | 'd' | 'rotY'>[],
   walk: number,
-): { x0: number; x1: number; z0: number; z1: number } | null {
+): PaveRect | null {
   if (buildings.length === 0) return null;
   let x0 = -block.w / 2;
   let x1 = block.w / 2;
@@ -500,11 +590,7 @@ export function paveRect(
   return r.x1 - r.x0 > 1 && r.z1 - r.z0 > 1 ? r : null;
 }
 
-function slab(
-  B: FlatBuilder,
-  block: Block,
-  r: { x0: number; x1: number; z0: number; z1: number },
-): void {
+function slab(B: FlatBuilder, block: Block, r: PaveRect): void {
   const c = Math.cos(block.rotY);
   const s = Math.sin(block.rotY);
   const wx = (lx: number, lz: number): number => block.x + c * lx + s * lz;

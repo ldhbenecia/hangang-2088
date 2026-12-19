@@ -1,7 +1,6 @@
 import { buildingsInAabb, districtAt, toLocal, type Layout, type Road } from '../city/layout';
-import type { Block, BuildingSpec } from '../city/types';
-import { SIDEWALK } from '../city/constants';
-import { paveRect } from '../buildings/roads';
+import type { Block } from '../city/types';
+import { pavedBlocks, type PaveRect } from '../buildings/roads';
 import { footprintObb, obbCorners } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { SIZE, planStreetProps } from '../buildings/streetProps';
@@ -309,24 +308,13 @@ export class LoopSet {
 
 const UNPAVED: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace']); // buildSidewalks가 보도 판을 깔지 않는 구역
 
-// buildings/roads.ts buildSidewalks와 같은 판: 블록마다 paveRect(빈터는 통째로)
+// buildings/roads.ts buildSidewalks와 같은 판(pavedBlocks)
 export class Pavement {
-  private rects: { b: Block; r: { x0: number; x1: number; z0: number; z1: number } }[] = [];
+  private rects: { b: Block; r: PaveRect }[] = [];
   private grid = new GridHash(64);
 
-  constructor(L: Pick<Layout, 'blocks' | 'buildings'>) {
-    for (const b of L.blocks) {
-      if (UNPAVED.has(b.district)) continue;
-      const walk = SIDEWALK[b.district];
-      if (walk === undefined) continue;
-      const r = b.open
-        ? { x0: -b.w / 2, x1: b.w / 2, z0: -b.d / 2, z1: b.d / 2 }
-        : paveRect(
-            b,
-            b.buildingIds.map((i) => L.buildings[i]).filter((s): s is BuildingSpec => !!s),
-            walk,
-          );
-      if (!r) continue;
+  constructor(L: Pick<Layout, 'blocks' | 'buildings' | 'roads'>) {
+    for (const { block: b, rect: r } of pavedBlocks(L)) {
       const e = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1));
       this.grid.insert(this.rects.length, {
         minX: b.x - e,
