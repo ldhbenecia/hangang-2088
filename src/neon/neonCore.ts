@@ -330,6 +330,16 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposables.push(peds);
     });
   });
+  let siteRobots: THREE.Mesh | null = null;
+  if (env.quality !== 'ci')
+    void import('./robotsSite').then(({ buildSiteRobots }) => {
+      if (disposed) return;
+      const built = buildSiteRobots(shared, L);
+      siteRobots = built.mesh;
+      group.add(siteRobots);
+      disposables.push(built);
+      applyVisibility();
+    });
   let ribbons: THREE.Mesh | null = null;
   void import('./skyRibbons').then(({ buildSkyRibbons }) => {
     if (disposed) return;
@@ -391,6 +401,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     decals.visible = view.reflections && !lowFx;
     holos.visible = view.holograms;
     fountains.visible = view.fountains && !lowFx;
+    if (siteRobots) siteRobots.visible = !lowFx; // 외벽·공사장 로봇은 low에서 끈다
   };
   const applyQuality = (q: Quality): void => {
     tier = userTier(q);
