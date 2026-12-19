@@ -13,6 +13,7 @@ import {
   type Layout,
 } from '../city/layout';
 import { planStreetProps } from '../buildings/streetProps';
+import { MAX_DECK_THICKNESS as DECK_THICKNESS } from '../city/highways';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES } from './robotMesh';
 
@@ -320,6 +321,219 @@ function site(G: SiteGeometry, spec: BuildingSpec, phase: number): void {
   }
 }
 
+const GIANT_MIN_H = 60; // m, 이보다 높은 골조에만 대형 조립 로봇
+const GIANT_BOOM = 15; // m
+
+// 높은 골조의 대형 조립 로봇: 코어보다 높은 기둥과 그 둘레를 천천히 도는 붐, 늘어뜨린 집게
+function giant(G: SiteGeometry, spec: BuildingSpec, phase: number): void {
+  const t = spec.tiers[0];
+  const y = skeletonSlabY(spec);
+  if (!t || y === null || spec.h < GIANT_MIN_H) return;
+  const c = Math.cos(spec.rotY);
+  const s = Math.sin(spec.rotY);
+  const lx = -0.3 * t.w;
+  const o: [number, number, number] = [t.x + c * lx, y, t.z - s * lx];
+  const f: Frame = { o, ax: [c, -s], az: [s, c] };
+  const H = t.y1 - y + 3; // 코어 꼭대기보다 3 m 위, 타워 크레인 평형추보다 아래
+  const still = { move: Move.still, range: 0, speed: 0, phase: 0 } as const;
+  G.emit(
+    piece((B) => {
+      B.prism(6, 1.8, 1.4, 0, 1.2, 0, 0);
+      B.prism(4, 0.9, 0.75, 1.2, H, 0, 0);
+    }),
+    f,
+    { ...still, color: SITE },
+  );
+  G.emit(
+    piece((B) => {
+      for (let k = 1; k * 8 < H; k++) B.prism(4, 0.93, 0.93, k * 8, k * 8 + 0.35, 0);
+    }),
+    f,
+    { ...still, color: SITE, glow: NEON.neonAmber.hex, glowGain: 0.9 },
+  );
+  const swing = { move: Move.swing, range: 1.1, speed: 0.018, phase, pivot: o } as const;
+  G.emit(
+    piece((B) => {
+      B.box(-1.4, 1.4, H, H + 2.2, -1.4, 1.4, 0);
+      B.box(-GIANT_BOOM, -1.2, H + 0.7, H + 1.7, -0.55, 0.55, 0);
+      B.box(1.2, 4, H + 0.3, H + 2, -1, 1, 0);
+    }),
+    f,
+    { ...swing, color: SITE },
+  );
+  const tipX = -GIANT_BOOM + 1;
+  const drop = 7;
+  G.emit(
+    piece((B) => {
+      B.box(tipX - 0.08, tipX + 0.08, H + 0.7 - drop, H + 0.7, -0.08, 0.08, 0, SIDES);
+      B.box(tipX - 1, tipX + 1, H - drop - 0.8, H - drop + 0.7, -1, 1, 0);
+      for (const sz of [-1, 1])
+        B.box(
+          tipX - 0.2,
+          tipX + 0.2,
+          H - drop - 2.4,
+          H - drop - 0.8,
+          sz * 0.8 - 0.15,
+          sz * 0.8 + 0.15,
+          0,
+          SIDES,
+        );
+    }),
+    f,
+    { ...swing, color: DARK },
+  );
+  G.emit(
+    piece((B) => {
+      B.box(-1.42, 1.42, H + 1.4, H + 1.7, -1.42, 1.42, 0, SIDES);
+      B.box(-GIANT_BOOM, -1.4, H + 1.71, H + 1.71, -0.25, 0.25, 0, ['py']);
+      B.box(-GIANT_BOOM, -1.4, H + 0.69, H + 0.69, -0.25, 0.25, 0, ['ny']);
+    }),
+    f,
+    { ...swing, color: SITE, glow: NEON.neonCyan.hex, glowGain: 1.4 },
+  );
+  G.emit(
+    piece((B) =>
+      B.box(tipX - 0.9, tipX + 0.9, H - drop - 0.81, H - drop - 0.81, -0.9, 0.9, 0, ['ny']),
+    ),
+    f,
+    { ...swing, color: DARK, glow: MATERIAL.streetLightCore, glowGain: 1.6 }, // 집게 아래 작업등
+  );
+  G.emit(
+    piece((B) => {
+      B.box(-0.25, 0.25, H + 2.2, H + 2.7, -0.25, 0.25, 0);
+      B.box(-GIANT_BOOM - 0.3, -GIANT_BOOM + 0.3, H + 1.7, H + 2.2, -0.3, 0.3, 0);
+    }),
+    f,
+    { ...swing, color: DARK, glow: MATERIAL.taillight, glowGain: 2.2, blink: true }, // 항공 장애등
+  );
+}
+
+interface Deck {
+  mid: readonly [number, number];
+  u: readonly [number, number];
+  v: readonly [number, number]; // infra bridgeFrame과 같은 틀: v = (-u.z, u.x)
+  spanHalf: number;
+}
+
+function deckFrame(b: Layout['bridges'][number]): Deck {
+  const dx = b.b.x - b.a.x;
+  const dz = b.b.z - b.a.z;
+  const span = Math.hypot(dx, dz) || 1;
+  return {
+    mid: [(b.a.x + b.b.x) / 2, (b.a.z + b.b.z) / 2],
+    u: [dx / span, dz / span],
+    v: [-dz / span, dx / span],
+    spanHalf: span / 2,
+  };
+}
+
+const deckPoint = (f: Deck, s: number, l: number, y: number): [number, number, number] => [
+  f.mid[0] + f.u[0] * s + f.v[0] * l,
+  y,
+  f.mid[1] + f.u[1] * s + f.v[1] * l,
+];
+
+const CRAWL_KINDS: ReadonlySet<string> = new Set([
+  'arch',
+  'tiedArch',
+  'deckArch',
+  'truss',
+  'girder',
+]);
+
+// 교량 정비 로봇: 상판 가장자리를 붙잡고 바깥에 매달려 다리를 따라 오간다
+function crawler(G: SiteGeometry, L: Layout, rng: ReturnType<typeof createRng>): void {
+  for (const b of L.bridges) {
+    if (!CRAWL_KINDS.has(b.kind)) continue;
+    const f = deckFrame(b);
+    for (const side of [-1, 1] as const) {
+      if (!rng.chance(0.75)) continue;
+      const s0 = rng.range(-0.3, 0.3) * f.spanHalf;
+      const o = deckPoint(f, s0, side * (b.width / 2), b.deckY);
+      const out: [number, number] = [f.v[0] * side, f.v[1] * side];
+      const frame: Frame = { o, ax: out, az: [-out[1], out[0]] };
+      const range = Math.min(30, f.spanHalf * 0.25);
+      const ax = frame.az;
+      const move = {
+        move: Move.slide,
+        range,
+        speed: 1.2 / (4 * range),
+        phase: rng.next(),
+        axis: [0, 0, ax[0], ax[1]] as const,
+      } as const;
+      const top = -DECK_THICKNESS - 0.25;
+      G.emit(
+        piece((B) => {
+          B.box(0.7, 2.9, top - 2.2, top, -1.8, 1.8, 0);
+          B.box(-0.2, 0.75, top - 0.5, top, -1.2, 1.2, 0);
+          B.box(0.8, 2.8, top - 2.6, top - 2.2, -1.6, 1.6, 0, ['px', 'nx', 'pz', 'nz', 'ny']);
+        }),
+        frame,
+        { ...move, color: SHELL },
+      );
+      G.emit(
+        piece((B) => B.box(2.91, 2.91, top - 1.3, top - 0.9, -1.7, 1.7, 0, ['px'])),
+        frame,
+        { ...move, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 1.6 },
+      );
+      G.emit(
+        piece((B) => B.box(0.9, 2.7, top - 2.61, top - 2.61, -1.4, 1.4, 0, ['ny'])),
+        frame,
+        { ...move, color: DARK, glow: MATERIAL.streetLightCore, glowGain: 1.3 },
+      );
+      G.emit(
+        piece((B) => B.box(2.4, 2.8, top, top + 0.3, -0.2, 0.2, 0)),
+        frame,
+        { ...move, color: DARK, glow: NEON.neonAmber.hex, glowGain: 2, blink: true },
+      );
+    }
+  }
+}
+
+// 서강대교 아치(가운데 경간 하나): 아치 꼭대기 아래 행어 케이블을 오르내리는 점검 로봇
+function hangerBots(G: SiteGeometry, L: Layout, rng: ReturnType<typeof createRng>): void {
+  for (const b of L.bridges) {
+    if (b.kind !== 'tiedArch' || b.structureH < 30) continue;
+    const f = deckFrame(b);
+    for (const side of [-1, 1] as const) {
+      const l = side * (b.width / 2 + 1);
+      const o = deckPoint(f, 0, l + side * 0.45, b.deckY + 0.5);
+      const out: [number, number] = [f.v[0] * side, f.v[1] * side];
+      const frame: Frame = { o, ax: [out[1], -out[0]], az: out };
+      const range = b.structureH - 6;
+      const climb = {
+        move: Move.climb,
+        range,
+        speed: CLIMB_SPEED / (2 * range + 30),
+        phase: rng.next(),
+      } as const;
+      G.emit(
+        piece((B) => B.box(-0.06, 0.06, 0, b.structureH - 2.1, -0.51, -0.39, 0, SIDES)),
+        frame,
+        { move: Move.still, range: 0, speed: 0, phase: 0, color: DARK },
+      );
+      G.emit(
+        piece((B) => {
+          B.box(-0.7, 0.7, 0, 1.5, -0.25, 0.55, 0);
+          B.box(-0.75, 0.75, 0.2, 0.5, -0.45, -0.25, 0, SIDES);
+        }),
+        frame,
+        { ...climb, color: SHELL },
+      );
+      G.emit(
+        piece((B) => B.box(-0.6, 0.6, 0.95, 1.15, 0.551, 0.551, 0, ['pz'])),
+        frame,
+        { ...climb, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 2 },
+      );
+      G.emit(
+        piece((B) => B.box(-0.15, 0.15, 1.5, 1.75, 0, 0.3, 0)),
+        frame,
+        { ...climb, color: DARK, glow: MATERIAL.taillight, glowGain: 2.2, blink: true },
+      );
+    }
+  }
+}
+
 export interface Flight {
   home: readonly [number, number, number]; // 이착륙장 위(헬리패드 상판)
   to: readonly [number, number, number];
@@ -558,7 +772,13 @@ export function siteGeometry(L: Layout): SiteGeometry {
   const G = new SiteGeometry();
   for (const c of planClimbers(L)) climber(G, c);
   const rng = createRng(0x5173);
-  for (const b of L.buildings) if (b.archetype === 'skeleton') site(G, b, rng.next());
+  for (const b of L.buildings) {
+    if (b.archetype !== 'skeleton') continue;
+    site(G, b, rng.next());
+    giant(G, b, rng.next());
+  }
+  crawler(G, L, rng);
+  hangerBots(G, L, rng);
   for (const f of [...planDeliveries(L), ...planTaxis(L)]) flight(G, f);
   return G;
 }

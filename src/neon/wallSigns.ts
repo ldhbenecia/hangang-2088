@@ -1,6 +1,11 @@
 import type { Rng } from '../core/random';
 import type { NeonName } from '../core/palette';
-import type { BuildingFace, BuildingSpec } from '../city/layout';
+import {
+  buildingContaining,
+  surfaceHeight,
+  type BuildingFace,
+  type BuildingSpec,
+} from '../city/layout';
 import {
   FACADE,
   OPPOSITE,
@@ -514,4 +519,97 @@ export function placeDirectory(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, 
     { cell, color: cellColor(c, cell, 'neonWhite'), anim: Anim.none, zone, seed },
     DIRECTORY_FOOT,
   );
+}
+
+// 2~4층 유리창 시트 글자. 밤에는 안쪽 불빛에 비쳐 흐리게 보인다
+export const SHEET_DIM = 0.3;
+const MENU_DIM = 0.5;
+export function placeSheets(
+  c: Ctx,
+  b: BuildingSpec,
+  rng: Rng,
+  zone: number,
+  fi: number,
+  p: number,
+): void {
+  const f = c.faces[b.id]?.[fi];
+  const pool = c.cat.byKind.sheet;
+  if (!f || !usable(f) || pool.length === 0) return;
+  const span = f.width - 2 * EDGE_IN;
+  if (span < 3) return;
+  const top = Math.min(4, b.floors);
+  for (let floor = 2; floor <= top; floor++) {
+    if (!rng.chance(0.4 * p)) continue;
+    const w = Math.min(span, rng.range(2.2, 3.4));
+    const h = Math.min(0.95, b.floorH * 0.3);
+    const y0 = b.baseY + b.groundFloorH + (floor - 2) * b.floorH + b.floorH * 0.48;
+    const u0 = rng.range(-span / 2, span / 2 - w);
+    const cell = rng.pick(pool);
+    const seed = rng.int(0, 1e6);
+    tryWallSign(c, b, fi, 'panel', { u0, u1: u0 + w, y0, y1: y0 + h }, 0.03, 0.02, {
+      cell,
+      color: cellColor(c, cell, 'neonWhite'),
+      anim: Anim.none,
+      zone,
+      seed,
+      dim: SHEET_DIM,
+    });
+  }
+}
+
+export const MENU_W = 0.7;
+export const MENU_H = 1.1;
+const MENU_OUT = 1.1; // 벽에서 보도 쪽으로
+const MENU_CLEAR = 1.4; // 가로등, 나무, 간판 기둥과 띄울 거리
+export function placeMenuBoard(
+  c: Ctx,
+  b: BuildingSpec,
+  rng: Rng,
+  zone: number,
+  fi: number,
+  sidewalkH: number,
+  p: number,
+): void {
+  const f = c.faces[b.id]?.[fi];
+  const pool = c.cat.byKind.menu;
+  if (!f || f.width < 6 || pool.length === 0 || !rng.chance(0.45 * p)) return;
+  const uc = rng.range(-f.width / 2 + 1.5, f.width / 2 - 1.5);
+  const x = f.center.x + f.tangent.x * uc + f.normal.x * MENU_OUT;
+  const z = f.center.z + f.tangent.z * uc + f.normal.z * MENU_OUT;
+  const cell = rng.pick(pool);
+  const seed = rng.int(0, 1e6);
+  if (c.roadGap(x, z) < 0.6) return;
+  if (c.L.slots.some((s) => Math.abs(s.x - x) < MENU_CLEAR && Math.abs(s.z - z) < MENU_CLEAR))
+    return;
+  const y0 = surfaceHeight(x, z) + sidewalkH + 0.05;
+  for (const a of [-0.5, 0.5])
+    for (const v of [0, 1]) {
+      const px = x - f.tangent.z * a * MENU_W; // 판은 벽에 수직이라 가로축이 벽의 법선 방향
+      const pz = z + f.tangent.x * a * MENU_W;
+      if (buildingContaining(c.L, px, y0 + v * MENU_H, pz) !== null) return;
+    }
+  c.out.flats.push({
+    kind: 'panel',
+    building: b.id,
+    face: -1,
+    x,
+    y: y0 + MENU_H / 2,
+    z,
+    nx: f.tangent.x,
+    nz: f.tangent.z,
+    w: MENU_W,
+    h: MENU_H,
+    cell,
+    color: cellColor(c, cell, 'neonWhite'),
+    anim: Anim.none,
+    zone,
+    seed,
+    doubleSided: true,
+    u0: -MENU_W / 2,
+    u1: MENU_W / 2,
+    y0,
+    y1: y0 + MENU_H,
+    vol: null,
+    dim: MENU_DIM,
+  });
 }
