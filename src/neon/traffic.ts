@@ -4,7 +4,7 @@ import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, SCHED_W, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import { toInstanced } from './geom';
-import { packPaths, pathLoop, type Path, type Vehicle } from './lanes';
+import { packPaths, pathLoop, type Fleet, type Path, type Vehicle } from './lanes';
 import { LOD_BAND, NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod';
 import {
   CAR_MODELS,
@@ -129,10 +129,18 @@ function copySlot(dst: Packed, di: number, src: Packed, si: number): void {
 
 const modelOf = (v: Vehicle): CarModel => CAR_MODELS[carModel(v.seed)] as CarModel;
 const SIZES_BY_MODEL = CAR_MODELS.map(modelSize);
-export const VEHICLE_WIDTH = {
-  of: (seed: number): number =>
-    (SIZES_BY_MODEL[carModel(seed)] as ReturnType<typeof modelSize>).wid,
-  max: Math.max(...SIZES_BY_MODEL.map((s) => s.wid)),
+const SHARE_START = CAR_MODELS.map((_, i) =>
+  CAR_MODELS.slice(0, i).reduce((a, m) => a + m.share, 0),
+);
+export const FLEET: Fleet = {
+  wid: (seed) => (SIZES_BY_MODEL[carModel(seed)] as ReturnType<typeof modelSize>).wid,
+  len: (seed) => (SIZES_BY_MODEL[carModel(seed)] as ReturnType<typeof modelSize>).len,
+  widest: Math.max(...SIZES_BY_MODEL.map((s) => s.wid)),
+  seedOf: (model, q) => {
+    const i = CAR_MODELS.findIndex((m) => m.name === model);
+    const m = CAR_MODELS[i] as CarModel;
+    return q * 100 + (SHARE_START[i] as number) + (q % m.share); // carModel은 seed % 1000 % 100을 차종 몫에 나눠 읽는다
+  },
 };
 const sizeOf = (v: Vehicle): ReturnType<typeof modelSize> =>
   SIZES_BY_MODEL[carModel(v.seed)] as ReturnType<typeof modelSize>;
