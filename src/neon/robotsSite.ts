@@ -10,8 +10,13 @@ import {
   terrainHeight,
   type BuildingFace,
   type BuildingSpec,
+  riverFrame,
+  riverWidthAt,
+  waterSignedDistance,
   type Layout,
 } from '../city/layout';
+import { pointSegmentDistance } from '../city/math';
+import { DRONE_MAX_H, DRONE_MAX_W, swarmAnchor } from './droneSwarm';
 import { planStreetProps } from '../buildings/streetProps';
 import { MAX_DECK_THICKNESS as DECK_THICKNESS } from '../city/highways';
 import type { NeonUniforms } from './glsl';
@@ -25,6 +30,7 @@ export const Move = {
   print: 3, // slide + aAxis.xy 방향 빠른 왕복(프린트 헤드)
   swing: 4, // aPivot 둘레로 좌우 회전(로봇 팔)
   fly: 5, // 이륙, 순항, 착륙 왕복(aAxis = 상승·하강 비율, 수평 이동, aExtra = 높이차, 순항 높이)
+  route: 6, // fly와 같되 수평은 uRoute 경유점을 따른다(aAxis.zw = 경로 시작 칸, 점 수, aMove.y = 길이)
 } as const;
 type Move = (typeof Move)[keyof typeof Move];
 
@@ -77,6 +83,7 @@ export class SiteGeometry {
   extra: number[] = [];
   axis: number[] = [];
   pivot: number[] = [];
+  routes: number[] = []; // 경유점 (x, z, 누적 길이, 0)
   private c = new THREE.Color();
 
   emit(B: Builder, f: Frame, p: Piece): void {
@@ -540,6 +547,7 @@ export interface Flight {
   cruise: number; // m, home 위 순항 높이
   taxi: boolean;
   phase: number;
+  via?: readonly (readonly [number, number])[]; // 경유점(x, z). 없으면 곧게 간다
 }
 
 const DWELL = 0.06; // 셰이더 fly의 양 끝 머무는 비율과 같다
@@ -547,7 +555,41 @@ const DELIVERY_MS = [10, 3] as const; // 수평, 수직 m/s
 const TAXI_MS = [32, 6] as const;
 const TAXI_MAX = 450; // m, 이보다 높이 올라야 하는 노선은 두지 않는다
 
-// home에서 출발한 지 u(0..1)만큼 간 비행체 원점. 셰이더 fly와 같은 계산
+// 수평 경로: home, 경유점, to
+export function flightPath(f: Flight): [number, number][] {
+  return [
+    [f.home[0], f.home[2]],
+    ...(f.via ?? []).map(([x, z]) => [x, z] as [number, number]),
+    [f.to[0], f.to[2]],
+  ];
+}
+
+function pathLength(pts: readonly (readonly [number, number])[]): number {
+  let d = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1] as readonly [number, number];
+    const q = pts[i] as readonly [number, number];
+    d += Math.hypot(q[0] - p[0], q[1] - p[1]);
+  }
+  return d;
+}
+
+function pathAt(pts: readonly (readonly [number, number])[], d: number): [number, number] {
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1] as readonly [number, number];
+    const q = pts[i] as readonly [number, number];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d <= l || i === pts.length - 1) {
+      const t = Math.min(Math.max(d / Math.max(l, 1e-6), 0), 1);
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    }
+    d -= l;
+  }
+  const last = pts[pts.length - 1] ?? [0, 0];
+  return [last[0], last[1]];
+}
+
+// home에서 출발한 지 u(0..1)만큼 간 비행체 원점. 셰이더 fly·route와 같은 계산
 export function flightAt(f: Flight, u: number): [number, number, number] {
   const ss = (a: number, b: number, x: number): number => {
     const t = Math.min(Math.max((x - a) / Math.max(b - a, 1e-6), 0), 1);
@@ -555,19 +597,16 @@ export function flightAt(f: Flight, u: number): [number, number, number] {
   };
   const [a, b] = flightFracs(f);
   const drop = f.to[1] - f.home[1];
-  const h = ss(a, 1 - b, u);
-  return [
-    f.home[0] + (f.to[0] - f.home[0]) * h,
-    f.home[1] + f.cruise * ss(0, a, u) + (drop - f.cruise) * ss(1 - b, 1, u),
-    f.home[2] + (f.to[2] - f.home[2]) * h,
-  ];
+  const pts = flightPath(f);
+  const [x, z] = pathAt(pts, ss(a, 1 - b, u) * pathLength(pts));
+  return [x, f.home[1] + f.cruise * ss(0, a, u) + (drop - f.cruise) * ss(1 - b, 1, u), z];
 }
 
 function flightFracs(f: Flight): [number, number, number] {
   const [hv, vv] = f.taxi ? TAXI_MS : DELIVERY_MS;
   const up = f.cruise / vv;
   const down = (f.cruise - (f.to[1] - f.home[1])) / vv;
-  const T = up + Math.hypot(f.to[0] - f.home[0], f.to[2] - f.home[2]) / hv + down;
+  const T = up + pathLength(flightPath(f)) / hv + down;
   return [up / T, down / T, T];
 }
 
@@ -634,8 +673,62 @@ const TAXI_ROUTES: readonly (readonly [number, number, number, number])[] = [
   [-674, 585, -420, -180], // 여의도 - 용산, 한강 위
   [-874, 445, 1930, 280], // 여의도 - 강남 - 잠실
 ];
+const VERTIPORT_X: readonly [number, number] = [120, 420]; // m, 반포와 동호 사이 강에서 고른다
+const VERTIPORT_R = 13; // m, 떠 있는 승강장 반지름
+const VERTIPORT_Y = 1.2; // m, 수면 위 상판
+const SWARM_CLEAR = 260; // m, 드론 군집 대형과 수평으로 이만큼 떨어진 곳에 내린다
+const RIVER_STEP = 260; // m, 강 위 경유점 간격
+const RIVER_ROUTES: readonly (readonly [number, number])[] = [
+  [-420, -180], // 용산 - 수상 버티포트, 용산 국제업무지구 600 m 첨탑을 곧게 넘지 않고 강으로 돈다
+  [1930, 280], // 수상 버티포트 - 잠실
+];
 
-// 드론 택시: 노선 양 끝 가까운 고층 헬리패드 사이를 오간다
+// 한강 위 떠 있는 승강장 자리: 다리와 드론 군집에서 가장 먼 강 가운데
+export function vertiport(L: Layout): [number, number, number] {
+  const anchor = swarmAnchor(L);
+  let best: [number, number, number] = [0, 0, 0];
+  let score = -Infinity;
+  for (let x = VERTIPORT_X[0]; x <= VERTIPORT_X[1]; x += 10) {
+    const f = riverFrame(x);
+    for (const k of [-0.15, 0, 0.15]) {
+      const px = f.p.x + f.south.x * k * riverWidthAt(x);
+      const pz = f.p.z + f.south.z * k * riverWidthAt(x);
+      if (waterSignedDistance(px, pz) > -VERTIPORT_R - 25) continue;
+      if (Math.hypot(px - anchor.x, pz - anchor.z) < SWARM_CLEAR) continue;
+      let gap = Infinity;
+      for (const b of L.bridges)
+        gap = Math.min(gap, pointSegmentDistance({ x: px, z: pz }, b.landA, b.landB) - b.width / 2);
+      if (gap > score) [score, best] = [gap, [px, L.river.waterY + VERTIPORT_Y, pz]];
+    }
+  }
+  return best;
+}
+
+// 강 가운데 선을 따라 a에서 b로: 둘 다 강에서 가장 가까운 점으로 내려온다
+function riverVia(a: readonly number[], b: readonly number[]): [number, number][] {
+  const near = (x: number, z: number): number => {
+    let bx = x;
+    let bd = Infinity;
+    for (let t = x - 900; t <= x + 900; t += 10) {
+      const p = riverFrame(t).p;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) [bd, bx] = [d, t];
+    }
+    return bx;
+  };
+  const x0 = near(a[0] ?? 0, a[2] ?? 0);
+  const x1 = near(b[0] ?? 0, b[2] ?? 0);
+  const n = Math.max(1, Math.round(Math.abs(x1 - x0) / RIVER_STEP));
+  const out: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const p = riverFrame(x0 + ((x1 - x0) * i) / n).p;
+    if (Math.hypot(p.x - (b[0] ?? 0), p.z - (b[2] ?? 0)) < 40) continue; // 끝점과 거의 같은 경유점
+    out.push([p.x, p.z]);
+  }
+  return out;
+}
+
+// 드론 택시: 노선 양 끝 가까운 고층 헬리패드 사이를 오간다. 곧게 넘기 어려운 노선은 강을 따라 수상 버티포트로
 export function planTaxis(L: Layout, seed = 0x7a61): Flight[] {
   const rng = createRng(seed);
   const pads = L.buildings
@@ -651,37 +744,126 @@ export function planTaxis(L: Layout, seed = 0x7a61): Flight[] {
     }
     return best;
   };
+  const anchor = swarmAnchor(L);
+  const swarmTop = anchor.y + DRONE_MAX_H / 2 + 40;
+  const plan = (
+    home: readonly [number, number, number],
+    to: readonly [number, number, number],
+    via: [number, number][],
+  ): Flight | null => {
+    const pts = [home, ...via.map(([x, z]) => [x, 0, z]), to];
+    let top = -Infinity;
+    let swarm = false;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1] as readonly number[];
+      const q = pts[i] as readonly number[];
+      top = Math.max(top, ceiling(L, p, q, 30));
+      const d = pointSegmentDistance(
+        { x: anchor.x, z: anchor.z },
+        { x: p[0] ?? 0, z: p[2] ?? 0 },
+        { x: q[0] ?? 0, z: q[2] ?? 0 },
+      );
+      if (d < DRONE_MAX_W / 2 + 40) swarm = true;
+    }
+    const y = Math.max(top + 35, home[1] + 20, to[1] + 20, swarm ? swarmTop : -Infinity);
+    if (y > TAXI_MAX) return null;
+    return { home, to, cruise: y - home[1], taxi: true, phase: rng.next(), via };
+  };
   const out: Flight[] = [];
   for (const [ax, az, bx, bz] of TAXI_ROUTES) {
     const home = nearest(ax, az);
     const to = nearest(bx, bz);
     if (!home || !to || home === to) continue;
-    const top = ceiling(L, home, to, 30) + 35;
-    if (top > TAXI_MAX) continue;
-    const cruise = Math.max(top, home[1] + 20, to[1] + 20) - home[1];
-    out.push({ home, to, cruise, taxi: true, phase: rng.next() });
+    const f = plan(home, to, []);
+    if (f) out.push(f);
+  }
+  const port = vertiport(L);
+  for (const [x, z] of RIVER_ROUTES) {
+    const home = nearest(x, z);
+    if (!home) continue;
+    const f = plan(home, port, riverVia(home, port));
+    if (f) out.push(f);
   }
   return out;
+}
+
+function vertiportGeometry(G: SiteGeometry, o: readonly [number, number, number]): void {
+  const f: Frame = { o: [o[0], o[1] - VERTIPORT_Y, o[2]], ax: [1, 0], az: [0, 1] };
+  const still = { move: Move.still, range: 0, speed: 0, phase: 0 } as const;
+  const R = VERTIPORT_R;
+  G.emit(
+    piece((B) => {
+      B.prism(8, R, R - 0.6, -0.6, VERTIPORT_Y, 0, 0);
+      B.box(R - 2, R + 4, VERTIPORT_Y, VERTIPORT_Y + 3, -2.5, 2.5, 0);
+    }),
+    f,
+    { ...still, color: DARK },
+  );
+  G.emit(
+    piece((B) => {
+      B.ring(16, R * 0.55, R * 0.62, VERTIPORT_Y + 0.02, 0);
+      B.box(-0.35, 0.35, VERTIPORT_Y + 0.02, VERTIPORT_Y + 0.02, -R * 0.35, R * 0.35, 0, ['py']);
+      B.box(-R * 0.35, R * 0.35, VERTIPORT_Y + 0.02, VERTIPORT_Y + 0.02, -0.35, 0.35, 0, ['py']);
+    }),
+    f,
+    { ...still, color: DARK, glow: NEON.neonCyan.hex, glowGain: 1.4 },
+  );
+  G.emit(
+    piece((B) => B.prism(8, R + 0.02, R + 0.02, 0.2, 0.5, 0)),
+    f,
+    { ...still, color: DARK, glow: NEON.neonTeal.hex, glowGain: 1.1 },
+  );
+  G.emit(
+    piece((B) => {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        const x = Math.sin(a) * (R - 0.5);
+        const z = Math.cos(a) * (R - 0.5);
+        B.box(x - 0.2, x + 0.2, VERTIPORT_Y, VERTIPORT_Y + 0.5, z - 0.2, z + 0.2, 0);
+      }
+    }),
+    f,
+    { ...still, color: DARK, glow: NEON.neonAmber.hex, glowGain: 2, blink: true },
+  );
+  G.emit(
+    piece((B) =>
+      B.box(R - 1.99, R + 3.99, VERTIPORT_Y + 1.6, VERTIPORT_Y + 2.4, -2.51, 2.51, 0, SIDES),
+    ),
+    f,
+    { ...still, color: DARK, glow: MATERIAL.streetLightCore, glowGain: 0.9 }, // 대합실 창 띠
+  );
 }
 
 const CARGO = mixHex(MATERIAL.laneYellow, MATERIAL.retainingWall, 0.45);
 
 function flight(G: SiteGeometry, f: Flight): void {
-  const dx = f.to[0] - f.home[0];
-  const dz = f.to[2] - f.home[2];
+  const pts = flightPath(f);
+  const routed = pts.length > 2;
+  const [p1x, p1z] = pts[1] as [number, number];
+  const dx = (routed ? p1x : f.to[0]) - f.home[0];
+  const dz = (routed ? p1z : f.to[2]) - f.home[2];
   const len = Math.max(Math.hypot(dx, dz), 1e-6);
   const F: readonly [number, number] = [dx / len, dz / len];
   const frame: Frame = { o: f.home, ax: [F[1], -F[0]], az: F };
   const [a, b, T] = flightFracs(f);
+  const start = G.routes.length / 4;
+  if (routed) {
+    let cum = 0;
+    pts.forEach(([x, z], i) => {
+      const prev = pts[i - 1];
+      if (prev) cum += Math.hypot(x - prev[0], z - prev[1]);
+      G.routes.push(x, z, cum, 0);
+    });
+  }
   const fly = {
-    move: Move.fly,
-    range: 0,
+    move: routed ? Move.route : Move.fly,
+    range: routed ? pathLength(pts) : 0,
     speed: (1 - 2 * DWELL) / (2 * T),
     phase: f.phase,
     range2: f.to[1] - f.home[1],
     freq2: f.cruise,
     pivot: f.home,
-    axis: [a, b, dx, dz] as const,
+    axis: routed ? ([a, b, start, pts.length] as const) : ([a, b, dx, dz] as const),
     flip: f.taxi,
   } as const;
   if (!f.taxi) {
@@ -780,13 +962,24 @@ export function siteGeometry(L: Layout): SiteGeometry {
   crawler(G, L, rng);
   hangerBots(G, L, rng);
   for (const f of [...planDeliveries(L), ...planTaxis(L)]) flight(G, f);
+  vertiportGeometry(G, vertiport(L));
   return G;
 }
 
-const VERT_PARS = /* glsl */ `
+const vertPars = (routes: number): string => /* glsl */ `
 uniform float uTime;
 uniform float uGain;
 uniform float uPower;
+uniform vec4 uRoute[${routes}];
+vec2 routeAt(float d, int i0, int n) {
+  for (int k = 1; k < ${routes}; k++) {
+    if (k >= n) break;
+    vec4 p = uRoute[i0 + k - 1];
+    vec4 q = uRoute[i0 + k];
+    if (d <= q.z || k == n - 1) return mix(p.xy, q.xy, clamp((d - p.z) / max(q.z - p.z, 1e-3), 0.0, 1.0));
+  }
+  return uRoute[i0].xy;
+}
 attribute vec3 aCol;
 attribute vec3 aGlow;
 attribute vec4 aMove;
@@ -808,6 +1001,24 @@ if (aMove.x > 0.5 && aMove.x < 1.5) {
 } else if (aMove.x > 1.5 && aMove.x < 3.5) {
   sP.xz += aAxis.zw * sWave * aMove.y;
   if (aMove.x > 2.5) sP.xz += aAxis.xy * sin(sT * 6.2832 * aExtra.y) * aExtra.x;
+} else if (aMove.x > 5.5) {
+  float f = fract(sT);
+  float u = clamp(((1.0 - abs(2.0 * f - 1.0)) - 0.06) / 0.88, 0.0, 1.0);
+  int i0 = int(aAxis.z + 0.5);
+  int n = int(aAxis.w + 0.5);
+  float d = smoothstep(aAxis.x, 1.0 - aAxis.y, u) * aMove.y;
+  vec2 pos = routeAt(d, i0, n);
+  vec2 dir = routeAt(min(d + 20.0, aMove.y), i0, n) - routeAt(max(d - 20.0, 0.0), i0, n);
+  dir = length(dir) > 1e-3 ? normalize(dir) : vec2(0.0, 1.0);
+  vec2 f0 = normalize(uRoute[i0 + 1].xy - uRoute[i0].xy);
+  float ang = atan(f0.x * dir.y - f0.y * dir.x, dot(f0, dir));
+  ang += 3.14159 * (smoothstep(0.47, 0.53, f) + smoothstep(0.97, 1.0, f)); // 끝에서 돌아서서 앞을 본다
+  float c = cos(ang);
+  float s = sin(ang);
+  vec2 v = sP.xz - aPivot.xz;
+  sP.xz = pos + vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+  sN.xz = vec2(c * sN.x - s * sN.z, s * sN.x + c * sN.z);
+  sP.y += aExtra.y * smoothstep(0.0, aAxis.x, u) + (aExtra.x - aExtra.y) * smoothstep(1.0 - aAxis.y, 1.0, u);
 } else if (aMove.x > 4.5) {
   float f = fract(sT);
   float u = clamp(((1.0 - abs(2.0 * f - 1.0)) - 0.06) / 0.88, 0.0, 1.0); // 양 끝에서 머문다
@@ -847,16 +1058,22 @@ export interface SiteRobots {
 
 // 외벽 정비 로봇과 공사장 로봇을 도시 전체 한 메시로 그린다(드로콜 하나)
 export function buildSiteRobots(shared: NeonUniforms, L: Layout): SiteRobots {
-  const geo = siteGeometry(L).geometry();
+  const G = siteGeometry(L);
+  const geo = G.geometry();
+  const routes: THREE.Vector4[] = [];
+  for (let i = 0; i < G.routes.length; i += 4)
+    routes.push(new THREE.Vector4().fromArray(G.routes, i));
+  if (routes.length === 0) routes.push(new THREE.Vector4());
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.3 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: shared.uTime,
       uGain: shared.uGain,
       uPower: shared.uPower,
+      uRoute: { value: routes },
     });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
+      .replace('#include <common>', `#include <common>\n${vertPars(routes.length)}`)
       .replace('#include <beginnormal_vertex>', VERT_MOVE)
       .replace('#include <begin_vertex>', 'vec3 transformed = sP;');
     shader.fragmentShader = shader.fragmentShader
