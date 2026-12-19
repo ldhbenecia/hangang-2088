@@ -11,7 +11,7 @@ const ALLOWED: Record<DefectKind, number> = {
   deadEnd: 81, // 공원·산·호수 쪽이 아닌데 이을 길이 REACH 밖인 끝
   overlap: 6,
   crossesLot: 0,
-  markInJunction: 32, // 30° 안쪽으로 비스듬히 만나는 교차(차로 경계 점선이 늘어 3개 더)
+  markInJunction: 31, // 30° 안쪽으로 비스듬히 만나는 교차
   markOffAsphalt: 0,
   bareGround: 281, // 다음 PR: 빈 격자 칸을 빈터나 공원으로 채운다
   widthStep: 0,
