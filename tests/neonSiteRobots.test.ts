@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUT } from '../src/city/layout';
-import { planClimbers, siteGeometry, skeletonSlabY } from '../src/neon/robotsSite';
+import { LAYOUT, buildingContaining, terrainHeight } from '../src/city/layout';
+import {
+  flightAt,
+  planClimbers,
+  planDeliveries,
+  planTaxis,
+  siteGeometry,
+  skeletonSlabY,
+} from '../src/neon/robotsSite';
 
 describe('외벽·공사장 로봇', () => {
   const climbers = planClimbers(LAYOUT);
@@ -42,5 +49,57 @@ describe('외벽·공사장 로봇', () => {
     for (const name of ['aCol', 'aGlow', 'aMove', 'aExtra', 'aAxis', 'aPivot'])
       expect(g.getAttribute(name).count).toBe(n);
     for (const v of G.pos) expect(Number.isFinite(v)).toBe(true);
+  });
+});
+
+describe('배송 드론과 드론 택시', () => {
+  const deliveries = planDeliveries(LAYOUT);
+  const taxis = planTaxis(LAYOUT);
+
+  it('옥상 패드 여러 곳에서 배송 드론이 뜨고 택시 노선이 둘 이상이다', () => {
+    expect(deliveries.length).toBeGreaterThan(40);
+    expect(taxis.length).toBeGreaterThanOrEqual(2);
+    expect(planDeliveries(LAYOUT)).toEqual(deliveries);
+    const crossesRiver = taxis.some((f) => Math.sign(f.home[2] - 200) !== Math.sign(f.to[2] - 200));
+    expect(crossesRiver).toBe(true);
+  });
+
+  it('비행 경로는 건물과 지형을 뚫지 않는다', () => {
+    const bad: string[] = [];
+    for (const f of [...deliveries, ...taxis]) {
+      const r = f.taxi ? 6 : 1.2;
+      for (let k = 1; k < 400; k++) {
+        const [x, y, z] = flightAt(f, k / 400);
+        if (y < terrainHeight(x, z) + 2)
+          bad.push(`ground ${x.toFixed(0)},${y.toFixed(0)},${z.toFixed(0)}`);
+        for (const [ox, oz] of [
+          [0, 0],
+          [r, 0],
+          [-r, 0],
+          [0, r],
+          [0, -r],
+        ] as const) {
+          const id = buildingContaining(LAYOUT, x + ox, y + 0.3, z + oz);
+          if (
+            id !== null &&
+            Math.hypot(x - f.home[0], z - f.home[2]) > 1 &&
+            Math.hypot(x - f.to[0], z - f.to[2]) > 1
+          )
+            bad.push(`b${id} ${x.toFixed(0)},${y.toFixed(0)},${z.toFixed(0)}`);
+        }
+      }
+    }
+    expect(bad.slice(0, 10)).toEqual([]);
+  });
+
+  it('출발과 도착에서 경로 끝이 맞다', () => {
+    for (const f of [...deliveries, ...taxis]) {
+      const a = flightAt(f, 0);
+      const b = flightAt(f, 1);
+      for (let i = 0; i < 3; i++) {
+        expect(a[i]).toBeCloseTo(f.home[i] as number, 3);
+        expect(b[i]).toBeCloseTo(f.to[i] as number, 3);
+      }
+    }
   });
 });
