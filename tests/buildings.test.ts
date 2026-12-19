@@ -31,6 +31,7 @@ import {
 import {
   buildRoads,
   buildSidewalks,
+  clipToRoads,
   crossingHalf,
   paveRect,
   puddleData,
@@ -38,6 +39,7 @@ import {
 import { alleyRetaining, stair } from '../src/buildings/street';
 import { circleOutline, plain, rectOutline, shoelace } from '../src/buildings/shapes';
 import { WINDOW_LIT } from '../src/core/palette';
+import { SurfaceGrid } from './surfaceAudit';
 
 describe('window parameters (4.1)', () => {
   it('fits whole cells to a face', () => {
@@ -354,6 +356,36 @@ describe('roads and sidewalks', () => {
     const out = paveRect(block, [{ x: 0, z: 0, w: 120, d: 10, rotY: 0.3 }], 2)!;
     expect(out.x1).toBeCloseTo(62, 6);
     expect(paveRect(block, [], 4)).toBeNull();
+  });
+
+  it('pulls the slab back from a road it would cover', () => {
+    const block = { x: 0, z: 0, rotY: 0 };
+    const rect = { x0: -50, x1: 50, z0: -30, z1: 30 };
+    const road = { a: { x: -200, z: 40 }, b: { x: 200, z: 40 }, width: 24 };
+    const r = clipToRoads(block, rect, [road])!;
+    expect(r.z1).toBeCloseTo(40 - 12 - 0.05, 3);
+    expect(r.x0).toBe(-50);
+    expect(
+      clipToRoads(block, rect, [{ ...road, a: { x: -200, z: 60 }, b: { x: 200, z: 60 } }]),
+    ).toEqual(rect);
+  });
+
+  it('leaves no sidewalk slab inside a roadway anywhere on the map', () => {
+    const s = new SurfaceGrid();
+    s.addGeometry(buildSidewalks(LAYOUT), 'sidewalk');
+    const hits: string[] = [];
+    for (const r of LAYOUT.roads) {
+      if (r.kind === 'alley' || r.kind === 'stair') continue;
+      const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+      const dx = (r.b.x - r.a.x) / len;
+      const dz = (r.b.z - r.a.z) / len;
+      const hw = r.width / 2 - 0.1;
+      for (let t = 0; t <= len; t += 2)
+        for (let l = -hw; l <= hw; l += Math.max(0.5, hw / 4))
+          if (s.heightsAt(r.a.x + dx * t - dz * l, r.a.z + dz * t + dx * l).length)
+            hits.push(`road-${r.id}`);
+    }
+    expect(hits).toEqual([]);
   });
 });
 
