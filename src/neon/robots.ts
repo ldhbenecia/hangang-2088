@@ -15,11 +15,24 @@ export const RobotKind = {
 export type RobotKind = (typeof RobotKind)[keyof typeof RobotKind];
 export const ROBOT_KINDS = 7;
 
+// 구역 로봇: 따로 지오메트리(robotsDistrict.ts)로 두 번째 메시에 그린다. 번호는 RobotKind 뒤를 잇는다
+export const YardKind = {
+  arm: 7, // 공장 마당 산업 로봇 팔
+  agv: 8, // 무인 운반차
+  cargo: 9, // 화물 보행 로봇
+  mower: 10, // 둔치 잔디 관리
+  loader: 11, // 하역 로봇
+  skimmer: 12, // 수상 청소 드론
+  inspector: 13, // 옥상 냉각 설비 점검 드론
+  tank: 14, // 수조 운반 카트
+} as const;
+export type YardKind = (typeof YardKind)[keyof typeof YardKind];
+
 export const RobotMode = { track: 0, cross: 1, stay: 2 } as const;
 export type RobotMode = (typeof RobotMode)[keyof typeof RobotMode];
 
 export interface Robot {
-  kind: RobotKind;
+  kind: RobotKind | YardKind;
   mode: RobotMode;
   a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
   b: V3;
