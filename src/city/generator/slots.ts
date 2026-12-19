@@ -17,6 +17,20 @@ import { edgeFactor } from './drafts';
 import { zoneRng, buildableGround, inKeepout, riverSweep } from './ground';
 import type { LotsResult } from './lots';
 
+const LANE_CLEAR: Partial<Record<SlotKind, number>> & { busStop: number; other: number } = {
+  busStop: 2.5, // m, 차로 끝에서 정류장 쉼터 뒤끝까지
+  other: 0.5,
+};
+
+const BUS_SPOTS = [
+  [0.5, 1],
+  [0.5, -1],
+  [0.35, 1],
+  [0.65, 1],
+  [0.35, -1],
+  [0.65, -1],
+] as const;
+
 const SIGN_STREETS = new Set<DistrictZone['kind']>(['sangga', 'nightlife', 'oldtown']);
 
 export function buildSlots(
@@ -47,9 +61,23 @@ export function buildSlots(
       buildableGround(zone, p.x, p.z)
     );
   };
-  const add = (kind: SlotKind, p: Vec2, rotY: number): void => {
-    if (!free(p)) return;
+  const lanes = new GridHash();
+  roads.forEach((r, id) => {
+    if (r.kind !== 'stair')
+      lanes.insert(id, segmentBounds(r.a, r.b, r.width / 2 + LANE_CLEAR.busStop));
+  });
+  const offLanes = (kind: SlotKind, p: Vec2, own?: Road): boolean => {
+    const pad = LANE_CLEAR[kind] ?? LANE_CLEAR.other;
+    for (const id of lanes.query({ minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z })) {
+      const r = roads[id] as Road;
+      if (r !== own && pointSegmentDistance(p, r.a, r.b) < r.width / 2 + pad) return false;
+    }
+    return true;
+  };
+  const add = (kind: SlotKind, p: Vec2, rotY: number, own?: Road): boolean => {
+    if (!free(p) || !offLanes(kind, p, own)) return false;
     slots.push({ kind, x: p.x, z: p.z, y: surfaceHeight(p.x, p.z), rotY, seed: rng.int(0, 1e9) });
+    return true;
   };
   const along = (r: Road, t: number, side: number, offset: number): Vec2 => {
     const dx = r.b.x - r.a.x;
@@ -77,24 +105,32 @@ export function buildSlots(
     if (r.kind !== 'arterial' && r.kind !== 'street') continue;
     const lightStep = r.kind === 'arterial' ? 50 : 120;
     for (let s = lightStep / 2, k = 0; s < len; s += lightStep, k++) {
-      add('streetLight', along(r, s / len, k % 2 ? 1 : -1, curb), yaw);
+      const side = k % 2 ? 1 : -1;
+      if (!add('streetLight', along(r, s / len, side, curb), yaw, r))
+        add('streetLight', along(r, s / len, -side, curb), yaw, r); // 겹친 도로의 차로에 걸리면 건너편 보도로
     }
     if (!SIGN_STREETS.has(r.district)) {
       const treeStep = r.district === 'apartment' || r.kind === 'arterial' ? 40 : 75;
       for (let s = treeStep / 3, k = 0; s < len; s += treeStep, k++) {
-        add('tree', along(r, s / len, k % 2 ? -1 : 1, r.width / 2 + 2), yaw);
+        const side = k % 2 ? -1 : 1;
+        if (!add('tree', along(r, s / len, side, r.width / 2 + 2), yaw, r))
+          add('tree', along(r, s / len, -side, r.width / 2 + 2), yaw, r);
       }
     } else {
       signAcc += len;
       while (signAcc > 110) {
         signAcc -= 110;
-        add('signPole', along(r, rng.range(0.1, 0.9), rng.chance(0.5) ? 1 : -1, curb - 0.4), yaw);
+        const t = rng.range(0.1, 0.9);
+        const side = rng.chance(0.5) ? 1 : -1;
+        if (!add('signPole', along(r, t, side, curb - 0.4), yaw, r))
+          add('signPole', along(r, t, -side, curb - 0.4), yaw, r);
       }
     }
     busAcc += len;
     if (busAcc > 1500 && len > 80) {
       busAcc = 0;
-      add('busStop', along(r, 0.5, 1, curb + 0.6), yaw);
+      for (const [t, side] of BUS_SPOTS)
+        if (add('busStop', along(r, t, side, curb + 0.6), yaw, r)) break;
     }
   }
   for (const side of [-1, 1] as const) {
