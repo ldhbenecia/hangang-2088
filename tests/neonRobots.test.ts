@@ -85,7 +85,9 @@ describe('인도 로봇', () => {
           if (Math.abs(q.x - p.x) < 4 && Math.hypot(q.x - p.x, q.z - p.z) < half * 0.7)
             bad.push(`${q.kind} ${at}`);
         }
-        if (Math.abs(p.y - terrainHeight(p.x, p.z) - 0.15) > 0.25) bad.push(`height ${at}`);
+        const park = Math.abs(p.y - LAYOUT.river.parkY) < 0.01; // 둔치 산책로 배달 로봇
+        if (!park && Math.abs(p.y - terrainHeight(p.x, p.z) - 0.15) > 0.25)
+          bad.push(`height ${at}`);
       }
     }
     for (const w of walkers.filter((q) => q.kind === STAND)) {

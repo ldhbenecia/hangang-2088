@@ -29,6 +29,7 @@ import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
 import type { CrossingWindow } from './signals';
+import { yardSteps } from './robotsDistrict';
 
 export const WALK = 0; // 인도 트랙을 돈다(sidewalks.ts)
 export const WAIT = 1; // 횡단보도 끝에서 기다리다 그 자리의 차량 빈틈 창(crossing.ts)에만 건넌다
@@ -147,6 +148,7 @@ function crossT(r: Road, o: Road): number | null {
 export interface StreetLife {
   walkers: Walker[];
   robots: Robot[];
+  yard: Robot[]; // 구역 로봇(robotsDistrict.ts 지오메트리)
 }
 
 const TRACK_PITCH = 1.3; // m, 트랙(왕복 두 차선) 하나의 폭
@@ -201,6 +203,8 @@ export async function planStreetLifeLater(L: Layout, sliceMs = 5): Promise<Stree
 }
 
 const SEED = 0x9ed;
+const LOBBY_MIN_H = 80; // m, 로비 앞 안내·경비·도어맨 로봇을 세우는 타워
+const LOBBY_REACH = 40; // m
 const CAMERA_CLEAR = 3; // m, 거리 높이 프리셋 카메라 둘레에는 사람과 로봇을 두지 않는다
 
 function streetCameras(): { x: number; z: number }[] {
@@ -382,6 +386,53 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     }
   }
 
+  const LOBBY: ReadonlySet<DistrictKind> = new Set(['core', 'megacore', 'corridor', 'midtown']);
+  for (const b of L.buildings) {
+    if (b.h < LOBBY_MIN_H || !LOBBY.has(b.district) || !bot.chance(0.7)) continue;
+    let best: Road | null = null;
+    let bestGap = LOBBY_REACH;
+    for (const id of grid.query(segmentBounds(b, b, LOBBY_REACH))) {
+      const o = all[id];
+      if (!o || (o.kind !== 'arterial' && o.kind !== 'street')) continue;
+      const g = segmentGap(b, b, o.a, o.b) - o.width / 2;
+      if (g < bestGap) [best, bestGap] = [o, g];
+    }
+    if (!best) continue;
+    const r = best;
+    const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+    const dx = (r.b.x - r.a.x) / len;
+    const dz = (r.b.z - r.a.z) / len;
+    const s0 = (b.x - r.a.x) * dx + (b.z - r.a.z) * dz;
+    const side = (b.z - r.a.z) * dx - (b.x - r.a.x) * dz > 0 ? 1 : -1;
+    const walk = SIDEWALK[b.district] ?? 2;
+    const l = side * (r.width / 2 + walk - 0.55);
+    const face = Math.atan2(dz * side, -dx * side); // 차도 쪽을 본다
+    for (const [off, kind] of [
+      [0, RobotKind.guide],
+      [2.6, RobotKind.patrol],
+      [-2.6, RobotKind.biped], // 로보택시 승강장 도어맨
+    ] as const) {
+      if (off !== 0 && !bot.chance(0.6)) continue;
+      const s = s0 + off;
+      if (s < 8 || s > len - 8) continue;
+      const x = r.a.x + dx * s - dz * l;
+      const z = r.a.z + dz * s + dx * l;
+      if (!obstacles.freeAt(x, z, 0.45) || !pave.on(x, z, 0.45) || nearCam([x, 0, z])) continue;
+      obstacles.add({ x, z, r: 0.55 });
+      robot(kind, RobotMode.stay, b.district, {
+        a: [x, terrainHeight(x, z) + SIDEWALK_H, z],
+        yaw: face,
+      });
+    }
+  }
+  yield;
+  const yardLife = yield* yardSteps(
+    L,
+    (x, z, r) => obstacles.freeAt(x, z, r),
+    (x, z, r) => obstacles.add({ x, z, r }),
+  );
+  robots.push(...yardLife.street);
+
   interface Plan {
     r: Road;
     len: number;
@@ -543,7 +594,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       }
     }
   }
-  return { walkers, robots };
+  return { walkers, robots, yard: yardLife.yard };
 
   function fillTrack(
     loop: Loop,

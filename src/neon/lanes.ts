@@ -344,6 +344,7 @@ export interface StreamOptions {
   seed?: number;
   density?: Partial<Record<Path['kind'], number>>;
   groundCap?: number;
+  width?: { of: (seed: number) => number; max: number }; // 차 폭(m): 주면 좁은 고가·대교 차로의 안쪽에 넓은 차를 두지 않는다
 }
 
 // laneOffsets: +는 진행 방향 오른쪽, 역방향은 거울상
@@ -374,6 +375,23 @@ const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
 
 export const GROUND_CAP = 1200; // ART_DIRECTION 6.2
 const MIN_HEADWAY_M = 14; // 버스 길이 11 + 여유
+export const SIDE_GAP_M = 0.6; // 같은 방향 옆 차로 차 사이
+
+// 고가와 대교의 좁은 차로: 넓은 차(버스, 2층 버스)는 바깥 차로만 달려 옆 차와 SIDE_GAP_M을 지킨다. 안쪽 차로에 허용하는 폭
+function innerWidth(
+  slots: readonly { dir: 1 | -1; lane: number }[],
+  dir: 1 | -1,
+  widest: number,
+): number {
+  const offs = slots
+    .filter((q) => q.dir === dir)
+    .map((q) => q.lane)
+    .sort((a, b) => a - b);
+  let s = Infinity;
+  for (let i = 1; i < offs.length; i++)
+    s = Math.min(s, (offs[i] as number) - (offs[i - 1] as number));
+  return 2 * (s - SIDE_GAP_M) - widest;
+}
 
 export function vehicleStreams(
   paths: readonly Path[],
@@ -413,7 +431,12 @@ export function vehicleStreams(
   const carry = { main: 0, side: 0, wide: 0 };
   paths.forEach((p, pi) => {
     let groundSpeed = 0;
-    for (const slot of laneSlots(p, hw)) {
+    const slots = laneSlots(p, hw);
+    const deck = p.kind === 'bridge' || p.kind === 'highway';
+    for (const slot of slots) {
+      const outer = Math.max(...slots.filter((q) => q.dir === slot.dir).map((q) => q.lane));
+      const W = opts.width;
+      const maxWid = W && deck && slot.lane < outer ? innerWidth(slots, slot.dir, W.max) : Infinity;
       let count = perLane(p);
       const scale =
         p.kind !== 'ground' ? 1 : p.lanes ? wideScale : p.arterial ? mainScale : sideScale;
@@ -433,6 +456,11 @@ export function vehicleStreams(
       const spacing = (p.length * pathLoop(p)) / Math.max(count, 1); // m, 같은 차로 차 사이 평균
       const jitter =
         p.kind === 'flying' ? 1 : Math.max(0, Math.min(1, (1 - MIN_HEADWAY_M / spacing) / 0.6)); // 같은 차로의 앞뒤 차가 겹치지 않게 흔들림을 줄인다
+      const pickSeed = (): number => {
+        let seed = rng.int(0, 1e6);
+        for (let k = 0; k < 32 && W && W.of(seed) > maxWid; k++) seed = rng.int(0, 1e6);
+        return seed;
+      };
       for (let k = 0; k < count; k++) {
         out.push({
           path: pi,
@@ -441,7 +469,7 @@ export function vehicleStreams(
           dir: slot.dir,
           lane,
           lift: p.kind === 'flying' ? lift + rng.range(-3, 3) : 0,
-          seed: rng.int(0, 1e6),
+          seed: pickSeed(),
         });
       }
     }
