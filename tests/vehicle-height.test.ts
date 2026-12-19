@@ -9,7 +9,7 @@ import { auditVehicleHeights, vehiclePaths, type HeightDefect } from './vehicleH
 const ALLOWED: Record<string, Record<HeightDefect, number>> = {
   ground: { buried: 781, floating: 72 }, // 진입로·교대 밑 지상 도로, 지도 가장자리, taper 조각, 가파른 비탈에서 차 앞뒤 끝, road-103이 road-7에 닿는 T자 끝
   bridge: { buried: 169, floating: 0 }, // 동호대교와 성수대교의 남단 진입로가 평면에서 겹친다(레이아웃)
-  highway: { buried: 0, floating: 50 }, // 내부순환로 진입로가 본선에 붙는 곳에서 차 모서리가 본선 위로 30~50 cm 뜬다
+  highway: { buried: 0, floating: 0 },
 };
 
 describe('vehicles drive on the drawn surface', () => {
