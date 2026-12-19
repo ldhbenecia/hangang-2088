@@ -7,7 +7,7 @@ import { auditVehicleHeights, vehiclePaths, type HeightDefect } from './vehicleH
 
 // 남은 표본 수(2 m 간격, 차로마다). 줄이면 같이 내리고 늘리지 않는다
 const ALLOWED: Record<string, Record<HeightDefect, number>> = {
-  ground: { buried: 26247, floating: 1324 }, // 다음 PR: 경사·교차로에서 차 높이를 그려진 도로 메시에 맞춘다
+  ground: { buried: 8077, floating: 80 }, // 대부분 지도 가장자리 지면과 진입로 밑 지상 도로(hunt), 나머지는 교차로의 쐐기·이음 조각
   bridge: { buried: 169, floating: 0 }, // 동호대교와 성수대교의 남단 진입로가 평면에서 겹친다(레이아웃)
   highway: { buried: 0, floating: 50 }, // 내부순환로 진입로가 본선에 붙는 곳에서 차 모서리가 본선 위로 30~50 cm 뜬다
 };
@@ -27,7 +27,7 @@ describe('vehicles drive on the drawn surface', () => {
     }
     for (const [kind, lim] of Object.entries(ALLOWED))
       for (const d of ['buried', 'floating'] as const)
-        expect(n[kind]?.[d] ?? 0, `${kind} ${d}`).toBeLessThanOrEqual(lim[d]);
+        expect(n[kind]?.[d] ?? 0, `${kind} ${d} ${JSON.stringify(n)}`).toBeLessThanOrEqual(lim[d]);
   });
 
   it('counts ground cars under a deck apart from defects', () => {

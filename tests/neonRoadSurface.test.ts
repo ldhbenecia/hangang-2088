@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, roadSurfaceY, surfaceHeight, terrainHeight } from '../src/city/layout';
 import { pointSegmentDistance } from '../src/city/math';
+import { buildRoads, roadHeight } from '../src/buildings/roads';
 import { groundPaths } from '../src/neon/lanes';
+import { SurfaceGrid } from './surfaceAudit';
 import { SIGN_ROAD_REACH, nearestRoadIndex, roadGapIndex } from '../src/neon/placement';
 
 describe('neon on the road surface', () => {
@@ -23,27 +25,35 @@ describe('neon on the road surface', () => {
     }
   });
 
-  it('ground traffic stays within 5 cm of the road surface along the whole path', () => {
-    const byId = new Map(LAYOUT.roads.map((r) => [`road-${r.id}`, r]));
-    const paths = groundPaths(LAYOUT.roads, roadSurfaceY);
+  it('ground traffic follows the drawn road mesh along the whole path, banked roads included', () => {
+    const grid = new SurfaceGrid();
+    const roads = buildRoads(LAYOUT);
+    grid.addGeometry(roads, 'road');
+    roads.dispose();
+    const paths = groundPaths(LAYOUT.roads, (x, z, r) => roadHeight(r, x, z));
     let bent = 0;
+    let banked = 0;
+    let n = 0;
+    const under: string[] = [];
     for (const p of paths) {
-      const r = byId.get(p.id);
-      if (!r) continue;
       if (p.points.length > 2) bent++;
+      if (p.bank) banked++;
       for (let i = 1; i < p.points.length; i++) {
         const a = p.points[i - 1]!;
         const b = p.points[i]!;
-        for (const f of [0.25, 0.5, 0.75]) {
-          const x = a.x + (b.x - a.x) * f;
-          const z = a.z + (b.z - a.z) * f;
-          const y = a.y + (b.y - a.y) * f;
-          expect(Math.abs(y - roadSurfaceY(x, z, r))).toBeLessThan(0.05);
-        }
+        const x = (a.x + b.x) / 2;
+        const z = (a.z + b.z) / 2;
+        const top = Math.max(...grid.heightsAt(x, z).map((h) => h.y));
+        const y = (a.y + b.y) / 2;
+        n++;
+        if (y - top < -0.05)
+          under.push(`${p.id}@${x.toFixed(0)},${z.toFixed(0)}:${(y - top).toFixed(2)}`);
       }
     }
-    // Some roads do climb the slopes: the sampling is exercised, not just the straight case.
+    expect(under.length, `${under.length} ${under.slice(0, 20).join(' ')}`).toBeLessThanOrEqual(70); // 폭이 바뀌는 이음의 taper 사각형이 한 장이라 비틀린 곳
+    expect(n).toBeGreaterThan(1000);
     expect(bent).toBeGreaterThan(0);
+    expect(banked).toBeGreaterThan(0);
   });
 
   it('on the carriageway the road surface and the bare ground agree, so decals do not jump', () => {

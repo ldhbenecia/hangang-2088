@@ -26,6 +26,7 @@ import {
 import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
+import { roadHeight } from '../buildings/roads';
 import { lodDistancesFor } from '../buildings/params';
 import { planStreetProps } from '../buildings/streetProps';
 import { planRiverPark } from '../infra/riverPark';
@@ -287,7 +288,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(streetMeshes.group);
   disposables.push(streetMeshes);
 
-  const paths: Path[] = groundPaths(L.roads, roadSurfaceY);
+  const paths: Path[] = groundPaths(L.roads, (x, z, r) => roadHeight(r, x, z));
   if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
   for (const hw of infra ? L.highways : []) {
     const s = curveSamples(hw.id);
