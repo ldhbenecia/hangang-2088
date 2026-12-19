@@ -2,14 +2,16 @@ import {
   CITY,
   LAYOUT,
   buildingContaining,
+  raycastBuildings,
   riverWidthAt,
   surfaceHeight,
   type DistrictZone,
   type LandmarkId,
+  type Layout,
   type Road,
   type Vec2,
 } from '../city/layout';
-import { closestSegmentT, pointSegmentDistance } from '../city/math';
+import { DEG, closestSegmentT, pointSegmentDistance } from '../city/math';
 
 type Tuple = readonly [number, number, number];
 
@@ -256,6 +258,73 @@ const bridge = (id: string): (typeof LAYOUT.bridges)[number] => {
   return br;
 };
 
+const VIEW_ROWS = [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] as const; // NDC y
+const VIEW_COLS = [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] as const;
+const VIEW_NEAR = 0.45; // 대상까지 거리 중 이만큼 안쪽에서 막히면 가림으로 센다
+const VIEW_FOREIGN = 0.9; // 다른 구역 건물은 이만큼 안쪽까지 가림으로 센다(이웃 구역 탑이 화면 한쪽을 덮는 것)
+
+type Xyz = { readonly x: number; readonly y: number; readonly z: number };
+
+// 화면 전체 격자로 쏜 시선 중, 대상까지 거리의 VIEW_NEAR 안에서 건물에 먼저 닿는 비율
+
+export function viewBlocked(
+  L: Layout,
+  pose: { readonly position: Xyz; readonly target: Xyz },
+  opts: { zoneId?: string; near?: number } = {}, // near: 이 거리(m) 안의 건물만 센다(대상까지 거리 비율 대신)
+  fovDeg = CAMERA_FOV,
+  aspect = 16 / 9,
+): number {
+  const { zoneId, near } = opts;
+  const p = pose.position;
+  const t = pose.target;
+  const fx = t.x - p.x;
+  const fy = t.y - p.y;
+  const fz = t.z - p.z;
+  const fl = Math.hypot(fx, fy, fz);
+  const horiz = Math.hypot(fx, fz);
+  if (fl < 1e-6 || horiz < 1e-6) return 0;
+  const f = { x: fx / fl, y: fy / fl, z: fz / fl };
+  const r = { x: -fz / horiz, y: 0, z: fx / horiz };
+  const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const ty = Math.tan((fovDeg / 2) * DEG);
+  const tx = ty * aspect;
+  let blocked = 0;
+  for (const ny of VIEW_ROWS) {
+    for (const nx of VIEW_COLS) {
+      const d = {
+        x: f.x + r.x * nx * tx + u.x * ny * ty,
+        y: f.y + r.y * nx * tx + u.y * ny * ty,
+        z: f.z + r.z * nx * tx + u.z * ny * ty,
+      };
+      const hit = raycastBuildings(L, p, d);
+      if (!hit) continue;
+      const at = hit.t * Math.hypot(d.x, d.y, d.z);
+      const foreign = zoneId !== undefined && L.buildings[hit.id]?.zoneId !== zoneId;
+      const reach = near ?? fl * (foreign ? VIEW_FOREIGN : VIEW_NEAR);
+      if (at < reach) blocked++;
+    }
+  }
+  return blocked / (VIEW_ROWS.length * VIEW_COLS.length);
+}
+
+export const VIEW_BLOCK_LIMIT = 0.04; // 화면 격자 중 가까운 건물에 막혀도 되는 비율
+export const PRESET_NEAR = 250; // m, 높은 프리셋에서 이보다 가까운 건물이 화면을 덮으면 가림이다(멀리 선 타워 숲은 피사체)
+
+// 남산 송신탑 곁에서 용산 국제업무지구, 한강 굽이, 여의도를 내려다본다. 용산 타워(최고 600 m)가 200 m 앞이라
+// 그보다 낮으면 벽만 보여, 가까운 타워 꼭대기보다 높이 떠서 내려다본다
+function namsanPose(mast: Vec2, look: Tuple): Pose {
+  let top = 0;
+  for (const b of LAYOUT.buildings) {
+    if (Math.hypot(b.x - mast.x, b.z - mast.z) < NAMSAN_NEAR)
+      top = Math.max(top, b.baseY + b.h + b.spireH);
+  }
+  const x = mast.x + 26;
+  const z = mast.z + 29;
+  return pose([x, Math.max(surfaceHeight(x, z) + 80, top + NAMSAN_ABOVE), z], look);
+}
+const NAMSAN_NEAR = 450; // m, 송신탑에서 이 안의 건물 꼭대기를 넘는다
+const NAMSAN_ABOVE = 70; // m
+
 export function nearBlockers({ position: p, target: t }: Pose): number {
   const dx = t[0] - p[0];
   const dz = t[2] - p[2];
@@ -399,12 +468,9 @@ function seoulPoses(): Record<SeoulKey, Pose> {
       pose([bx, banpo.deckY + 22, bz], [banpo.landA.x, 10, banpo.landA.z]),
     ),
     yeouido: pose([gold.x + 510, 260, gold.z - 120], [gold.x, 140, gold.z]),
-    namsan: pose(
-      [mast.x + 26, surfaceHeight(mast.x + 26, mast.z + 29) + 80, mast.z + 29],
-      [(apex.x + gold.x) / 2, 60, (apex.z + gold.z) / 2],
-    ),
+    namsan: namsanPose(mast, [(apex.x + gold.x) / 2, 60, (apex.z + gold.z) / 2]),
     teheran: roadPose('rd-teheran'),
-    seongsu: levelFit({ position: [sx, seongsu.deckY + 20, sz], target: [blade.x, 10, blade.z] }),
+    seongsu: seongsuPose(seongsu, sx, sz, blade),
     jamsil: overWaterView(
       'jamsil-blade',
       { x: blade.x - 450, z: blade.z - 720 },
@@ -422,6 +488,29 @@ function seoulPoses(): Record<SeoulKey, Pose> {
     topdown: { position: [0, TOPDOWN_Y, 1], target: [0, 0, 0] },
   };
 }
+
+// 트러스 다리 위 한가운데에 서면 트러스가 화면 아래를 가린다. 잠실 쪽 난간 밖 상공으로 비켜 선다
+function seongsuPose(
+  br: (typeof LAYOUT.bridges)[number],
+  sx: number,
+  sz: number,
+  blade: Vec2,
+): Pose {
+  const len = Math.hypot(br.b.x - br.a.x, br.b.z - br.a.z) || 1;
+  let nx = -(br.b.z - br.a.z) / len;
+  let nz = (br.b.x - br.a.x) / len;
+  if (nx * (blade.x - sx) + nz * (blade.z - sz) < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const off = br.width / 2 + SEONGSU_SIDE;
+  return levelFit({
+    position: [sx + nx * off, br.deckY + br.structureH + SEONGSU_ABOVE, sz + nz * off],
+    target: [blade.x, 10, blade.z],
+  });
+}
+const SEONGSU_SIDE = 45; // m, 상판 가장자리 밖
+const SEONGSU_ABOVE = 18; // m, 트러스 꼭대기 위
 
 let seoulCache: ReturnType<typeof seoulPoses> | undefined;
 const seoul = (): ReturnType<typeof seoulPoses> => (seoulCache ??= seoulPoses());
