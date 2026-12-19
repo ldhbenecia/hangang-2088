@@ -26,7 +26,7 @@ function base128(b: Buffer, o: { at: number }): number {
   throw new Error('bad UIntBase128');
 }
 
-export function woff2Chars(file: Buffer): Set<number> {
+function woff2Tables(file: Buffer): Map<string, Buffer> {
   if (file.toString('latin1', 0, 4) !== 'wOF2') throw new Error('not woff2');
   const numTables = file.readUInt16BE(12);
   const o = { at: 48 };
@@ -47,13 +47,42 @@ export function woff2Chars(file: Buffer): Set<number> {
     tables.push({ tag, len });
   }
   const data = brotliDecompressSync(file.subarray(o.at, o.at + file.readUInt32BE(20)));
+  const out = new Map<string, Buffer>();
   let off = 0;
-  let cmap = -1;
   for (const t of tables) {
-    if (t.tag === 'cmap') cmap = off;
+    out.set(t.tag, data.subarray(off, off + t.len));
     off += t.len;
   }
-  if (cmap < 0) throw new Error('no cmap');
+  return out;
+}
+
+// name 표의 ID별 문자열(윈도 UTF-16BE 우선)
+export function woff2Names(file: Buffer): Map<number, string> {
+  const data = woff2Tables(file).get('name');
+  if (!data) throw new Error('no name table');
+  const count = data.readUInt16BE(2);
+  const strings = data.readUInt16BE(4);
+  const out = new Map<number, string>();
+  for (let i = 0; i < count; i++) {
+    const at = 6 + i * 12;
+    const platform = data.readUInt16BE(at);
+    const id = data.readUInt16BE(at + 6);
+    const len = data.readUInt16BE(at + 8);
+    const raw = data.subarray(
+      strings + data.readUInt16BE(at + 10),
+      strings + data.readUInt16BE(at + 10) + len,
+    );
+    const text =
+      platform === 1 ? raw.toString('latin1') : Buffer.from(raw).swap16().toString('utf16le');
+    if (platform === 3 || !out.has(id)) out.set(id, text);
+  }
+  return out;
+}
+
+export function woff2Chars(file: Buffer): Set<number> {
+  const data = woff2Tables(file).get('cmap');
+  if (!data) throw new Error('no cmap');
+  const cmap = 0;
   const out = new Set<number>();
   const n = data.readUInt16BE(cmap + 2);
   for (let i = 0; i < n; i++) {

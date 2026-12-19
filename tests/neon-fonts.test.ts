@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { FONT_FILES, FONT_ROLES, cellFonts, shopFont } from '../src/neon/fonts';
 import { fontText } from '../scripts/fontText';
-import { woff2Chars } from './woff2Cmap';
+import { woff2Chars, woff2Names } from './woff2Cmap';
 
 const DIR = 'public/assets/fonts/';
 
@@ -16,6 +16,16 @@ describe('sign fonts', () => {
       const have = woff2Chars(readFileSync(DIR + FONT_FILES[role].file));
       const missing = Array.from(text[role]).filter((ch) => !have.has(ch.codePointAt(0) ?? 0));
       expect(missing.join('')).toBe('');
+    },
+  );
+
+  it.each(FONT_ROLES)(
+    '%s subset keeps its copyright and OFL notice (OFL 1.1 condition 2)',
+    (role) => {
+      const names = woff2Names(readFileSync(DIR + FONT_FILES[role].file));
+      expect(names.get(0) ?? '').toMatch(/copyright/i);
+      expect(names.get(13) ?? '').toMatch(/Open Font License/i);
+      expect(names.get(14) ?? '').toMatch(/openfontlicense\.org|scripts\.sil\.org/i);
     },
   );
 

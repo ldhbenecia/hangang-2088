@@ -41,6 +41,7 @@ async function main(): Promise<void> {
     const out = join(OUT, FONT_FILES[role].file);
     const buf = await subsetFont(await source(FONT_SOURCES[role]), text[role], {
       targetFormat: 'woff2',
+      preserveNameIds: [13, 14], // OFL 1.1 조건 2: 수정본도 라이선스 설명과 URL을 지닌다(저작권 0번은 기본으로 남는다)
     });
     writeFileSync(out, buf);
     const bytes = statSync(out).size;
