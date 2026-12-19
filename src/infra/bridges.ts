@@ -39,6 +39,7 @@ import { buildGantry, buildPierRetrofit } from './retrofit';
 import {
   DECK_THICKNESS,
   boxEdges,
+  laneOffsets,
   markingLines,
   openBoxEdges,
   slabEdges,
@@ -118,21 +119,8 @@ function buildDeck(
     buildTubes(f, parts, c, lanes, segments, (s0, s1) => framesAlong(deckPath(f, s0, s1, y)), y);
   }
   if (use.tracks === 'all') return;
-  // 가운데 노반으로 나뉜 양쪽은 일방통행이라 'ramp'로 차선을 긋는다.
-  const roads =
-    use.tracks === 'center'
-      ? [-1, 1].map((sgn) => {
-          const w = (use.width - TRACK_BED) / 2;
-          return {
-            off: sgn * (TRACK_BED / 2 + w / 2),
-            w,
-            lanes: Math.max(1, Math.floor(use.lanes / 2)),
-          };
-        })
-      : [{ off: 0, w: use.width, lanes: use.lanes }];
-  for (const road of roads) {
-    const kind = use.tracks === 'center' ? 'ramp' : 'elevated';
-    for (const line of markingLines({ lanes: road.lanes, kind, width: road.w })) {
+  for (const road of deckRoads(use)) {
+    for (const line of markingLines(road)) {
       const color = line.yellow ? c.paintYellow : c.paintWhite;
       const l = road.off + line.l;
       const edge = [{ a: [l - 0.075, 0.02] as const, b: [l + 0.075, 0.02] as const, color }];
@@ -155,6 +143,34 @@ export function trackCenters(use: DeckUse): number[] {
   if (use.tracks === 'none') return [];
   const n = Math.max(1, Math.round(use.lanes));
   return Array.from({ length: n }, (_, i) => -use.width / 2 + (use.width * (i + 0.5)) / n);
+}
+
+interface DeckRoad {
+  off: number; // m, 상판 중심선에서 이 차도 중심까지(a → b의 오른쪽이 +)
+  width: number;
+  lanes: number;
+  kind: 'ramp' | 'elevated';
+}
+
+// 가운데 노반으로 나뉜 양쪽은 일방통행이라 'ramp'로 차선을 긋는다.
+function deckRoads(use: DeckUse): DeckRoad[] {
+  if (use.tracks === 'all') return [];
+  if (use.tracks === 'none')
+    return [{ off: 0, width: use.width, lanes: use.lanes, kind: 'elevated' }];
+  const w = (use.width - TRACK_BED) / 2;
+  return [-1, 1].map((sgn) => ({
+    off: sgn * (TRACK_BED / 2 + w / 2),
+    width: w,
+    lanes: Math.max(1, Math.floor(use.lanes / 2)),
+    kind: 'ramp',
+  }));
+}
+
+// 위층 차선 중심(a → b의 오른쪽 +, m). 차는 +쪽을 a → b로, -쪽을 b → a로 달린다
+export function bridgeLanes(b: Bridge): number[] {
+  return deckRoads(upperUse(b))
+    .flatMap((r) => laneOffsets(r).map((o) => r.off + o))
+    .sort((p, q) => p - q);
 }
 
 function upperUse(b: Bridge): DeckUse {
