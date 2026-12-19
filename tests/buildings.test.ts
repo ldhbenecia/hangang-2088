@@ -35,6 +35,7 @@ import {
   crossingHalf,
   paveRect,
   puddleData,
+  tJunction,
 } from '../src/buildings/roads';
 import { alleyRetaining, stair } from '../src/buildings/street';
 import { circleOutline, plain, rectOutline, shoelace } from '../src/buildings/shapes';
@@ -386,6 +387,36 @@ describe('roads and sidewalks', () => {
             hits.push(`road-${r.id}`);
     }
     expect(hits).toEqual([]);
+  });
+});
+
+describe('T junctions', () => {
+  const road = (id: number, a: [number, number], b: [number, number], width: number): Road => ({
+    id,
+    kind: 'street',
+    a: { x: 200 + a[0], z: 1150 + a[1] },
+    b: { x: 200 + b[0], z: 1150 + b[1] },
+    width,
+    district: 'midtown',
+    zoneId: 'seocho',
+  });
+
+  it('cuts the side road at the near curb and frees only its mouth on the main road', () => {
+    const r = road(0, [-100, 0], [100, 0], 20);
+    const t = tJunction(road(1, [0, 80], [0, 0], 12), r)!;
+    expect(t.end).toBe('b');
+    expect(t.sm).toBeCloseTo(70, 6);
+    expect(t.sl).toBeCloseTo(70, 6);
+    expect(t.mouth[0]).toBeCloseTo(94, 6);
+    expect(t.mouth[1]).toBeCloseTo(106, 6);
+  });
+
+  it('slants the cut for a skewed side road and ignores roads that cross through', () => {
+    const r = road(0, [-100, 0], [100, 0], 20);
+    const t = tJunction(road(1, [-40, 80], [0, 0], 12), r)!;
+    expect(Math.abs(t.sl - t.sr)).toBeGreaterThan(1);
+    expect(t.mouth[1] - t.mouth[0]).toBeGreaterThan(12);
+    expect(tJunction(road(2, [0, 80], [0, -80], 12), r)).toBeNull();
   });
 });
 

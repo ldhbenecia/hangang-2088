@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildRoads, joint } from '../src/buildings/roads';
+import { buildRoads, joint, tJunction, type TJunction } from '../src/buildings/roads';
 import { ROAD } from '../src/buildings/colors';
 import { zoneAt } from '../src/city/districts';
 import { roadBox, roadEndKinds, type EndContext } from '../src/city/generate';
@@ -80,12 +80,13 @@ class Index<T> {
 export interface RoadDraw {
   buildRoads: (L: Layout) => THREE.BufferGeometry;
   joint: (r: Road, o: Road) => 'a' | 'b' | null;
+  tJunction?: (o: Road, r: Road) => TJunction | null;
 }
 
 export function auditRoads(
   L: Layout,
   ends: Omit<EndContext, 'box'>,
-  draw: RoadDraw = { buildRoads, joint },
+  draw: RoadDraw = { buildRoads, joint, tJunction },
 ): RoadDefect[] {
   const out: RoadDefect[] = [];
   const segs = new Index(L.roads.map(seg), (s) => segmentBounds(s.r.a, s.r.b, s.hw + 2));
@@ -156,6 +157,24 @@ export function auditRoads(
     }
   }
 
+  // T자 끝에서 buildRoads가 잘라 낸 o의 부분(상대 연석선 너머)은 o의 면이 아니다
+  const tees = new Map<Road, TJunction[]>();
+  for (const s of segs.items) {
+    for (const e of [s.r.a, s.r.b]) {
+      for (const o of segs.at(e.x, e.z)) {
+        const t = o.r === s.r ? null : draw.tJunction?.(s.r, o.r);
+        if (t && (t.end === 'a' ? s.r.a : s.r.b) === e)
+          tees.set(s.r, [...(tees.get(s.r) ?? []), t]);
+      }
+    }
+  }
+  const cut = (s: Seg, x: number, z: number): boolean =>
+    (tees.get(s.r) ?? []).some((t) => {
+      const p = roadLocal(s, x, z);
+      const edge = t.sl + ((t.sr - t.sl) * (p.l + s.hw)) / (2 * s.hw);
+      return t.end === 'b' ? p.s > edge + 0.05 : p.s < edge - 0.05;
+    });
+
   const geo = draw.buildRoads(L);
   const pos = geo.getAttribute('position');
   const col = geo.getAttribute('color');
@@ -177,7 +196,10 @@ export function auditRoads(
       }
       const on = segs
         .at(x, z)
-        .filter((o) => o.r.kind !== 'stair' && !passage(o.r) && insideRoad(o, x, z, -0.05));
+        .filter(
+          (o) =>
+            o.r.kind !== 'stair' && !passage(o.r) && insideRoad(o, x, z, -0.05) && !cut(o, x, z),
+        );
       let kind: DefectKind | null = null;
       if (on.length === 0 || slabAt(x, z, 0.05)) kind = 'markOffAsphalt';
       else if (
