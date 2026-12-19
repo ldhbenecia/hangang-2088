@@ -7,6 +7,7 @@ import {
   buildRoads,
   buildSidewalks,
 } from '../src/buildings/roads';
+import { groundMeshHeight } from '../src/terrain/groundMesh';
 
 function positions(g: {
   getAttribute(n: string): { array: ArrayLike<number> };
@@ -47,6 +48,7 @@ describe('roads and sidewalks follow the ground', () => {
     let flat = 0;
     for (let i = 0; i < p.length; i += 3) {
       if (terrainHeight(p[i] as number, p[i + 2] as number) > 0) continue;
+      if (groundMeshHeight(p[i] as number, p[i + 2] as number) > 1e-7) continue; // 산자락 지면 면이 덮지 않게 올린 곳
       const y = p[i + 1] as number;
       if (y < ROAD_Y + 0.02) {
         expect(y).toBeCloseTo(ROAD_Y, 5);

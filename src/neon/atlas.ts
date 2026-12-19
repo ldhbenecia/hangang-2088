@@ -3,8 +3,12 @@ import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
 import { glyphSlotY, verticalGlyphs, type Catalog, type Cell } from './catalog';
+import { cellFonts, FALLBACK_FONT, fontStack, loadSignFonts } from './fonts';
 
-export const FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
+export const FONT = FALLBACK_FONT;
+const FONT_WAIT_MS = 4000;
+
+const face = { text: FONT, sub: FONT }; // 지금 굽는 셀의 본문과 부제 글꼴
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
 function mixCss(hex: number, toward: number, t: number): string {
@@ -46,8 +50,9 @@ function glowText(
   maxW: number,
   mode: 'neon' | 'dark' | 'tube',
   weight = 800,
+  font = face.text,
 ): void {
-  g.font = `${weight} ${size}px ${FONT}`;
+  g.font = `${weight} ${size}px ${font}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
@@ -104,7 +109,7 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
   const mode = style === 1 ? 'dark' : 'neon';
   if (c.sub) {
     glowText(g, c.text, c.pw * 0.42, c.ph * 0.54, c.ph * 0.58, col, c.pw * 0.7, mode, 900);
-    glowText(g, c.sub, c.pw * 0.86, c.ph * 0.54, c.ph * 0.32, col, c.pw * 0.2, mode, 700);
+    glowText(g, c.sub, c.pw * 0.86, c.ph * 0.54, c.ph * 0.32, col, c.pw * 0.2, mode, 700, face.sub);
   } else {
     glowText(g, c.text, c.pw / 2, c.ph * 0.54, c.ph * 0.6, col, c.pw * 0.9, mode, 900);
   }
@@ -113,7 +118,7 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
 function drawPaint(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);
-  g.font = `900 ${c.ph * 0.72}px ${FONT}`;
+  g.font = `900 ${c.ph * 0.72}px ${face.text}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.shadowBlur = 0;
@@ -178,7 +183,18 @@ function drawCrown(g: G, c: Cell, rng: Rng): void {
   const w = c.pw - x0 - 10;
   if (c.sub) {
     glowText(g, c.text, x0 + w * 0.42, c.ph * 0.54, c.ph * 0.56, col, w * 0.66, 'neon', 900);
-    glowText(g, c.sub, x0 + w * 0.86, c.ph * 0.54, c.ph * 0.26, accent, w * 0.28, 'neon', 700);
+    glowText(
+      g,
+      c.sub,
+      x0 + w * 0.86,
+      c.ph * 0.54,
+      c.ph * 0.26,
+      accent,
+      w * 0.28,
+      'neon',
+      700,
+      face.sub,
+    );
   } else {
     glowText(g, c.text, x0 + w / 2, c.ph * 0.54, c.ph * 0.56, col, w * 0.95, 'neon', 900);
   }
@@ -207,7 +223,7 @@ function drawRing(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);
   const col = NEON[c.color].hex;
-  g.font = `900 ${c.ph * 0.62}px ${FONT}`;
+  g.font = `900 ${c.ph * 0.62}px ${face.text}`;
   g.textAlign = 'left';
   g.textBaseline = 'middle';
   const seg = `${c.text}   `;
@@ -230,7 +246,7 @@ function drawLine(g: G, c: Cell): void {
   g.fillRect(0, 0, c.pw, c.ph);
   const maxW = c.pw * 0.94;
   let size = c.ph * 0.6;
-  g.font = `900 ${size}px ${FONT}`;
+  g.font = `900 ${size}px ${face.text}`;
   const w = g.measureText(c.text).width;
   if (w > maxW) size *= maxW / w;
   glowText(g, c.text, c.pw / 2, c.ph * 0.54, size, NEON[c.color].hex, c.pw, 'neon', 900);
@@ -248,7 +264,7 @@ function drawAd(g: G, c: Cell): void {
   g.fillStyle = mixCss(col, WHITE, 0.6);
   g.fill();
   glowText(g, c.text, c.pw / 2, c.ph * 0.72, c.pw * 0.17, WHITE, c.pw * 0.9, 'neon', 900);
-  glowText(g, c.sub, c.pw / 2, c.ph * 0.86, c.pw * 0.11, WHITE, c.pw * 0.9, 'neon', 700);
+  glowText(g, c.sub, c.pw / 2, c.ph * 0.86, c.pw * 0.11, WHITE, c.pw * 0.9, 'neon', 700, face.sub);
 }
 
 function drawTent(g: G, c: Cell): void {
@@ -339,7 +355,7 @@ function drawLogo(g: G, c: Cell, idx: number): void {
       tube(g, alt, 5);
   }
   glowText(g, c.text, cx, c.ph * 0.8, c.ph * 0.12, col, c.pw * 0.92, 'neon', 900);
-  glowText(g, c.sub, cx, c.ph * 0.92, c.ph * 0.07, alt, c.pw * 0.85, 'neon', 700);
+  glowText(g, c.sub, cx, c.ph * 0.92, c.ph * 0.07, alt, c.pw * 0.85, 'neon', 700, face.sub);
 }
 
 function drawHoloSign(g: G, c: Cell, idx: number): void {
@@ -401,20 +417,20 @@ function drawKoi(g: G, c: Cell): void {
 export interface Atlas {
   texture: THREE.CanvasTexture;
   catalog: Catalog;
+  ready: Promise<void>; // 글자를 다 구운 뒤(글꼴을 받았거나 기다림이 끝난 뒤)
+  start(): void; // 첫 프레임 뒤 한 번: 글꼴을 받고 굽는다
 }
 
-export function buildAtlas(catalog: Catalog, renderer: THREE.WebGLRenderer, seed = 5353): Atlas {
-  const canvas = document.createElement('canvas');
-  canvas.width = catalog.width;
-  canvas.height = catalog.height;
-  const g = canvas.getContext('2d');
-  if (!g) throw new Error('2D canvas unavailable for the neon atlas');
+function bake(g: G, catalog: Catalog, seed: number): void {
   g.fillStyle = css(BLACK);
-  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillRect(0, 0, catalog.width, catalog.height);
   const rng = createRng(seed);
   let logoIdx = 0;
   let holoIdx = 0;
   for (const c of catalog.cells) {
+    const f = cellFonts(c);
+    face.text = fontStack(f.text);
+    face.sub = fontStack(f.sub);
     g.save();
     g.beginPath();
     g.rect(c.px, c.py, c.pw, c.ph);
@@ -464,11 +480,46 @@ export function buildAtlas(catalog: Catalog, renderer: THREE.WebGLRenderer, seed
     }
     g.restore();
   }
+}
+
+// waitFonts가 거짓이면(ci 품질) 기본 글꼴로 바로 굽는다. 참이면 start() 전까지 검은 판이라 점등 전에는 보이지 않는다
+export function buildAtlas(
+  catalog: Catalog,
+  renderer: THREE.WebGLRenderer,
+  waitFonts: boolean,
+  seed = 5353,
+): Atlas {
+  const canvas = document.createElement('canvas');
+  canvas.width = catalog.width;
+  canvas.height = catalog.height;
+  const g = canvas.getContext('2d');
+  if (!g) throw new Error('2D canvas unavailable for the neon atlas');
+  g.fillStyle = css(BLACK);
+  g.fillRect(0, 0, canvas.width, canvas.height);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.needsUpdate = true;
-  return { texture, catalog };
+  const draw = (): void => {
+    bake(g, catalog, seed);
+    texture.needsUpdate = true;
+  };
+  let started = !waitFonts;
+  let done: () => void = () => {};
+  const ready = waitFonts ? new Promise<void>((r) => (done = r)) : Promise.resolve();
+  if (!waitFonts) draw();
+  return {
+    texture,
+    catalog,
+    ready,
+    start() {
+      if (started) return;
+      started = true;
+      void loadSignFonts(FONT_WAIT_MS).then(() => {
+        draw();
+        done();
+      });
+    },
+  };
 }

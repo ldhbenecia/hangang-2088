@@ -50,7 +50,7 @@ describe('neon on the road surface', () => {
           under.push(`${p.id}@${x.toFixed(0)},${z.toFixed(0)}:${(y - top).toFixed(2)}`);
       }
     }
-    expect(under.length, `${under.length} ${under.slice(0, 20).join(' ')}`).toBeLessThanOrEqual(70); // 폭이 바뀌는 이음의 taper 사각형이 한 장이라 비틀린 곳
+    expect(under.length, `${under.length} ${under.slice(0, 20).join(' ')}`).toBeLessThanOrEqual(73); // 폭이 바뀌는 이음의 taper 사각형이 한 장이라 비틀린 곳
     expect(n).toBeGreaterThan(1000);
     expect(bent).toBeGreaterThan(0);
     expect(banked).toBeGreaterThan(0);

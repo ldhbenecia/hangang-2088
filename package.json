@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "shots": "tsx scripts/screenshot.ts",
     "perf": "tsx scripts/perf.ts",
-    "size": "tsx scripts/bundle-size.ts"
+    "size": "tsx scripts/bundle-size.ts",
+    "fonts": "tsx scripts/fonts.ts"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,246 @@
+import { buildingsInAabb, type Layout, type Road } from '../city/layout';
+import { footprintObb, obbCorners } from '../city/math';
+import { GridHash, segmentBounds } from '../city/spatial';
+import { SIZE, planStreetProps } from '../buildings/streetProps';
+import type { SlotKind } from '../city/types';
+
+export type V3 = readonly [number, number, number];
+
+// 인도 위 한 바퀴 트랙: a→b(바깥 차선), b에서 건물 쪽으로 shift만큼, b→a, 다시 a로. 같은 트랙은 모두 같은 속도라 앞뒤가 겹치지 않는다
+export interface Loop {
+  a: V3;
+  b: V3;
+  side: number; // ±1, (-dz, dx)에 곱하면 건물 쪽
+  shift: number; // m
+}
+
+export function loopLength(l: Loop): number {
+  return 2 * Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) + 2 * l.shift;
+}
+
+// 셰이더 trackFrame과 같은 계산
+export function loopAt(
+  l: Loop,
+  phase: number,
+  speed: number,
+  t: number,
+): { x: number; y: number; z: number; fx: number; fz: number } {
+  const dx = l.b[0] - l.a[0];
+  const dz = l.b[2] - l.a[2];
+  const len = Math.max(Math.hypot(dx, dz), 0.01);
+  const ux = dx / len;
+  const uz = dz / len;
+  const nx = -uz * l.side;
+  const nz = ux * l.side;
+  const L = 2 * len + 2 * l.shift;
+  const f = phase + (speed * t) / L;
+  const d = (f - Math.floor(f)) * L;
+  let s: number;
+  let o: number;
+  let fx: number;
+  let fz: number;
+  if (d < len) [s, o, fx, fz] = [d, 0, ux, uz];
+  else if (d < len + l.shift) [s, o, fx, fz] = [len, d - len, nx, nz];
+  else if (d < 2 * len + l.shift) [s, o, fx, fz] = [2 * len + l.shift - d, l.shift, -ux, -uz];
+  else [s, o, fx, fz] = [0, L - d, -nx, -nz];
+  return {
+    x: l.a[0] + ux * s + nx * o,
+    y: l.a[1] + ((l.b[1] - l.a[1]) * s) / len,
+    z: l.a[2] + uz * s + nz * o,
+    fx,
+    fz,
+  };
+}
+
+export const TRACK_GLSL = /* glsl */ `
+void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float t,
+    out vec3 P, out vec2 F) {
+  vec2 dv = b.xz - a.xz;
+  float len = max(length(dv), 0.01);
+  vec2 u = dv / len;
+  vec2 n = vec2(-u.y, u.x) * side;
+  float L = 2.0 * len + 2.0 * shift;
+  float d = fract(phase + speed * t / L) * L;
+  float s;
+  float o;
+  if (d < len) { s = d; o = 0.0; F = u; }
+  else if (d < len + shift) { s = len; o = d - len; F = n; }
+  else if (d < 2.0 * len + shift) { s = 2.0 * len + shift - d; o = shift; F = -u; }
+  else { s = 0.0; o = L - d; F = -n; }
+  P = vec3(a.x + u.x * s + n.x * o, mix(a.y, b.y, s / len), a.z + u.y * s + n.y * o);
+}
+`;
+
+export interface Disc {
+  x: number;
+  z: number;
+  r: number;
+}
+
+const SLOT_R: Record<SlotKind, number> = {
+  tree: 0.45,
+  streetLight: 0.25,
+  signPole: 0.25,
+  stairLamp: 0.2,
+  busStop: 2.4,
+  pojangmacha: 2.2,
+};
+
+type P2 = { s: number; l: number };
+
+// 볼록 다각형을 l0 <= l <= l1 띠로 자른 뒤 s 범위
+function stripRange(poly: readonly P2[], l0: number, l1: number): [number, number] | null {
+  const clip = (pts: P2[], keep: (p: P2) => number): P2[] => {
+    const out: P2[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i] as P2;
+      const q = pts[(i + 1) % pts.length] as P2;
+      const kp = keep(p);
+      const kq = keep(q);
+      if (kp >= 0) out.push(p);
+      if (kp * kq < 0) {
+        const t = kp / (kp - kq);
+        out.push({ s: p.s + (q.s - p.s) * t, l: p.l + (q.l - p.l) * t });
+      }
+    }
+    return out;
+  };
+  const pts = clip(
+    clip([...poly], (p) => p.l - l0),
+    (p) => l1 - p.l,
+  );
+  if (pts.length === 0) return null;
+  let a = Infinity;
+  let b = -Infinity;
+  for (const p of pts) {
+    a = Math.min(a, p.s);
+    b = Math.max(b, p.s);
+  }
+  return [a, b];
+}
+
+// 인도 띠를 막는 것: 거리 슬롯, 거리 소품, 건물 외곽, 다른 차로, 미리 세운 로봇과 충전 독
+export class Obstacles {
+  private discs: Disc[] = [];
+  private discGrid = new GridHash(16);
+  private roadGrid = new GridHash(64);
+
+  constructor(
+    private readonly L: Layout,
+    private readonly roads: readonly Road[],
+  ) {
+    for (const s of L.slots) this.add({ x: s.x, z: s.z, r: SLOT_R[s.kind] });
+    for (const p of planStreetProps(L)) {
+      const [w, d] = SIZE[p.kind];
+      this.add({ x: p.x, z: p.z, r: Math.hypot(w, d) / 2 + 0.1 });
+    }
+    roads.forEach((r, id) => this.roadGrid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 1)));
+  }
+
+  add(d: Disc): void {
+    this.discGrid.insert(this.discs.length, {
+      minX: d.x - d.r,
+      minZ: d.z - d.r,
+      maxX: d.x + d.r,
+      maxZ: d.z + d.r,
+    });
+    this.discs.push(d);
+  }
+
+  // 점 하나가 비었는지(소품, 건물, 차로). 정지 로봇 자리를 고를 때 쓴다
+  freeAt(x: number, z: number, r: number): boolean {
+    for (const id of this.discGrid.query({ minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r })) {
+      const d = this.discs[id] as Disc;
+      if (Math.hypot(d.x - x, d.z - z) < d.r + r) return false;
+    }
+    if (buildingsInAabb(this.L, x - r, z - r, x + r, z + r).length > 0) return false;
+    for (const id of this.roadGrid.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
+      const o = this.roads[id] as Road;
+      const dx = o.b.x - o.a.x;
+      const dz = o.b.z - o.a.z;
+      const t = Math.max(
+        0,
+        Math.min(1, ((x - o.a.x) * dx + (z - o.a.z) * dz) / (dx * dx + dz * dz || 1)),
+      );
+      if (Math.hypot(x - o.a.x - dx * t, z - o.a.z - dz * t) < o.width / 2 + r) return false;
+    }
+    return true;
+  }
+
+  // 도로 r의 틀(a에서 s, 수직 (-dz,dx)로 l)에서 [s0,s1] × [l0,l1] 띠가 막힌 s 구간들
+  blocked(r: Road, s0: number, s1: number, l0: number, l1: number): [number, number][] {
+    const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+    const ux = (r.b.x - r.a.x) / len;
+    const uz = (r.b.z - r.a.z) / len;
+    const to = (x: number, z: number): P2 => ({
+      s: (x - r.a.x) * ux + (z - r.a.z) * uz,
+      l: -(x - r.a.x) * uz + (z - r.a.z) * ux,
+    });
+    const corner = (s: number, l: number): { x: number; z: number } => ({
+      x: r.a.x + ux * s - uz * l,
+      z: r.a.z + uz * s + ux * l,
+    });
+    const box = [corner(s0, l0), corner(s1, l0), corner(s1, l1), corner(s0, l1)];
+    const bounds = {
+      minX: Math.min(...box.map((p) => p.x)),
+      minZ: Math.min(...box.map((p) => p.z)),
+      maxX: Math.max(...box.map((p) => p.x)),
+      maxZ: Math.max(...box.map((p) => p.z)),
+    };
+    const out: [number, number][] = [];
+    for (const id of this.discGrid.query(bounds)) {
+      const d = this.discs[id] as Disc;
+      const p = to(d.x, d.z);
+      if (p.l + d.r > l0 && p.l - d.r < l1) out.push([p.s - d.r, p.s + d.r]);
+    }
+    for (const id of buildingsInAabb(this.L, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ)) {
+      const b = this.L.buildings[id];
+      if (!b) continue;
+      const hit = stripRange(
+        obbCorners(footprintObb(b)).map((c) => to(c.x, c.z)),
+        l0,
+        l1,
+      );
+      if (hit) out.push(hit);
+    }
+    for (const id of this.roadGrid.query(bounds)) {
+      const o = this.roads[id] as Road;
+      if (o === r) continue;
+      const ol = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z) || 1;
+      const pad = o.width / 2 + 0.3; // 끝도 반폭만큼 늘린다: 골목 입구가 인도를 끊는다
+      const ex = ((o.b.x - o.a.x) / ol) * pad;
+      const ez = ((o.b.z - o.a.z) / ol) * pad;
+      const hit = stripRange(
+        [
+          to(o.a.x - ex - ez, o.a.z - ez + ex),
+          to(o.b.x + ex - ez, o.b.z + ez + ex),
+          to(o.b.x + ex + ez, o.b.z + ez - ex),
+          to(o.a.x - ex + ez, o.a.z - ez - ex),
+        ],
+        l0,
+        l1,
+      );
+      if (hit) out.push(hit);
+    }
+    return out;
+  }
+}
+
+// [s0,s1]에서 막힌 구간을 빼고 남은 구간(길이 min 이상)
+export function freeSpans(
+  s0: number,
+  s1: number,
+  cuts: readonly (readonly [number, number])[],
+  min: number,
+): [number, number][] {
+  const sorted = [...cuts].sort((p, q) => p[0] - q[0]);
+  const out: [number, number][] = [];
+  let cur = s0;
+  for (const [a, b] of sorted) {
+    if (a > cur && Math.min(a, s1) - cur >= min) out.push([cur, Math.min(a, s1)]);
+    cur = Math.max(cur, b);
+    if (cur >= s1) break;
+  }
+  if (s1 - cur >= min) out.push([cur, s1]);
+  return out;
+}
