@@ -89,6 +89,43 @@ const OVERLAP_STEP = 1.5; // m, 교차로에서 다른 도로 메시와 비교�
 
 type RoadY = (x: number, z: number, road: Road) => number;
 
+const PITCH_ITERS = 2;
+const BANK_PITCH = 0.45; // 가로 기울기 변화로 바깥 차로가 묻히는 만큼의 몫. 다 올리면 안쪽 차로가 FLOAT_TOL보다 뜬다
+
+// 차는 앞뒤로 곧은 판이라 세로로 꺾이는 곳에서 앞뒤 끝(±CAR_HALF_LEN)이 면 밑으로 들어간다: 셰이더처럼 이웃 두 점의 기울기로 끝 높이를 놓고 모자란 만큼 올린다
+function pitchLift(
+  pts: Vec3[],
+  top: readonly number[],
+  bank: readonly number[],
+  ds: number,
+  edge: number, // m, 가장 바깥 차 옆
+): void {
+  const n = pts.length - 1;
+  const lerp = (arr: readonly number[], s: number): number => {
+    const f = Math.min(Math.max(s / ds, 0), n);
+    const i = Math.min(Math.floor(f), n - 1);
+    const a = arr[i] as number;
+    return a + ((arr[i + 1] ?? a) - a) * (f - i);
+  };
+  for (let it = 0; it < PITCH_ITERS; it++) {
+    const add = pts.map((p, i) => {
+      const lo = pts[Math.max(0, i - 1)] as Vec3;
+      const hi = pts[Math.min(n, i + 1)] as Vec3;
+      const m = (hi.y - lo.y) / ((Math.min(n, i + 1) - Math.max(0, i - 1)) * ds || 1);
+      const b = bank[i] as number;
+      let need = 0;
+      for (const e of [CAR_HALF_LEN, -CAR_HALF_LEN]) {
+        const s = i * ds + e;
+        if (s < 0 || s > n * ds) continue;
+        const db = lerp(bank, s) - b; // 가로 기울기가 바뀌면 바깥 차로의 세로 기울기가 가운데와 다르다
+        need = Math.max(need, lerp(top, s) + Math.abs(db) * edge * BANK_PITCH - (p.y + m * e));
+      }
+      return need;
+    });
+    pts.forEach((p, i) => (p.y += add[i] as number));
+  }
+}
+
 export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
   const out: Path[] = [];
   const drawn = roads.filter(
@@ -170,6 +207,13 @@ export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
       const s = (len * i) / n;
       return { x: r.a.x + ux * s, y: y + lift, z: r.a.z + uz * s };
     });
+    pitchLift(
+      pts,
+      base.map((y, i) => y + (lifts[i] as number)),
+      bank,
+      len / n,
+      e,
+    );
     const first = pts[0];
     const last = pts[n];
     if (!first || !last) continue;
