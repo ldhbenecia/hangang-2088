@@ -15,6 +15,7 @@ export function buildScreens(
   atlas: THREE.Texture,
   cat: Catalog,
   list: readonly Screen[],
+  scene = -1,
 ): THREE.Mesh {
   const n = list.length;
   const lines = cat.byKind.line;
@@ -64,6 +65,7 @@ export function buildScreens(
       uHueA: { value: lin(NEON.neonCyan.hex) },
       uHueB: { value: lin(NEON.neonOrange.hex) },
       uHueC: { value: lin(NEON.neonMagenta.hex) },
+      uScene: { value: scene },
       uSkyFill: shared.uSkyFill,
     },
     vertexShader: /* glsl */ `
@@ -91,6 +93,7 @@ export function buildScreens(
       uniform vec3 uSkyFill;
       uniform sampler2D uAtlas;
       uniform vec3 uHueA; uniform vec3 uHueB; uniform vec3 uHueC;
+      uniform float uScene;
       varying vec2 vUv; varying vec2 vSize; varying vec4 vRect; varying vec4 vAlt; varying vec4 vInfo;
       varying vec4 vLogo; varying vec4 vWords; varying vec4 vParam; varying vec4 vMeta; varying float vPower;
       #include <fog_pars_fragment>
@@ -274,7 +277,7 @@ export function buildScreens(
         }
         vec2 cuv = (floor(uv * cells) + 0.5) / cells;
         float A = vSize.x / vSize.y;
-        float which = mod(idx + floor(seed * 4.0), 4.0);
+        float which = uScene >= 0.0 ? uScene : mod(idx + floor(seed * 4.0), 4.0);
         vec3 col;
         if (A < 0.62) {
           // 세로로 긴 벽면: 위 로고 띠, 가운데 그래픽 + 낱말 + 띠, 아래 칸은 가로로 큰 낱말과 띠(거리에서는 아래만 보인다)
