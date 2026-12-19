@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
-import { FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
+import { DAY_SKY_FILL, FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
 import type { Cell } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
 import { linearRgb } from '../core/color';
@@ -14,6 +14,7 @@ export function neonHdr(name: NeonName, t: number): number {
 }
 
 const NEAR_HDR = 1.1; // 가까이서의 HDR 상한(블룸 직전)
+const DAY_PRINT_LIGHT = 0.6; // 한낮 인쇄 판에 닿는 빛(선형). 맑은 정오 햇빛 받은 외벽 밝기쯤
 
 const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
 
@@ -29,7 +30,9 @@ export function buildFlatSigns(
   const iSize = new Float32Array(n * 4);
   const iRect = new Float32Array(n * 4);
   const iAnim = new Float32Array(n * 4);
+  const iHue = new Float32Array(n * 3);
   flats.forEach((s, i) => {
+    iHue.set(linearRgb(NEON[s.color].hex, 1), i * 3);
     const cell = cat.cells[s.cell];
     iPos.set([s.x, s.y, s.z], i * 3);
     iDir.set([s.nx, s.nz, s.doubleSided ? 1 : 0, FAR_FADE_KINDS.has(s.kind) ? 1 : 0], i * 4);
@@ -59,6 +62,7 @@ export function buildFlatSigns(
     iSize: { size: 4, data: iSize },
     iRect: { size: 4, data: iRect },
     iAnim: { size: 4, data: iAnim },
+    iHue: { size: 3, data: iHue },
   });
   const mat = neonMaterial(shared, {
     side: THREE.DoubleSide,
@@ -66,8 +70,9 @@ export function buildFlatSigns(
     vertexShader: /* glsl */ `
       ${COMMON_PARS}
       attribute vec3 iPos; attribute vec4 iDir; attribute vec4 iSize; attribute vec4 iRect; attribute vec4 iAnim;
+      attribute vec3 iHue;
       varying vec2 vUv; varying vec4 vRect; varying vec4 vSize; varying vec4 vAnim; varying float vDouble;
-      varying float vFar; varying float vPower; varying float vNear;
+      varying float vFar; varying float vPower; varying float vNear; varying vec3 vHue;
       #include <fog_pars_vertex>
       void main() {
         vec3 n = vec3(iDir.x, 0.0, iDir.y);
@@ -75,7 +80,7 @@ export function buildFlatSigns(
         vec3 world = iPos + t * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z;
+        vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z; vHue = iHue;
         float dist = length(cameraPosition - iPos);
         vFar = iDir.w > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
         vNear = 1.0 - smoothstep(25.0, 140.0, dist); // 가까이서는 블룸 아래로 눌러 한글 가독성 유지
@@ -87,10 +92,11 @@ export function buildFlatSigns(
       ${COMMON_PARS}
       #define NEAR_HDR ${NEAR_HDR.toFixed(2)}
       #define SIGN_BOARD_ALBEDO ${PANEL_ALBEDO.toFixed(3)}
+      #define DAY_LIGHT ${(DAY_PRINT_LIGHT / DAY_SKY_FILL).toFixed(3)}
       uniform sampler2D uAtlas;
       uniform vec3 uSkyFill;
       varying vec2 vUv; varying vec4 vRect; varying vec4 vSize; varying vec4 vAnim; varying float vDouble;
-      varying float vFar; varying float vPower; varying float vNear;
+      varying float vFar; varying float vPower; varying float vNear; varying vec3 vHue;
       #include <fog_pars_fragment>
       void main() {
         if (vFar < 1.0 && nHash2(gl_FragCoord.xy) > vFar) discard;
@@ -130,7 +136,18 @@ export function buildFlatSigns(
         float hdr = mix(vAnim.w, min(vAnim.w, NEAR_HDR), vNear);
         float boost = mix(1.0, hdr, smoothstep(0.08, 0.55, lum));
         vec3 board = col * 0.6;
-        gl_FragColor = vec4(mix(board, col * boost * uGain, on) + uSkyFill * SIGN_BOARD_ALBEDO, 1.0);
+        vec3 lit = mix(board, col * boost * uGain, on) + uSkyFill * SIGN_BOARD_ALBEDO;
+        // 낮에는 빛나는 판 대신 인쇄된 판: 어두운 바탕은 간판 색의 밝은 판, 빛나던 글자는 진한 같은 색 글자
+        float day = smoothstep(0.04, 0.25, max(uSkyFill.r, max(uSkyFill.g, uSkyFill.b)));
+        if (day > 0.0) {
+          float ink = smoothstep(0.06, 0.3, lum);
+          bool white = fract(vAnim.y * 7.0) < 0.5; // 반은 흰 판에 색 글자, 반은 색 판에 검은 글자
+          vec3 paper = white ? vec3(0.78) : mix(vHue, vec3(1.0), 0.25) * 0.75;
+          vec3 inkC = white ? vHue * 0.45 : vec3(0.015);
+          vec3 printed = mix(paper, inkC, ink) * uSkyFill * DAY_LIGHT;
+          lit = mix(lit, printed + col * boost * uGain * on * 0.3, day);
+        }
+        gl_FragColor = vec4(lit, 1.0);
         ${EMISSIVE_TAIL}
       }
     `,
