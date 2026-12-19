@@ -9,6 +9,7 @@ export type CellKind =
   | 'panel'
   | 'ring'
   | 'line'
+  | 'info'
   | 'ad'
   | 'tent'
   | 'logo'
@@ -198,15 +199,28 @@ export const RING_COPY: readonly string[] = [
   '◆ LOTTE ◆ JAMSIL WORLD',
 ];
 
+// 고층 전광판 헤드라인(영어). 한 화면이 두 문구를 번갈아 밀어 넣는다
 export const SCREEN_LINES: readonly string[] = [
   'WELCOME TO SEOUL 2088',
-  'RAIN 82% TONIGHT',
-  'KT 6G UNLIMITED',
-  'NEW SKIN, NEW YOU',
-  'MBC FM4U 91.9',
   'HANGANG NEVER SLEEPS',
+  'KT 6G UNLIMITED',
+  'MBC FM4U 91.9',
   'HYUNDAI AIR MOBILITY',
   'COUPANG ROCKET DELIVERY',
+  'GALAXY FOLD 30',
+  'RUN THE BRIDGES',
+  'ZERO SUGAR NIGHT',
+  'FIREWORKS SAT 21:00',
+];
+
+// 정보 화면 머리글: 날씨, 미세먼지, 수온, 지하철, 환율
+export const INFO_LINES: readonly string[] = [
+  'SEOUL 18°C CLEAR',
+  'PM2.5 12 GOOD',
+  'HANGANG 14.2°C',
+  'LINE 2 · 2 MIN',
+  'USD 1,182 ▲0.4',
+  'RAIN 82% AFTER 23',
 ];
 
 export const AD_COPY: readonly { name: string; sub: string }[] = [
