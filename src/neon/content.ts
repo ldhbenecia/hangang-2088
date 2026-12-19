@@ -10,6 +10,7 @@ export type CellKind =
   | 'ring'
   | 'line'
   | 'info'
+  | 'words'
   | 'ad'
   | 'tent'
   | 'logo'
@@ -112,10 +113,10 @@ export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
 export const LIGHTBOX_NOTES: readonly string[] = [
   '24시',
   '2층',
-  '02-3142-7788',
+  '배달 가능',
   '연중무휴',
   '3층',
-  '02-555-0142',
+  '주차 가능',
 ];
 
 export const PAINT_COPY: readonly string[] = [
@@ -209,18 +210,26 @@ export const RING_COPY: readonly string[] = [
 ];
 
 // 고층 전광판 헤드라인(영어). 한 화면이 두 문구를 번갈아 밀어 넣는다
-export const SCREEN_LINES: readonly string[] = [
-  'WELCOME TO SEOUL 2088',
-  'HANGANG NEVER SLEEPS',
-  'KT 6G UNLIMITED',
-  'MBC FM4U 91.9',
-  'HYUNDAI AIR MOBILITY',
-  'COUPANG ROCKET DELIVERY',
-  'GALAXY FOLD 30',
-  'RUN THE BRIDGES',
-  'ZERO SUGAR NIGHT',
-  'FIREWORKS SAT 21:00',
+export interface ScreenAd {
+  line: string; // 흐르는 띠
+  words: readonly [string, string, string]; // 화면을 채우는 큰 낱말, 차례로 밀려 들어온다
+  product: number; // 제품 실루엣: 0 운동화, 1 캔, 2 차, 3 기기, -1 없음(추상 그래픽)
+}
+
+export const SCREEN_ADS: readonly ScreenAd[] = [
+  { line: 'WELCOME TO SEOUL 2088', words: ['SEOUL', '2088', 'WELCOME'], product: -1 },
+  { line: 'HANGANG NEVER SLEEPS', words: ['HANGANG', 'NEVER', 'SLEEPS'], product: -1 },
+  { line: 'KT 6G UNLIMITED', words: ['KT 6G', 'UNLIMITED', 'DATA'], product: 3 },
+  { line: 'MBC FM4U 91.9', words: ['FM4U', '91.9', 'ON AIR'], product: 3 },
+  { line: 'HYUNDAI AIR MOBILITY', words: ['HYUNDAI', 'AIR', 'MOBILITY'], product: 2 },
+  { line: 'COUPANG ROCKET DELIVERY', words: ['COUPANG', 'ROCKET', 'DELIVERY'], product: -1 },
+  { line: 'GALAXY FOLD 30', words: ['GALAXY', 'FOLD 30', 'UNFOLD'], product: 3 },
+  { line: 'RUN THE BRIDGES', words: ['RUN', 'THE', 'BRIDGES'], product: 0 },
+  { line: 'ZERO SUGAR NIGHT', words: ['ZERO', 'SUGAR', 'NIGHT'], product: 1 },
+  { line: 'FIREWORKS SAT 21:00', words: ['FIREWORKS', 'SAT', '21:00'], product: -1 },
 ];
+
+export const SCREEN_LINES: readonly string[] = SCREEN_ADS.map((a) => a.line);
 
 // 정보 화면 머리글: 날씨, 미세먼지, 수온, 지하철, 환율
 export const INFO_LINES: readonly string[] = [

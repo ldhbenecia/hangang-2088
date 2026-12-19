@@ -7,6 +7,17 @@ export interface Station {
   lift: number; // 바닥을 들어 올리는 비율(끝을 둥글게)
 }
 
+export const LITE = {
+  none: 0,
+  head: 1, // 앞 LED 띠
+  tail: 2, // 뒤 LED 띠
+  patrolRed: 3, // 순찰차 경광등, 파랑과 번갈아
+  patrolBlue: 4,
+  beacon: 5, // 청소차 호박색 회전등
+  sensor: 6, // 로보택시 지붕 라이다, 화물 포드 옆 표시
+  pad: 7, // 배달 밴 지붕 드론 착륙판
+} as const;
+
 export interface HullSpec {
   len: number;
   wid: number;
@@ -17,13 +28,15 @@ export interface HullSpec {
   glass: readonly number[]; // 유리인 단면 변(SECTION 인덱스)
   glassFrom?: number; // 유리가 시작하는 스테이션 칸
   glassTo?: number;
+  lite?: number; // LITE, 면 전체가 빛나는 부품
 }
 
 export interface CarModel {
-  name: 'pod' | 'van' | 'shuttle' | 'bus';
+  name: 'pod' | 'taxi' | 'van' | 'shuttle' | 'bus' | 'double' | 'cargo' | 'patrol' | 'sweeper';
   share: number; // 100칸 중 몫
-  hulls: readonly HullSpec[];
+  hulls: readonly HullSpec[]; // 첫째가 차체, 나머지는 부품
   lightY: number; // 라이트 바 높이 m
+  livery?: 'patrol' | 'sweeper'; // 무작위 도색 대신
 }
 
 // 단면 (z/폭, y/높이), 오른쪽 아래부터 반시계. 변 k는 점 k→k+1
@@ -46,30 +59,68 @@ const ends = (half: number, cap: number, w: number, h: number, lift: number): St
   { x: half, w, h, lift },
 ];
 
+// 모서리를 깎은 상자 부품(28 삼각형)
+const box = (
+  x0: number,
+  x1: number,
+  wid: number,
+  hgt: number,
+  base: number,
+  o: { z?: number; lite?: number; glass?: readonly number[] } = {},
+): HullSpec => ({
+  len: x1 - x0,
+  wid,
+  hgt,
+  base,
+  ...(o.z !== undefined ? { z: o.z } : {}),
+  ...(o.lite ? { lite: o.lite } : {}),
+  stations: [
+    { x: x0, w: 1, h: 1, lift: 0 },
+    { x: x1, w: 1, h: 1, lift: 0 },
+  ],
+  glass: o.glass ?? [],
+});
+
+// 앞뒤 끝에 붙는 얇은 LED 띠
+const strips = (front: number, back: number, wid: number, y: number): HullSpec[] => [
+  box(front - 0.02, front + 0.03, wid, 0.07, y, { lite: LITE.head }),
+  box(back - 0.03, back + 0.02, wid, 0.07, y, { lite: LITE.tail }),
+];
+
+const POD: HullSpec = {
+  len: 4.4,
+  wid: 1.9,
+  hgt: 1.35,
+  base: 0.22,
+  stations: [
+    { x: -2.2, w: 0.74, h: 0.55, lift: 0.25 },
+    { x: -1.4, w: 1, h: 1, lift: 0 },
+    { x: 1.4, w: 1, h: 1, lift: 0 },
+    { x: 2.2, w: 0.74, h: 0.55, lift: 0.25 },
+  ],
+  glass: SIDE_GLASS,
+};
+
 export const CAR_MODELS: readonly CarModel[] = [
   {
-    name: 'pod', // 앞뒤가 거의 같은 자율주행 포드
-    share: 58,
+    name: 'pod', // 운전석 없는 로보택시 포드: 앞뒤가 거의 같다
+    share: 34,
+    lightY: 0.75,
+    hulls: [POD, ...strips(2.2, -2.2, 1.2, 0.8)],
+  },
+  {
+    name: 'taxi', // 지붕 라이다를 단 호출형 로보택시
+    share: 16,
     lightY: 0.75,
     hulls: [
-      {
-        len: 4.4,
-        wid: 1.9,
-        hgt: 1.35,
-        base: 0.22,
-        stations: [
-          { x: -2.2, w: 0.74, h: 0.55, lift: 0.25 },
-          { x: -1.4, w: 1, h: 1, lift: 0 },
-          { x: 1.4, w: 1, h: 1, lift: 0 },
-          { x: 2.2, w: 0.74, h: 0.55, lift: 0.25 },
-        ],
-        glass: SIDE_GLASS,
-      },
+      POD,
+      ...strips(2.2, -2.2, 1.2, 0.8),
+      box(-0.28, 0.28, 0.56, 0.16, 1.57, { lite: LITE.sensor }),
     ],
   },
   {
-    name: 'van', // 배송 로봇 밴: 짧은 앞머리, 창 없는 화물칸
-    share: 18,
+    name: 'van', // 배송 로봇 밴: 짧은 앞머리, 창 없는 화물칸, 지붕 드론 착륙판
+    share: 12,
     lightY: 0.8,
     hulls: [
       {
@@ -87,11 +138,14 @@ export const CAR_MODELS: readonly CarModel[] = [
         glassFrom: 1,
         glassTo: 2,
       },
+      ...strips(2.7, -2.7, 1.4, 0.85),
+      box(-2.45, 0.95, 1.7, 0.06, 2.4),
+      box(-1.25, -0.25, 1.1, 0.02, 2.46, { lite: LITE.pad }),
     ],
   },
   {
     name: 'shuttle', // 무인 셔틀: 높은 상자, 넓은 유리
-    share: 15,
+    share: 12,
     lightY: 0.85,
     hulls: [
       {
@@ -102,11 +156,12 @@ export const CAR_MODELS: readonly CarModel[] = [
         stations: ends(2.5, 0.25, 0.9, 0.9, 0.05),
         glass: SIDE_GLASS,
       },
+      ...strips(2.5, -2.5, 1.6, 0.9),
     ],
   },
   {
     name: 'bus',
-    share: 9,
+    share: 6,
     lightY: 0.9,
     hulls: [
       {
@@ -117,9 +172,127 @@ export const CAR_MODELS: readonly CarModel[] = [
         stations: ends(5.5, 0.25, 0.92, 0.93, 0.04),
         glass: SIDE_GLASS,
       },
+      ...strips(5.5, -5.5, 2, 1),
+    ],
+  },
+  {
+    name: 'double', // 2층 버스: 두 층 사이 옆면에 띠 조명
+    share: 4,
+    lightY: 0.9,
+    hulls: [
+      {
+        len: 11,
+        wid: 2.55,
+        hgt: 4.1,
+        base: 0.3,
+        stations: ends(5.5, 0.3, 0.93, 0.95, 0.03),
+        glass: SIDE_GLASS,
+      },
+      ...strips(5.5, -5.5, 2, 1),
+      box(-5.1, 5.1, 0.04, 0.06, 2.3, { z: 1.29, lite: LITE.sensor }),
+      box(-5.1, 5.1, 0.04, 0.06, 2.3, { z: -1.29, lite: LITE.sensor }),
+    ],
+  },
+  {
+    name: 'cargo', // 무인 화물 포드 세 칸 열차
+    share: 8,
+    lightY: 0.7,
+    hulls: [
+      {
+        len: 3.2,
+        wid: 1.9,
+        hgt: 1.5,
+        base: 0.28,
+        stations: [
+          { x: 1.8, w: 1, h: 1, lift: 0 },
+          { x: 4.3, w: 1, h: 1, lift: 0 },
+          { x: 5, w: 0.8, h: 0.6, lift: 0.1 },
+        ],
+        glass: [2, 3, 4],
+        glassFrom: 1,
+        glassTo: 2,
+      },
+      box(-1.6, 1.6, 1.9, 1.5, 0.28),
+      box(-5, -1.8, 1.9, 1.5, 0.28),
+      box(1.6, 1.8, 0.5, 0.25, 0.45),
+      box(-1.8, -1.6, 0.5, 0.25, 0.45),
+      ...strips(5, -5, 1.3, 0.75),
+    ],
+  },
+  {
+    name: 'patrol', // 무인 순찰차: 지붕 경광등
+    share: 4,
+    lightY: 0.72,
+    livery: 'patrol',
+    hulls: [
+      {
+        len: 4.8,
+        wid: 1.95,
+        hgt: 1.42,
+        base: 0.2,
+        stations: [
+          { x: -2.4, w: 0.8, h: 0.6, lift: 0.2 },
+          { x: -1.5, w: 1, h: 1, lift: 0 },
+          { x: 1.3, w: 1, h: 1, lift: 0 },
+          { x: 2.4, w: 0.78, h: 0.5, lift: 0.25 },
+        ],
+        glass: SIDE_GLASS,
+      },
+      ...strips(2.4, -2.4, 1.3, 0.78),
+      box(-0.2, 0.2, 0.55, 0.12, 1.62, { z: -0.3, lite: LITE.patrolRed }),
+      box(-0.2, 0.2, 0.55, 0.12, 1.62, { z: 0.3, lite: LITE.patrolBlue }),
+    ],
+  },
+  {
+    name: 'sweeper', // 무인 청소차: 앞 솔과 호박색 회전등
+    share: 4,
+    lightY: 0.85,
+    livery: 'sweeper',
+    hulls: [
+      {
+        len: 5.4,
+        wid: 2.1,
+        hgt: 2.2,
+        base: 0.3,
+        stations: [
+          { x: -2.7, w: 1, h: 1, lift: 0 },
+          { x: 1.6, w: 1, h: 1, lift: 0 },
+          { x: 1.9, w: 0.96, h: 0.98, lift: 0.02 },
+          { x: 2.7, w: 0.9, h: 0.62, lift: 0.08 },
+        ],
+        glass: [2, 3, 4],
+        glassFrom: 2,
+        glassTo: 3,
+      },
+      ...strips(2.7, -2.7, 1.5, 0.95),
+      box(2.0, 2.9, 2.3, 0.35, 0.05),
+      box(-0.22, 0.22, 0.44, 0.18, 2.5, { lite: LITE.beacon }),
     ],
   },
 ];
+
+// 모든 부품을 감싸는 크기(m): 먼 단계 상자, 줄 간격, 불빛 위치가 쓴다
+export function modelSize(m: CarModel): { len: number; wid: number; hgt: number } {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let wid = 0;
+  let top = 0;
+  for (const h of m.hulls) {
+    for (const st of h.stations) {
+      x0 = Math.min(x0, st.x);
+      x1 = Math.max(x1, st.x);
+    }
+    wid = Math.max(wid, 2 * Math.abs(h.z ?? 0) + h.wid);
+    top = Math.max(top, h.base + h.hgt);
+  }
+  return { len: x1 - x0, wid, hgt: top };
+}
+
+// 셰이더가 시드에서 모델을 고르는 경계: carModel과 같은 100칸 누적 몫
+export const MODEL_CUTS: readonly number[] = CAR_MODELS.slice(0, -1).reduce<number[]>(
+  (acc, m) => [...acc, (acc[acc.length - 1] ?? 0) + m.share],
+  [],
+);
 
 // 하늘의 비행 차량은 대부분 멀리 보이므로 선체 하나(44 삼각형)
 export const FLYER_HULLS: readonly HullSpec[] = [
@@ -149,10 +322,12 @@ export function carModel(seed: number): number {
 }
 
 // 면마다 법선이 따로인 평면 음영 선체. aGlass 1은 유리
-export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
+export function hullGeometry(specs: readonly HullSpec[], model = 0): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const glass: number[] = [];
+  const lite: number[] = [];
+  let liteNow = 0;
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const c = new THREE.Vector3();
@@ -163,9 +338,11 @@ export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
       pos.push(v.x, v.y, v.z);
       nor.push(n.x, n.y, n.z);
       glass.push(g);
+      lite.push(liteNow);
     }
   };
   for (const s of specs) {
+    liteNow = s.lite ?? 0;
     const ring = (st: Station): THREE.Vector3[] =>
       SECTION.map(
         ([sz, sy]) =>
@@ -209,6 +386,26 @@ export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
+  g.setAttribute('aLite', new THREE.Float32BufferAttribute(lite, 1));
+  g.setAttribute(
+    'aModel',
+    new THREE.Float32BufferAttribute(new Array<number>(lite.length).fill(model), 1),
+  );
+  return g;
+}
+
+// 가까운 단계의 모든 모델을 한 메시로: 셰이더가 인스턴스 시드의 모델이 아닌 정점을 한 점으로 모은다
+export function carModelsGeometry(): THREE.BufferGeometry {
+  const parts = CAR_MODELS.map((m, i) => hullGeometry(m.hulls, i));
+  const names = ['position', 'normal', 'aGlass', 'aLite', 'aModel'] as const;
+  const g = new THREE.BufferGeometry();
+  for (const name of names) {
+    const size = parts[0]?.getAttribute(name).itemSize ?? 1;
+    const all: number[] = [];
+    for (const p of parts) all.push(...(p.getAttribute(name).array as Float32Array));
+    g.setAttribute(name, new THREE.Float32BufferAttribute(all, size));
+  }
+  for (const p of parts) p.dispose();
   return g;
 }
 

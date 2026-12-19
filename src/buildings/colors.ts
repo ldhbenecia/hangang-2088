@@ -101,6 +101,8 @@ export const PLAZA = {
   plinth: 0x14181c,
   counter: 0x2a2622,
   walk: 0x3a3c3a,
+  cars: [0x24272b, 0x8c8e8c, 0x1c2836, 0x4a1c1c, 0x5a5e62, 0x2e3a2c], // 단지 주차장 정차 차량. 흰색은 정오에 번져 회색까지만
+  glass: 0x101418,
 } as const;
 
 export const FACADE_DAY = {

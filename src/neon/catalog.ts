@@ -6,6 +6,7 @@ import {
   MAGOK_CAMPUS,
   campusKey,
   CORP_EN,
+  SCREEN_ADS,
   SCREEN_LINES,
   INFO_LINES,
   LIGHTBOX_NOTES,
@@ -65,6 +66,21 @@ export function glyphCenterV(cell: Cell, i: number, atlasHeight: number): number
 
 export function verticalGlyphs(text: string): string[] {
   return Array.from(text.replace(/\s+/g, '')).slice(0, 6);
+}
+
+export const WORD_SLOT_W = 336; // px, 낱말 하나의 칸. 띠 셀은 칸 셋을 가로로 잇는다
+export const WORD_SLOT_H = 96;
+
+function wordStrip(words: readonly string[]): Omit<CellSpec, 'key'> {
+  return {
+    kind: 'words',
+    text: words.join('|'),
+    sub: '',
+    color: 'neonWhite',
+    pw: WORD_SLOT_W * 3,
+    ph: WORD_SLOT_H,
+    chars: words.length,
+  };
 }
 
 function color(i: number): NeonName {
@@ -150,6 +166,9 @@ function specs(
   PAINT_COPY.forEach((t) => add('paint', t, '', 'neonWhite', 512, 96));
   SCREEN_LINES.forEach((t, i) => add('line', t, '', i % 2 ? 'neonCyan' : 'neonOrange', 512, 64));
   INFO_LINES.forEach((t) => add('info', t, '', 'neonWhite', 512, 64));
+  SCREEN_ADS.forEach((a) =>
+    out.push({ ...wordStrip(a.words), key: `words:${a.line}`, pooled: false }),
+  );
   CORPS.forEach((c, i) =>
     add('logo', CORP_EN[c].name, CORP_EN[c].tag, i % 2 ? 'neonCyan' : 'neonOrange', 256, 256),
   );
@@ -201,6 +220,7 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     ring: [],
     line: [],
     info: [],
+    words: [],
     ad: [],
     tent: [],
     logo: [],

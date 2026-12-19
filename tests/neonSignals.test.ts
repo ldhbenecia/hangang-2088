@@ -22,7 +22,7 @@ import {
   ZONE_PAD_M,
   type Junction,
 } from '../src/neon/signals';
-import { carModel, CAR_MODELS } from '../src/neon/vehicleModels';
+import { carModel, CAR_MODELS, modelSize } from '../src/neon/vehicleModels';
 import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
@@ -37,7 +37,7 @@ const plan = planTraffic(LAYOUT.roads, paths, streams);
 const index = new Map(paths.map((p, i) => [p.id, i]));
 const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
 const lenOf = (r: Road): number => Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
-const carLen = (v: Vehicle): number => CAR_MODELS[carModel(v.seed)]?.hulls[0]?.len ?? 0;
+const carLen = (v: Vehicle): number => modelSize(CAR_MODELS[carModel(v.seed)]!).len;
 
 const SIM_S = 600;
 const STEP_S = 0.25;
@@ -143,8 +143,8 @@ describe('신호 교차로', () => {
   it('600 s 동안 지상 차의 바닥 사각형(길이 × 폭, 방향 포함)이 다른 차와 겹치는 몫이 0.5% 이하', () => {
     const cars = [...sim.values()].flatMap((g) => g.cars.map((v, k) => ({ v, g, k })));
     const dims = cars.map(({ v }) => {
-      const h = CAR_MODELS[carModel(v.seed)]?.hulls[0];
-      return [h?.len ?? 0, h?.wid ?? 0] as const;
+      const h = modelSize(CAR_MODELS[carModel(v.seed)]!);
+      return [h.len, h.wid] as const;
     });
     type Box = { x: number; z: number; fx: number; fz: number };
     const boxAt = (i: number, step: number): Box | null => {
