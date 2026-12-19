@@ -344,8 +344,20 @@ export interface StreamOptions {
   seed?: number;
   density?: Partial<Record<Path['kind'], number>>;
   groundCap?: number;
-  width?: { of: (seed: number) => number; max: number }; // 차 폭(m): 주면 좁은 고가·대교 차로의 안쪽에 넓은 차를 두지 않는다
+  fleet?: Fleet; // 주면 좁은 고가·대교 차로의 안쪽에 넓은 차를 두지 않고, 군집 주행과 화물 포드 열차를 만든다
 }
+
+export interface Fleet {
+  wid: (seed: number) => number; // m
+  len: (seed: number) => number; // m
+  widest: number;
+  seedOf: (model: 'pod' | 'cargo', q: number) => number; // 그 차종이 되는 시드, q는 0 이상 정수
+}
+
+const PLATOON_SHARE = 0.3; // 고가·대교 차로 가운데 자율주행 군집이 달리는 몫
+const TRAIN_SHARE = 0.15; // 무인 화물 포드 열차가 달리는 몫
+const PLATOON_GAP_M = 2.2; // 군집 안 앞뒤 차 사이
+const TRAIN_GAP_M = 1.4; // 화물 포드 열차의 칸 사이
 
 // laneOffsets: +는 진행 방향 오른쪽, 역방향은 거울상
 export function laneSlots(
@@ -435,8 +447,9 @@ export function vehicleStreams(
     const deck = p.kind === 'bridge' || p.kind === 'highway';
     for (const slot of slots) {
       const outer = Math.max(...slots.filter((q) => q.dir === slot.dir).map((q) => q.lane));
-      const W = opts.width;
-      const maxWid = W && deck && slot.lane < outer ? innerWidth(slots, slot.dir, W.max) : Infinity;
+      const F = opts.fleet;
+      const maxWid =
+        F && deck && slot.lane < outer ? innerWidth(slots, slot.dir, F.widest) : Infinity;
       let count = perLane(p);
       const scale =
         p.kind !== 'ground' ? 1 : p.lanes ? wideScale : p.arterial ? mainScale : sideScale;
@@ -458,9 +471,40 @@ export function vehicleStreams(
         p.kind === 'flying' ? 1 : Math.max(0, Math.min(1, (1 - MIN_HEADWAY_M / spacing) / 0.6)); // 같은 차로의 앞뒤 차가 겹치지 않게 흔들림을 줄인다
       const pickSeed = (): number => {
         let seed = rng.int(0, 1e6);
-        for (let k = 0; k < 32 && W && W.of(seed) > maxWid; k++) seed = rng.int(0, 1e6);
+        for (let k = 0; k < 32 && F && F.wid(seed) > maxWid; k++) seed = rng.int(0, 1e6);
         return seed;
       };
+      const roll = F && deck && count >= 6 ? rng.next() : 1;
+      if (F && roll < PLATOON_SHARE + TRAIN_SHARE) {
+        const train = roll >= PLATOON_SHARE;
+        const loop = p.length * pathLoop(p);
+        const sizes: number[] = [];
+        for (let left = count; left > 0;) {
+          const k = Math.min(left, train ? rng.int(3, 4) : rng.int(3, 5));
+          sizes.push(k);
+          left -= k;
+        }
+        sizes.forEach((k, g) => {
+          let u = (base + (g + rng.range(-0.2, 0.2)) / sizes.length + 1) * loop; // m, 무리 맨 앞 차
+          let prev = 0;
+          for (let m = 0; m < k; m++) {
+            const seed = F.seedOf(train ? 'cargo' : 'pod', rng.int(0, 9999));
+            const len = F.len(seed);
+            if (m > 0) u -= (prev + len) / 2 + (train ? TRAIN_GAP_M : PLATOON_GAP_M);
+            prev = len;
+            out.push({
+              path: pi,
+              u0: (((u / loop) % 1) + 1) % 1,
+              speed,
+              dir: slot.dir,
+              lane,
+              lift: 0,
+              seed,
+            });
+          }
+        });
+        continue;
+      }
       for (let k = 0; k < count; k++) {
         out.push({
           path: pi,
