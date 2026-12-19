@@ -7,7 +7,7 @@ import { auditVehicleHeights, vehiclePaths, type HeightDefect } from './vehicleH
 
 // 남은 표본 수(2 m 간격, 차로마다). 줄이면 같이 내리고 늘리지 않는다
 const ALLOWED: Record<string, Record<HeightDefect, number>> = {
-  ground: { buried: 781, floating: 72 }, // 진입로·교대 밑 지상 도로, 지도 가장자리, taper 조각, 가파른 비탈에서 차 앞뒤 끝, road-103이 road-7에 닿는 T자 끝
+  ground: { buried: 779, floating: 72 }, // 진입로·교대 밑 지상 도로, 지도 가장자리, taper 조각, 가파른 비탈에서 차 앞뒤 끝, road-103이 road-7에 닿는 T자 끝(차 궤적이 잘린 면 높이를 씀)
   bridge: { buried: 169, floating: 0 }, // 동호대교와 성수대교의 남단 진입로가 평면에서 겹친다(레이아웃)
   highway: { buried: 0, floating: 0 },
 };
