@@ -281,6 +281,35 @@ function drawWords(g: G, c: Cell): void {
   });
 }
 
+// 층별 안내판: 색 머리띠에 제목, 아래로 층마다 한 줄
+function drawFloors(g: G, c: Cell): void {
+  const col = NEON[c.color].hex;
+  g.fillStyle = css(BOARD);
+  g.fillRect(0, 0, c.pw, c.ph);
+  const head = c.ph * 0.16;
+  g.fillStyle = mixCss(col, BLACK, 0.2);
+  g.fillRect(4, 4, c.pw - 8, head);
+  glowText(g, c.sub, c.pw / 2, 4 + head / 2, head * 0.5, WHITE, c.pw * 0.85, 'neon', 700);
+  const rows = c.text.split('|');
+  const rh = (c.ph - head - 12) / rows.length;
+  rows.forEach((r, i) => {
+    const y = head + 8 + rh * (i + 0.5);
+    g.fillStyle = mixCss(col, BLACK, 0.85);
+    g.fillRect(6, y - rh * 0.42, c.pw - 12, rh * 0.84);
+    glowText(
+      g,
+      r,
+      c.pw / 2,
+      y,
+      rh * 0.42,
+      i % 2 ? col : NEON.neonWhite.hex,
+      c.pw * 0.88,
+      'neon',
+      700,
+    );
+  });
+}
+
 function drawAd(g: G, c: Cell): void {
   const col = NEON[c.color].hex;
   const grad = g.createLinearGradient(0, 0, 0, c.ph);
@@ -487,6 +516,9 @@ function bake(g: G, catalog: Catalog, seed: number): void {
       case 'line':
       case 'info':
         drawLine(g, c);
+        break;
+      case 'floors':
+        drawFloors(g, c);
         break;
       case 'words':
         drawWords(g, c);
