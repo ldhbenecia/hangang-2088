@@ -3,7 +3,7 @@ import type { Road } from '../city/types';
 import { createRng } from '../core/random';
 import { groundDensity, laneSlots, type Path, type Vehicle } from './lanes';
 import { SCHED_W } from './glsl';
-import { CAR_MODELS, carModel, type CarModel } from './vehicleModels';
+import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
 
 export interface CrossingWindow {
   period: number; // s, 0이면 차가 없어 늘 열려 있다
@@ -25,7 +25,7 @@ const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers�
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
 const SHOWN_SHARE = 0.68; // 신호 전 무리 배치에서 지상 차가 길 위에 보이던 몫(밤 불빛 양을 맞춘다)
-const LEN_MAX = Math.max(...CAR_MODELS.map((m) => (m.hulls[0] as CarModel['hulls'][number]).len));
+const LEN_MAX = Math.max(...CAR_MODELS.map((m) => modelSize(m).len));
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
 
 export interface Junction {
@@ -537,8 +537,7 @@ function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
   }
 }
 
-const modelLen = (seed: number): number =>
-  ((CAR_MODELS[carModel(seed)] as CarModel).hulls[0] as CarModel['hulls'][number]).len;
+const modelLen = (seed: number): number => modelSize(CAR_MODELS[carModel(seed)] as CarModel).len;
 
 export function planTraffic(
   roads: readonly Road[],

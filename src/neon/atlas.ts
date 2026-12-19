@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
-import { glyphSlotY, verticalGlyphs, type Catalog, type Cell } from './catalog';
+import { glyphSlotY, verticalGlyphs, WORD_SLOT_W, type Catalog, type Cell } from './catalog';
 import { cellFonts, FALLBACK_FONT, fontStack, loadSignFonts } from './fonts';
 
 export const FONT = FALLBACK_FONT;
@@ -263,6 +263,24 @@ function drawLine(g: G, c: Cell): void {
   glowText(g, c.text, c.pw / 2, c.ph * 0.54, size, NEON[c.color].hex, c.pw, 'neon', 900);
 }
 
+// 전광판 큰 낱말 셋: 칸마다 흰 글자, 번짐 없이(번짐은 셰이더가 mip으로 만든다)
+function drawWords(g: G, c: Cell): void {
+  g.fillStyle = css(BLACK);
+  g.fillRect(0, 0, c.pw, c.ph);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowBlur = 0;
+  g.fillStyle = css(WHITE);
+  c.text.split('|').forEach((w, i) => {
+    const size = c.ph * 0.86;
+    g.font = `400 ${size}px ${face.text}`;
+    const tw = g.measureText(w).width;
+    const maxW = WORD_SLOT_W * 0.9;
+    if (tw > maxW) g.font = `400 ${(size * maxW) / tw}px ${face.text}`;
+    g.fillText(w, WORD_SLOT_W * (i + 0.5), c.ph * 0.54);
+  });
+}
+
 function drawAd(g: G, c: Cell): void {
   const col = NEON[c.color].hex;
   const grad = g.createLinearGradient(0, 0, 0, c.ph);
@@ -469,6 +487,9 @@ function bake(g: G, catalog: Catalog, seed: number): void {
       case 'line':
       case 'info':
         drawLine(g, c);
+        break;
+      case 'words':
+        drawWords(g, c);
         break;
       case 'ad':
         drawAd(g, c);
