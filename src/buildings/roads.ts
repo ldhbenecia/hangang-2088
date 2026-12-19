@@ -160,7 +160,7 @@ function raised(r: Road): boolean {
   return v;
 }
 
-function roadHeight(r: Road, x: number, z: number): number {
+export function roadHeight(r: Road, x: number, z: number): number {
   return raised(r) ? roadSurfaceY(x, z, r) : ROAD_Y;
 }
 
@@ -275,20 +275,30 @@ function strip(
     const z = r.a.z + dz * s + pz * l;
     return [x, roadHeight(r, x, z) + lift, z];
   };
-  const n = raised(r) ? Math.max(1, Math.ceil((s1 - s0) / TERRAIN_STEP)) : 1;
-  const at = (i: number): number => s0 + ((s1 - s0) * i) / n;
-  let keep = [0, n];
-  if (n > 1) {
-    const lc = (l0 + l1) / 2;
-    const h: number[] = [];
-    for (let i = 0; i <= n; i++) h.push(P(at(i), lc)[1]);
-    keep = terrainBreaks(h);
-  }
-  for (let i = 1; i < keep.length; i++) {
-    const a = at(keep[i - 1] as number);
-    const b = at(keep[i] as number);
+  const st = stripStations(r, s0, s1, l0, l1);
+  for (let i = 1; i < st.length; i++) {
+    const a = st[i - 1] as number;
+    const b = st[i] as number;
     B.quad([P(a, l1), P(b, l1), P(b, l0), P(a, l0)], hex);
   }
+}
+
+// strip이 남기는 정점의 s(m). 두 가장자리 모두 직선 보간에서 TERRAIN_TOL 안이라 사각형이 거의 평면이다(차 궤적도 쓴다)
+export function stripStations(r: Road, s0: number, s1: number, l0: number, l1: number): number[] {
+  const n = raised(r) ? Math.max(1, Math.ceil((s1 - s0) / TERRAIN_STEP)) : 1;
+  const at = (i: number): number => s0 + ((s1 - s0) * i) / n;
+  if (n <= 1) return [at(0), at(n)];
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const dx = (r.b.x - r.a.x) / len;
+  const dz = (r.b.z - r.a.z) / len;
+  const edge = (l: number): number[] =>
+    Array.from({ length: n + 1 }, (_, i) => {
+      const x = r.a.x + dx * at(i) - dz * l;
+      const z = r.a.z + dz * at(i) + dx * l;
+      return roadHeight(r, x, z);
+    });
+  const keep = new Set([...terrainBreaks(edge(l0)), ...terrainBreaks(edge(l1))]);
+  return [...keep].sort((p, q) => p - q).map(at);
 }
 
 export function buildRoads(L: Layout): THREE.BufferGeometry {
