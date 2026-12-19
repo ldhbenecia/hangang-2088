@@ -30,9 +30,9 @@ export function buildFlatSigns(
   const iSize = new Float32Array(n * 4);
   const iRect = new Float32Array(n * 4);
   const iAnim = new Float32Array(n * 4);
-  const iHue = new Float32Array(n * 3);
+  const iHue = new Float32Array(n * 4);
   flats.forEach((s, i) => {
-    iHue.set(linearRgb(NEON[s.color].hex, 1), i * 3);
+    iHue.set([...linearRgb(NEON[s.color].hex, 1), s.dim ?? 1], i * 4);
     const cell = cat.cells[s.cell];
     iPos.set([s.x, s.y, s.z], i * 3);
     iDir.set([s.nx, s.nz, s.doubleSided ? 1 : 0, FAR_FADE_KINDS.has(s.kind) ? 1 : 0], i * 4);
@@ -62,7 +62,7 @@ export function buildFlatSigns(
     iSize: { size: 4, data: iSize },
     iRect: { size: 4, data: iRect },
     iAnim: { size: 4, data: iAnim },
-    iHue: { size: 3, data: iHue },
+    iHue: { size: 4, data: iHue },
   });
   const mat = neonMaterial(shared, {
     side: THREE.DoubleSide,
@@ -70,9 +70,9 @@ export function buildFlatSigns(
     vertexShader: /* glsl */ `
       ${COMMON_PARS}
       attribute vec3 iPos; attribute vec4 iDir; attribute vec4 iSize; attribute vec4 iRect; attribute vec4 iAnim;
-      attribute vec3 iHue;
+      attribute vec4 iHue;
       varying vec2 vUv; varying vec4 vRect; varying vec4 vSize; varying vec4 vAnim; varying float vDouble;
-      varying float vFar; varying float vPower; varying float vNear; varying vec3 vHue;
+      varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue;
       #include <fog_pars_vertex>
       void main() {
         vec3 n = vec3(iDir.x, 0.0, iDir.y);
@@ -96,7 +96,7 @@ export function buildFlatSigns(
       uniform sampler2D uAtlas;
       uniform vec3 uSkyFill;
       varying vec2 vUv; varying vec4 vRect; varying vec4 vSize; varying vec4 vAnim; varying float vDouble;
-      varying float vFar; varying float vPower; varying float vNear; varying vec3 vHue;
+      varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue;
       #include <fog_pars_fragment>
       void main() {
         if (vFar < 1.0 && nHash2(gl_FragCoord.xy) > vFar) discard;
@@ -124,7 +124,7 @@ export function buildFlatSigns(
         q = clamp(q, vec2(0.004), vec2(0.996));
         vec3 col = texture2D(uAtlas, vRect.xy + q * vRect.zw).rgb;
         float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        float on = vPower;
+        float on = vPower * vHue.w;
         if (mode > 0.5 && mode < 1.5) on *= flicker(vAnim.y * 100.0);
         if (mode > 2.5 && mode < 3.5 && uMotion > 0.5) {
           float glyphs = abs(vSize.w);
@@ -135,15 +135,15 @@ export function buildFlatSigns(
         }
         float hdr = mix(vAnim.w, min(vAnim.w, NEAR_HDR), vNear);
         float boost = mix(1.0, hdr, smoothstep(0.08, 0.55, lum));
-        vec3 board = col * 0.6;
+        vec3 board = col * (vHue.w > 0.01 ? 0.6 : 0.1); // 꺼진 간판은 판만 남는다
         vec3 lit = mix(board, col * boost * uGain, on) + uSkyFill * SIGN_BOARD_ALBEDO;
         // 낮에는 빛나는 판 대신 인쇄된 판: 어두운 바탕은 간판 색의 밝은 판, 빛나던 글자는 진한 같은 색 글자
         float day = smoothstep(0.04, 0.25, max(uSkyFill.r, max(uSkyFill.g, uSkyFill.b)));
         if (day > 0.0) {
           float ink = smoothstep(0.06, 0.3, lum);
           bool white = fract(vAnim.y * 7.0) < 0.5; // 반은 흰 판에 색 글자, 반은 색 판에 검은 글자
-          vec3 paper = white ? vec3(0.78) : mix(vHue, vec3(1.0), 0.25) * 0.75;
-          vec3 inkC = white ? vHue * 0.45 : vec3(0.015);
+          vec3 paper = white ? vec3(0.78) : mix(vHue.rgb, vec3(1.0), 0.25) * 0.75;
+          vec3 inkC = white ? vHue.rgb * 0.45 : vec3(0.015);
           vec3 printed = mix(paper, inkC, ink) * uSkyFill * DAY_LIGHT;
           lit = mix(lit, printed + col * boost * uGain * on * 0.3, day);
         }

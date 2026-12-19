@@ -129,6 +129,11 @@ function copySlot(dst: Packed, di: number, src: Packed, si: number): void {
 
 const modelOf = (v: Vehicle): CarModel => CAR_MODELS[carModel(v.seed)] as CarModel;
 const SIZES_BY_MODEL = CAR_MODELS.map(modelSize);
+export const VEHICLE_WIDTH = {
+  of: (seed: number): number =>
+    (SIZES_BY_MODEL[carModel(seed)] as ReturnType<typeof modelSize>).wid,
+  max: Math.max(...SIZES_BY_MODEL.map((s) => s.wid)),
+};
 const sizeOf = (v: Vehicle): ReturnType<typeof modelSize> =>
   SIZES_BY_MODEL[carModel(v.seed)] as ReturnType<typeof modelSize>;
 const bodyDim = (v: Vehicle): Dim => {

@@ -23,6 +23,7 @@ import {
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS, modelSize } from '../src/neon/vehicleModels';
+import { VEHICLE_WIDTH } from '../src/neon/traffic';
 import { roadLanes } from '../src/buildings/roads';
 import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
@@ -33,7 +34,7 @@ const paths: Path[] = [
   ...bridgePaths(LAYOUT.bridges),
   ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
 ];
-const streams = vehicleStreams(paths, LAYOUT.highways);
+const streams = vehicleStreams(paths, LAYOUT.highways, { width: VEHICLE_WIDTH });
 const plan = planTraffic(LAYOUT.roads, paths, streams);
 const index = new Map(paths.map((p, i) => [p.id, i]));
 const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
@@ -306,6 +307,27 @@ describe('신호 교차로', () => {
     expect(close).toBe(0);
   });
 
+  it('테헤란로는 두 방향 모두 움직이는 차가 없는 때가 10% 이하', () => {
+    const teheran = LAYOUT.roads.find(
+      (r) => Math.hypot(r.a.x - 559, r.a.z - 592) < 5 && Math.hypot(r.b.x - 1073, r.b.z - 389) < 5,
+    ) as Road;
+    const g = sim.get(index.get(`road-${teheran.id}`) as number);
+    expect(g).toBeDefined();
+    for (const dir of [1, -1] as const) {
+      let idle = 0;
+      for (let i = 1; i < STEPS; i++) {
+        const moving = g!.cars.some((v, k) => {
+          if (v.dir !== dir) return false;
+          const a = g!.s[k * STEPS + i - 1] as number;
+          const b = g!.s[k * STEPS + i] as number;
+          return Math.abs(a - b) > 0.1;
+        });
+        if (!moving) idle++;
+      }
+      expect(idle / STEPS, `dir ${dir}`).toBeLessThan(0.1);
+    }
+  });
+
   it('줄의 맨 앞 차는 정지선에서 초록이 켜질 때 1 s 안에 출발한다', () => {
     expect(LANE_LAG_S).toBeLessThan(1);
     let checked = 0;
@@ -349,6 +371,31 @@ describe('신호 교차로', () => {
         if (us.length > 1) expect(next - u).toBeGreaterThan(11.5);
       });
     }
+  });
+
+  it('고가와 대교의 옆 차로에 나란히 선 두 차는 0.6 m 넘게 떨어진다', () => {
+    const wid = (v: Vehicle): number => modelSize(CAR_MODELS[carModel(v.seed)]!).wid;
+    let checked = 0;
+    paths.forEach((p, pi) => {
+      if (p.kind !== 'bridge' && p.kind !== 'highway') return;
+      for (const dir of [1, -1] as const) {
+        const widest = new Map<number, number>();
+        for (const v of streams)
+          if (v.path === pi && v.dir === dir)
+            widest.set(v.lane, Math.max(widest.get(v.lane) ?? 0, wid(v)));
+        const lanes = [...widest.keys()].sort((a, b) => a - b);
+        for (let i = 1; i < lanes.length; i++) {
+          const a = lanes[i - 1] as number;
+          const b = lanes[i] as number;
+          expect(
+            b - a - ((widest.get(a) as number) + (widest.get(b) as number)) / 2,
+            p.id,
+          ).toBeGreaterThanOrEqual(0.6 - 1e-9);
+          checked++;
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(20);
   });
 
   it('CPU 위치는 숨은 차를 빼고 경로 위에 있다', () => {
