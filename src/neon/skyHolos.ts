@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Layout } from '../city/layout';
 import { NEON } from '../core/palette';
-import { FONT } from './atlas';
+import { fontStack, SKY_BAND_FONT, SKY_COLUMN_FONT } from './fonts';
 import { setInstanceAttributes, toInstanced } from './geom';
 import { COLUMN_TEXT_W, GlowMode, glowMaterial } from './glow';
 import type { NeonUniforms } from './glsl';
@@ -17,7 +17,7 @@ function drawColumn(g: CanvasRenderingContext2D, x0: number, text: string, squas
   const chars = Array.from(text); // 한글 음절만 쓴다
   const step = TEX_H / chars.length;
   const size = Math.min(COL_W * 0.9, (step * 0.8) / squash);
-  g.font = `700 ${size}px ${FONT}`;
+  g.font = `700 ${size}px ${fontStack(SKY_COLUMN_FONT)}`;
   chars.forEach((ch, i) => {
     g.save();
     g.translate(x0 + COL_W / 2, step * (i + 0.5));
@@ -29,7 +29,7 @@ function drawColumn(g: CanvasRenderingContext2D, x0: number, text: string, squas
 
 function drawBand(g: CanvasRenderingContext2D, y0: number, text: string): void {
   const x0 = COL_W * 4;
-  g.font = `600 ${BAND_ROW * 0.55}px ${FONT}`;
+  g.font = `600 ${BAND_ROW * 0.55}px ${fontStack(SKY_BAND_FONT)}`;
   g.fillText(text, x0 + BAND_W / 2, y0 + BAND_ROW / 2, BAND_W * 0.9);
   g.fillRect(x0, y0 + 3, BAND_W, 2);
   g.fillRect(x0, y0 + BAND_ROW - 5, BAND_W, 2);

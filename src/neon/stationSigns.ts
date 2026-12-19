@@ -16,7 +16,7 @@ const INSET = 0.92; // 판 테두리를 남긴다
 const LIFT = 0.004; // m, 판 겉면에서 띄움
 const CELL = 40; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
 const KIOSK_H = 200; // px, 매점 간판은 한 줄 전체(2048 px)를 쓴다. 띠 6 × 0.6 m와 비율을 맞춘다
-const KIOSK_NAMES = [
+export const KIOSK_NAMES = [
   '한강 편의점',
   '한강매점',
   '라면 · 치킨',

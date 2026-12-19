@@ -189,14 +189,14 @@ export const HOLO_COPY: readonly string[] = [
 ];
 
 export const RING_COPY: readonly string[] = [
-  '◆ SAMSUNG ◆ SEOUL 2088',
-  '◆ HYUNDAI ◆ MOBILITY FOR TOMORROW',
-  '◆ SK ◆ HANGANG NETWORK',
-  '◆ LG ◆ LIFE IN LIGHT',
-  '◆ NAVER ◆ SEARCH THE CITY',
-  '◆ KAKAO ◆ TALK ALL NIGHT',
-  '◆ HANWHA ◆ SPACE AND SOLAR',
-  '◆ LOTTE ◆ JAMSIL WORLD',
+  '• SAMSUNG • SEOUL 2088',
+  '• HYUNDAI • MOBILITY FOR TOMORROW',
+  '• SK • HANGANG NETWORK',
+  '• LG • LIFE IN LIGHT',
+  '• NAVER • SEARCH THE CITY',
+  '• KAKAO • TALK ALL NIGHT',
+  '• HANWHA • SPACE AND SOLAR',
+  '• LOTTE • JAMSIL WORLD',
 ];
 
 // 고층 전광판 헤드라인(영어). 한 화면이 두 문구를 번갈아 밀어 넣는다
