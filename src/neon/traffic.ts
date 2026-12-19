@@ -9,9 +9,13 @@ import { LOD_BAND, NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod'
 import {
   CAR_MODELS,
   FLYER_HULLS,
+  LITE,
+  MODEL_CUTS,
   carModel,
+  carModelsGeometry,
   farBoxGeometry,
   hullGeometry,
+  modelSize,
   type CarModel,
 } from './vehicleModels';
 
@@ -124,16 +128,30 @@ function copySlot(dst: Packed, di: number, src: Packed, si: number): void {
 }
 
 const modelOf = (v: Vehicle): CarModel => CAR_MODELS[carModel(v.seed)] as CarModel;
-const hullOf = (m: CarModel): CarModel['hulls'][number] => m.hulls[0] as CarModel['hulls'][number];
+const SIZES_BY_MODEL = CAR_MODELS.map(modelSize);
+const sizeOf = (v: Vehicle): ReturnType<typeof modelSize> =>
+  SIZES_BY_MODEL[carModel(v.seed)] as ReturnType<typeof modelSize>;
 const bodyDim = (v: Vehicle): Dim => {
-  const h = hullOf(modelOf(v));
-  return [h.len, h.base + h.hgt, h.wid];
+  const s = sizeOf(v);
+  return [s.len, s.hgt, s.wid];
 };
 const lightDim = (v: Vehicle): Dim => {
-  const m = modelOf(v);
-  const h = hullOf(m);
-  return [h.len, m.lightY, h.wid];
+  const s = sizeOf(v);
+  return [s.len, modelOf(v).lightY, s.wid];
 };
+
+export function vehiclePaint(seed: number): number {
+  const livery = (CAR_MODELS[carModel(seed)] as CarModel).livery;
+  return livery ? VEHICLE_SHELL[livery] : carPaint(seed);
+}
+
+// GLSL: 시드(iExtra.y = seed % 1000)에서 carModel과 같은 모델 번호
+const MODEL_OF_GLSL = `float carModelOf(float seed) {
+  float b = mod(seed, 100.0);
+  float m = 0.0;
+  ${MODEL_CUTS.map((c) => `m += step(${c.toFixed(1)}, b);`).join('\n  ')}
+  return m;
+}`;
 
 // 차 불빛은 단위 차(길이·높이·폭 1)에 iDim을 곱하고 aAbs(m)를 더한다. 비행 차량은 iDim 1, aAbs 없음
 // 5, 6은 전조등과 후미등 라이트 바: 가로는 월드 길이, 두께는 화면에서 최소 굵기를 지킨다
@@ -313,6 +331,15 @@ export function bodyMaterial(
   const m = new THREE.MeshStandardMaterial({ metalness: 0.25, roughness: 0.6 }); // 0.4면 맑은 정오에 해를 받는 비스듬한 면이 블룸으로 번진다
   const glass = new THREE.Color(VEHICLE_SHELL.glass);
   const cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12);
+  const lites = [
+    new THREE.Color(MATERIAL.headlight).multiplyScalar(1.6),
+    new THREE.Color(MATERIAL.taillight).multiplyScalar(1.6),
+    new THREE.Color(NEON.neonRed.hex).multiplyScalar(2.2),
+    new THREE.Color(VEHICLE_SHELL.patrolBlue).multiplyScalar(2.6),
+    new THREE.Color(NEON.neonAmber.hex).multiplyScalar(2),
+    new THREE.Color(NEON.neonCyan.hex).multiplyScalar(1.3),
+    new THREE.Color(NEON.neonTeal.hex).multiplyScalar(1.1),
+  ];
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uPath = { value: pathTex };
     shader.uniforms.uSched = { value: schedTex };
@@ -321,10 +348,11 @@ export function bodyMaterial(
     shader.uniforms.uCabin = { value: cabin };
     shader.uniforms.uNight = shared.uNight;
     shader.uniforms.uLod = { value: new THREE.Vector2(lod, NEAR_R) };
+    shader.uniforms.uLites = { value: lites };
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;',
+        `#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nuniform vec3 uLites[${lites.length}];\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -335,7 +363,10 @@ export function bodyMaterial(
           if ((uLod.x > 1.5 ? 1.0 - lodN : lodN) >= vKeep) discard;
         }`,
       )
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vPaint, uGlass, vGlass);')
+      .replace(
+        '#include <color_fragment>',
+        'diffuseColor.rgb = mix(vPaint, uGlass, vGlass);\nint liteK = int(vLite + 0.5);\nif (liteK > 0) diffuseColor.rgb = vec3(0.04);',
+      )
       .replace(
         '#include <metalnessmap_fragment>',
         '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, vGlass);',
@@ -346,18 +377,28 @@ export function bodyMaterial(
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등
+        if (liteK > 0) totalEmissiveRadiance += uLites[liteK - 1] * vFlash * mix(0.35, 1.0, uNight); // 낮에는 낮춰 블룸을 넘지 않게`,
       );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
+        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute float aModel;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}\n${MODEL_OF_GLSL}`,
       )
       .replace(
         '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
-        `vec3 vP; vec3 vF; vec3 vR; float vFade;
-        vehicleFrame(vP, vF, vR, vFade);
+        `vec3 vP = vec3(0.0); vec3 vF = vec3(1.0, 0.0, 0.0); vec3 vR = vec3(0.0, 0.0, 1.0); float vFade = 0.0;
+        // 가까운 단계는 모든 모델이 한 메시: 이 인스턴스의 모델이 아닌 정점은 경로를 읽지 않고 한 점으로 모은다
+        if (uLod.x < 0.5 || uLod.x > 1.5 || abs(aModel - carModelOf(iExtra.y)) < 0.5)
+          vehicleFrame(vP, vF, vR, vFade);
         vKeep = 1.0;
+        vLite = aLite;
+        float flash = step(0.5, fract(uTime * 1.2 + iExtra.y * 0.37));
+        vFlash = aLite > ${(LITE.patrolRed - 0.5).toFixed(1)} && aLite < ${(LITE.patrolRed + 0.5).toFixed(1)} ? flash
+          : aLite > ${(LITE.patrolBlue - 0.5).toFixed(1)} && aLite < ${(LITE.patrolBlue + 0.5).toFixed(1)} ? 1.0 - flash
+          : aLite > ${(LITE.beacon - 0.5).toFixed(1)} && aLite < ${(LITE.beacon + 0.5).toFixed(1)} ? 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 5.0 + iExtra.y), 4.0)
+          : 1.0;
         if (uLod.x > 0.5) {
           float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
           vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
@@ -488,11 +529,11 @@ export function buildTraffic(
   plain('train', trains, VEHICLE_SHELL.train, carLightGeometry(), carBodyGeometry(), false);
 
   // 지상 차: 멀리는 모든 차를 상자 하나와 불빛 스프라이트로, NEAR_R 안은 고른 차만 새 모델과 라이트 바로
-  const nearMeshes: { geo: THREE.InstancedBufferGeometry; data: Packed; model: number }[] = [];
+  const nearMeshes: { geo: THREE.InstancedBufferGeometry; data: Packed; model: number }[] = []; // model -1: 불빛, 0: 모든 모델 차체
   let lightsAll: Packed | null = null;
   let bodiesAll: Packed | null = null;
   if (cars.length) {
-    const paint = (v: Vehicle): number => carPaint(v.seed);
+    const paint = (v: Vehicle): number => vehiclePaint(v.seed);
     lightsAll = pack(paths, cars, paint, lightDim);
     bodiesAll = pack(paths, cars, paint, bodyDim);
     const fl = addMesh(lightGeometry('carFar'), lmFar, 'car-far-lights', true);
@@ -504,14 +545,11 @@ export function buildTraffic(
     const nearLightData = emptyPacked(NEAR_MAX);
     attach(nearLights, nearLightData, 0, true);
     nearMeshes.push({ geo: nearLights, data: nearLightData, model: -1 });
-    CAR_MODELS.forEach((m, mi) => {
-      const geo = addMesh(hullGeometry(m.hulls), bmNear, `car-${m.name}-bodies`);
-      const data = emptyPacked(NEAR_MAX);
-      attach(geo, data, 0, true);
-      nearMeshes.push({ geo, data, model: mi });
-    });
+    const nearBodies = addMesh(carModelsGeometry(), bmNear, 'car-near-bodies');
+    const nearBodyData = emptyPacked(NEAR_MAX);
+    attach(nearBodies, nearBodyData, 0, true);
+    nearMeshes.push({ geo: nearBodies, data: nearBodyData, model: 0 });
   }
-  const models = cars.map((v) => carModel(v.seed));
   const last = new THREE.Vector3(Infinity, 0, 0);
   const cam = new THREE.Vector3();
   let since = Infinity;
@@ -531,7 +569,7 @@ export function buildTraffic(
       let k = 0;
       for (const i of pick) {
         if (nm.model < 0) copySlot(nm.data, k++, lightsAll, i);
-        else if (models[i] === nm.model) {
+        else {
           copySlot(nm.data, k, bodiesAll, i);
           nm.data.iDim.set(ONE, k * 3);
           k++;
