@@ -11,8 +11,8 @@ import { bench, flat, lamp, plant, playground, site, type Layer, type Site } fro
 import { SIDEWALK_H } from './roads';
 import { plain } from './shapes';
 
-// 강변 줄 배치 아파트 단지(bankRows)는 단지 안 도로가 없어 동 사이가 맨땅으로 남는다. 동마다 땅 쪽 마당에
-// 주차장, 산책로, 잔디, 나무, 놀이터를 깐다
+// 아파트 동마다 앞 마당에 주차장, 산책로, 잔디, 나무, 놀이터를 깐다. 강변 줄 단지는 땅 쪽, 격자 단지는 넓은 쪽.
+// 나머지 빈 땅은 aptGrounds가 덮는다
 export interface AptYard {
   slab: number;
   x: number; // 마당 사각형 중심
@@ -33,6 +33,7 @@ const DEPTH = ROW_GAP - 2 * WALK;
 const SIDE = 7.5; // m, 동 끝 너머로 늘리는 폭(동 사이 16 m 틈의 절반 아래)
 const MIN_DEPTH = 12;
 const PARK_DEPTH = 16; // 주차면 5 m + 통로 6 m + 주차면 5 m
+const PARK_SINGLE = 11; // 주차면 5 m + 통로 6 m
 const STEP = 2; // m, 깊이 탐색 간격
 const SAMPLE = 4; // m, 길이 방향 표본 간격
 const CELL = 64;
@@ -102,34 +103,52 @@ export function planAptYards(L: Layout): AptYard[] {
   const out: AptYard[] = [];
   let n = 0;
   for (const b of L.buildings) {
-    if (b.archetype !== 'apartmentSlab' || b.district !== 'apartment' || !zoneBank(b.zoneId))
-      continue;
+    if (b.archetype !== 'apartmentSlab' || b.district !== 'apartment') continue;
     const s = Math.sin(b.rotY);
     const c = Math.cos(b.rotY);
-    const flip =
-      riverSignedDistance(b.x - s * 30, b.z - c * 30) >
-      riverSignedDistance(b.x + s * 30, b.z + c * 30)
-        ? -1
-        : 1;
     const hw = b.w / 2;
     const v0 = (L.blocks[b.blockId]?.d ?? b.d) / 2 + WALK;
-    const cols: { u: number; r: number }[] = [];
-    for (
-      let u = -hw - SIDE;
-      u <= hw + SIDE + 0.01;
-      u += (2 * (hw + SIDE)) / Math.ceil((2 * (hw + SIDE)) / SAMPLE)
-    )
-      cols.push({ u, r: reach(roads, blocks, b, flip, u, v0) });
-    let found: { ext: number; d: number } | null = null;
-    for (const ext of [SIDE, 0, -hw * 0.25]) {
-      const d = Math.min(...cols.filter((q) => Math.abs(q.u) <= hw + ext + 0.01).map((q) => q.r));
-      if (d >= MIN_DEPTH && (!found || 2 * (hw + ext) * d > 2 * (hw + found.ext) * found.d))
-        found = { ext, d };
+    const fit = (flip: number): { ext: number; d: number } | null => {
+      const cols: { u: number; r: number }[] = [];
+      for (
+        let u = -hw - SIDE;
+        u <= hw + SIDE + 0.01;
+        u += (2 * (hw + SIDE)) / Math.ceil((2 * (hw + SIDE)) / SAMPLE)
+      )
+        cols.push({ u, r: reach(roads, blocks, b, flip, u, v0) });
+      for (const u of [hw, hw * 0.75])
+        // 후보 마당의 끝 모서리도 잰다(표본 사이로 비스듬한 도로가 지나간다)
+        for (const sg of [-1, 1])
+          cols.push({ u: sg * u, r: reach(roads, blocks, b, flip, sg * u, v0) });
+      let found: { ext: number; d: number } | null = null;
+      for (const ext of [SIDE, 0, -hw * 0.25]) {
+        const d = Math.min(...cols.filter((q) => Math.abs(q.u) <= hw + ext + 0.01).map((q) => q.r));
+        if (d >= MIN_DEPTH && (!found || 2 * (hw + ext) * d > 2 * (hw + found.ext) * found.d))
+          found = { ext, d };
+      }
+      return found;
+    };
+    const area = (f: { ext: number; d: number } | null): number => (f ? (hw + f.ext) * f.d : 0);
+    let flip: 1 | -1;
+    let found: { ext: number; d: number } | null;
+    if (zoneBank(b.zoneId)) {
+      flip =
+        riverSignedDistance(b.x - s * 30, b.z - c * 30) >
+        riverSignedDistance(b.x + s * 30, b.z + c * 30)
+          ? -1
+          : 1;
+      found = fit(flip);
+    } else {
+      const a = fit(1);
+      const z = fit(-1);
+      flip = area(z) > area(a) ? -1 : 1; // 격자 단지는 동 앞뒤 중 넓은 쪽
+      found = flip === 1 ? a : z;
     }
     if (!found) continue;
     const w = 2 * (hw + found.ext);
     const mid = v0 + found.d / 2;
     const seed = seeded01(b.id * 4271 + 3);
+    const full = found.d >= PARK_DEPTH + 8;
     out.push({
       slab: b.id,
       x: b.x + s * flip * mid,
@@ -138,7 +157,13 @@ export function planAptYards(L: Layout): AptYard[] {
       w,
       d: found.d,
       flip,
-      park: found.d >= PARK_DEPTH + 8 ? PARK_DEPTH : 0,
+      park: full
+        ? seed < 0.2
+          ? PARK_SINGLE
+          : PARK_DEPTH
+        : found.d >= PARK_SINGLE + 6
+          ? PARK_SINGLE
+          : 0,
       lot: Math.min(w, 2 * hw),
       play: n++ % 2 === 0 && found.d >= PARK_DEPTH + 8 + 12,
       seed,
@@ -211,10 +236,14 @@ function emitYard(g: GeoBuilder, Y: AptYard, mode: Layer): void {
     const stall = 2.6;
     const n = Math.floor((2 * lot - 2) / stall);
     const start = -(n * stall) / 2;
-    for (const [r0, face] of [
-      [0, 1],
-      [P - 5, -1],
-    ] as const) {
+    const rows: (readonly [number, number])[] =
+      P > PARK_SINGLE
+        ? [
+            [0, 1],
+            [P - 5, -1],
+          ]
+        : [[0, 1]];
+    for (const [r0, face] of rows) {
       for (let i = 0; i <= n; i++)
         S.box(start + i * stall, lz(Y, r0 + 2.5), 0.12, 0.02, 5, line, dy + 0.01);
       for (let i = 0; i < n; i++) {
