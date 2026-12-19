@@ -10,7 +10,8 @@ import {
 } from '../city/layout';
 import { MATERIAL, NEON, SCREEN_MIN_GAIN } from '../core/palette';
 import type { CityModuleInstance, Ctx, Quality } from '../core/types';
-import { buildAtlas, FONT } from './atlas';
+import { buildAtlas } from './atlas';
+import { fontStack, STATION_FONT } from './fonts';
 import { buildCatalog } from './catalog';
 import { createNeonUniforms } from './glsl';
 import { linearRgb } from '../core/color';
@@ -96,7 +97,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   shared.uScroll.value = reduce ? 0.3 : 1;
 
   const catalog = buildCatalog({ buildings: [...specs] });
-  const atlas = buildAtlas(catalog, ctx.renderer);
+  const atlas = buildAtlas(catalog, ctx.renderer, env.quality !== 'ci');
   disposables.push(atlas.texture);
   const street = planStreet(L, catalog, sidewalkH);
   const P = placeSigns(L, faces, catalog, {
@@ -244,13 +245,13 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   let peds: import('./pedestrians').Pedestrians | null = null;
   let stationSigns: import('./stationSigns').StationSigns | null = null;
-  void import('./stationSigns').then(({ buildStationSigns }) => {
+  void Promise.all([import('./stationSigns'), atlas.ready]).then(([{ buildStationSigns }]) => {
     if (disposed) return;
     stationSigns = buildStationSigns(shared, {
       props: planStreetProps(L),
       parkItems: planRiverPark(L).items,
       parkY: RIVER.parkY,
-      font: FONT,
+      font: fontStack(STATION_FONT),
       reach: (q) => lodDistancesFor(q)[1],
       buildFlatSigns,
     });
@@ -259,7 +260,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     disposables.push(stationSigns);
   });
   let skyHolos: THREE.Mesh | null = null;
-  void import('./skyHolos').then(({ buildSkyHolos }) => {
+  void Promise.all([import('./skyHolos'), atlas.ready]).then(([{ buildSkyHolos }]) => {
     if (disposed) return;
     const built = buildSkyHolos(shared, L);
     if (!built) return;
@@ -408,6 +409,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   return {
     update(dt, elapsed) {
+      atlas.start(); // 첫 프레임 뒤에 글꼴을 받는다(첫 프레임 전 0바이트)
       shared.uTime.value = elapsed;
       shared.uGain.value = env.neonGain;
       shared.uScreenGain.value = Math.max(env.neonGain, SCREEN_MIN_GAIN);
