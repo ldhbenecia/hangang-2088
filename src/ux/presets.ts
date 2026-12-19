@@ -10,6 +10,7 @@ import {
   type Layout,
   type Vec3,
 } from '../city/layout';
+import { VIEW_BLOCK_LIMIT, cameraRing, viewBlocked } from '../core/cameraPoses';
 import { CAMERA_LIMITS, cameraPreset, type CameraPreset } from '../core/query';
 import {
   BEARING_STEPS,
@@ -120,17 +121,46 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
   for (const b of L.buildings)
     if (b.zoneId === zone.id) tallest = Math.max(tallest, b.h + b.spireH);
   const north = isNorthOfRiver(cx, cz);
-  const dz = north ? 1 : -1;
   const size = Math.hypot(maxX - minX, maxZ - minZ);
   const back = clamp(size * 0.55, 260, 1100);
   const ty = surfaceHeight(cx, cz) + tallest / 3;
-  const pose: Pose = {
-    position: { x: cx, y: ty + back * 0.55 + tallest * 0.4, z: cz + dz * back },
-    target: { x: cx, y: ty, z: cz },
-  };
-  for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
-  return { id: zone.id, name: zone.name, kind: zone.kind, north, ...safePose(L, pose) };
+  const base = north ? 0 : Math.PI; // 강 쪽(남북)에서 구역을 본다
+  // 가까운 건물이 화면을 가리면 방위를 돌리고 높이를 올려 본다. 다 막히면 가장 덜 가린 자세
+  let best: { pose: Pose; blocked: number } | null = null;
+  for (const lift of DISTRICT_LIFTS) {
+    for (const step of BEARING_STEPS) {
+      const a = base + step * DEG;
+      const pose: Pose = {
+        position: {
+          x: cx + Math.sin(a) * back,
+          y: ty + back * 0.55 * lift + tallest * 0.4,
+          z: cz + Math.cos(a) * back,
+        },
+        target: { x: cx, y: ty, z: cz },
+      };
+      for (let i = 0; i < 20 && !terrainClear(pose); i++) pose.position.y += 40;
+      const fitted = safePose(L, pose);
+      if (Math.hypot(fitted.position.x, fitted.position.z) > cameraRing()) continue;
+      const blocked = viewBlocked(L, fitted, { zoneId: zone.id });
+      if (!best || blocked < best.blocked) best = { pose: fitted, blocked };
+      if (blocked <= DISTRICT_BLOCK_LIMIT) break;
+    }
+    if (best && best.blocked <= DISTRICT_BLOCK_LIMIT) break;
+  }
+  const pose =
+    best?.pose ??
+    safePose(L, {
+      position: { x: cx, y: ty + back, z: cz + back },
+      target: { x: cx, y: ty, z: cz },
+    });
+  return { id: zone.id, name: zone.name, kind: zone.kind, north, ...pose };
 }
+
+export { viewBlocked };
+
+const DISTRICT_LIFTS = [1, 1.5, 2.2, 3] as const;
+const DISTRICT_BLOCK_LIMIT = VIEW_BLOCK_LIMIT;
+export { DISTRICT_BLOCK_LIMIT };
 
 export function terrainClear({ position: p, target: t }: Pose): boolean {
   for (let i = 1; i < 32; i++) {
