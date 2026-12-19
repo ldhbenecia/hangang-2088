@@ -153,6 +153,7 @@ const BRIDGE_DEFS: BridgeDef[] = [
     lanes: 6,
     structureH: 12,
     rail: true,
+    normalX: 600, // 468의 법선은 강이 꺾여 남동으로 누워 성수대교 남단 진입로와 평면에서 겹친다
   },
   {
     id: 'br-seongsu',
