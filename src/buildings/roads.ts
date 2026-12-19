@@ -54,6 +54,19 @@ class FlatBuilder {
 
 const isHill = (r: Road): boolean => r.district === 'hillside';
 
+const LANE_MIN_M = 3.2; // 가장 넓은 차(2.55 m)와 옆 차 사이 0.6 m
+const EDGE_LINE_M = 0.55; // 가장자리 선 안쪽
+
+// 한 방향 차로 가운데(중앙선에서 진행 방향 오른쪽 m). 차선 점선과 교통이 같은 값을 쓴다
+export function roadLanes(width: number, arterial: boolean): number[] {
+  const inner = arterial ? 0.35 : 0.075; // 노란 겹선, 흰 점선 반폭
+  const span = width / 2 - inner - EDGE_LINE_M;
+  const n = Math.max(1, Math.min(6, Math.floor(span / LANE_MIN_M)));
+  const w = span / n;
+  if (n === 1) return [Math.max(LANE_MIN_M / 2, inner + w / 2)]; // 좁은 길: 맞은편 차와 겹치지 않게
+  return Array.from({ length: n }, (_, i) => inner + w * (i + 0.5));
+}
+
 export const MARK_CELL = 150; // m, 차선 점선과 횡단보도를 가까이서만 그리는 칸
 const CELL_SPAN = 512;
 
@@ -397,12 +410,18 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         }
         flush();
       };
-      if (r.kind === 'arterial') {
+      const arterial = r.kind === 'arterial';
+      if (arterial) {
         strip(B, r, m0, m1, -0.35, -0.2, lift, ROAD.markYellow);
         strip(B, r, m0, m1, 0.2, 0.35, lift, ROAD.markYellow);
-        for (const lane of [-hw / 2, hw / 2]) dashes(lane, 9);
       } else {
         dashes(0, 8);
+      }
+      const lanes = roadLanes(r.width, arterial);
+      for (let k = 1; k < lanes.length; k++) {
+        const b = ((lanes[k - 1] as number) + (lanes[k] as number)) / 2;
+        dashes(b, 9);
+        dashes(-b, 9);
       }
       const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
       const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
