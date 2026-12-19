@@ -415,6 +415,113 @@ export function roadMeshY(r: Road, s: number, l: number): number {
   return roadMesh(r).y(s, l);
 }
 
+export interface TJunction {
+  o: Road; // 끝이 r 차도 안에서 멈춘 길
+  end: 'a' | 'b';
+  r: Road;
+  sm: number; // o 위 거리(m): 두 가장자리 중 r의 가까운 연석선에 먼저 닿는 곳
+  sl: number; // o의 -반폭 가장자리가 연석선에 닿는 o 위 거리
+  sr: number; // +반폭 쪽
+  mouth: [number, number]; // r 위 거리(m): o의 면이 r 연석선에서 중심선까지 덮는 구간(차선 표시를 비운다)
+  side: number; // ±1, o가 붙는 r의 쪽(l 부호)
+}
+
+const T_MIN_SIN = 0.3;
+
+// o의 끝이 r 차도 안에서 멈추고 다른 끝은 r 밖이면 T자 교차다. o의 면은 r의 가까운 연석선에서 끊는다
+export function tJunction(o: Road, r: Road): TJunction | null {
+  const drives = (q: Road): boolean => q.kind === 'arterial' || q.kind === 'street';
+  if (!drives(o) || !drives(r) || isHill(o) || isHill(r)) return null;
+  if (joint(o, r) || joint(r, o)) return null;
+  const lr = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const lo = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z);
+  if (lr < 1 || lo < 1) return null;
+  const ur = { x: (r.b.x - r.a.x) / lr, z: (r.b.z - r.a.z) / lr };
+  const nr = { x: -ur.z, z: ur.x };
+  const uo = { x: (o.b.x - o.a.x) / lo, z: (o.b.z - o.a.z) / lo };
+  const no = { x: -uo.z, z: uo.x };
+  const sin = uo.x * nr.x + uo.z * nr.z;
+  if (Math.abs(sin) < T_MIN_SIN) return null;
+  const hr = r.width / 2;
+  const ho = o.width / 2;
+  const lat = (p: Road['a']): number => (p.x - r.a.x) * nr.x + (p.z - r.a.z) * nr.z;
+  const along = (p: Road['a']): number => (p.x - r.a.x) * ur.x + (p.z - r.a.z) * ur.z;
+  for (const end of ['a', 'b'] as const) {
+    const e = o[end];
+    const other = end === 'a' ? o.b : o.a;
+    if (Math.abs(lat(e)) > hr + 0.5 || Math.abs(lat(other)) <= hr + 1) continue;
+    const se = along(e);
+    if (se < ho / Math.abs(sin) + 2 || se > lr - ho / Math.abs(sin) - 2) continue;
+    const side = Math.sign(lat(other));
+    const base = (o.a.x - r.a.x) * nr.x + (o.a.z - r.a.z) * nr.z;
+    const nn = no.x * nr.x + no.z * nr.z;
+    const sAt = (l: number, at = side * hr): number => (at - base - l * nn) / sin;
+    const sl = sAt(-ho);
+    const sr = sAt(ho);
+    if (Math.min(sl, sr) < 0 || Math.max(sl, sr) > lo) continue;
+    const pr = (sv: number, l: number): number =>
+      along({ x: o.a.x + uo.x * sv + no.x * l, z: o.a.z + uo.z * sv + no.z * l });
+    const ms = [pr(sl, -ho), pr(sr, ho), pr(sAt(-ho, 0), -ho), pr(sAt(ho, 0), ho)]; // 차는 o의 끝(r 중심선)까지 간다
+    return {
+      o,
+      end,
+      r,
+      sm: end === 'b' ? Math.min(sl, sr) : Math.max(sl, sr),
+      sl,
+      sr,
+      mouth: [Math.min(...ms), Math.max(...ms)],
+      side,
+    };
+  }
+  return null;
+}
+
+// T자 끝: o의 면을 r의 연석선까지 비스듬히 자른 조각. 비탈에서는 strip과 같은 정점 줄로 나눠 면이 어긋나지 않는다
+function teeEnd(B: FlatBuilder, t: TJunction, hex: number): void {
+  const o = t.o;
+  const len = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z);
+  const dx = (o.b.x - o.a.x) / len;
+  const dz = (o.b.z - o.a.z) / len;
+  const m = roadMesh(o);
+  const hw = o.width / 2;
+  const P = (s: number, l: number): [number, number, number] => [
+    o.a.x + dx * s - dz * l,
+    m.y(s, l),
+    o.a.z + dz * s + dx * l,
+  ];
+  const edge = (l: number): number => t.sl + ((t.sr - t.sl) * (l + hw)) / (2 * hw);
+  const sub = m.sub((t.sm + (t.sl + t.sr) / 2) / 2);
+  const n = sub * Math.max(1, Math.ceil(Math.abs(t.sl - t.sr) / TERRAIN_STEP / sub));
+  for (let k = 0; k < n; k++) {
+    const lo = -hw + (2 * hw * k) / n;
+    const hi = -hw + (2 * hw * (k + 1)) / n;
+    const eLo = edge(lo);
+    const eHi = edge(hi);
+    const b = t.end === 'b';
+    const s0 = b ? Math.min(eLo, eHi) : Math.max(eLo, eHi); // 곧은 칸이 끝나는 곳
+    const inner = Math.min(s0, t.sm);
+    const outer = Math.max(s0, t.sm);
+    const cols =
+      outer - inner < 1e-6
+        ? []
+        : [inner, ...m.s.filter((v) => v > inner + 1e-6 && v < outer - 1e-6), outer];
+    for (let i = 1; i < cols.length; i++) {
+      const p = cols[i - 1] as number;
+      const q = cols[i] as number;
+      B.quad([P(p, hi), P(q, hi), P(q, lo), P(p, lo)], hex);
+    }
+    if (Math.abs(eLo - eHi) < 1e-6) continue;
+    const farLo = b ? eLo > eHi : eLo < eHi;
+    const far = farLo ? eLo : eHi;
+    const p = Math.min(s0, far);
+    const q = Math.max(s0, far);
+    if (farLo && b) B.quad([P(p, hi), P(p, hi), P(q, lo), P(p, lo)], hex);
+    else if (b) B.quad([P(p, hi), P(q, hi), P(p, lo), P(p, lo)], hex);
+    else if (farLo) B.quad([P(q, hi), P(q, hi), P(q, lo), P(p, lo)], hex);
+    else B.quad([P(p, hi), P(q, hi), P(q, lo), P(q, lo)], hex);
+  }
+}
+
 export function buildRoads(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const marks = new MarkSink();
@@ -425,13 +532,36 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
     segmentBounds(r.a, r.b, 0.03 * Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) + 1);
   const grid = new GridHash();
   roads.forEach((r, id) => grid.insert(id, crossBounds(r)));
+  const wide = new GridHash();
+  roads.forEach((r, id) => wide.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 1)));
+  const tees = new Map<Road, TJunction[]>(); // o와 r 둘 다에서 찾는다
+  for (const o of roads) {
+    for (const end of [o.a, o.b]) {
+      for (const id of wide.query({ minX: end.x, minZ: end.z, maxX: end.x, maxZ: end.z })) {
+        const r = roads[id];
+        if (!r || r === o) continue;
+        const t = tJunction(o, r);
+        if (!t || (t.end === 'a' ? o.a : o.b) !== end) continue;
+        for (const k of [o, r]) {
+          const list = tees.get(k);
+          if (list) list.push(t);
+          else tees.set(k, [t]);
+        }
+      }
+    }
+  }
   for (const r of roads) {
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 0.5) continue;
     const hw = r.width / 2;
     const color = r.kind === 'alley' ? ROAD.alley : ROAD.asphalt;
-    strip(B, r, 0, len, -hw, hw, 0, color);
+    const own = (tees.get(r) ?? []).filter((t) => t.o === r);
+    const tA = own.find((t) => t.end === 'a');
+    const tB = own.find((t) => t.end === 'b');
+    strip(B, r, tA ? tA.sm : 0, tB ? tB.sm : len, -hw, hw, 0, color);
+    for (const t of own) teeEnd(B, t, color);
     if (r.kind === 'alley' || isHill(r)) continue;
+    const mouths = (tees.get(r) ?? []).filter((t) => t.r === r);
 
     const crossings: { t: number; half: number }[] = [];
     let joinA = false;
@@ -452,21 +582,56 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         } else if (j === 'b' && o.width === r.width) jointWedge(B, r, o);
         continue;
       }
+      if (mouths.some((m) => m.o === o)) continue;
       const t = crossT(r, o);
       if (t !== null) crossings.push({ t, half: crossingHalf(r, o) });
     }
-    const iv = mergeIntervals(crossings, len);
-    const free: [number, number][] = [];
-    let cur = 0;
-    for (const [a, b] of iv) {
-      if (a * len > cur) free.push([cur, a * len]);
-      cur = Math.max(cur, b * len);
-    }
-    if (cur < len) free.push([cur, len]);
+    const spans = (iv: [number, number][]): [number, number][] => {
+      const free: [number, number][] = [];
+      let cur = 0;
+      for (const [a, b] of iv) {
+        if (a * len > cur) free.push([cur, a * len]);
+        cur = Math.max(cur, b * len);
+      }
+      if (cur < len) free.push([cur, len]);
+      return free.filter(([f0, f1]) => f1 - f0 >= 6);
+    };
+    // T자 입구에서 건널목과 중앙선은 입구 전체에서 끊고, 차로 점선과 가장자리 선은 곁길 쪽만 끊는다
+    const mouthIv = (side: number): { t: number; half: number }[] =>
+      mouths
+        .filter((m) => m.side === side)
+        .map((m) => ({
+          t: (m.mouth[0] + m.mouth[1]) / 2 / len,
+          half: (m.mouth[1] - m.mouth[0]) / 2 + 1,
+        }));
     const lift = 0.03;
-    for (const [f0, f1] of free) {
-      const span = f1 - f0;
-      if (span < 6) continue;
+    const markRange = (f0: number, f1: number): [number, number] => [
+      f0 + (f0 === 0 && joinA ? 0 : 4.5),
+      f1 - (f1 === len && joinB ? 0 : 4.5),
+    ];
+    const dashes = (lane: number, step: number, m0: number, m1: number): void => {
+      let from = -1;
+      let to = -1;
+      let farB: FlatBuilder | null = null;
+      const flush = (): void => {
+        if (farB && to > from) strip(farB, r, from, to, lane - 0.075, lane + 0.075, lift, dashFar);
+      };
+      for (let s = m0; s < m1 - 3; s += step) {
+        const t = (s + 1.5) / len;
+        const [near, far] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+        strip(near, r, s, s + 3, lane - 0.075, lane + 0.075, lift, ROAD.markWhite);
+        if (far !== farB) {
+          flush();
+          farB = far;
+          from = s;
+        }
+        to = s + 3;
+      }
+      flush();
+    };
+    const arterial = r.kind === 'arterial';
+    const all = [...crossings, ...mouthIv(-1), ...mouthIv(1)];
+    for (const [f0, f1] of spans(mergeIntervals(all, len))) {
       const zebra = r.kind === 'arterial' || r.kind === 'street';
       for (const [edge, dir] of [
         [f0, 1],
@@ -485,48 +650,28 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         }
         if (last > -hw + 0.8) strip(far, r, s0, s1, -hw + 0.8, last, lift, zebraFar);
       }
-      const m0 = f0 + (f0 === 0 && joinA ? 0 : 4.5);
-      const m1 = f1 - (f1 === len && joinB ? 0 : 4.5);
+      const [m0, m1] = markRange(f0, f1);
       if (m1 - m0 < 2) continue;
-      const dashes = (lane: number, step: number): void => {
-        let from = -1;
-        let to = -1;
-        let farB: FlatBuilder | null = null;
-        const flush = (): void => {
-          if (farB && to > from)
-            strip(farB, r, from, to, lane - 0.075, lane + 0.075, lift, dashFar);
-        };
-        for (let s = m0; s < m1 - 3; s += step) {
-          const t = (s + 1.5) / len;
-          const [near, far] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
-          strip(near, r, s, s + 3, lane - 0.075, lane + 0.075, lift, ROAD.markWhite);
-          if (far !== farB) {
-            flush();
-            farB = far;
-            from = s;
-          }
-          to = s + 3;
-        }
-        flush();
-      };
-      const arterial = r.kind === 'arterial';
       if (arterial) {
         strip(B, r, m0, m1, -0.35, -0.2, lift, ROAD.markYellow);
         strip(B, r, m0, m1, 0.2, 0.35, lift, ROAD.markYellow);
       } else {
-        dashes(0, 8);
+        dashes(0, 8, m0, m1);
       }
-      const lanes = roadLanes(r.width, arterial);
-      for (let k = 1; k < lanes.length; k++) {
-        const b = ((lanes[k - 1] as number) + (lanes[k] as number)) / 2;
-        dashes(b, 9);
-        dashes(-b, 9);
-      }
-      const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
-      const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
-      if (e1 - e0 > 1) {
-        strip(B, r, e0, e1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
-        strip(B, r, e0, e1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
+    }
+    const lanes = roadLanes(r.width, arterial);
+    for (const side of [-1, 1]) {
+      for (const [f0, f1] of spans(mergeIntervals([...crossings, ...mouthIv(side)], len))) {
+        const [m0, m1] = markRange(f0, f1);
+        if (m1 - m0 < 2) continue;
+        for (let k = 1; k < lanes.length; k++)
+          dashes((side * ((lanes[k - 1] as number) + (lanes[k] as number))) / 2, 9, m0, m1);
+        const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
+        const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
+        if (e1 - e0 > 1) {
+          if (side > 0) strip(B, r, e0, e1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
+          else strip(B, r, e0, e1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
+        }
       }
     }
   }
