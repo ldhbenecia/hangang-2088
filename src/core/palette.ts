@@ -465,7 +465,7 @@ export const FAR_EMISSIVE = { near: 300, far: 1200, peak: 0.8 } as const;
 
 /** Ground car paints with their weights: mostly white, silver, grey and black, a few accents. */
 export const CAR_PAINT: readonly (readonly [color: number, weight: number])[] = [
-  [0xe6e7e4, 26],
+  [0xc8cac7, 26], // 흰 도색: 맑은 정오에 블룸 문턱을 넘지 않게 낮춘다
   [0xa7abb0, 20],
   [0x5b5f64, 16],
   [0x141618, 20],
