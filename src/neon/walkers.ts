@@ -324,7 +324,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       accent: robotAccent(district, bot.next()),
     };
     robots.push(r);
-    if (mode === RobotMode.stay && kind !== RobotKind.dock) claimBody(r.a, ROBOT_R);
+    if (mode === RobotMode.stay) claimBody(r.a, ROBOT_R);
     if (mode === RobotMode.cross) {
       claimBody(r.a, ROBOT_R);
       claimBody(r.b, ROBOT_R);
@@ -636,7 +636,20 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       }
     }
   }
-  return { walkers, robots, yard: yardLife.yard };
+  bodies.clear(); // 마지막에 서 있는 몸을 다시 세어 배치 순서와 상관없이 겹친 사람을 뺀다(로봇이 먼저)
+  for (const r of robots) {
+    if (r.mode !== RobotMode.stay && r.mode !== RobotMode.cross) continue;
+    claimBody(r.a, ROBOT_R);
+    if (r.mode === RobotMode.cross) claimBody(r.b, ROBOT_R);
+  }
+  const kept = walkers.filter((w) => {
+    if (w.kind === WALK || (w.kind === STAND && w.sit !== 0)) return true;
+    const ends = w.kind === WAIT ? [w.a, w.b] : [w.a];
+    if (!ends.every((e) => bodyFree(e, PED_R))) return false;
+    for (const e of ends) claimBody(e, PED_R);
+    return true;
+  });
+  return { walkers: kept, robots, yard: yardLife.yard };
 
   function fillTrack(
     loop: Loop,
