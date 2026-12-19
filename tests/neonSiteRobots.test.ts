@@ -7,7 +7,11 @@ import {
   planTaxis,
   siteGeometry,
   skeletonSlabY,
+  vertiport,
 } from '../src/neon/robotsSite';
+import { DRONE_MAX_H, DRONE_MAX_W, swarmAnchor } from '../src/neon/droneSwarm';
+import { waterSignedDistance } from '../src/city/river';
+import { pointSegmentDistance } from '../src/city/math';
 
 describe('외벽·공사장 로봇', () => {
   const climbers = planClimbers(LAYOUT);
@@ -70,7 +74,8 @@ describe('배송 드론과 드론 택시', () => {
       const r = f.taxi ? 6 : 1.2;
       for (let k = 1; k < 400; k++) {
         const [x, y, z] = flightAt(f, k / 400);
-        if (y < terrainHeight(x, z) + 2)
+        const water = waterSignedDistance(x, z) < -5; // 수상 버티포트: 물 위 상판에 내린다
+        if (y < (water ? LAYOUT.river.waterY : terrainHeight(x, z) + 2))
           bad.push(`ground ${x.toFixed(0)},${y.toFixed(0)},${z.toFixed(0)}`);
         for (const [ox, oz] of [
           [0, 0],
@@ -101,5 +106,40 @@ describe('배송 드론과 드론 택시', () => {
         expect(b[i]).toBeCloseTo(f.to[i] as number, 3);
       }
     }
+  });
+
+  it('곧게 넘기 어려운 노선은 강을 따라 수상 버티포트로 간다', () => {
+    const port = vertiport(LAYOUT);
+    expect(waterSignedDistance(port[0], port[2])).toBeLessThan(-30);
+    for (const b of LAYOUT.bridges)
+      expect(pointSegmentDistance({ x: port[0], z: port[2] }, b.landA, b.landB)).toBeGreaterThan(
+        60,
+      );
+    const routed = taxis.filter((f) => (f.via?.length ?? 0) > 0);
+    expect(routed.length).toBeGreaterThanOrEqual(2);
+    for (const f of routed) {
+      expect(f.to).toEqual(port);
+      expect(f.home[1] + f.cruise).toBeLessThanOrEqual(450);
+      for (const [x, z] of f.via ?? []) expect(waterSignedDistance(x, z)).toBeLessThan(0);
+    }
+  });
+
+  it('드론 택시는 한강 드론 군집 대형을 지나가지 않는다', () => {
+    const a = swarmAnchor(LAYOUT);
+    const bad: string[] = [];
+    for (const f of taxis) {
+      for (let k = 0; k <= 400; k++) {
+        const [x, y, z] = flightAt(f, k / 400);
+        const along = (x - a.x) * a.tx + (z - a.z) * a.tz;
+        const across = Math.abs((x - a.x) * -a.tz + (z - a.z) * a.tx);
+        if (
+          Math.abs(along) < DRONE_MAX_W / 2 + 30 &&
+          across < 80 &&
+          Math.abs(y - a.y) < DRONE_MAX_H / 2 + 20
+        )
+          bad.push(`${x.toFixed(0)},${y.toFixed(0)},${z.toFixed(0)}`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
