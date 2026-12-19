@@ -154,7 +154,11 @@ export interface StreetLife {
 const TRACK_PITCH = 1.3; // m, 트랙(왕복 두 차선) 하나의 폭
 const LANE_GAP = 0.65; // m, 트랙 안 두 차선 사이
 const BODY_HALF = 0.35; // m, 트랙 띠를 막힘 검사할 때 몸 반폭
-const STAND_END = 3.0; // m, 횡단 대기 무리가 서는 범위의 끝(교차로 가장자리에서)
+const WAIT_S = [1.0, 1.6, 2.2]; // m, 횡단 대기 칸: 교차로 가장자리에서
+const WAIT_L = [0.65, 1.15, 1.65]; // m, 연석에서 인도 쪽으로
+const PED_R = 0.22; // m, 몸 반지름(테스트와 같다)
+const ROBOT_R = 0.3;
+const BODY_GAP = 0.02;
 const ROBOT_CROSS_S = 3.1; // m, 로봇은 횡단보도(가장자리에서 0.6~3.6 m) 바깥쪽 줄에서 건넌다
 const PATROL_S = 3.6; // m, 간선 교차로 모서리 순찰 로봇 자리
 const TRACK_FROM = 4.3; // m, 트랙은 대기 자리와 정지 로봇 바깥에서 시작한다
@@ -281,6 +285,22 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
   };
   const walkers: Walker[] = [];
   const robots: Robot[] = [];
+  const bodies = new Map<string, [number, number, number][]>(); // 1 m 칸마다 서 있는 몸(x, z, r)
+  const bodyFree = (p: readonly number[], r: number): boolean => {
+    const x = p[0] ?? 0;
+    const z = p[2] ?? 0;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (const [bx, bz, br] of bodies.get(`${Math.floor(x) + i},${Math.floor(z) + j}`) ?? [])
+          if (Math.hypot(bx - x, bz - z) < br + r + BODY_GAP) return false;
+    return true;
+  };
+  const claimBody = (p: readonly number[], r: number): void => {
+    const x = p[0] ?? 0;
+    const z = p[2] ?? 0;
+    const k = `${Math.floor(x)},${Math.floor(z)}`;
+    bodies.set(k, [...(bodies.get(k) ?? []), [x, z, r]]);
+  };
   const robot = (
     kind: RobotKind,
     mode: RobotMode,
@@ -304,6 +324,11 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       accent: robotAccent(district, bot.next()),
     };
     robots.push(r);
+    if (mode === RobotMode.stay && kind !== RobotKind.dock) claimBody(r.a, ROBOT_R);
+    if (mode === RobotMode.cross) {
+      claimBody(r.a, ROBOT_R);
+      claimBody(r.b, ROBOT_R);
+    }
     return r;
   };
   const look = (): Pick<Walker, 'act' | 'color' | 'umbrella'> => ({
@@ -314,6 +339,10 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
 
   const still = (x: number, z: number, y: number, yaw: number, sit: number): void => {
     if (!clear({ a: [x, y, z] }) || !pave.on(x, z)) return; // 차로에 걸친 정류장(지도 끝 띠)
+    if (sit === 0) {
+      if (!bodyFree([x, y, z], PED_R)) return;
+      claimBody([x, y, z], PED_R);
+    }
     walkers.push({
       kind: STAND,
       a: [x, y, z],
@@ -561,13 +590,28 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       ] as const) {
         if (edge <= 0.01 || edge >= len - 0.01 || w < 0.45) continue;
         const n = Math.round(rng.range(2, 5) * w);
+        const cells = (side: number): V3[] =>
+          WAIT_S.flatMap((ds) => WAIT_L.map((dl) => P(edge + dir * ds, side * (hw + dl))));
+        const pick = (side: number): V3 | null => {
+          const list = cells(side);
+          for (let t = list.length; t > 0; t--) {
+            const c = list.splice(rng.int(0, list.length - 1), 1)[0] as V3;
+            if (bodyFree(c, PED_R) && clear({ a: c }) && paved(c) && !nearCam(c)) return c;
+          }
+          return null;
+        };
         for (let k = 0; k < n; k++) {
-          const s = edge + dir * rng.range(1.0, STAND_END - 0.7);
           const start = rng.chance(0.5) ? -1 : 1;
-          const wk: Walker = {
+          const a = pick(start);
+          const b = a && pick(-start);
+          if (!a || !b) continue;
+          claimBody(a, PED_R);
+          claimBody(b, PED_R);
+          const s = ((a[0] - r.a.x) * (r.b.x - r.a.x) + (a[2] - r.a.z) * (r.b.z - r.a.z)) / len;
+          walkers.push({
             kind: WAIT,
-            a: P(s, start * (hw + rng.range(0.6, 1.6))),
-            b: P(s + dir * rng.range(-0.4, 0.4), -start * (hw + rng.range(0.6, 1.6))),
+            a,
+            b,
             speed: rng.range(1.1, 1.5),
             phase: 0,
             delay: rng.range(0, 6.28),
@@ -578,9 +622,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             yaw: 0,
             sit: 0,
             ...look(),
-          };
-          if (clear(wk) && paved(wk.a) && paved(wk.b) && !nearCam(wk.a) && !nearCam(wk.b))
-            walkers.push(wk);
+          });
         }
         if (!bot.chance(Math.min(0.85, (mix.delivery + mix.biped) * 4))) continue;
         const s = edge + dir * ROBOT_CROSS_S;
@@ -588,7 +630,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
         const a = P(s, start * (hw + 0.7));
         const b = P(s, -start * (hw + 0.7));
         if (!clear({ a }) || !clear({ a: b }) || !paved(a) || !paved(b)) continue;
-        if (nearCam(a) || nearCam(b)) continue;
+        if (nearCam(a) || nearCam(b) || !bodyFree(a, ROBOT_R) || !bodyFree(b, ROBOT_R)) continue;
         const kind = bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped;
         robot(kind, RobotMode.cross, district, { a, b, speed: 1.2, road: r.id, s });
       }

@@ -114,6 +114,18 @@ export const HILL_ROOF = {
   slate: 0x34506a, // 파란 칼라강판
 } as const;
 
+export const APT = {
+  lawn: 0x1c3420, // 단지 잔디. 둔치 잔디(park)보다 조금 밝게
+  paths: [0x3a3c3a, 0x4a3430, 0x48443a], // 회색 블록, 붉은 벽돌, 베이지 판석
+  flowers: [0x8a2a3a, 0x8a6a1a, 0x5a2a6a, 0x9a4a1a],
+  bedCurb: 0x4a4c48,
+  gateStone: 0x5a5852,
+  gateGlow: 0x5ad8e0,
+  guardWall: 0x7a7c78,
+  barRed: 0x9a2222,
+  barWhite: 0xb0b2ae,
+} as const;
+
 export const FACADE_DAY = {
   frame: 0.2, // 낮 창틀 알베도(선형)
   slabBand: 0.25, // 낮 층 띠가 벽보다 밝은 비율

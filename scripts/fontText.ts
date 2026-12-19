@@ -8,6 +8,7 @@ import { ZONE_STATIONS } from '../src/buildings/stations';
 import { buildCatalog } from '../src/neon/catalog';
 import {
   cellFonts,
+  DRONE_FONT,
   FONT_ROLES,
   SKY_BAND_FONT,
   SKY_COLUMN_FONT,
@@ -16,6 +17,7 @@ import {
 } from '../src/neon/fonts';
 import { KIOSK_NAMES } from '../src/neon/stationSigns';
 import { SKY_HOLO_ZONES } from '../src/neon/skyHolo';
+import { DRONE_FORMATIONS } from '../src/neon/droneSwarm';
 
 const BASIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&'()+,-./:?@"; // 숫자, 영문 대소문자, 간판에 쓸 만한 문장부호(원본 글꼴 일부에 없는 ` ~ ^ 같은 것은 뺀다)
 
@@ -37,6 +39,7 @@ function collect(add: (role: FontRole, s: string) => void, L: Pick<Layout, 'buil
     add(f.sub, c.sub);
   }
   add(STATION_FONT, KIOSK_NAMES.join(''));
+  add(DRONE_FONT, DRONE_FORMATIONS.filter((k) => k !== 'ring').join(''));
   for (const z of SKY_HOLO_ZONES) {
     add(SKY_COLUMN_FONT, z.text);
     if (z.band) add(SKY_BAND_FONT, z.band);
