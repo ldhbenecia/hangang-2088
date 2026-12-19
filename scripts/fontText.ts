@@ -1,6 +1,10 @@
-// 글꼴 역할마다 실제로 그리는 글자. scripts/fonts.ts(서브셋)와 tests/neon-fonts.test.ts가 같이 쓴다
+// 글꼴 역할마다 그릴 수 있는 글자 전체. 배치(레이아웃)가 아니라 문구와 이름 후보 풀에서 뽑아
+// 배치를 바꾸는 PR이 글꼴을 다시 구울 일이 없게 한다. scripts/fonts.ts와 tests/neon-fonts.test.ts가 쓴다
 import type { Layout } from '../src/city/layout';
+import { APT_BRANDS } from '../src/city/archetypes';
+import { ZONES } from '../src/city/districts';
 import { planStreetProps } from '../src/buildings/streetProps';
+import { ZONE_STATIONS } from '../src/buildings/stations';
 import { buildCatalog } from '../src/neon/catalog';
 import {
   cellFonts,
@@ -13,23 +17,49 @@ import {
 import { KIOSK_NAMES } from '../src/neon/stationSigns';
 import { SKY_HOLO_ZONES } from '../src/neon/skyHolo';
 
-export function fontText(L: Layout): Record<FontRole, string> {
-  const parts = Object.fromEntries(FONT_ROLES.map((r) => [r, [] as string[]])) as Record<
-    FontRole,
-    string[]
-  >;
+const BASIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&'()+,-./:?@"; // 숫자, 영문 대소문자, 간판에 쓸 만한 문장부호(원본 글꼴 일부에 없는 ` ~ ^ 같은 것은 뺀다)
+
+// 레이아웃에서 오는 이름의 후보: 아파트 단지(구역 이름 + 브랜드 + n단지), 역 이름. 탑 크라운은 영어(BASIC)
+function layoutPool(): string {
+  return [
+    ...ZONES.map((z) => z.name),
+    ...APT_BRANDS,
+    '단지동',
+    ...Object.values(ZONE_STATIONS).flat(),
+    '여의나루역', // stations.ts의 FALLBACK
+  ].join('');
+}
+
+function collect(add: (role: FontRole, s: string) => void, L: Pick<Layout, 'buildings'>): void {
   for (const c of buildCatalog(L).cells) {
     const f = cellFonts(c);
-    parts[f.text].push(c.text);
-    parts[f.sub].push(c.sub);
+    add(f.text, c.text);
+    add(f.sub, c.sub);
   }
-  for (const p of planStreetProps(L)) if (p.station) parts[STATION_FONT].push(p.station);
-  parts[STATION_FONT].push(...KIOSK_NAMES);
+  add(STATION_FONT, KIOSK_NAMES.join(''));
   for (const z of SKY_HOLO_ZONES) {
-    parts[SKY_COLUMN_FONT].push(z.text);
-    if (z.band) parts[SKY_BAND_FONT].push(z.band);
+    add(SKY_COLUMN_FONT, z.text);
+    if (z.band) add(SKY_BAND_FONT, z.band);
   }
-  return Object.fromEntries(FONT_ROLES.map((r) => [r, uniqueChars(parts[r].join(''))])) as Record<
+}
+
+export function fontText(): Record<FontRole, string> {
+  const parts = Object.fromEntries(FONT_ROLES.map((r) => [r, BASIC])) as Record<FontRole, string>;
+  const add = (r: FontRole, s: string): void => void (parts[r] += s);
+  collect(add, { buildings: [] });
+  add(STATION_FONT, layoutPool());
+  return Object.fromEntries(FONT_ROLES.map((r) => [r, uniqueChars(parts[r])])) as Record<
+    FontRole,
+    string
+  >;
+}
+
+// 지금 레이아웃이 실제로 그리는 글자(풀이 빠뜨린 이름 출처가 없는지 테스트가 본다)
+export function layoutText(L: Layout): Record<FontRole, string> {
+  const parts = Object.fromEntries(FONT_ROLES.map((r) => [r, ''])) as Record<FontRole, string>;
+  collect((r, s) => void (parts[r] += s), L);
+  for (const p of planStreetProps(L)) if (p.station) parts[STATION_FONT] += p.station;
+  return Object.fromEntries(FONT_ROLES.map((r) => [r, uniqueChars(parts[r])])) as Record<
     FontRole,
     string
   >;

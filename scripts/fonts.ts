@@ -1,11 +1,9 @@
 // 간판 글꼴 서브셋을 만든다: npm run fonts. 원본(SIL OFL, google/fonts)은 임시 폴더에 받고 커밋하지 않는다.
-// 간판 문구나 레이아웃이 바뀌어 tests/neon-fonts.test.ts가 실패하면 다시 돌린다.
+// 간판 문구나 이름 후보 풀이 바뀌어 tests/neon-fonts.test.ts가 실패하면 다시 돌린다(배치만 바뀐 것은 해당 없음).
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import subsetFont from 'subset-font';
-import { generateLayout } from '../src/city/generate';
-import { CITY } from '../src/city/layout';
 import { FONT_FILES, FONT_ROLES, type FontRole } from '../src/neon/fonts';
 import { fontText } from './fontText';
 
@@ -34,7 +32,7 @@ async function source(path: string): Promise<Buffer> {
 }
 
 async function main(): Promise<void> {
-  const text = fontText(generateLayout(CITY.seed));
+  const text = fontText();
   mkdirSync(OUT, { recursive: true });
   let total = 0;
   for (const role of FONT_ROLES) {
