@@ -224,20 +224,16 @@ function drawRing(g: G, c: Cell): void {
   for (let x = 0; x < c.pw; x += 4) g.fillRect(x, 0, 1, c.ph);
 }
 
+// 전광판이 비율 그대로 띄우는 셀이라 maxWidth로 누르지 않고 글자 크기를 줄여 맞춘다
 function drawLine(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);
-  glowText(
-    g,
-    c.text,
-    c.pw / 2,
-    c.ph * 0.54,
-    c.ph * 0.6,
-    NEON[c.color].hex,
-    c.pw * 0.94,
-    'neon',
-    900,
-  );
+  const maxW = c.pw * 0.94;
+  let size = c.ph * 0.6;
+  g.font = `900 ${size}px ${FONT}`;
+  const w = g.measureText(c.text).width;
+  if (w > maxW) size *= maxW / w;
+  glowText(g, c.text, c.pw / 2, c.ph * 0.54, size, NEON[c.color].hex, c.pw, 'neon', 900);
 }
 
 function drawAd(g: G, c: Cell): void {
@@ -444,6 +440,7 @@ export function buildAtlas(catalog: Catalog, renderer: THREE.WebGLRenderer, seed
         drawRing(g, c);
         break;
       case 'line':
+      case 'info':
         drawLine(g, c);
         break;
       case 'ad':

@@ -5,7 +5,7 @@ import { hasHangul, hasHanja } from '../src/neon/content';
 import { HANJA, OLD_NAMES } from './forbiddenPatterns';
 
 const cat = buildCatalog(LAYOUT);
-const HIGH = new Set(['crown', 'ring', 'line', 'logo', 'koi']);
+const HIGH = new Set(['crown', 'ring', 'line', 'info', 'logo', 'koi']);
 const COMPLEX = /\d+단지$/;
 const LOW = new Set(['band', 'blade', 'vtext', 'panel', 'ad', 'tent', 'paint', 'holo']);
 
