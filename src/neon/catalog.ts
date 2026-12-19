@@ -8,6 +8,8 @@ import {
   CORP_EN,
   SCREEN_ADS,
   FLOOR_DIRECTORIES,
+  SHEET_COPY,
+  MENU_BOARDS,
   SCREEN_LINES,
   INFO_LINES,
   LIGHTBOX_NOTES,
@@ -167,6 +169,19 @@ function specs(
   AD_COPY.forEach((a, i) => add('ad', a.name, a.sub, color(i + 2), 128, 192));
   TENT_COPY.forEach((t) => add('tent', t, '', 'neonOrange', 256, 64));
   PAINT_COPY.forEach((t) => add('paint', t, '', 'neonWhite', 512, 96));
+  SHEET_COPY.forEach((t, i) => add('sheet', t, '', i % 3 ? 'neonWhite' : 'neonAmber', 256, 96));
+  MENU_BOARDS.forEach((m, i) =>
+    out.push({
+      kind: 'menu',
+      text: m.rows.join('|'),
+      sub: m.head,
+      color: color(i + 2),
+      pw: 160,
+      ph: 240,
+      chars: 0,
+      key: `menu:${i}`,
+    }),
+  );
   SCREEN_LINES.forEach((t, i) => add('line', t, '', i % 2 ? 'neonCyan' : 'neonOrange', 512, 64));
   INFO_LINES.forEach((t) => add('info', t, '', 'neonWhite', 512, 64));
   FLOOR_DIRECTORIES.forEach((rows, i) =>
@@ -243,6 +258,8 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     koi: [],
     holo: [],
     paint: [],
+    sheet: [],
+    menu: [],
   };
   const cells: Cell[] = list.map((s, index) => {
     const p = pos[index] as { x: number; y: number };

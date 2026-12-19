@@ -25,6 +25,8 @@ import {
   placeAlleyBlades,
   placeBands,
   placeDirectory,
+  placeMenuBoard,
+  placeSheets,
   placeRowBands,
   placeStackedBlades,
   placeBlades,
@@ -163,6 +165,13 @@ export function placeSigns(
         if (d.alleyBlades && c.bladeCursor < ALLEY_BLADE_MAX) placeAlleyBlades(c, b, rng, zone, fi);
         else placeBlades(c, b, rng, zone, d.bladeScale === undefined ? bp : bp * d.bladeScale, fi);
       });
+      if (d.sheets && b.h < 40) {
+        const srng = createRng((seed ^ Math.imul((b.seed | 0) + 29, 0x27d4eb2d)) >>> 0); // 따로 된 흐름이라 다른 간판 배치가 그대로다
+        shopFaces(c, b).forEach((fi, k) => {
+          placeSheets(c, b, srng, zone, fi, (d.sheets ?? 0) * (k === 0 ? 1 : 0.5));
+          if (k === 0) placeMenuBoard(c, b, srng, zone, fi, opts.sidewalkH ?? 0.15, d.sheets ?? 0);
+        });
+      }
     } else if (d.street && a === 'officeSlab' && b.h < 40) {
       const fi = shopFaces(c, b)[0];
       if (fi !== undefined) placeBlades(c, b, rng, zone, 0.15, fi);

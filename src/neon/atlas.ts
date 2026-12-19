@@ -310,6 +310,40 @@ function drawFloors(g: G, c: Cell): void {
   });
 }
 
+// 유리창 시트: 어두운 유리에 네온이 아닌 흰·노랑 시트 글자, 위아래 띠
+function drawSheet(g: G, c: Cell): void {
+  const col = NEON[c.color].hex;
+  g.fillStyle = css(BOARD);
+  g.fillRect(0, 0, c.pw, c.ph);
+  g.fillStyle = mixCss(col, BLACK, 0.35);
+  g.fillRect(0, c.ph * 0.06, c.pw, c.ph * 0.05);
+  g.fillRect(0, c.ph * 0.89, c.pw, c.ph * 0.05);
+  g.font = `800 ${c.ph * 0.5}px ${face.text}`; // 네온이 아닌 시트라 번짐 없이
+  const tw = g.measureText(c.text).width;
+  if (tw > c.pw * 0.92) g.font = `800 ${(c.ph * 0.5 * c.pw * 0.92) / tw}px ${face.text}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = css(col);
+  g.fillText(c.text, c.pw / 2, c.ph * 0.52);
+}
+
+// 입간판: 칠판 바탕에 색 머리말, 줄마다 품목과 값
+function drawMenu(g: G, c: Cell): void {
+  const col = NEON[c.color].hex;
+  g.fillStyle = css(BOARD);
+  g.fillRect(0, 0, c.pw, c.ph);
+  roundRect(g, 5, 5, c.pw - 10, c.ph - 10, 6);
+  tube(g, col, 1.5);
+  const head = c.ph * 0.2;
+  glowText(g, c.sub, c.pw / 2, 8 + head / 2, head * 0.62, col, c.pw * 0.84, 'neon', 800, face.sub);
+  const rows = c.text.split('|');
+  const rh = Math.min(c.ph * 0.2, (c.ph - head - 24) / rows.length);
+  rows.forEach((r, i) => {
+    const y = head + 18 + rh * (i + 0.5);
+    glowText(g, r, c.pw / 2, y, rh * 0.62, NEON.neonWhite.hex, c.pw * 0.9, 'neon', 700);
+  });
+}
+
 function drawAd(g: G, c: Cell): void {
   const col = NEON[c.color].hex;
   const grad = g.createLinearGradient(0, 0, 0, c.ph);
@@ -531,6 +565,12 @@ function bake(g: G, catalog: Catalog, seed: number): void {
         break;
       case 'paint':
         drawPaint(g, c);
+        break;
+      case 'sheet':
+        drawSheet(g, c);
+        break;
+      case 'menu':
+        drawMenu(g, c);
         break;
       case 'logo':
         drawLogo(g, c, logoIdx++);

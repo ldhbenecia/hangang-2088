@@ -57,7 +57,10 @@ export function cellFonts(c: { kind: string; text: string }): { text: FontRole; 
       return { text: 'sign', sub: 'sign' };
     case 'ad':
     case 'floors':
+    case 'sheet':
       return { text: 'gothic', sub: 'gothic' };
+    case 'menu':
+      return { text: 'hand', sub: 'hand' };
     case 'holo':
       return { text: 'round', sub: 'round' };
     default: {
