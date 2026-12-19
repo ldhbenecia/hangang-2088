@@ -53,13 +53,18 @@ function glowText(
   font = face.text,
 ): void {
   g.font = `${weight} ${size}px ${font}`;
+  const tw = g.measureText(text).width;
+  if (tw > maxW) {
+    size *= maxW / tw; // 가로로 누르지 않고 글자를 줄인다
+    g.font = `${weight} ${size}px ${font}`;
+  }
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
   if (mode === 'dark') {
     g.shadowBlur = 0;
     g.fillStyle = css(BLACK);
-    g.fillText(text, x, y, maxW);
+    g.fillText(text, x, y);
     return;
   }
   g.shadowColor = css(color);
@@ -68,19 +73,19 @@ function glowText(
     g.lineWidth = lw;
     g.strokeStyle = css(color);
     g.shadowBlur = size * 0.35;
-    g.strokeText(text, x, y, maxW);
+    g.strokeText(text, x, y);
     g.shadowBlur = 0;
     g.lineWidth = lw * 0.4;
     g.strokeStyle = mixCss(color, WHITE, 0.75);
-    g.strokeText(text, x, y, maxW);
+    g.strokeText(text, x, y);
     return;
   }
   g.fillStyle = css(color);
   g.shadowBlur = size * 0.22;
-  g.fillText(text, x, y, maxW);
+  g.fillText(text, x, y);
   g.shadowBlur = 0;
   g.fillStyle = mixCss(color, WHITE, 0.3); // 흰색 대신 색 코어라 획끼리 번지지 않음
-  g.fillText(text, x, y, maxW);
+  g.fillText(text, x, y);
 }
 
 function board(g: G, w: number, h: number, color: number, lightbox: boolean): void {
@@ -101,12 +106,15 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
   const col = NEON[c.color].hex;
   const drawn = rng.int(0, 2);
   const style = c.style ?? drawn;
-  board(g, c.pw, c.ph, col, style === 1);
+  if (style === 3) {
+    g.fillStyle = css(BLACK);
+    g.fillRect(0, 0, c.pw, c.ph);
+  } else board(g, c.pw, c.ph, col, style === 1);
   if (style === 2) {
     roundRect(g, 5, 5, c.pw - 10, c.ph - 10, 8);
     tube(g, NEON[rng.pick(['neonCyan', 'neonOrange', 'neonRed'] as const)].hex, 2.5);
   }
-  const mode = style === 1 ? 'dark' : 'neon';
+  const mode = style === 1 ? 'dark' : 'neon'; // 3은 판 없이 검은 바탕에 글자만 빛나는 채널 간판
   if (c.sub) {
     glowText(g, c.text, c.pw * 0.42, c.ph * 0.54, c.ph * 0.58, col, c.pw * 0.7, mode, 900);
     glowText(g, c.sub, c.pw * 0.86, c.ph * 0.54, c.ph * 0.32, col, c.pw * 0.2, mode, 700, face.sub);
@@ -118,12 +126,15 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
 function drawPaint(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);
-  g.font = `900 ${c.ph * 0.72}px ${face.text}`;
+  const size = c.ph * 0.72;
+  g.font = `900 ${size}px ${face.text}`;
+  const w = g.measureText(c.text).width;
+  if (w > c.pw * 0.94) g.font = `900 ${(size * c.pw * 0.94) / w}px ${face.text}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.shadowBlur = 0;
   g.fillStyle = css(WHITE);
-  g.fillText(c.text, c.pw / 2, c.ph * 0.54, c.pw * 0.94);
+  g.fillText(c.text, c.pw / 2, c.ph * 0.54);
 }
 
 function drawVerticalGlyphs(

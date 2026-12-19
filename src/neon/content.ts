@@ -109,6 +109,15 @@ export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
   { name: '을지로 공구상가', sub: '' },
 ];
 
+export const LIGHTBOX_NOTES: readonly string[] = [
+  '24시',
+  '2층',
+  '02-3142-7788',
+  '연중무휴',
+  '3층',
+  '02-555-0142',
+];
+
 export const PAINT_COPY: readonly string[] = [
   '성수 수제화',
   '성수 인쇄',
