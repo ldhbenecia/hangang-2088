@@ -35,7 +35,8 @@ const paths: Path[] = [
   ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
 ];
 const streams = vehicleStreams(paths, LAYOUT.highways, { fleet: FLEET });
-const plan = planTraffic(LAYOUT.roads, paths, streams);
+const busStops = LAYOUT.slots.filter((q) => q.kind === 'busStop');
+const plan = planTraffic(LAYOUT.roads, paths, streams, busStops);
 const index = new Map(paths.map((p, i) => [p.id, i]));
 const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
 const lenOf = (r: Road): number => Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
@@ -66,7 +67,7 @@ for (const [pi, g] of sim) {
 
 describe('신호 교차로', () => {
   it('같은 입력은 같은 신호와 궤적을 낸다', () => {
-    const again = planTraffic(LAYOUT.roads, paths, streams);
+    const again = planTraffic(LAYOUT.roads, paths, streams, busStops);
     expect(again.junctions).toEqual(plan.junctions);
     expect(again.sched).toEqual(plan.sched);
     expect(again.vehicles.length).toBe(plan.vehicles.length);
@@ -338,6 +339,7 @@ describe('신호 교차로', () => {
       const segs = row.built.leader.segs;
       segs.forEach((q, i) => {
         if (q.v !== 0 || q.a !== 0 || q.x < 0) return;
+        if (row.dwell && Math.abs(q.x - row.dwell.x) < 1e-3) return;
         const end = segs[i + 1]?.t ?? row.built.leader.t;
         const z = zones.find(
           (zz) => Math.abs((row.dir > 0 ? zz.s0 : p.length - zz.s1) - q.x) < 1e-3,
@@ -427,6 +429,24 @@ describe('신호 교차로', () => {
       }
     });
     expect(checked).toBeGreaterThan(20);
+  });
+
+  it('버스 정류장이 있는 길의 바깥 차로는 무리 맨 앞이 버스고 정류장에 서다 떠난다', () => {
+    const bus = plan.rows.filter((r) => r.dwell);
+    expect(bus.length).toBeGreaterThan(busStops.length * 0.9);
+    for (const row of bus) {
+      const cars = plan.vehicles.filter((v) => v.sched?.base === row.base);
+      expect(cars.length).toBeGreaterThan(0);
+      for (const v of cars)
+        if (v.sched!.back === 0) expect(CAR_MODELS[carModel(v.seed)]!.name).toBe('bus');
+      const d = row.dwell!;
+      const stop = row.built.leader.segs.find((q) => q.v === 0 && Math.abs(q.x - d.x) < 1e-3);
+      expect(stop).toBeDefined();
+      const p = paths[row.path] as Path;
+      const at = pathPoint(p, d.x / p.length);
+      const shelter = busStops.map((q) => Math.hypot(q.x - at.x, q.z - at.z));
+      expect(Math.min(...shelter)).toBeLessThan((p.width ?? 0) / 2 + 4 + 30); // 슬롯이 교차로 안이면 그 앞뒤에 선다
+    }
   });
 
   it('CPU 위치는 숨은 차를 빼고 경로 위에 있다', () => {

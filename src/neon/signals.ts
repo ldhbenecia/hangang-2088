@@ -413,6 +413,11 @@ interface TravelZone {
   c: number;
 }
 
+export interface Dwell {
+  x: number; // m, 진행 방향 거리. 차 중심이 여기 선다
+  t: number; // s
+}
+
 interface Built {
   leader: Leader;
   phase: number;
@@ -438,6 +443,7 @@ function build(
   V: number,
   length: number,
   stride = 1, // 무리를 이 주기마다 하나씩
+  dwell?: Dwell,
 ): Built | null {
   const back = (n - 1) * (LEN_MAX + STAND_GAP_M);
   const lag = (n - 1) * HEADWAY_S + LANE_LAG_S;
@@ -452,8 +458,15 @@ function build(
   for (let iter = 0; iter <= zones.length + 1; iter++) {
     const L = new Leader(phase, -B, V);
     let failed = false;
+    let dwelt = !dwell;
+    const stopAt = (d: Dwell): void => {
+      L.stop(d.x, V);
+      L.wait(L.t + d.t);
+      dwelt = true;
+    };
     for (let k = 0; k < zones.length && !failed; k++) {
       const z = zones[k] as TravelZone;
+      if (!dwelt && dwell && dwell.x < z.x0) stopAt(dwell);
       if (!forced.has(k)) {
         const enter = L.t + goTime(L.v, z.x0 + 1e-3 - L.x, V);
         const G = greenAt(z.J, z.c, enter);
@@ -475,6 +488,7 @@ function build(
       L.wait(td);
     }
     if (failed) return null;
+    if (!dwelt && dwell) stopAt(dwell);
     L.go(xEnd, V);
     const bad = zones.findIndex((z) => !zoneOk(L, z, back, lag));
     if (bad < 0) {
@@ -572,6 +586,7 @@ export interface Row {
   dir: 1 | -1;
   base: number;
   built: Built;
+  dwell?: Dwell; // 버스 정류장에 서는 버스 차로
 }
 
 export interface TrafficPlan {
@@ -602,12 +617,52 @@ function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
 
 const modelLen = (seed: number): number => modelSize(CAR_MODELS[carModel(seed)] as CarModel).len;
 
+export interface BusStopAt {
+  x: number;
+  z: number;
+}
+
+const DWELL_S = 14; // 버스가 정류장에 서는 시간
+const STOP_CLEAR_M = 8; // 버스 중심과 교차로 구역 사이(반길이 5.5 + 여유)
+const STOP_REACH_M = 30; // 정류장 슬롯이 교차로 안이면 이만큼 안의 구역 앞이나 뒤에 선다
+
+function stopSpot(s: number, tz: readonly TravelZone[], length: number): number | undefined {
+  const clear = (x: number): boolean =>
+    x > STOP_CLEAR_M &&
+    x < length - STOP_CLEAR_M &&
+    tz.every((z) => x < z.x0 - STOP_CLEAR_M || x > z.x1 + STOP_CLEAR_M);
+  const cands = [s, ...tz.flatMap((z) => [z.x0 - STOP_CLEAR_M - 0.5, z.x1 + STOP_CLEAR_M + 0.5])]
+    .filter((x) => Math.abs(x - s) <= STOP_REACH_M && clear(x))
+    .sort((a, b) => Math.abs(a - s) - Math.abs(b - s));
+  return cands[0];
+}
+const BUS_SEED = ((): ((q: number) => number) => {
+  const i = CAR_MODELS.findIndex((m) => m.name === 'bus');
+  const start = CAR_MODELS.slice(0, i).reduce((a, m) => a + m.share, 0);
+  const share = (CAR_MODELS[i] as CarModel).share;
+  return (q) => q * 100 + start + (q % share); // carModel은 seed % 1000 % 100을 몫에 나눠 읽는다
+})();
+
+// 정류장 슬롯은 길 가운데, a → b 진행 방향 오른쪽 보도에 있다: 그 길 위 거리
+function stopOnRoad(r: Road, stops: readonly BusStopAt[]): number | undefined {
+  const len = lenOf(r);
+  const ux = (r.b.x - r.a.x) / len;
+  const uz = (r.b.z - r.a.z) / len;
+  for (const p of stops) {
+    const s = (p.x - r.a.x) * ux + (p.z - r.a.z) * uz;
+    const l = -(p.x - r.a.x) * uz + (p.z - r.a.z) * ux;
+    if (s > 0 && s < len && l > r.width / 2 && l < r.width / 2 + 4) return s;
+  }
+  return undefined;
+}
+
 export function planTraffic(
   roads: readonly Road[],
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
+  stops: readonly BusStopAt[] = [],
 ): TrafficPlan {
-  const steps = planSteps(roads, paths, vehicles);
+  const steps = planSteps(roads, paths, vehicles, stops);
   for (;;) {
     const r = steps.next();
     if (r.done) return r.value;
@@ -619,9 +674,10 @@ export async function planTrafficLater(
   roads: readonly Road[],
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
+  stops: readonly BusStopAt[] = [],
   sliceMs = 6,
 ): Promise<TrafficPlan> {
-  const steps = planSteps(roads, paths, vehicles);
+  const steps = planSteps(roads, paths, vehicles, stops);
   for (;;) {
     const t0 = performance.now();
     let r = steps.next();
@@ -636,6 +692,7 @@ function* planSteps(
   roads: readonly Road[],
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
+  stops: readonly BusStopAt[],
 ): Generator<void, TrafficPlan> {
   const rng = createRng(0x5197);
   const pathIndex = new Map(paths.map((p, i) => [p.id, i]));
@@ -689,8 +746,13 @@ function* planSteps(
     for (const dir of [1, -1] as const) {
       const lanes = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
+      const stopS = dir > 0 ? stopOnRoad(r, stops) : undefined;
+      const spot = stopS === undefined ? undefined : stopSpot(stopS, tz, p.length);
+      const dwell: Dwell | undefined = spot === undefined ? undefined : { x: spot, t: DWELL_S };
+      const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다
       // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
       lanes.forEach((lane, li) => {
+        const dw = lane === busLane ? dwell : undefined;
         const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
         const pick = (from: number, stride = 1): Built | null => {
           let best: Built | null = null;
@@ -698,7 +760,7 @@ function* planSteps(
           for (let n = from; n >= 1 && !best; n = n > 4 ? Math.floor(n * 0.75) : n - 1)
             for (let k = 0; k < PHASE_TRIES; k++) {
               const off = k / PHASE_TRIES;
-              const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride);
+              const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride, dw);
               if (!b) continue;
               const near = Math.min(off, 1 - off) * CYCLE_S;
               const score = b.leader.stops() * 1000 + hiddenStops(b.leader) * 600 + near * 4 + b.P;
@@ -728,13 +790,13 @@ function* planSteps(
         texels.push(b.P, b.lam / Lm, b.leader.segs.length, b.B / Lm);
         for (const q of b.leader.segs)
           texels.push(q.t - b.phase, (q.x + b.B) / Lm, q.v / Lm, q.a / Lm);
-        rows.push({ path: pi, dir, base, built: b });
+        rows.push({ path: pi, dir, base, built: b, ...(dw ? { dwell: dw } : {}) });
         const lag = ((li * 0.618) % 1) * LANE_LAG_S;
         for (let c = 0; c < Math.round(b.P / CYCLE_S / b.stride); c++) {
           let backM = 0;
           let prevLen = 0;
           for (let j = 0; j < b.n; j++) {
-            const seedV = rng.int(0, 1e6);
+            const seedV = dw && j === 0 ? BUS_SEED(rng.int(0, 9999)) : rng.int(0, 1e6);
             const len = modelLen(seedV);
             if (j > 0) backM += (prevLen + len) / 2 + STAND_GAP_M;
             prevLen = len;
