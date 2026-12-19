@@ -11,6 +11,7 @@ export type CellKind =
   | 'line'
   | 'info'
   | 'words'
+  | 'floors'
   | 'ad'
   | 'tent'
   | 'logo'
@@ -117,6 +118,14 @@ export const LIGHTBOX_NOTES: readonly string[] = [
   '연중무휴',
   '3층',
   '주차 가능',
+];
+
+// 층별 안내판: 위층부터
+export const FLOOR_DIRECTORIES: readonly (readonly string[])[] = [
+  ['5F 당구장', '4F 코인노래방', '3F PC방', '2F 호프'],
+  ['5F 필라테스', '4F 영어학원', '3F 치과', '2F 안경원'],
+  ['4F 스터디카페', '3F 네일', '2F 미용실', '1F 편의점'],
+  ['5F 노래방', '4F 보드게임', '3F 고깃집', '2F 카페'],
 ];
 
 export const PAINT_COPY: readonly string[] = [
