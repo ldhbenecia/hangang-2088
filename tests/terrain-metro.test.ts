@@ -61,6 +61,35 @@ describe('수도권 원경', () => {
     expect(right(kakaoEnd)).toBeGreaterThan(right(first));
   });
 
+  it('near와 mid 능선 사이를 땅 고리가 메우고 동 밑동에 연무를 얹지 않는다', () => {
+    const g = plan.ground;
+    if (!g) throw new Error('no ground');
+    expect(g.r0).toBeGreaterThan(near.radius);
+    expect(g.r1).toBeLessThan(mid.radius);
+    for (const b of plan.boxes) {
+      const r = Math.hypot(b.x, b.z);
+      expect(r).toBeGreaterThan(g.r0);
+      expect(r).toBeLessThan(g.r1);
+    }
+    const a = buildMetroArrays(plan);
+    for (let b = 0; b < plan.boxes.length; b++) {
+      for (let i = 0; i < 16; i++) expect(a.top[b * 20 + i]).toBe(1); // 동마다 옆면 16정점 뒤 지붕 4정점
+    }
+  });
+
+  it('판교 옥상 글자 둘은 도심에서 볼 때 겹치지 않는다', () => {
+    const k = signRuns('KAKAO').length;
+    const n = signRuns('NAVER').length;
+    const bear = (g: { x: number; z: number }): number => Math.atan2(g.z, g.x);
+    const span = (gs: typeof plan.glyphs): [number, number] => {
+      const v = gs.map(bear);
+      return [Math.min(...v), Math.max(...v)];
+    };
+    const [a0, a1] = span(plan.glyphs.slice(0, k));
+    const [b0, b1] = span(plan.glyphs.slice(k, k + n));
+    expect(a1 < b0 || b1 < a0).toBe(true);
+  });
+
   it('인천대교 주탑마다 조명선과 경고등이 있다', () => {
     const lights = plan.glyphs.filter((g) => g.fog === INCHEON_BRIDGE.fog);
     expect(lights.length).toBe(8);
