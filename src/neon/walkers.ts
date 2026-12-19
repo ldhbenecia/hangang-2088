@@ -338,7 +338,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
   });
 
   const still = (x: number, z: number, y: number, yaw: number, sit: number): void => {
-    if (!clear({ a: [x, y, z] }) || !pave.on(x, z)) return; // 차로에 걸친 정류장(지도 끝 띠)
+    if (!pave.on(x, z)) return; // 인도 밖 정류장·벤치
     if (sit === 0) {
       if (!bodyFree([x, y, z], PED_R)) return;
       claimBody([x, y, z], PED_R);
