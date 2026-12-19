@@ -128,6 +128,24 @@ export function sampleBelt(f: BeltField, x: number, z: number, channel: 0 | 1 | 
   return top + (bottom - top) * fv;
 }
 
+export type TreeKind = 'conifer' | 'broadleaf' | 'shrub';
+
+// 같은 6삼각형 원뿔을 비율로 나눈다: 좁고 높은 침엽수, 넓고 낮은 활엽수 덩이, 땅에 붙은 덤불
+export const TREE_FORMS: Record<
+  TreeKind,
+  readonly [r0: number, r1: number, h0: number, h1: number]
+> = {
+  conifer: [8, 12, 13, 19],
+  broadleaf: [17, 26, 7, 10], // 이웃과 겹쳐 수관이 이어지게
+  shrub: [7, 12, 2.5, 4.5],
+};
+
+// 메시는 데이터에 종류를 따로 싣지 않고 높이/반경 비로 되읽는다
+export function treeKindOf(r: number, h: number): TreeKind {
+  const k = h / r;
+  return k > 1 ? 'conifer' : r < 13 ? 'shrub' : 'broadleaf';
+}
+
 export interface TreeSpot {
   x: number;
   z: number;
@@ -149,13 +167,26 @@ export function treeSpots(
   const step = BELT.treeStep;
   for (let z = -radius; z <= radius; z += step) {
     for (let x = -radius; x <= radius; x += step) {
-      const px = x + rng.range(-0.45, 0.45) * step;
-      const pz = z + rng.range(-0.45, 0.45) * step;
-      const r = rng.range(17, 26); // 이웃과 겹쳐 수관이 이어지게
-      const h = rng.range(8, 13);
+      let px = x + rng.range(-0.45, 0.45) * step;
+      let pz = z + rng.range(-0.45, 0.45) * step;
+      const roll = rng.next();
       const shade = rng.next();
+      const a = rng.range(0, 1);
+      const b = rng.range(0, 1);
       if (Math.hypot(px, pz) > radius - 120) continue;
-      if (sampleBelt(f, px, pz, 0) < 0.35 || sampleBelt(f, px, pz, 2) < 0.55) continue;
+      const belt = sampleBelt(f, px, pz, 0);
+      const wood = sampleBelt(f, px, pz, 2);
+      if (belt < 0.35 || wood < 0.55) continue;
+      const edge = belt < 0.6 || wood < 0.72; // 숲 가장자리는 덤불이 많고 줄이 흐트러진다
+      const kind: TreeKind =
+        roll < (edge ? 0.5 : 0.12) ? 'shrub' : roll < (edge ? 0.75 : 0.5) ? 'conifer' : 'broadleaf';
+      if (edge) {
+        px += (a - 0.5) * step * 0.5;
+        pz += (b - 0.5) * step * 0.5;
+      }
+      const [r0, r1, h0, h1] = TREE_FORMS[kind];
+      const r = r0 + (r1 - r0) * a;
+      const h = h0 + (h1 - h0) * b;
       if (lakes.some((l) => lakeDistance([l], px, pz) < l.shoreW + r)) continue; // 수관이 물과 산책로에 걸리지 않게
       if (parks.some((p) => px > p.x0 - r && px < p.x1 + r && pz > p.z0 - r && pz < p.z1 + r))
         continue; // 호수 공원에는 lakeside가 작은 나무를 심는다

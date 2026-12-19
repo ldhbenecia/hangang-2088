@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GREENBELT_COLORS } from '../core/palette';
-import { PYLON_STRIDE, TREE_STRIDE, type GreenbeltData } from './greenbelt';
+import { PYLON_STRIDE, TREE_STRIDE, treeKindOf, type GreenbeltData } from './greenbelt';
 
 const PYLON_H = 46; // m
 const ARMS = [
@@ -114,7 +114,11 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   const tree = new THREE.ConeGeometry(1, 1, 6, 1, true); // 6삼각형 수관, 밑면은 땅에 묻힌다
   tree.translate(0, 0.5, 0);
   geos.push(tree);
-  const base = new THREE.Color().setHex(GREENBELT_COLORS.tree);
+  const tint = {
+    broadleaf: new THREE.Color().setHex(GREENBELT_COLORS.tree),
+    conifer: new THREE.Color().setHex(GREENBELT_COLORS.conifer),
+    shrub: new THREE.Color().setHex(GREENBELT_COLORS.shrub),
+  };
   const t = data.trees;
   const sectors: number[][] = Array.from({ length: SECTORS }, () => []);
   for (let k = 0; k < t.length; k += TREE_STRIDE) {
@@ -128,11 +132,13 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
     ks.forEach((k, i) => {
       const shade = t[k + 5] ?? 0.5;
       const r = t[k + 3] ?? 10;
+      const h = t[k + 4] ?? 10;
+      const kind = treeKindOf(r, h);
       q.setFromAxisAngle(up, shade * Math.PI);
-      s.set(r, t[k + 4] ?? 10, r * 0.85);
-      p.set(t[k] ?? 0, (t[k + 1] ?? 0) - 1.5, t[k + 2] ?? 0);
+      s.set(r, h, r * (kind === 'conifer' ? 0.95 : 0.85));
+      p.set(t[k] ?? 0, (t[k + 1] ?? 0) - (kind === 'shrub' ? 0.6 : 1.5), t[k + 2] ?? 0);
       mesh.setMatrixAt(i, m.compose(p, q, s));
-      mesh.setColorAt(i, color.copy(base).multiplyScalar(0.7 + 0.6 * shade));
+      mesh.setColorAt(i, color.copy(tint[kind]).multiplyScalar(0.7 + 0.6 * shade));
     });
     mesh.computeBoundingSphere();
     group.add(mesh);
