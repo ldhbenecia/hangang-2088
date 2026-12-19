@@ -27,6 +27,7 @@ import {
 import { LIGHT_BUDGETS, createLightPool } from './lights';
 import { placeSigns, podiumDecks } from './placement';
 import { planPodiums } from '../buildings/megaworks';
+import { roadHeight } from '../buildings/roads';
 import { lodDistancesFor } from '../buildings/params';
 import { planStreetProps } from '../buildings/streetProps';
 import { planRiverPark } from '../infra/riverPark';
@@ -51,7 +52,7 @@ import {
 import { buildStreet } from './street';
 import { planStreet } from './streetPlan';
 import { bulbPositions, bulbStrings, stringObstacles } from './strings';
-import { buildTraffic, type Traffic } from './traffic';
+import { buildTraffic, FLEET, type Traffic } from './traffic';
 import {
   DECAL_ROAD_GAP,
   bannerWires,
@@ -288,7 +289,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(streetMeshes.group);
   disposables.push(streetMeshes);
 
-  const paths: Path[] = groundPaths(L.roads, roadSurfaceY);
+  const paths: Path[] = groundPaths(L.roads, (x, z, r) => roadHeight(r, x, z));
   if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
   for (const hw of infra ? L.highways : []) {
     const s = curveSamples(hw.id);
@@ -297,7 +298,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   paths.push(...skyPaths(L.skyLanes));
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
-  const streams = vehicleStreams(paths, L.highways);
+  const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
   let traffic: Traffic | null = null;
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
@@ -329,6 +330,16 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposables.push(peds);
     });
   });
+  let siteRobots: THREE.Mesh | null = null;
+  if (env.quality !== 'ci')
+    void import('./robotsSite').then(({ buildSiteRobots }) => {
+      if (disposed) return;
+      const built = buildSiteRobots(shared, L);
+      siteRobots = built.mesh;
+      group.add(siteRobots);
+      disposables.push(built);
+      applyVisibility();
+    });
   let ribbons: THREE.Mesh | null = null;
   void import('./skyRibbons').then(({ buildSkyRibbons }) => {
     if (disposed) return;
@@ -390,6 +401,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     decals.visible = view.reflections && !lowFx;
     holos.visible = view.holograms;
     fountains.visible = view.fountains && !lowFx;
+    if (siteRobots) siteRobots.visible = !lowFx; // 외벽·공사장 로봇은 low에서 끈다
   };
   const applyQuality = (q: Quality): void => {
     tier = userTier(q);

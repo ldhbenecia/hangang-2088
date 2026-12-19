@@ -10,12 +10,16 @@ export type CellKind =
   | 'ring'
   | 'line'
   | 'info'
+  | 'words'
+  | 'floors'
   | 'ad'
   | 'tent'
   | 'logo'
   | 'koi'
   | 'holo'
-  | 'paint';
+  | 'paint'
+  | 'sheet'
+  | 'menu';
 
 export interface Shop {
   name: string;
@@ -109,6 +113,51 @@ export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
   { name: '을지로 공구상가', sub: '' },
 ];
 
+export const LIGHTBOX_NOTES: readonly string[] = [
+  '24시',
+  '2층',
+  '배달 가능',
+  '연중무휴',
+  '3층',
+  '주차 가능',
+];
+
+// 층별 안내판: 위층부터
+export const FLOOR_DIRECTORIES: readonly (readonly string[])[] = [
+  ['5F 당구장', '4F 코인노래방', '3F PC방', '2F 호프'],
+  ['5F 필라테스', '4F 영어학원', '3F 치과', '2F 안경원'],
+  ['4F 스터디카페', '3F 네일', '2F 미용실', '1F 편의점'],
+  ['5F 노래방', '4F 보드게임', '3F 고깃집', '2F 카페'],
+];
+
+// 2~4층 유리창 시트 글자(학원, 미용, 임대)
+export const SHEET_COPY: readonly string[] = [
+  '임대 문의',
+  '네일',
+  '스터디카페',
+  '속눈썹 연장',
+  '필라테스',
+  '영어 회화',
+  '수학 전문',
+  '당구',
+  '피부 관리',
+  '세무 회계',
+  '보드게임',
+  '코인 노래',
+  '헤어',
+  '태권도',
+];
+
+// 가게 앞 입간판: 머리말과 줄마다 품목·값
+export const MENU_BOARDS: readonly { head: string; rows: readonly string[] }[] = [
+  { head: '오늘의 메뉴', rows: ['김치찌개 9,000', '제육볶음 10,000', '된장찌개 9,000'] },
+  { head: '영업 중', rows: ['오전 11시', '새벽 2시까지'] },
+  { head: '커피', rows: ['아메리카노 2,500', '카페라떼 3,500', '레몬에이드 4,000'] },
+  { head: '점심 특선', rows: ['순대국밥 8,900', '물냉면 9,500'] },
+  { head: '치킨', rows: ['후라이드 19,000', '양념 21,000', '생맥주 4,500'] },
+  { head: '분식', rows: ['떡볶이 4,500', '순대 5,000', '튀김 3,000'] },
+];
+
 export const PAINT_COPY: readonly string[] = [
   '성수 수제화',
   '성수 인쇄',
@@ -200,18 +249,26 @@ export const RING_COPY: readonly string[] = [
 ];
 
 // 고층 전광판 헤드라인(영어). 한 화면이 두 문구를 번갈아 밀어 넣는다
-export const SCREEN_LINES: readonly string[] = [
-  'WELCOME TO SEOUL 2088',
-  'HANGANG NEVER SLEEPS',
-  'KT 6G UNLIMITED',
-  'MBC FM4U 91.9',
-  'HYUNDAI AIR MOBILITY',
-  'COUPANG ROCKET DELIVERY',
-  'GALAXY FOLD 30',
-  'RUN THE BRIDGES',
-  'ZERO SUGAR NIGHT',
-  'FIREWORKS SAT 21:00',
+export interface ScreenAd {
+  line: string; // 흐르는 띠
+  words: readonly [string, string, string]; // 화면을 채우는 큰 낱말, 차례로 밀려 들어온다
+  product: number; // 제품 실루엣: 0 운동화, 1 캔, 2 차, 3 기기, -1 없음(추상 그래픽)
+}
+
+export const SCREEN_ADS: readonly ScreenAd[] = [
+  { line: 'WELCOME TO SEOUL 2088', words: ['SEOUL', '2088', 'WELCOME'], product: -1 },
+  { line: 'HANGANG NEVER SLEEPS', words: ['HANGANG', 'NEVER', 'SLEEPS'], product: -1 },
+  { line: 'KT 6G UNLIMITED', words: ['KT 6G', 'UNLIMITED', 'DATA'], product: 3 },
+  { line: 'MBC FM4U 91.9', words: ['FM4U', '91.9', 'ON AIR'], product: 3 },
+  { line: 'HYUNDAI AIR MOBILITY', words: ['HYUNDAI', 'AIR', 'MOBILITY'], product: 2 },
+  { line: 'COUPANG ROCKET DELIVERY', words: ['COUPANG', 'ROCKET', 'DELIVERY'], product: -1 },
+  { line: 'GALAXY FOLD 30', words: ['GALAXY', 'FOLD 30', 'UNFOLD'], product: 3 },
+  { line: 'RUN THE BRIDGES', words: ['RUN', 'THE', 'BRIDGES'], product: 0 },
+  { line: 'ZERO SUGAR NIGHT', words: ['ZERO', 'SUGAR', 'NIGHT'], product: 1 },
+  { line: 'FIREWORKS SAT 21:00', words: ['FIREWORKS', 'SAT', '21:00'], product: -1 },
 ];
+
+export const SCREEN_LINES: readonly string[] = SCREEN_ADS.map((a) => a.line);
 
 // 정보 화면 머리글: 날씨, 미세먼지, 수온, 지하철, 환율
 export const INFO_LINES: readonly string[] = [

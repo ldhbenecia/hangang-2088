@@ -1,4 +1,6 @@
-import { buildingsInAabb, type Layout, type Road } from '../city/layout';
+import { buildingsInAabb, districtAt, toLocal, type Layout, type Road } from '../city/layout';
+import type { Block } from '../city/types';
+import { pavedBlocks, type PaveRect } from '../buildings/roads';
 import { footprintObb, obbCorners } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { SIZE, planStreetProps } from '../buildings/streetProps';
@@ -243,4 +245,96 @@ export function freeSpans(
   }
   if (s1 - cur >= min) out.push([cur, s1]);
   return out;
+}
+
+interface Rect {
+  cx: number;
+  cz: number;
+  ux: number;
+  uz: number;
+  hu: number;
+  hn: number;
+}
+
+function loopRect(l: Loop, pad: number): Rect {
+  const dx = l.b[0] - l.a[0];
+  const dz = l.b[2] - l.a[2];
+  const len = Math.max(Math.hypot(dx, dz), 0.01);
+  const ux = dx / len;
+  const uz = dz / len;
+  return {
+    cx: l.a[0] + dx / 2 - uz * l.side * (l.shift / 2),
+    cz: l.a[2] + dz / 2 + ux * l.side * (l.shift / 2),
+    ux,
+    uz,
+    hu: len / 2 + pad,
+    hn: l.shift / 2 + pad,
+  };
+}
+
+function rectsOverlap(p: Rect, q: Rect): boolean {
+  const dx = q.cx - p.cx;
+  const dz = q.cz - p.cz;
+  for (const [ax, az] of [
+    [p.ux, p.uz],
+    [-p.uz, p.ux],
+    [q.ux, q.uz],
+    [-q.uz, q.ux],
+  ] as const) {
+    const reach = (r: Rect): number =>
+      r.hu * Math.abs(r.ux * ax + r.uz * az) + r.hn * Math.abs(-r.uz * ax + r.ux * az);
+    if (Math.abs(dx * ax + dz * az) > reach(p) + reach(q)) return false;
+  }
+  return true;
+}
+
+// 꺾인 길의 안쪽 모서리처럼 다른 도로의 트랙이 겹치는 곳에서 나중 트랙을 버린다
+export class LoopSet {
+  private rects: Rect[] = [];
+  private grid = new GridHash(32);
+
+  constructor(private readonly pad = 0.3) {}
+
+  add(l: Loop): boolean {
+    const r = loopRect(l, this.pad);
+    const e = r.hu + r.hn;
+    const b = { minX: r.cx - e, minZ: r.cz - e, maxX: r.cx + e, maxZ: r.cz + e };
+    for (const id of this.grid.query(b)) if (rectsOverlap(r, this.rects[id] as Rect)) return false;
+    this.grid.insert(this.rects.length, b);
+    this.rects.push(r);
+    return true;
+  }
+}
+
+const UNPAVED: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace']); // buildSidewalks가 보도 판을 깔지 않는 구역
+
+// buildings/roads.ts buildSidewalks와 같은 판(pavedBlocks)
+export class Pavement {
+  private rects: { b: Block; r: PaveRect }[] = [];
+  private grid = new GridHash(64);
+
+  constructor(L: Pick<Layout, 'blocks' | 'buildings' | 'roads'>) {
+    for (const { block: b, rect: r } of pavedBlocks(L)) {
+      const e = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1));
+      this.grid.insert(this.rects.length, {
+        minX: b.x - e,
+        minZ: b.z - e,
+        maxX: b.x + e,
+        maxZ: b.z + e,
+      });
+      this.rects.push({ b, r });
+    }
+  }
+
+  // 판 위이거나 판을 깔지 않는 구역이면 true. pad만큼 판 가장자리에서 안쪽이어야 한다
+  on(x: number, z: number, pad = 0.2): boolean {
+    if (UNPAVED.has(districtAt(x, z))) return true;
+    for (const id of this.grid.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
+      const { b, r } = this.rects[id] as (typeof this.rects)[number];
+      const p = toLocal(x - b.x, z - b.z, b.rotY);
+      if (p.x >= r.x0 + pad && p.x <= r.x1 - pad && p.z >= r.z0 + pad && p.z <= r.z1 - pad)
+        return true;
+    }
+    return false;
+  }
 }

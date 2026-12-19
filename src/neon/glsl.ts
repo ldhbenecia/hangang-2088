@@ -67,21 +67,27 @@ float flicker(float seed) {
 export const SCHED_W = 1024; // 신호 궤적 텍스처 폭(텍셀)
 
 // iExtra: (높이, 시드, 궤적 머리 텍셀 + 1 또는 0, 앞차 뒤로 물러선 거리(경로 비율)). 궤적 차는 iMotion.x가 위상(s)
+export const BANK_PACK = 0.49; // packW: 기울기 ±1 m/m를 w의 소수 ±0.49에 담는다
+
 export const PATH_PARS = /* glsl */ `
 uniform sampler2D uPath;
 uniform sampler2D uSched;
 attribute vec4 iPath;
 attribute vec4 iMotion;
 attribute vec4 iExtra;
-vec3 pathAt(float row, float u) {
+float pathN(float row) { return floor(texelFetch(uPath, ivec2(0, int(row + 0.5)), 0).w); }
+vec4 pathSample(float row, float u) { // xyz, 노면 가로 기울기(packW)
   int r = int(row + 0.5);
-  float n = texelFetch(uPath, ivec2(0, r), 0).w;
+  float n = pathN(row);
   float f = clamp(u, 0.0, 1.0) * (n - 1.0);
   float i = min(floor(f), n - 2.0);
-  vec3 a = texelFetch(uPath, ivec2(int(i), r), 0).xyz;
-  vec3 b = texelFetch(uPath, ivec2(int(i) + 1, r), 0).xyz;
+  vec4 a = texelFetch(uPath, ivec2(int(i), r), 0);
+  vec4 b = texelFetch(uPath, ivec2(int(i) + 1, r), 0);
+  a.w = (fract(a.w) - 0.5) * ${(1 / BANK_PACK).toFixed(6)};
+  b.w = (fract(b.w) - 0.5) * ${(1 / BANK_PACK).toFixed(6)};
   return mix(a, b, f - i);
 }
+vec3 pathAt(float row, float u) { return pathSample(row, u).xyz; }
 vec4 schedTexel(int k) { return texelFetch(uSched, ivec2(k % ${SCHED_W}, k / ${SCHED_W}), 0); }
 float schedU(int base, float phase, float back) {
   vec4 h = schedTexel(base); // 한 바퀴 s, 한 바퀴 길이, 구간 수, 출발점 앞 여유(경로 비율)
@@ -110,15 +116,16 @@ void vehicleFrame(out vec3 P, out vec3 F, out vec3 R, out float fade) {
     fade = iPath.y > 0.5 ? 1.0 : smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);
   }
   float uu = iMotion.z > 0.0 ? u : 1.0 - u;
-  float n = texelFetch(uPath, ivec2(0, int(iPath.x + 0.5)), 0).w;
-  float du = 1.0 / max(n - 1.0, 1.0);
+  float du = 1.0 / max(pathN(iPath.x) - 1.0, 1.0);
   vec3 p0 = pathAt(iPath.x, wrapU(uu - du, iPath.y));
   vec3 p1 = pathAt(iPath.x, wrapU(uu + du, iPath.y));
   vec3 d = (p1 - p0) * iMotion.z;
   F = length(d) > 1e-4 ? normalize(d) : vec3(1.0, 0.0, 0.0);
   vec3 r = vec3(-F.z, 0.0, F.x); // 수직 접선은 오른쪽 벡터가 없음
   R = dot(r, r) > 1e-12 ? normalize(r) : vec3(0.0, 0.0, 1.0);
-  P = pathAt(iPath.x, uu) + R * iMotion.w + vec3(0.0, iExtra.x, 0.0);
+  vec4 c = pathSample(iPath.x, uu);
+  R.y = c.w * iMotion.z; // 기운 노면에서 차로 높이를 맞추고 차체도 같이 기운다
+  P = c.xyz + R * iMotion.w + vec3(0.0, iExtra.x, 0.0);
   if (iPath.w > 0.5) P.y += sin(uTime * 0.8 + iExtra.y) * 1.2;
 }
 `;

@@ -178,7 +178,7 @@ describe('neon traffic lanes', () => {
     expect(r.points[4]).toEqual({ x: 10, y: 0, z: 10 });
     expect(r.points[2]!.x).toBeCloseTo(10, 6);
     const data = packPaths(paths.slice(0, 2), 512);
-    expect(data[3]).toBe(paths[0]!.points.length);
+    expect(Math.floor(data[3]!)).toBe(paths[0]!.points.length);
   });
 });
 

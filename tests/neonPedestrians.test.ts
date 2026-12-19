@@ -8,7 +8,7 @@ import {
   vehicleStreams,
   type Path,
 } from '../src/neon/lanes';
-import { PED_MAX, pedestrianGeometry } from '../src/neon/pedestrians';
+import { PED_MAX, PED_TRIS, pedestrianGeometry } from '../src/neon/pedestrians';
 import {
   CROSS_MAX_MS,
   WAIT,
@@ -16,17 +16,29 @@ import {
   WalkerIndex,
   crossingAt,
   crossingPlan,
+  STAND,
   crowdAt,
+  planStreetLife,
+  planStreetLifeLater,
   planWalkers,
 } from '../src/neon/walkers';
+import { RobotMode } from '../src/neon/robots';
 
 describe('보행자', () => {
   const walkers = planWalkers(LAYOUT);
 
-  it('같은 layout은 같은 보행자를 내고 인도 왕복과 횡단보도 끝 대기 무리가 모두 있다', () => {
+  it('같은 layout은 같은 보행자를 내고 걷는 사람, 횡단 대기, 서 있거나 앉은 사람이 모두 있다', () => {
     expect(planWalkers(LAYOUT)).toEqual(walkers);
     expect(walkers.some((w) => w.kind === WALK)).toBe(true);
     expect(walkers.some((w) => w.kind === WAIT)).toBe(true);
+    const still = walkers.filter((w) => w.kind === STAND);
+    expect(still.filter((w) => w.sit > 0).length).toBeGreaterThan(50);
+    expect(still.filter((w) => w.sit === 0).length).toBeGreaterThan(200);
+  });
+
+  it('나눠서 계산해도 한 번에 계산한 것과 같다', async () => {
+    const later = await planStreetLifeLater({ ...LAYOUT }, 1);
+    expect(later.walkers).toEqual(walkers);
   });
 
   it('번화가가 주거지보다 촘촘하다', () => {
@@ -45,9 +57,9 @@ describe('보행자', () => {
     }
   });
 
-  it('한 장면에 최대 PED_MAX명, 한 명은 20삼각형이라 2만 삼각형 안쪽이다', () => {
-    expect(pedestrianGeometry().getAttribute('position').count / 3).toBe(20);
-    expect(PED_MAX * 20).toBeLessThanOrEqual(20000);
+  it('한 장면에 최대 PED_MAX명, 한 명은 PED_TRIS삼각형이라 7만 삼각형 안쪽이다', () => {
+    expect(pedestrianGeometry().getAttribute('position').count / 3).toBe(PED_TRIS);
+    expect(PED_MAX * PED_TRIS).toBeLessThanOrEqual(70000);
     const index = new WalkerIndex(walkers);
     const w = walkers.find((q) => districtAt(q.a[0], q.a[2]) === 'sangga');
     if (!w) throw new Error('상가 보행자 없음');
@@ -120,5 +132,41 @@ describe('보행자 횡단', () => {
     expect(crossingAt(w, plan, 7 + len)).toBeCloseTo(1);
     expect(crossingAt(w, plan, 44)).toBeCloseTo(1);
     expect(crossingAt(w, plan, 47 + len)).toBeCloseTo(0);
+  });
+});
+
+describe('횡단 대기 자리', () => {
+  it('횡단보도 앞에서 기다리는 사람끼리, 서 있는 사람·로봇과 몸이 겹치지 않는다', () => {
+    const { walkers, robots } = planStreetLife(LAYOUT);
+    const spots: { x: number; z: number; r: number; id: number }[] = [];
+    walkers.forEach((w, id) => {
+      if (w.kind === WAIT) {
+        spots.push({ x: w.a[0], z: w.a[2], r: 0.22, id });
+        spots.push({ x: w.b[0], z: w.b[2], r: 0.22, id });
+      } else if (w.kind === STAND && w.sit === 0) spots.push({ x: w.a[0], z: w.a[2], r: 0.22, id });
+    });
+    robots.forEach((r, i) => {
+      if (r.mode === RobotMode.stay || r.mode === RobotMode.cross) {
+        spots.push({ x: r.a[0], z: r.a[2], r: 0.28, id: -1 - i });
+        if (r.mode === RobotMode.cross) spots.push({ x: r.b[0], z: r.b[2], r: 0.28, id: -1 - i });
+      }
+    });
+    const grid = new Map<string, typeof spots>();
+    for (const p of spots) {
+      const k = `${Math.floor(p.x)},${Math.floor(p.z)}`;
+      grid.set(k, [...(grid.get(k) ?? []), p]);
+    }
+    const bad: string[] = [];
+    for (const p of spots) {
+      if (p.id < 0) continue;
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const q of grid.get(`${Math.floor(p.x) + i},${Math.floor(p.z) + j}`) ?? []) {
+            if (q.id === p.id || (q.id >= 0 && q.id < p.id)) continue;
+            if (Math.hypot(p.x - q.x, p.z - q.z) < p.r + q.r)
+              bad.push(`${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+          }
+    }
+    expect(bad.length).toBe(0);
   });
 });

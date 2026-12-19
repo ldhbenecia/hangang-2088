@@ -11,7 +11,7 @@ describe('neon sign atlas packing', () => {
     const rows = new Map<number, number>();
     for (const c of wide) rows.set(c.py, (rows.get(c.py) ?? 0) + 1);
     expect(Math.max(...rows.values())).toBe(4);
-    expect(cat.width * cat.height).toBeLessThan(13.5e6);
+    expect(cat.width * cat.height).toBeLessThan(16e6); // 눈높이 상가 띠·블레이드 셀을 키워 14에서 올림
     const used = cat.cells.reduce((s, c) => s + c.pw * c.ph, 0);
     expect(used / (cat.width * cat.height)).toBeGreaterThan(0.8);
   });

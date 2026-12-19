@@ -142,7 +142,7 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1502,
         "buildings": 5098,
-        "digest": "67535754",
+        "digest": "3c76bd36",
         "roads": 1001,
         "slots": 4067,
       }

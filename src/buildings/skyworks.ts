@@ -6,6 +6,8 @@ import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
 import { emitKit, planKits } from './facadeKit';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
+import { emitYardFar, emitYardNear, planAptYards } from './aptYards';
+import { groundPieces, planAptGrounds } from './aptGrounds';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -280,6 +282,16 @@ export function createSkyworks(
     if (!near?.(b.x, b.z, (g) => emitPlazaNear(g, b, p)))
       put(b.x, b.z, (g) => emitPlazaNear(g, b, p));
   }
+  const yards = planAptYards(L);
+  for (const y of yards) {
+    put(y.x, y.z, (g) => emitYardFar(g, y));
+    if (!near?.(y.x, y.z, (g) => emitYardNear(g, y))) put(y.x, y.z, (g) => emitYardNear(g, y));
+  }
+  for (const G of planAptGrounds(L, yards))
+    for (const p of groundPieces(G)) {
+      put(p.x, p.z, (g) => p.draw(g, 'far'));
+      if (!near?.(p.x, p.z, (g) => p.draw(g, 'near'))) put(p.x, p.z, (g) => p.draw(g, 'near'));
+    }
   const meshes: THREE.Mesh[] = [];
   for (const [cell, o] of byCell) {
     const g = new GeoBuilder(o.x, o.z);
@@ -297,7 +309,8 @@ export function createSkyworks(
     meshes.push(mesh);
   }
   return {
-    spans: spans.length + podiums.length + roofs.length + kits.length + plazas.length,
+    spans:
+      spans.length + podiums.length + roofs.length + kits.length + plazas.length + yards.length,
     dispose(): void {
       for (const m of meshes) {
         m.removeFromParent();

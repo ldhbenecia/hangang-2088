@@ -52,9 +52,9 @@ export function planPlazas(L: Layout): Plaza[] {
     });
 }
 
-type Layer = 'far' | 'near'; // far: 먼 칸 메시(포장, 잔디, 물, 발광 조형물), near: 청크 LOD0(나무, 소품)
+export type Layer = 'far' | 'near'; // far: 먼 칸 메시(포장, 잔디, 물, 발광 조형물), near: 청크 LOD0(나무, 소품)
 
-interface Site {
+export interface Site {
   g: GeoBuilder;
   b: Block;
   rng: Rng;
@@ -66,7 +66,7 @@ interface Site {
   box(lx: number, lz: number, w: number, h: number, d: number, s: Style, dy?: number): void;
 }
 
-function site(g: GeoBuilder, b: Block, seed: number, mode: Layer): Site {
+export function site(g: GeoBuilder, b: Block, seed: number, mode: Layer): Site {
   const at = (lx: number, lz: number): { x: number; y: number; z: number } => {
     const p = toWorldP(b.x, b.z, b.rotY, lx, lz);
     return { x: p.x, y: terrainHeight(p.x, p.z) + SIDEWALK_H, z: p.z };
@@ -88,20 +88,20 @@ function site(g: GeoBuilder, b: Block, seed: number, mode: Layer): Site {
   };
 }
 
-function plant(S: Site, lx: number, lz: number, dy = 0, base = true): void {
+export function plant(S: Site, lx: number, lz: number, dy = 0, base = true): void {
   const seed = S.rng.int(0, 1e6);
   if (S.mode !== 'near') return;
   const p = S.at(lx, lz);
   tree(S.g, { kind: 'tree', x: p.x, y: p.y + dy, z: p.z, rotY: S.b.rotY, seed }, { base }); // 잔디와 화단 위 나무는 보호대 없이
 }
 
-function lamp(S: Site, lx: number, lz: number, hex: number = NEON.windowWarm.hex): void {
+export function lamp(S: Site, lx: number, lz: number, hex: number = NEON.windowWarm.hex): void {
   S.layer = 'near';
   S.box(lx, lz, 0.18, 4, 0.18, plain(PROP.pole, 0.5));
   S.box(lx, lz, 0.6, 0.25, 0.6, glow(hex, 2), 4);
 }
 
-function bench(S: Site, lx: number, lz: number, alongX: boolean): void {
+export function bench(S: Site, lx: number, lz: number, alongX: boolean): void {
   const wood = plain(PLAZA.bench, 0.8);
   S.layer = 'near';
   S.box(lx, lz, alongX ? 1.8 : 0.5, 0.45, alongX ? 0.5 : 1.8, wood);
@@ -175,7 +175,7 @@ function park(S: Site): void {
   }
 }
 
-function playground(S: Site, cx: number, cz: number): void {
+export function playground(S: Site, cx: number, cz: number): void {
   S.layer = 'near';
   const pad = plain(PLAZA.rubber[S.rng.int(0, 1)] ?? PLAZA.rubber[0], 0.9); // 고무 바닥
   const bright = PLAZA.play;
@@ -354,7 +354,15 @@ function media(S: Site): void {
 }
 
 // 로컬 사각형 윗면 하나(먼 칸 메시 정점 예산 때문에 상자 대신)
-function flat(S: Site, lx: number, lz: number, w: number, d: number, st: Style, dy: number): void {
+export function flat(
+  S: Site,
+  lx: number,
+  lz: number,
+  w: number,
+  d: number,
+  st: Style,
+  dy: number,
+): void {
   if (S.layer !== S.mode) return;
   const c = [
     [-w / 2, -d / 2],

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
-import { glyphSlotY, verticalGlyphs, type Catalog, type Cell } from './catalog';
+import { glyphSlotY, verticalGlyphs, WORD_SLOT_W, type Catalog, type Cell } from './catalog';
 import { cellFonts, FALLBACK_FONT, fontStack, loadSignFonts } from './fonts';
 
 export const FONT = FALLBACK_FONT;
@@ -53,13 +53,18 @@ function glowText(
   font = face.text,
 ): void {
   g.font = `${weight} ${size}px ${font}`;
+  const tw = g.measureText(text).width;
+  if (tw > maxW) {
+    size *= maxW / tw; // 가로로 누르지 않고 글자를 줄인다
+    g.font = `${weight} ${size}px ${font}`;
+  }
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
   if (mode === 'dark') {
     g.shadowBlur = 0;
     g.fillStyle = css(BLACK);
-    g.fillText(text, x, y, maxW);
+    g.fillText(text, x, y);
     return;
   }
   g.shadowColor = css(color);
@@ -68,19 +73,19 @@ function glowText(
     g.lineWidth = lw;
     g.strokeStyle = css(color);
     g.shadowBlur = size * 0.35;
-    g.strokeText(text, x, y, maxW);
+    g.strokeText(text, x, y);
     g.shadowBlur = 0;
     g.lineWidth = lw * 0.4;
     g.strokeStyle = mixCss(color, WHITE, 0.75);
-    g.strokeText(text, x, y, maxW);
+    g.strokeText(text, x, y);
     return;
   }
   g.fillStyle = css(color);
   g.shadowBlur = size * 0.22;
-  g.fillText(text, x, y, maxW);
+  g.fillText(text, x, y);
   g.shadowBlur = 0;
   g.fillStyle = mixCss(color, WHITE, 0.3); // 흰색 대신 색 코어라 획끼리 번지지 않음
-  g.fillText(text, x, y, maxW);
+  g.fillText(text, x, y);
 }
 
 function board(g: G, w: number, h: number, color: number, lightbox: boolean): void {
@@ -101,12 +106,15 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
   const col = NEON[c.color].hex;
   const drawn = rng.int(0, 2);
   const style = c.style ?? drawn;
-  board(g, c.pw, c.ph, col, style === 1);
+  if (style === 3) {
+    g.fillStyle = css(BLACK);
+    g.fillRect(0, 0, c.pw, c.ph);
+  } else board(g, c.pw, c.ph, col, style === 1);
   if (style === 2) {
     roundRect(g, 5, 5, c.pw - 10, c.ph - 10, 8);
     tube(g, NEON[rng.pick(['neonCyan', 'neonOrange', 'neonRed'] as const)].hex, 2.5);
   }
-  const mode = style === 1 ? 'dark' : 'neon';
+  const mode = style === 1 ? 'dark' : 'neon'; // 3은 판 없이 검은 바탕에 글자만 빛나는 채널 간판
   if (c.sub) {
     glowText(g, c.text, c.pw * 0.42, c.ph * 0.54, c.ph * 0.58, col, c.pw * 0.7, mode, 900);
     glowText(g, c.sub, c.pw * 0.86, c.ph * 0.54, c.ph * 0.32, col, c.pw * 0.2, mode, 700, face.sub);
@@ -118,12 +126,15 @@ function drawBand(g: G, c: Cell, rng: Rng): void {
 function drawPaint(g: G, c: Cell): void {
   g.fillStyle = css(BLACK);
   g.fillRect(0, 0, c.pw, c.ph);
-  g.font = `900 ${c.ph * 0.72}px ${face.text}`;
+  const size = c.ph * 0.72;
+  g.font = `900 ${size}px ${face.text}`;
+  const w = g.measureText(c.text).width;
+  if (w > c.pw * 0.94) g.font = `900 ${(size * c.pw * 0.94) / w}px ${face.text}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.shadowBlur = 0;
   g.fillStyle = css(WHITE);
-  g.fillText(c.text, c.pw / 2, c.ph * 0.54, c.pw * 0.94);
+  g.fillText(c.text, c.pw / 2, c.ph * 0.54);
 }
 
 function drawVerticalGlyphs(
@@ -250,6 +261,87 @@ function drawLine(g: G, c: Cell): void {
   const w = g.measureText(c.text).width;
   if (w > maxW) size *= maxW / w;
   glowText(g, c.text, c.pw / 2, c.ph * 0.54, size, NEON[c.color].hex, c.pw, 'neon', 900);
+}
+
+// 전광판 큰 낱말 셋: 칸마다 흰 글자, 번짐 없이(번짐은 셰이더가 mip으로 만든다)
+function drawWords(g: G, c: Cell): void {
+  g.fillStyle = css(BLACK);
+  g.fillRect(0, 0, c.pw, c.ph);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowBlur = 0;
+  g.fillStyle = css(WHITE);
+  c.text.split('|').forEach((w, i) => {
+    const size = c.ph * 0.86;
+    g.font = `400 ${size}px ${face.text}`;
+    const tw = g.measureText(w).width;
+    const maxW = WORD_SLOT_W * 0.9;
+    if (tw > maxW) g.font = `400 ${(size * maxW) / tw}px ${face.text}`;
+    g.fillText(w, WORD_SLOT_W * (i + 0.5), c.ph * 0.54);
+  });
+}
+
+// 층별 안내판: 색 머리띠에 제목, 아래로 층마다 한 줄
+function drawFloors(g: G, c: Cell): void {
+  const col = NEON[c.color].hex;
+  g.fillStyle = css(BOARD);
+  g.fillRect(0, 0, c.pw, c.ph);
+  const head = c.ph * 0.16;
+  g.fillStyle = mixCss(col, BLACK, 0.2);
+  g.fillRect(4, 4, c.pw - 8, head);
+  glowText(g, c.sub, c.pw / 2, 4 + head / 2, head * 0.5, WHITE, c.pw * 0.85, 'neon', 700);
+  const rows = c.text.split('|');
+  const rh = (c.ph - head - 12) / rows.length;
+  rows.forEach((r, i) => {
+    const y = head + 8 + rh * (i + 0.5);
+    g.fillStyle = mixCss(col, BLACK, 0.85);
+    g.fillRect(6, y - rh * 0.42, c.pw - 12, rh * 0.84);
+    glowText(
+      g,
+      r,
+      c.pw / 2,
+      y,
+      rh * 0.42,
+      i % 2 ? col : NEON.neonWhite.hex,
+      c.pw * 0.88,
+      'neon',
+      700,
+    );
+  });
+}
+
+// 유리창 시트: 어두운 유리에 네온이 아닌 흰·노랑 시트 글자, 위아래 띠
+function drawSheet(g: G, c: Cell): void {
+  const col = NEON[c.color].hex;
+  g.fillStyle = css(BOARD);
+  g.fillRect(0, 0, c.pw, c.ph);
+  g.fillStyle = mixCss(col, BLACK, 0.35);
+  g.fillRect(0, c.ph * 0.06, c.pw, c.ph * 0.05);
+  g.fillRect(0, c.ph * 0.89, c.pw, c.ph * 0.05);
+  g.font = `800 ${c.ph * 0.5}px ${face.text}`; // 네온이 아닌 시트라 번짐 없이
+  const tw = g.measureText(c.text).width;
+  if (tw > c.pw * 0.92) g.font = `800 ${(c.ph * 0.5 * c.pw * 0.92) / tw}px ${face.text}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = css(col);
+  g.fillText(c.text, c.pw / 2, c.ph * 0.52);
+}
+
+// 입간판: 칠판 바탕에 색 머리말, 줄마다 품목과 값
+function drawMenu(g: G, c: Cell): void {
+  const col = NEON[c.color].hex;
+  g.fillStyle = css(BOARD);
+  g.fillRect(0, 0, c.pw, c.ph);
+  roundRect(g, 5, 5, c.pw - 10, c.ph - 10, 6);
+  tube(g, col, 1.5);
+  const head = c.ph * 0.2;
+  glowText(g, c.sub, c.pw / 2, 8 + head / 2, head * 0.62, col, c.pw * 0.84, 'neon', 800, face.sub);
+  const rows = c.text.split('|');
+  const rh = Math.min(c.ph * 0.2, (c.ph - head - 24) / rows.length);
+  rows.forEach((r, i) => {
+    const y = head + 18 + rh * (i + 0.5);
+    glowText(g, r, c.pw / 2, y, rh * 0.62, NEON.neonWhite.hex, c.pw * 0.9, 'neon', 700);
+  });
 }
 
 function drawAd(g: G, c: Cell): void {
@@ -459,6 +551,12 @@ function bake(g: G, catalog: Catalog, seed: number): void {
       case 'info':
         drawLine(g, c);
         break;
+      case 'floors':
+        drawFloors(g, c);
+        break;
+      case 'words':
+        drawWords(g, c);
+        break;
       case 'ad':
         drawAd(g, c);
         break;
@@ -467,6 +565,12 @@ function bake(g: G, catalog: Catalog, seed: number): void {
         break;
       case 'paint':
         drawPaint(g, c);
+        break;
+      case 'sheet':
+        drawSheet(g, c);
+        break;
+      case 'menu':
+        drawMenu(g, c);
         break;
       case 'logo':
         drawLogo(g, c, logoIdx++);

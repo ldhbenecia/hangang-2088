@@ -6,8 +6,13 @@ import {
   MAGOK_CAMPUS,
   campusKey,
   CORP_EN,
+  SCREEN_ADS,
+  FLOOR_DIRECTORIES,
+  SHEET_COPY,
+  MENU_BOARDS,
   SCREEN_LINES,
   INFO_LINES,
+  LIGHTBOX_NOTES,
   GENERIC_BANDS,
   GENERIC_BLADES,
   GENERIC_COLORS,
@@ -30,7 +35,7 @@ export interface CellSpec {
   ph: number;
   chars: number;
   key: string;
-  style?: 0 | 1 | 2; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리
+  style?: 0 | 1 | 2 | 3; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리, 3 채널 글자
   pooled?: boolean; // false면 pickCell 무작위 풀에서 뺀다
 }
 
@@ -50,6 +55,8 @@ export interface Catalog {
 }
 
 const PAD = 2;
+const BAND_PX = [640, 80] as const; // 눈높이 상가 간판이 가까이서 뭉개지지 않게(512×64에서 키움)
+const BLADE_PX = [80, 400] as const;
 export const ATLAS_WIDTH = 4 * (512 + 2 * PAD); // 512 px 띠·크라운 셀이 한 줄에 넷(2048이면 셋이라 높이가 7488 px까지 늘었다)
 export const VCHAR_PX = 96;
 
@@ -64,6 +71,21 @@ export function glyphCenterV(cell: Cell, i: number, atlasHeight: number): number
 
 export function verticalGlyphs(text: string): string[] {
   return Array.from(text.replace(/\s+/g, '')).slice(0, 6);
+}
+
+export const WORD_SLOT_W = 336; // px, 낱말 하나의 칸. 띠 셀은 칸 셋을 가로로 잇는다
+export const WORD_SLOT_H = 96;
+
+function wordStrip(words: readonly string[]): Omit<CellSpec, 'key'> {
+  return {
+    kind: 'words',
+    text: words.join('|'),
+    sub: '',
+    color: 'neonWhite',
+    pw: WORD_SLOT_W * 3,
+    ph: WORD_SLOT_H,
+    chars: words.length,
+  };
 }
 
 function color(i: number): NeonName {
@@ -91,8 +113,8 @@ function specs(
       pooled,
     });
   SHOPS.forEach((s) => {
-    if (s.kind === 'band') add('band', s.name, s.sub, s.color, 512, 64);
-    if (s.kind === 'blade') add('blade', s.name, s.sub, s.color, 64, 320);
+    if (s.kind === 'band') add('band', s.name, s.sub, s.color, BAND_PX[0], BAND_PX[1]);
+    if (s.kind === 'blade') add('blade', s.name, s.sub, s.color, BLADE_PX[0], BLADE_PX[1]);
     if (s.kind === 'vtext') {
       const g = verticalGlyphs(s.name.split(' ')[0] ?? s.name);
       out.push({
@@ -107,8 +129,8 @@ function specs(
       });
     }
   });
-  GENERIC_BANDS.forEach((b, i) => add('band', b.name, b.sub, color(i), 512, 64));
-  GENERIC_BLADES.forEach((t, i) => add('blade', t, '', color(i + 3), 64, 320));
+  GENERIC_BANDS.forEach((b, i) => add('band', b.name, b.sub, color(i), BAND_PX[0], BAND_PX[1]));
+  GENERIC_BLADES.forEach((t, i) => add('blade', t, '', color(i + 3), BLADE_PX[0], BLADE_PX[1]));
   GENERIC_VTEXT.forEach((t, i) => {
     const g = verticalGlyphs(t);
     out.push({
@@ -147,8 +169,36 @@ function specs(
   AD_COPY.forEach((a, i) => add('ad', a.name, a.sub, color(i + 2), 128, 192));
   TENT_COPY.forEach((t) => add('tent', t, '', 'neonOrange', 256, 64));
   PAINT_COPY.forEach((t) => add('paint', t, '', 'neonWhite', 512, 96));
+  SHEET_COPY.forEach((t, i) => add('sheet', t, '', i % 3 ? 'neonWhite' : 'neonAmber', 256, 96));
+  MENU_BOARDS.forEach((m, i) =>
+    out.push({
+      kind: 'menu',
+      text: m.rows.join('|'),
+      sub: m.head,
+      color: color(i + 2),
+      pw: 160,
+      ph: 240,
+      chars: 0,
+      key: `menu:${i}`,
+    }),
+  );
   SCREEN_LINES.forEach((t, i) => add('line', t, '', i % 2 ? 'neonCyan' : 'neonOrange', 512, 64));
   INFO_LINES.forEach((t) => add('info', t, '', 'neonWhite', 512, 64));
+  FLOOR_DIRECTORIES.forEach((rows, i) =>
+    out.push({
+      kind: 'floors',
+      text: rows.join('|'),
+      sub: '층별 안내',
+      color: (['neonCyan', 'neonOrange', 'neonTeal', 'neonMagenta'] as const)[i % 4] ?? 'neonCyan',
+      pw: 128,
+      ph: 320,
+      chars: rows.length,
+      key: `floors:${i}`,
+    }),
+  );
+  SCREEN_ADS.forEach((a) =>
+    out.push({ ...wordStrip(a.words), key: `words:${a.line}`, pooled: false }),
+  );
   CORPS.forEach((c, i) =>
     add('logo', CORP_EN[c].name, CORP_EN[c].tag, i % 2 ? 'neonCyan' : 'neonOrange', 256, 256),
   );
@@ -166,7 +216,12 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
   ];
   const list = specs(complexes, tag('crown'), tag('corp'));
   let band = 0;
-  for (const c of list) if (c.kind === 'band') c.style = (band++ % 3) as 0 | 1 | 2;
+  for (const c of list) {
+    if (c.kind !== 'band') continue;
+    c.style = (band % 4) as 0 | 1 | 2 | 3;
+    if (c.style === 1 && !c.sub) c.sub = LIGHTBOX_NOTES[band % LIGHTBOX_NOTES.length] ?? ''; // 라이트박스 부제: 영업시간, 층, 전화
+    band++;
+  }
   const order = list.map((_, i) => i).sort((a, b) => (list[b]?.ph ?? 0) - (list[a]?.ph ?? 0));
   const pos: { x: number; y: number }[] = list.map(() => ({ x: 0, y: 0 }));
   let x = 0;
@@ -195,12 +250,16 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     ring: [],
     line: [],
     info: [],
+    words: [],
+    floors: [],
     ad: [],
     tent: [],
     logo: [],
     koi: [],
     holo: [],
     paint: [],
+    sheet: [],
+    menu: [],
   };
   const cells: Cell[] = list.map((s, index) => {
     const p = pos[index] as { x: number; y: number };
