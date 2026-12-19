@@ -112,10 +112,10 @@ export const GENERIC_BANDS: readonly { name: string; sub: string }[] = [
 export const LIGHTBOX_NOTES: readonly string[] = [
   '24시',
   '2층',
-  '02-3142-7788',
+  '배달 가능',
   '연중무휴',
   '3층',
-  '02-555-0142',
+  '주차 가능',
 ];
 
 export const PAINT_COPY: readonly string[] = [
