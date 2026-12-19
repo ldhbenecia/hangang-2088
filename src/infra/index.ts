@@ -19,6 +19,10 @@ import { DECK_THICKNESS } from './profile';
 
 // 아래면, 교각, 고가 노면은 가로등과 창 빛을 못 받아 1배면 해질녘에 검게 떨어진다. 3배도 지상 도로보다 밝지 않다.
 const INFRA_FILL = 3;
+const UNDER_BOUNCE = 0.1; // 낮 땅 반사광, env.skyFill에 곱해 아래를 보는 면에 더한다(밤에는 skyFill이 0)
+const BOUNCE_FRAGMENT = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance += uInfraBounce * max( 0.0, -dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );`;
 
 function toGeometry(m: MeshData, pulse = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -409,6 +413,16 @@ export function init(ctx: Ctx): CityModuleInstance {
     pillarMat,
     paintMat,
   ] as THREE.MeshStandardMaterial[];
+  const bounce = { value: new THREE.Color(0, 0, 0) };
+  for (const m of filled) {
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uInfraBounce = bounce;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform vec3 uInfraBounce;\nvoid main() {')
+        .replace('#include <emissivemap_fragment>', BOUNCE_FRAGMENT);
+    };
+    m.customProgramCacheKey = () => 'infra-bounce';
+  }
   return {
     update(_dt, elapsed) {
       infraTime.value = elapsed;
@@ -417,6 +431,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       const gain = ctx.env.neonGain * ctx.env.powerOn * settings.gain * day;
       for (const m of emissive) m.color.setScalar(gain);
       // lighting이 fillColor를 쓰기 전에는 밤 바닥값을 쓴다.
+      if (ctx.env.skyFill) bounce.value.copy(ctx.env.skyFill).multiplyScalar(UNDER_BOUNCE);
+      else bounce.value.setRGB(0, 0, 0);
       const fill = ctx.env.fillColor;
       if (fill) {
         for (const m of filled) m.emissive.copy(fill).multiplyScalar(INFRA_FILL);
