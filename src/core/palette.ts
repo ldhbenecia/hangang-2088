@@ -480,6 +480,9 @@ export const VEHICLE_SHELL = {
   train: 0xc4c8cc,
   glass: 0x26363f,
   cabin: 0x9fd8e0,
+  patrol: 0x1e2c48, // 순찰차 남색 도색
+  sweeper: 0xd29a1e, // 청소차 호박색 도색
+  patrolBlue: 0x2a62ff, // 순찰차 경광등 파랑(빨강은 NEON.neonRed)
 } as const;
 
 /** Aviation obstruction lights on the far ridges (2.4): neonRed at this HDR multiplier. */
