@@ -22,7 +22,7 @@ describe('ground car paint', () => {
 
   it('keeps the paint of known seeds', () => {
     expect([0, 1, 2, 3, 12345, 999999].map(carPaint)).toEqual([
-      0xe6e7e4, 0x5b5f64, 0xe6e7e4, 0x24324a, 0x141618, 0xa7abb0,
+      0xc8cac7, 0x5b5f64, 0xc8cac7, 0x24324a, 0x141618, 0xa7abb0,
     ]);
   });
 

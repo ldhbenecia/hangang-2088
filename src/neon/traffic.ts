@@ -310,7 +310,7 @@ export function bodyMaterial(
   schedTex: THREE.DataTexture,
   lod: 0 | 1 | 2 = 0,
 ): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.4 });
+  const m = new THREE.MeshStandardMaterial({ metalness: 0.25, roughness: 0.6 }); // 0.4면 맑은 정오에 해를 받는 비스듬한 면이 블룸으로 번진다
   const glass = new THREE.Color(VEHICLE_SHELL.glass);
   const cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12);
   m.onBeforeCompile = (shader) => {
