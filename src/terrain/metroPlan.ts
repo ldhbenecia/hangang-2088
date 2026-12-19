@@ -115,7 +115,6 @@ export interface MetroBox {
   fog: number;
   lit: MetroLit;
   shade: number; // 낮 실루엣 밝기(지평선 색 배율), 능선은 0.28
-  foot: number; // 도심에서 본 앞 능선 높이(m). 연무는 이 위 FOOT_MIST m까지만
 }
 
 export interface MetroGlyph {
@@ -129,9 +128,18 @@ export interface MetroGlyph {
   color: number; // sRGB hex
 }
 
+// near와 mid 능선 사이를 메우는 땅(고리). 없으면 높은 카메라가 앞 능선 너머로 보는 틈이 연무뿐이라 동이 떠 보인다
+export interface MetroGround {
+  r0: number;
+  r1: number;
+  fog0: number; // 안쪽 가장자리 aFog
+  fog1: number;
+}
+
 export interface MetroPlan {
   boxes: MetroBox[];
   glyphs: MetroGlyph[];
+  ground: MetroGround | null;
 }
 
 const bearingAngle = (deg: number): number => ((deg - 90) * Math.PI) / 180; // ridgeProfile의 atan2(z, x)
@@ -211,7 +219,7 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
   const mid = ridges.find((r) => r.id === 'ridge-mid');
   const boxes: MetroBox[] = [];
   const glyphs: MetroGlyph[] = [];
-  if (!near || !mid) return { boxes, glyphs };
+  if (!near || !mid) return { boxes, glyphs, ground: null };
   const rng = createRng(seed);
   // 능선(0.28)보다 어둡게: 안개를 섞어도 뒤 mid 능선과 하늘보다 진해 불투명한 건물로 읽힌다
   const shadeOf = (kind: MetroCluster['kind']): number =>
@@ -244,13 +252,20 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
         fog: c.fog,
         lit: 1,
         shade: shadeOf(c.kind),
-        foot: hidden,
       });
     }
     mine.sort((p, q) => q.h - p.h);
-    c.sign?.forEach((text, i) => {
-      const top = mine[i];
+    const used: MetroBox[] = [];
+    c.sign?.forEach((text) => {
+      // 도심에서 볼 때 앞 글자와 겹치지 않게 방위가 충분히 떨어진 가장 높은 동
+      const clear = (b: MetroBox): boolean =>
+        used.every((u) => {
+          const gap = Math.abs(Math.atan2(b.z, b.x) - Math.atan2(u.z, u.x)) * Math.hypot(b.x, b.z);
+          return gap > (signWidth(text) + u.w) / 2 + 12;
+        });
+      const top = mine.find((b) => !used.includes(b) && clear(b));
       if (!top) return;
+      used.push(top);
       top.w = Math.max(top.w, signWidth(text) + 8);
       top.d = Math.max(top.d, 30);
       placeSign(text, top, glyphs);
@@ -273,8 +288,7 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
       const off = s * (b.span / 2) + leg * 9;
       const x = cx + ux * off;
       const z = cz + uz * off;
-      const foot = (ridgeProfile(near, a) * ra) / near.radius;
-      boxes.push({ x, z, w: 6, d: 10, h: b.height, rotY, fog: b.fog, lit: 0, shade: 0.42, foot });
+      boxes.push({ x, z, w: 6, d: 10, h: b.height, rotY, fog: b.fog, lit: 0, shade: 0.42 });
       // 주탑 앞면을 따라 오르는 조명선과 꼭대기 항공 경고등
       const fx = x + nx * 5.5;
       const fz = z + nz * 5.5;
@@ -283,14 +297,21 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
       glyphs.push({ ...strip, y: b.height + 2, w: 4, h: 4, color: 0xff2a3a });
     }
   }
-  return { boxes, glyphs };
+  const ground = { r0: near.radius + 5, r1: mid.radius - 5, fog0: near.fog + 0.05, fog1: mid.fog };
+  return { boxes, glyphs, ground };
 }
 
+export const GROUND_SEGMENTS = 128;
+export const GROUND_TRIANGLES = GROUND_SEGMENTS * 2;
 export const BOX_TRIANGLES = 10; // 옆면 4 + 지붕 1, 바닥 없음
 export const GLYPH_TRIANGLES = 2;
 
 export function metroTriangles(plan: MetroPlan): number {
-  return plan.boxes.length * BOX_TRIANGLES + plan.glyphs.length * GLYPH_TRIANGLES;
+  return (
+    plan.boxes.length * BOX_TRIANGLES +
+    plan.glyphs.length * GLYPH_TRIANGLES +
+    (plan.ground ? GROUND_TRIANGLES : 0)
+  );
 }
 
 export interface MetroArrays {
@@ -303,7 +324,8 @@ export interface MetroArrays {
 }
 
 const NIGHT_BODY = [0.024, 0.07, 0.075] as const; // sRGB, 능선 mid보다 조금 어둡게
-const FOOT_MIST = 30; // m. 능선 셰이더의 밑동 연무(aTop 0..0.7)를 앞 능선 바로 위 이 높이에만 얹는다
+const GROUND_SHADE = 0.16; // 낮 땅 밝기: 동(0.07~0.09)보다 밝고 능선(0.28)보다 어둡게
+const GROUND_Y = 0; // m
 
 const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const linearRgb = (r: number, g: number, b: number): [number, number, number] => [
@@ -314,8 +336,9 @@ const linearRgb = (r: number, g: number, b: number): [number, number, number] =>
 
 // ridges.ts의 능선 셰이더 속성과 같은 배치로 쓴다
 export function buildMetroArrays(plan: MetroPlan): MetroArrays {
-  const nv = plan.boxes.length * 20 + plan.glyphs.length * 4;
-  const ni = plan.boxes.length * 30 + plan.glyphs.length * 6;
+  const ng = plan.ground ? GROUND_SEGMENTS : 0;
+  const nv = plan.boxes.length * 20 + plan.glyphs.length * 4 + ng * 4;
+  const ni = plan.boxes.length * 30 + plan.glyphs.length * 6 + ng * 6;
   const position = new Float32Array(nv * 3);
   const color = new Float32Array(nv * 3);
   const fog = new Float32Array(nv);
@@ -330,7 +353,7 @@ export function buildMetroArrays(plan: MetroPlan): MetroArrays {
     u: readonly number[],
     tops: readonly number[],
     rgb: readonly [number, number, number],
-    f: number,
+    f: number | readonly number[],
     shade: number,
     lit: number,
   ): void => {
@@ -338,7 +361,7 @@ export function buildMetroArrays(plan: MetroPlan): MetroArrays {
       const q = p[k] as readonly [number, number, number];
       position.set(q, v * 3);
       color.set(rgb, v * 3);
-      fog[v] = f;
+      fog[v] = typeof f === 'number' ? f : (f[k] ?? 0);
       top[v] = tops[k] ?? 1;
       metro.set([shade, lit, u[k] ?? 0], v * 3);
       v++;
@@ -366,13 +389,7 @@ export function buildMetroArrays(plan: MetroPlan): MetroArrays {
     ];
     let u0 = bx.x * 0.37 + bx.z * 0.61; // 동마다 창 격자를 어긋나게
     const base = -50; // 능선 baseY와 같게: 앞 능선 아래로 묻힌다
-    const slope = 0.7 / FOOT_MIST;
-    const sideTop: [number, number, number, number] = [
-      slope * (base - bx.foot),
-      slope * (base - bx.foot),
-      slope * (bx.h - bx.foot),
-      slope * (bx.h - bx.foot),
-    ];
+    const sideTop = [1, 1, 1, 1]; // 밑동 연무를 얹지 않는다: 얹으면 앞 능선 위로 드러난 밑동이 지평선 색에 녹아 동이 떠 보인다
     for (let k = 0; k < 4; k++) {
       const [ax, az] = corners[k] as [number, number];
       const [bx2, bz2] = corners[(k + 1) % 4] as [number, number];
@@ -395,6 +412,26 @@ export function buildMetroArrays(plan: MetroPlan): MetroArrays {
       body,
       bx.fog,
       bx.shade * 1.2,
+      0,
+    );
+  }
+
+  const gr = plan.ground;
+  for (let k = 0; gr && k < GROUND_SEGMENTS; k++) {
+    const t0 = (k / GROUND_SEGMENTS) * Math.PI * 2;
+    const t1 = ((k + 1) / GROUND_SEGMENTS) * Math.PI * 2;
+    const at = (a: number, r: number): [number, number, number] => [
+      Math.cos(a) * r,
+      GROUND_Y,
+      Math.sin(a) * r,
+    ];
+    quad(
+      [at(t0, gr.r0), at(t0, gr.r1), at(t1, gr.r1), at(t1, gr.r0)],
+      [0, 0, 0, 0],
+      [1, 1, 1, 1],
+      body,
+      [gr.fog0, gr.fog1, gr.fog1, gr.fog0],
+      GROUND_SHADE,
       0,
     );
   }
