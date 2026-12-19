@@ -59,7 +59,8 @@ void main() {
       float on = step(0.75, hash12(floor(vec2(vMetro.z / 6.0, vWorld.y / 4.0))));
       // 창 칸이 픽셀보다 작아지면 평균(켜진 비율)으로 바꿔 움직일 때 반짝이지 않게
       float blur = clamp(max(fwidth(vMetro.z) / 6.0, fwidth(vWorld.y) / 4.0) * 2.0 - 1.0, 0.0, 1.0);
-      glow = uWindow * mix(on, 0.25, blur) * smoothstep(-20.0, 10.0, vWorld.y);
+      // 위층은 덜 켜서 밤에는 땅에 붙은 낮은 불빛 띠로 읽히게
+      glow = uWindow * mix(on, 0.25, blur) * smoothstep(-20.0, 10.0, vWorld.y) * mix(1.0, 0.3, smoothstep(25.0, 150.0, vWorld.y));
     }
     col += glow * (1.0 - uDay) * (1.0 - 0.6 * fog) * (1.0 - 0.7 * uRain);
   }

@@ -4,7 +4,9 @@ import type { Env } from '../core/types';
 import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { WalkerIndex, crossingPlan, crowdAt, planWalkers } from './walkers';
+import { TRACK_GLSL } from './sidewalks';
+import { buildRobots } from './robotMesh';
+import { WALK, WalkerIndex, crossingPlan, crowdAt, planStreetLife } from './walkers';
 
 export const PED_MAX = 1000; // 20삼각형 × 1000 = 장면당 2만 삼각형
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
@@ -86,6 +88,7 @@ attribute vec3 iColor;
 attribute vec3 iUmb;
 varying vec3 vPed;
 varying vec3 vGlow;
+${TRACK_GLSL}
 void pedFrame(out vec3 P, out vec3 F, out vec3 R, out float show, out float moving) {
   vec3 a = iA.xyz;
   vec3 b = iB.xyz;
@@ -93,10 +96,14 @@ void pedFrame(out vec3 P, out vec3 F, out vec3 R, out float show, out float movi
   float s;
   float fwd;
   if (iA.w < 0.5) {
-    float f = fract(iP.x + iB.w * uTime / (2.0 * len));
-    s = f < 0.5 ? f * 2.0 : 2.0 - f * 2.0;
-    fwd = f < 0.5 ? 1.0 : -1.0;
+    vec2 tf;
+    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, uTime, P, tf);
+    F = vec3(tf.x, 0.0, tf.y);
+    R = vec3(-tf.y, 0.0, tf.x);
     moving = 1.0;
+    P.y += abs(sin(uTime * 6.5 + iP.w * 6.28)) * 0.05;
+    show = step(iP.z, uCrowd);
+    return;
   } else if (iX.x > 0.0) {
     float walk = len / iX.w;
     float x = uTime - iX.y;
@@ -123,7 +130,8 @@ void pedFrame(out vec3 P, out vec3 F, out vec3 R, out float show, out float movi
 `;
 
 export interface Pedestrians {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D; // 보행자와 인도 로봇
+  people: THREE.Mesh;
   count: number;
   update(camera: THREE.Vector3, env: Env): void;
   dispose(): void;
@@ -131,10 +139,11 @@ export interface Pedestrians {
 
 export function buildPedestrians(
   shared: NeonUniforms,
-  L: Pick<Layout, 'roads'>,
+  L: Layout,
   windowAt: (roadId: number, s: number) => CrossingWindow,
 ): Pedestrians {
-  const walkers = planWalkers(L);
+  const { walkers, robots: bots } = planStreetLife(L);
+  const robots = buildRobots(shared, bots, windowAt);
   const index = new WalkerIndex(walkers);
   const plans = walkers.map((w) => crossingPlan(w, windowAt(w.road, w.s), w.delay / 6.28));
   const geo = new THREE.InstancedBufferGeometry();
@@ -208,6 +217,9 @@ export function buildPedestrians(
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'neon-pedestrians';
   mesh.frustumCulled = false;
+  const group = new THREE.Group();
+  group.name = 'neon-street-life';
+  group.add(mesh, robots.mesh);
 
   const color = new THREE.Color();
   let cellX = Number.NaN;
@@ -222,7 +234,8 @@ export function buildPedestrians(
       iA.set([w.a[0], w.a[1], w.a[2], w.kind], i * 4);
       iB.set([w.b[0], w.b[1], w.b[2], w.speed], i * 4);
       iP.set([w.phase, w.delay, w.act, (id % 97) / 97], i * 4);
-      iX.set([plan.period, plan.t0, plan.start, plan.speed], i * 4);
+      if (w.kind === WALK) iX.set([w.side, w.shift, 0, 0], i * 4);
+      else iX.set([plan.period, plan.t0, plan.start, plan.speed], i * 4);
       color.setHex(w.color).toArray(iColor, i * 3);
       color.setHex(w.umbrella).toArray(iUmb, i * 3);
     });
@@ -235,9 +248,11 @@ export function buildPedestrians(
   };
 
   return {
-    mesh,
+    mesh: group,
+    people: mesh,
     count: walkers.length,
     update(camera, env) {
+      robots.update(camera, env);
       mesh.visible = camera.y < MAX_CAM_Y;
       if (!mesh.visible) return;
       uRain.value = env.rain;
@@ -255,6 +270,7 @@ export function buildPedestrians(
       geo.dispose();
       base.dispose();
       mat.dispose();
+      robots.dispose();
     },
   };
 }
