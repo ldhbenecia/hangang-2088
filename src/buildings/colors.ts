@@ -106,6 +106,8 @@ export const PLAZA = {
 } as const;
 
 export const FACADE_DAY = {
+  frame: 0.2, // 낮 창틀 알베도(선형)
+  slabBand: 0.25, // 낮 층 띠가 벽보다 밝은 비율
   // 유리 알베도는 선형
   glassNight: [0.012, 0.016, 0.02],
   glassDay: [0.045, 0.055, 0.065],
