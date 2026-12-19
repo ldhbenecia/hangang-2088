@@ -31,6 +31,8 @@ export const OLYMPIC_OFFSET = 30; // m, 남쪽 제방 밖. 지면 도로이고 �
 const OLYMPIC_Y = 0.3;
 const OLYMPIC_WIDTH = 28;
 const NAEBU_Y = 26;
+const GANGBYEON_WIDTH = 26;
+const RAMP_WIDTH = 10;
 
 interface BridgeDef {
   id: string;
@@ -399,6 +401,38 @@ function tangentRamp(
   );
 }
 
+// 본선 상판 안에 든 진입로 구간은 본선 높이에 두고, 본선을 완전히 벗어난 뒤부터 길이에 비례해 오르내린다(진입로 링은 본선 안에서 그리지 않는다)
+function holdOnParent(pts: Vec3[], parent: readonly Vec3[], clear: number): Vec3[] {
+  const on = pts.map((p) => {
+    let d = Infinity;
+    for (let i = 1; i < parent.length; i++)
+      d = Math.min(d, pointSegmentDistance(p, parent[i - 1] as Vec3, parent[i] as Vec3));
+    return d < clear;
+  });
+  const fromStart = on[0] === true;
+  const order = fromStart ? pts.map((_, i) => i) : pts.map((_, i) => pts.length - 1 - i);
+  let k = 0;
+  while (k + 1 < order.length && on[order[k + 1] as number]) k++;
+  const first = pts[order[0] as number] as Vec3;
+  const last = pts[order[order.length - 1] as number] as Vec3;
+  const dist = [0];
+  for (let j = 1; j < order.length; j++) {
+    const a = pts[order[j - 1] as number] as Vec3;
+    const b = pts[order[j] as number] as Vec3;
+    dist.push((dist[j - 1] as number) + Math.hypot(b.x - a.x, b.z - a.z));
+  }
+  const d0 = dist[k] as number;
+  const d1 = dist[order.length - 1] as number;
+  const out = pts.map((p) => ({ ...p }));
+  order.forEach((i, j) => {
+    const t = j <= k || d1 <= d0 ? 0 : ((dist[j] as number) - d0) / (d1 - d0);
+    (out[i] as Vec3).y = first.y + (last.y - first.y) * t;
+  });
+  return out;
+}
+
+const RAMP_CLEAR = (GANGBYEON_WIDTH + RAMP_WIDTH) / 2;
+
 let gangbyeonCache: Vec3[] | null = null;
 function gangbyeonPoints(): Vec3[] {
   gangbyeonCache ??= bankPoints(-1, GANGBYEON_OFFSET, GANGBYEON_Y);
@@ -411,7 +445,8 @@ function rampWest(): Vec3[] {
   const nx = (NAEBU_W[1] as Vec3).x - end.x;
   const nz = (NAEBU_W[1] as Vec3).z - end.z;
   const nl = Math.hypot(nx, nz);
-  return tangentRamp(p, dir, 80, end, { x: nx / nl, z: nz / nl }, 0, 110);
+  const pts = tangentRamp(p, dir, 80, end, { x: nx / nl, z: nz / nl }, 0, 110);
+  return holdOnParent(pts, gangbyeonPoints(), RAMP_CLEAR);
 }
 
 function rampEast(): Vec3[] {
@@ -419,7 +454,7 @@ function rampEast(): Vec3[] {
   const prev = NAEBU_E[NAEBU_E.length - 2] as Vec3;
   const sl = Math.hypot(start.x - prev.x, start.z - prev.z);
   const { p, dir } = parentAt(gangbyeonPoints(), 1250);
-  return tangentRamp(
+  const pts = tangentRamp(
     start,
     { x: (start.x - prev.x) / sl, z: (start.z - prev.z) / sl },
     0,
@@ -428,6 +463,7 @@ function rampEast(): Vec3[] {
     80,
     110,
   );
+  return holdOnParent(pts, gangbyeonPoints(), RAMP_CLEAR);
 }
 
 interface HwDef {
@@ -449,7 +485,7 @@ function hwDefs(): HwDef[] {
       kind: 'elevated',
       points: gangbyeonPoints(),
       closed: false,
-      width: 26,
+      width: GANGBYEON_WIDTH,
       lanes: 6,
       pillarSpacing: 36,
     },
@@ -489,7 +525,7 @@ function hwDefs(): HwDef[] {
       kind: 'ramp',
       points: rampWest(),
       closed: false,
-      width: 10,
+      width: RAMP_WIDTH,
       lanes: 2,
       pillarSpacing: 28,
     },
@@ -499,7 +535,7 @@ function hwDefs(): HwDef[] {
       kind: 'ramp',
       points: rampEast(),
       closed: false,
-      width: 10,
+      width: RAMP_WIDTH,
       lanes: 2,
       pillarSpacing: 28,
     },

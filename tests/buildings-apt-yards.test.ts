@@ -8,7 +8,7 @@ import { GeoBuilder } from '../src/buildings/builder';
 
 const yards = planAptYards(LAYOUT);
 const slabs = LAYOUT.buildings.filter(
-  (b) => b.archetype === 'apartmentSlab' && b.district === 'apartment' && zoneBank(b.zoneId),
+  (b) => b.archetype === 'apartmentSlab' && b.district === 'apartment',
 );
 
 function* samples(y: AptYard, inset: number): Generator<{ x: number; z: number }> {
@@ -22,7 +22,7 @@ function* samples(y: AptYard, inset: number): Generator<{ x: number; z: number }
 describe('apartment complex yards', () => {
   it('covers the ground between bank apartment rows instead of leaving bare dirt', () => {
     expect(slabs.length).toBeGreaterThan(60);
-    expect(yards.length / slabs.length).toBeGreaterThan(0.75);
+    expect(yards.length / slabs.length).toBeGreaterThan(0.6); // 좁은 격자 단지 동은 aptGrounds가 덮는다
     expect(planAptYards(LAYOUT)).toEqual(yards);
     const parked = yards.filter((y) => y.park > 0).length;
     expect(parked / yards.length).toBeGreaterThan(0.8);
@@ -52,14 +52,20 @@ describe('apartment complex yards', () => {
     expect([...new Set(bad)]).toEqual([]);
   });
 
-  it('lays parking and lawn on the land side of each slab, clear of its own lot', () => {
+  it('lays parking and lawn clear of its own lot, on the land side of river rows', () => {
     for (const y of yards) {
       const b = LAYOUT.buildings[y.slab]!;
       const k = LAYOUT.blocks[b.blockId]!;
       const l = toLocal(y.x - b.x, y.z - b.z, b.rotY);
       expect(Math.abs(l.z) - y.d / 2).toBeGreaterThanOrEqual(k.d / 2 + 5.9);
-      expect(riverSignedDistance(y.x, y.z)).toBeGreaterThan(riverSignedDistance(b.x, b.z));
+      if (zoneBank(b.zoneId))
+        expect(riverSignedDistance(y.x, y.z)).toBeGreaterThan(riverSignedDistance(b.x, b.z));
     }
+  });
+
+  it('gives grid complexes yards too', () => {
+    const grid = yards.filter((y) => !zoneBank(LAYOUT.buildings[y.slab]!.zoneId));
+    expect(grid.length).toBeGreaterThan(20);
   });
 
   it('emits ground in the far layer and cars, trees and play sets only near', () => {

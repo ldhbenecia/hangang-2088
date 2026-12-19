@@ -18,9 +18,11 @@ import {
   crossingPlan,
   STAND,
   crowdAt,
+  planStreetLife,
   planStreetLifeLater,
   planWalkers,
 } from '../src/neon/walkers';
+import { RobotMode } from '../src/neon/robots';
 
 describe('보행자', () => {
   const walkers = planWalkers(LAYOUT);
@@ -130,5 +132,41 @@ describe('보행자 횡단', () => {
     expect(crossingAt(w, plan, 7 + len)).toBeCloseTo(1);
     expect(crossingAt(w, plan, 44)).toBeCloseTo(1);
     expect(crossingAt(w, plan, 47 + len)).toBeCloseTo(0);
+  });
+});
+
+describe('횡단 대기 자리', () => {
+  it('횡단보도 앞에서 기다리는 사람끼리, 서 있는 사람·로봇과 몸이 겹치지 않는다', () => {
+    const { walkers, robots } = planStreetLife(LAYOUT);
+    const spots: { x: number; z: number; r: number; id: number }[] = [];
+    walkers.forEach((w, id) => {
+      if (w.kind === WAIT) {
+        spots.push({ x: w.a[0], z: w.a[2], r: 0.22, id });
+        spots.push({ x: w.b[0], z: w.b[2], r: 0.22, id });
+      } else if (w.kind === STAND && w.sit === 0) spots.push({ x: w.a[0], z: w.a[2], r: 0.22, id });
+    });
+    robots.forEach((r, i) => {
+      if (r.mode === RobotMode.stay || r.mode === RobotMode.cross) {
+        spots.push({ x: r.a[0], z: r.a[2], r: 0.28, id: -1 - i });
+        if (r.mode === RobotMode.cross) spots.push({ x: r.b[0], z: r.b[2], r: 0.28, id: -1 - i });
+      }
+    });
+    const grid = new Map<string, typeof spots>();
+    for (const p of spots) {
+      const k = `${Math.floor(p.x)},${Math.floor(p.z)}`;
+      grid.set(k, [...(grid.get(k) ?? []), p]);
+    }
+    const bad: string[] = [];
+    for (const p of spots) {
+      if (p.id < 0) continue;
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const q of grid.get(`${Math.floor(p.x) + i},${Math.floor(p.z) + j}`) ?? []) {
+            if (q.id === p.id || (q.id >= 0 && q.id < p.id)) continue;
+            if (Math.hypot(p.x - q.x, p.z - q.z) < p.r + q.r)
+              bad.push(`${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+          }
+    }
+    expect(bad.length).toBe(0);
   });
 });

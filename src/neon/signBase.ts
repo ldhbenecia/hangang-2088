@@ -32,6 +32,7 @@ export interface FlatSign {
   y1: number;
   vol: Solid | null;
   wash?: boolean; // 조명이 비추는 페인트, 자체 발광 아님
+  dim?: number; // 밤 밝기 배수: 없으면 1, 0이면 꺼진 간판
 }
 
 export interface Tube {
@@ -130,12 +131,13 @@ export function insideFace(
   u1: number,
   y0: number,
   y1: number,
+  bottom = TIER_MARGIN,
 ): boolean {
   const half = f.width / 2 - EDGE_IN;
   return (
     u0 >= -half - 1e-6 &&
     u1 <= half + 1e-6 &&
-    y0 >= f.y0 + TIER_MARGIN - 1e-6 &&
+    y0 >= f.y0 + bottom - 1e-6 &&
     y1 <= f.y1 - TIER_MARGIN + 1e-6 &&
     u1 > u0 &&
     y1 > y0
@@ -229,10 +231,11 @@ export function tryWallSign(
   r: Rect,
   gap: number,
   depth: number,
-  props: Pick<FlatSign, 'cell' | 'color' | 'anim' | 'zone' | 'seed'>,
+  props: Pick<FlatSign, 'cell' | 'color' | 'anim' | 'zone' | 'seed' | 'dim'>,
+  bottom = TIER_MARGIN,
 ): FlatSign | null {
   const f = c.faces[b.id]?.[fi];
-  if (!f || !usable(f) || !insideFace(f, r.u0, r.u1, r.y0, r.y1)) return null;
+  if (!f || !usable(f) || !insideFace(f, r.u0, r.u1, r.y0, r.y1, bottom)) return null;
   const vol = wallVolume(f, b, r.u0, r.u1, r.y0, r.y1, 0.02, gap + depth);
   if (firstHit(c.L, vol)) return null;
   if (!reserve(c, b.id, fi, r)) return null;

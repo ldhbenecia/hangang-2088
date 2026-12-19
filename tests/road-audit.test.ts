@@ -11,7 +11,7 @@ const ALLOWED: Record<DefectKind, number> = {
   deadEnd: 81, // 공원·산·호수 쪽이 아닌데 이을 길이 REACH 밖인 끝
   overlap: 5,
   crossesLot: 0,
-  markInJunction: 31, // 30° 안쪽으로 비스듬히 만나는 교차
+  markInJunction: 30, // 30° 안쪽으로 비스듬히 만나는 교차
   markOffAsphalt: 0,
   bareGround: 280, // 빈 격자 칸, 동호대교 북단 진입로 옆 띠
   widthStep: 0,

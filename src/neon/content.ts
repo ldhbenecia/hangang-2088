@@ -11,12 +11,15 @@ export type CellKind =
   | 'line'
   | 'info'
   | 'words'
+  | 'floors'
   | 'ad'
   | 'tent'
   | 'logo'
   | 'koi'
   | 'holo'
-  | 'paint';
+  | 'paint'
+  | 'sheet'
+  | 'menu';
 
 export interface Shop {
   name: string;
@@ -117,6 +120,42 @@ export const LIGHTBOX_NOTES: readonly string[] = [
   '연중무휴',
   '3층',
   '주차 가능',
+];
+
+// 층별 안내판: 위층부터
+export const FLOOR_DIRECTORIES: readonly (readonly string[])[] = [
+  ['5F 당구장', '4F 코인노래방', '3F PC방', '2F 호프'],
+  ['5F 필라테스', '4F 영어학원', '3F 치과', '2F 안경원'],
+  ['4F 스터디카페', '3F 네일', '2F 미용실', '1F 편의점'],
+  ['5F 노래방', '4F 보드게임', '3F 고깃집', '2F 카페'],
+];
+
+// 2~4층 유리창 시트 글자(학원, 미용, 임대)
+export const SHEET_COPY: readonly string[] = [
+  '임대 문의',
+  '네일',
+  '스터디카페',
+  '속눈썹 연장',
+  '필라테스',
+  '영어 회화',
+  '수학 전문',
+  '당구',
+  '피부 관리',
+  '세무 회계',
+  '보드게임',
+  '코인 노래',
+  '헤어',
+  '태권도',
+];
+
+// 가게 앞 입간판: 머리말과 줄마다 품목·값
+export const MENU_BOARDS: readonly { head: string; rows: readonly string[] }[] = [
+  { head: '오늘의 메뉴', rows: ['김치찌개 9,000', '제육볶음 10,000', '된장찌개 9,000'] },
+  { head: '영업 중', rows: ['오전 11시', '새벽 2시까지'] },
+  { head: '커피', rows: ['아메리카노 2,500', '카페라떼 3,500', '레몬에이드 4,000'] },
+  { head: '점심 특선', rows: ['순대국밥 8,900', '물냉면 9,500'] },
+  { head: '치킨', rows: ['후라이드 19,000', '양념 21,000', '생맥주 4,500'] },
+  { head: '분식', rows: ['떡볶이 4,500', '순대 5,000', '튀김 3,000'] },
 ];
 
 export const PAINT_COPY: readonly string[] = [

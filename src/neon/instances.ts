@@ -104,7 +104,7 @@ export function decalList(
     return Number.isFinite(gap) ? Math.min(8, Math.max(3, gap + 0.3)) : 3;
   };
   for (const s of [...P.flats, ...street.flats]) {
-    if (s.kind === 'crown' || s.wash) continue; // 페인트 벽은 반사 없음
+    if (s.kind === 'crown' || s.wash || (s.dim ?? 1) < 0.5) continue; // 페인트 벽과 꺼진 간판은 반사 없음
     const f = s.face >= 0 ? faces[s.building]?.[s.face] : undefined;
     const nx = f ? f.normal.x : s.nx;
     const nz = f ? f.normal.z : s.nz;

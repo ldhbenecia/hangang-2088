@@ -13,7 +13,7 @@ const RADIUS = 140; // m
 const CELL = 40; // m
 const MAX_CAM_Y = 160; // m
 
-const Part = { shell: 0, dark: 1, accent: 2, beacon: 3, screen: 4, ring: 5 } as const;
+export const Part = { shell: 0, dark: 1, accent: 2, beacon: 3, screen: 4, ring: 5 } as const;
 
 export type Face = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
 export const SIDES: readonly Face[] = ['px', 'nx', 'pz', 'nz'];
@@ -184,6 +184,7 @@ const VERT_PARS = /* glsl */ `
 uniform float uTime;
 uniform float uGain;
 uniform float uPower;
+uniform float uNight;
 uniform vec3 uBeaconA;
 uniform vec3 uBeaconB;
 uniform vec3 uBeaconC;
@@ -228,7 +229,11 @@ void robotFrame(out vec3 P, out vec2 F, out float moving) {
     float yaw = iK.y;
     if (iK.x == 3.0) yaw += uTime * 0.25 * (iT.w > 0.5 ? 1.0 : -1.0); // 안내 로봇은 천천히 돈다
     if (iK.x == 2.0) yaw += sin(uTime * 0.35 + iT.w * 6.28) * 0.9; // 순찰 로봇은 좌우를 훑는다
+    if (iK.x == 7.0) yaw += sin(uTime * 0.22 + iT.w * 6.28) * 1.3; // 로봇 팔은 천천히 좌우로 옮긴다
+    if (iK.x == 12.0 || iK.x == 13.0) yaw += uTime * (iK.x == 12.0 ? 0.08 : 0.3);
     P = a;
+    if (iK.x == 12.0) P.y += sin(uTime * 1.1 + iT.w * 6.28) * 0.05; // 물결에 뜬다
+    if (iK.x == 13.0) P.y += sin(uTime * 0.7 + iT.w * 6.28) * 0.5;
     F = vec2(sin(yaw), cos(yaw));
   }
 }
@@ -241,31 +246,55 @@ export interface Robots {
   dispose(): void;
 }
 
+export interface RobotSet {
+  name: string;
+  geometry: () => THREE.BufferGeometry;
+  max: number;
+  low: number;
+  radius: number; // m
+}
+
+const STREET: RobotSet = {
+  name: 'neon-robots',
+  geometry: robotGeometry,
+  max: ROBOT_MAX,
+  low: ROBOT_LOW,
+  radius: RADIUS,
+};
+const FREE: CrossingWindow = { period: 0, open: [0, 0] }; // 도로가 아닌 왕복(road < 0)
+
+// 같은 셰이더라 세트를 더해도 프로그램은 하나다(드로콜만 하나씩)
 export function buildRobots(
   shared: NeonUniforms,
   robots: readonly Robot[],
   windowAt: (roadId: number, s: number) => CrossingWindow,
+  set: RobotSet = STREET,
 ): Robots {
+  const max = set.max;
   const index = new WalkerIndex(robots);
   const plans = robots.map((r) =>
     r.mode === RobotMode.cross
-      ? crossingPlan({ kind: WAIT, a: r.a, b: r.b, speed: r.speed }, windowAt(r.road, r.s), r.seed)
+      ? crossingPlan(
+          { kind: WAIT, a: r.a, b: r.b, speed: r.speed },
+          r.road < 0 ? FREE : windowAt(r.road, r.s),
+          r.seed,
+        )
       : null,
   );
-  const base = robotGeometry();
+  const base = set.geometry();
   const geo = new THREE.InstancedBufferGeometry();
   for (const [name, attr] of Object.entries(base.attributes)) geo.setAttribute(name, attr);
   const data = {
-    iA: new Float32Array(ROBOT_MAX * 4),
-    iB: new Float32Array(ROBOT_MAX * 4),
-    iT: new Float32Array(ROBOT_MAX * 4),
-    iX: new Float32Array(ROBOT_MAX * 4),
-    iK: new Float32Array(ROBOT_MAX * 2),
-    iShell: new Float32Array(ROBOT_MAX * 3),
-    iAccent: new Float32Array(ROBOT_MAX * 3),
+    iA: new Float32Array(max * 4),
+    iB: new Float32Array(max * 4),
+    iT: new Float32Array(max * 4),
+    iX: new Float32Array(max * 4),
+    iK: new Float32Array(max * 2),
+    iShell: new Float32Array(max * 3),
+    iAccent: new Float32Array(max * 3),
   };
   const attrs = Object.entries(data).map(([name, arr]) => {
-    const a = new THREE.InstancedBufferAttribute(arr, arr.length / ROBOT_MAX);
+    const a = new THREE.InstancedBufferAttribute(arr, arr.length / max);
     a.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute(name, a);
     return a;
@@ -278,6 +307,7 @@ export function buildRobots(
       uTime: shared.uTime,
       uGain: shared.uGain,
       uPower: shared.uPower,
+      uNight: shared.uNight,
       uBeaconA: { value: new THREE.Color(NEON.neonRed.hex) },
       uBeaconB: { value: new THREE.Color(NEON.neonCyan.hex) },
       uBeaconC: { value: new THREE.Color(NEON.neonAmber.hex) },
@@ -294,8 +324,9 @@ export function buildRobots(
         vec3 local = position;
         vec3 lNormal = normal;
         if (aPivot.w >= 0.0) {
-          float rate = iK.x == 5.0 ? 7.0 : 10.0;
+          float rate = iK.x == 5.0 || iK.x == 9.0 ? 7.0 : 10.0;
           float ang = rMove * 0.45 * sin(uTime * rate * iB.w + aPivot.w * 3.14159 + iT.w * 6.28);
+          if (aPivot.w > 1.5) ang = 0.35 + 0.45 * sin(uTime * 0.5 + iT.w * 6.28); // 서 있어도 늘 움직이는 관절
           float c = cos(ang);
           float s = sin(ang);
           vec3 v = local - aPivot.xyz;
@@ -306,9 +337,9 @@ export function buildRobots(
         float lit = uGain * uPower;
         float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
         vCol = aPart < 0.5 ? iShell : (aPart < 1.5 || aPart > 2.5 && aPart < 3.5 ? iShell * 0.16 + 0.015 : iAccent * 0.3);
-        vGlow = vec3(0.0);
-        if (aPart > 1.5 && aPart < 2.5) vGlow = iAccent * 0.9 * pulse * lit;
-        if (aPart > 3.5 && aPart < 4.5) vGlow = iAccent * 1.3 * lit;
+        vGlow = aPart < 0.5 ? iShell * 0.07 * uNight * uPower : vec3(0.0); // 밤에 흰 몸체가 사람 실루엣과 갈리게
+        if (aPart > 1.5 && aPart < 2.5) vGlow = iAccent * 1.6 * pulse * lit;
+        if (aPart > 3.5 && aPart < 4.5) vGlow = iAccent * 2.2 * lit;
         if (aPart > 4.5) vGlow = iAccent * (0.5 + 0.4 * sin(uTime * 1.3 + iT.w * 9.0)) * lit;
         if (aPart > 2.5 && aPart < 3.5) {
           float blink = step(0.5, fract(uTime * 1.1 + iT.w));
@@ -334,15 +365,15 @@ export function buildRobots(
   mat.customProgramCacheKey = () => 'neon-robot';
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'neon-robots';
+  mesh.name = set.name;
   mesh.frustumCulled = false;
 
   const color = new THREE.Color();
   let cellX = Number.NaN;
   let cellZ = Number.NaN;
-  let cap = ROBOT_MAX;
+  let cap = max;
   const select = (x: number, z: number): void => {
-    const ids = index.near(x, z, RADIUS, cap);
+    const ids = index.near(x, z, set.radius, cap);
     ids.forEach((id, i) => {
       const r = robots[id];
       if (!r) return;
@@ -371,7 +402,7 @@ export function buildRobots(
       if (!mesh.visible) return;
       const cx = Math.floor(camera.x / CELL);
       const cz = Math.floor(camera.z / CELL);
-      const want = env.quality === 'low' ? ROBOT_LOW : ROBOT_MAX;
+      const want = env.quality === 'low' ? set.low : max;
       if (cx === cellX && cz === cellZ && want === cap) return;
       cap = want;
       cellX = cx;
