@@ -288,7 +288,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   disposables.push(streetMeshes);
 
   const paths: Path[] = groundPaths(L.roads, roadSurfaceY);
-  if (infra) paths.push(...bridgePaths(L.bridges, (x, z) => infra.deckHeightAt(x, z) ?? 0)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
+  if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
   for (const hw of infra ? L.highways : []) {
     const s = curveSamples(hw.id);
     if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
