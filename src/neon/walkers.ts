@@ -73,11 +73,15 @@ const CLOTHES: readonly number[] = [
   MATERIAL.facadeDark,
   MATERIAL.facadeLight,
   MATERIAL.bracing,
-  MATERIAL.retainingWall,
-  mixHex(MATERIAL.facadeDark, NEON.neonRed.hex, 0.25),
-  mixHex(MATERIAL.facadeDark, NEON.neonCyan.hex, 0.2),
-  mixHex(MATERIAL.facadeLight, NEON.neonAmber.hex, 0.2),
-  mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.5),
+  mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.45),
+  mixHex(MATERIAL.facadeDark, NEON.neonRed.hex, 0.4), // 버건디
+  mixHex(MATERIAL.facadeDark, NEON.neonMagenta.hex, 0.3), // 자주
+  mixHex(MATERIAL.facadeDark, NEON.neonCyan.hex, 0.3), // 짙은 청록
+  mixHex(MATERIAL.facadeDark, NEON.windowCool.hex, 0.45), // 데님
+  mixHex(MATERIAL.facadeDark, MATERIAL.laneYellow, 0.65), // 겨자
+  mixHex(MATERIAL.concrete, NEON.neonOrange.hex, 0.3), // 카멜
+  mixHex(MATERIAL.facadeLight, NEON.neonTeal.hex, 0.3), // 세이지
+  mixHex(MATERIAL.retainingWall, NEON.neonAmber.hex, 0.35), // 올리브 갈색
 ];
 const UMBRELLAS: readonly number[] = [
   mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.7), // 편의점 투명 우산
