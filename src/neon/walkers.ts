@@ -18,6 +18,7 @@ import {
   ROBOT_SHELL,
   RobotKind,
   RobotMode,
+  extraRobot,
   robotAccent,
   robotMix,
   type Robot,
@@ -417,6 +418,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     plans.push({ r, len, district, w, walk, free, P });
     yield;
     const outer = tracksFor(walk).reduce((m, t) => Math.max(m, t.x0 + t.shift), 0);
+    const shopMix = robotMix(district);
     if (w >= 0.5 && walk - SHOP_FRONT - 0.35 >= outer + 0.4) {
       for (const [f0, f1] of free) {
         if (f1 - f0 < 14) continue;
@@ -427,7 +429,11 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             if (!obstacles.freeAt(a[0], a[2], 0.3) || !paved(a)) continue;
             obstacles.add({ x: a[0], z: a[2], r: 0.35 });
             const face = crowd.chance(0.6) ? side : -side; // 진열창을 보거나 거리를 본다
-            still(a[0], a[2], a[1], Math.atan2(-dz * face, dx * face) + crowd.range(-0.6, 0.6), 0);
+            const yaw = Math.atan2(-dz * face, dx * face) + crowd.range(-0.6, 0.6);
+            if (bot.chance(shopMix.shop)) {
+              const kind = bot.chance(0.55) ? RobotKind.biped : RobotKind.delivery;
+              robot(kind, RobotMode.stay, district, { a, yaw: Math.atan2(dz * side, -dx * side) }); // 거리를 본다
+            } else still(a[0], a[2], a[1], yaw, 0);
           }
         }
       }
@@ -525,20 +531,15 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
           if (clear(wk) && paved(wk.a) && paved(wk.b) && !nearCam(wk.a) && !nearCam(wk.b))
             walkers.push(wk);
         }
-        if (!bot.chance(Math.min(0.5, (mix.delivery + mix.biped) * 3))) continue;
+        if (!bot.chance(Math.min(0.85, (mix.delivery + mix.biped) * 4))) continue;
         const s = edge + dir * ROBOT_CROSS_S;
         const start = bot.chance(0.5) ? -1 : 1;
         const a = P(s, start * (hw + 0.7));
         const b = P(s, -start * (hw + 0.7));
         if (!clear({ a }) || !clear({ a: b }) || !paved(a) || !paved(b)) continue;
         if (nearCam(a) || nearCam(b)) continue;
-        robot(bot.chance(0.7) ? RobotKind.delivery : RobotKind.biped, RobotMode.cross, district, {
-          a,
-          b,
-          speed: 1.2,
-          road: r.id,
-          s,
-        });
+        const kind = bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped;
+        robot(kind, RobotMode.cross, district, { a, b, speed: 1.2, road: r.id, s });
       }
     }
   }
@@ -571,6 +572,12 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
           for (let c = crowd.int(1, 2); c > 0; c--) items.push({ kind: -1, gap: GROUP_GAP }); // 같이 걷는 무리
         }
       }
+    }
+    const extra = Math.round(((span * mix.per100) / 100) * bot.range(0.6, 1.4) * (2 / (count + 1)));
+    for (let i = 0; i < extra; i++) {
+      const at = bot.int(0, items.length);
+      if ((items[at]?.gap ?? AGENT_GAP) < AGENT_GAP) continue; // 무리나 행렬 사이에 끼우지 않는다
+      items.splice(at, 0, { kind: extraRobot(mix, bot.next()), gap: AGENT_GAP });
     }
     const total = loopLength(loop);
     const size = (k: RobotKind | -1): number => (k < 0 ? PED_LEN : ROBOT_LEN[k as RobotKind]);

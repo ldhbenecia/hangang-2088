@@ -306,6 +306,27 @@ describe('신호 교차로', () => {
     expect(close).toBe(0);
   });
 
+  it('테헤란로는 두 방향 모두 움직이는 차가 없는 때가 10% 이하', () => {
+    const teheran = LAYOUT.roads.find(
+      (r) => Math.hypot(r.a.x - 559, r.a.z - 592) < 5 && Math.hypot(r.b.x - 1073, r.b.z - 389) < 5,
+    ) as Road;
+    const g = sim.get(index.get(`road-${teheran.id}`) as number);
+    expect(g).toBeDefined();
+    for (const dir of [1, -1] as const) {
+      let idle = 0;
+      for (let i = 1; i < STEPS; i++) {
+        const moving = g!.cars.some((v, k) => {
+          if (v.dir !== dir) return false;
+          const a = g!.s[k * STEPS + i - 1] as number;
+          const b = g!.s[k * STEPS + i] as number;
+          return Math.abs(a - b) > 0.1;
+        });
+        if (!moving) idle++;
+      }
+      expect(idle / STEPS, `dir ${dir}`).toBeLessThan(0.1);
+    }
+  });
+
   it('줄의 맨 앞 차는 정지선에서 초록이 켜질 때 1 s 안에 출발한다', () => {
     expect(LANE_LAG_S).toBeLessThan(1);
     let checked = 0;
