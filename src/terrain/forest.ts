@@ -1,11 +1,19 @@
-import { clamp } from '../city/math';
-import { LAYOUT, MOUNTAIN_RANGES, isForest, terrainHeight, type Vec2 } from '../city/layout';
+import { clamp, pointSegmentDistance } from '../city/math';
+import {
+  LAYOUT,
+  MOUNTAIN_RANGES,
+  isForest,
+  terrainHeight,
+  type Road,
+  type Vec2,
+} from '../city/layout';
 import { FOREST_START, forestAt } from './groundColor';
 
 const CANOPY = 2.5; // 숲 지면 위 수관 높이(m), 보기용
 const SUMMIT_FLAT = 50; // 남산 송신탑 둘레에 수관 없이 남기는 반경(m)
 const FOREST_CELL = 16; // m
 const BUILDING_CLEAR = 8; // 건물 둘레 수관 제외 여유(m)
+const ROAD_CLEAR = 24; // m, 도로 가장자리에서. 마스크를 셀 사이로 보간하므로 셀 대각선(22.6 m)보다 넓어야 도로 위 수관이 0이다
 
 // isForest는 정점마다 부르기엔 비싸서(~20µs) 격자로 한 번 굽는다. 건물 둘레를 빼 언덕 집이 묻히지 않게 한다.
 export function forestMask(): (x: number, z: number) => number {
@@ -36,6 +44,30 @@ export function forestMask(): (x: number, z: number) => number {
     }
     return false;
   };
+  const roads = new Map<string, Road[]>();
+  for (const r of LAYOUT.roads) {
+    const pad = r.width / 2 + ROAD_CLEAR;
+    for (
+      let bz = Math.floor((Math.min(r.a.z, r.b.z) - pad) / BUCKET);
+      bz <= Math.floor((Math.max(r.a.z, r.b.z) + pad) / BUCKET);
+      bz++
+    ) {
+      for (
+        let bx = Math.floor((Math.min(r.a.x, r.b.x) - pad) / BUCKET);
+        bx <= Math.floor((Math.max(r.a.x, r.b.x) + pad) / BUCKET);
+        bx++
+      ) {
+        const key = `${bx},${bz}`;
+        const list = roads.get(key) ?? [];
+        list.push(r);
+        roads.set(key, list);
+      }
+    }
+  }
+  const onRoad = (x: number, z: number): boolean =>
+    (roads.get(`${Math.floor(x / BUCKET)},${Math.floor(z / BUCKET)}`) ?? []).some(
+      (r) => pointSegmentDistance({ x, z }, r.a, r.b) < r.width / 2 + ROAD_CLEAR,
+    );
   const grids = MOUNTAIN_RANGES.map((r) => {
     const x0 = r.x0;
     const z0 = r.z0;
@@ -47,7 +79,7 @@ export function forestMask(): (x: number, z: number) => number {
         const x = x0 + i * FOREST_CELL;
         const z = z0 + j * FOREST_CELL;
         if (terrainHeight(x, z) <= FOREST_START) continue;
-        v[j * nx + i] = isForest(x, z) && !onBuilding(x, z) ? 1 : 0;
+        v[j * nx + i] = isForest(x, z) && !onBuilding(x, z) && !onRoad(x, z) ? 1 : 0;
       }
     }
     return { x0, z0, nx, nz, v };

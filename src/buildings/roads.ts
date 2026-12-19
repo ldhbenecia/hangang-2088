@@ -4,6 +4,7 @@ import { SIDEWALK } from '../city/constants';
 import { toLocal } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
 import type { Block, BuildingSpec, Layout, Road } from '../city/types';
+import { groundMeshHeight } from '../terrain/groundMesh';
 import { ROAD } from './colors';
 import { mergeIntervals } from './params';
 
@@ -160,8 +161,9 @@ function raised(r: Road): boolean {
   return v;
 }
 
-function roadHeight(r: Road, x: number, z: number): number {
-  return raised(r) ? roadSurfaceY(x, z, r) : ROAD_Y;
+export function roadHeight(r: Road, x: number, z: number): number {
+  // 지면 메시는 지형을 성긴 칸의 직선으로 잇는다. 오목한 곳에서는 그 면이 지형보다 높아 도로를 덮으므로 그 위로 올린다
+  return raised(r) ? Math.max(roadSurfaceY(x, z, r), groundMeshHeight(x, z) + ROAD_Y) : ROAD_Y;
 }
 
 // 끝이 상대 도로 면 안에서 멈춘 T자 교차도 교차로 본다(허용 폭은 m 단위로 상대 반폭 + 1)
