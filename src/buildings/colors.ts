@@ -89,6 +89,7 @@ export const PROP = {
   serverRoof: 0x6c7274, // 조감에서 녹슨 영등포, 검은 업무지구와 갈리는 흰 지붕
   serverFan: 0x1a1d1f,
   transformer: 0x4a5250,
+  platform: 0x6a4a2a, // 옥상 평상
 } as const;
 
 export const PLAZA = {
@@ -103,6 +104,14 @@ export const PLAZA = {
   walk: 0x3a3c3a,
   cars: [0x24272b, 0x8c8e8c, 0x1c2836, 0x4a1c1c, 0x5a5e62, 0x2e3a2c], // 단지 주차장 정차 차량. 흰색은 정오에 번져 회색까지만
   glass: 0x101418,
+} as const;
+
+export const HILL_ROOF = {
+  green: [0x3e6e58, 0x4a7a5e, 0x356452], // 녹색 우레탄 방수 옥상
+  concrete: 0x6a6a64,
+  tar: 0x34363a,
+  tile: 0x6a3428, // 박공 기와
+  slate: 0x34506a, // 파란 칼라강판
 } as const;
 
 export const FACADE_DAY = {
