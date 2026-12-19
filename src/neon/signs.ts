@@ -135,7 +135,7 @@ export function buildFlatSigns(
         }
         float hdr = mix(vAnim.w, min(vAnim.w, NEAR_HDR), vNear);
         float boost = mix(1.0, hdr, smoothstep(0.08, 0.55, lum));
-        vec3 board = col * (vHue.w > 0.01 ? 0.6 : 0.1); // 꺼진 간판은 판만 남는다
+        vec3 board = col * mix(0.1, 0.6, vHue.w); // 꺼진 간판은 판만, 반쯤 나간 간판은 글자도 어둡게
         vec3 lit = mix(board, col * boost * uGain, on) + uSkyFill * SIGN_BOARD_ALBEDO;
         // 낮에는 빛나는 판 대신 인쇄된 판: 어두운 바탕은 간판 색의 밝은 판, 빛나던 글자는 진한 같은 색 글자
         float day = smoothstep(0.04, 0.25, max(uSkyFill.r, max(uSkyFill.g, uSkyFill.b)));
