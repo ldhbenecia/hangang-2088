@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  LAYOUT,
-  deckHeightAt,
-  districtAt,
-  highwaySamples,
-  surfaceHeight,
-} from '../src/city/layout';
+import { LAYOUT, districtAt, highwaySamples, surfaceHeight } from '../src/city/layout';
 import { crossingWindows, planTraffic } from '../src/neon/signals';
 import {
   bridgePaths,
@@ -99,7 +93,7 @@ describe('보행자', () => {
 describe('보행자 횡단', () => {
   const paths: Path[] = [
     ...groundPaths(LAYOUT.roads, (x, z) => surfaceHeight(x, z)),
-    ...bridgePaths(LAYOUT.bridges, (x, z) => deckHeightAt(LAYOUT, x, z) ?? 0),
+    ...bridgePaths(LAYOUT.bridges),
     ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
   ];
   const plan = planTraffic(LAYOUT.roads, paths, vehicleStreams(paths, LAYOUT.highways));

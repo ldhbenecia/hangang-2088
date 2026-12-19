@@ -91,7 +91,7 @@ describe('neon street props', () => {
 describe('neon traffic lanes', () => {
   const paths: Path[] = [
     ...groundPaths(LAYOUT.roads, (x, z) => surfaceHeight(x, z)),
-    ...bridgePaths(LAYOUT.bridges, (x, z) => deckHeightAt(LAYOUT, x, z) ?? 0),
+    ...bridgePaths(LAYOUT.bridges),
     ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
   ];
   const vehicles = vehicleStreams(paths, LAYOUT.highways);

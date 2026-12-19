@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { LAYOUT, deckHeightAt, highwaySamples, surfaceHeight } from '../src/city/layout';
+import { LAYOUT, highwaySamples, surfaceHeight } from '../src/city/layout';
 import type { Road } from '../src/city/types';
 import {
   bridgePaths,
@@ -29,7 +29,7 @@ import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers
 
 const paths: Path[] = [
   ...groundPaths(LAYOUT.roads, (x, z) => surfaceHeight(x, z)),
-  ...bridgePaths(LAYOUT.bridges, (x, z) => deckHeightAt(LAYOUT, x, z) ?? 0),
+  ...bridgePaths(LAYOUT.bridges),
   ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
 ];
 const streams = vehicleStreams(paths, LAYOUT.highways);

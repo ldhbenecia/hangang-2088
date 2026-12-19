@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import type { Bridge, Highway, Road, SkyLane, Vec3 } from '../city/layout';
+import {
+  bridgeDeckY,
+  type Bridge,
+  type Highway,
+  type Road,
+  type SkyLane,
+  type Vec3,
+} from '../city/layout';
+import { bridgeLanes } from '../infra/bridges';
 import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
@@ -16,6 +24,7 @@ export interface Path {
   arterial?: boolean; // 차량 상한에서도 간선은 유지
   lanes?: number; // 지상 대로의 한 방향 차로 수(폭 WIDE_ROAD_M 이상)
   hidden?: number; // m, 열린 경로 끝 뒤에 차가 보이지 않게 달리는 길이(짧은 길의 횡단 빈틈, crossing.ts)
+  laneOffs?: readonly number[]; // m, 대교 상판 차선(진행 방향 오른쪽 +), 두 방향이 거울상
 }
 
 export interface Vehicle {
@@ -110,29 +119,53 @@ export function groundPaths(
   return out;
 }
 
-export function bridgePaths(
-  bridges: readonly Bridge[],
-  deckY: (x: number, z: number) => number,
-): Path[] {
-  return bridges.map((br) => {
-    const pts: Vec3[] = [];
-    const n = 24;
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const x = br.landA.x + (br.landB.x - br.landA.x) * t;
-      const z = br.landA.z + (br.landB.z - br.landA.z) * t;
-      pts.push({ x, y: deckY(x, z), z });
-    }
-    const r = resample(pts, n);
-    return {
-      id: br.id,
-      points: r.points,
-      length: r.length,
-      closed: false,
-      kind: 'bridge' as const,
-      fade: 12,
+const BRIDGE_STEP = 2; // m
+const BRIDGE_MAX_SAMPLES = 512; // 경로 텍스처 폭, 넘으면 packPaths가 다시 뽑아 보정이 깨진다
+const BRIDGE_SUB = 8;
+
+// 대교 위층의 차로: 상판 높이는 그 다리의 bridgeDeckY만 쓴다(deckHeightAt은 위를 지나는 고가까지 잡는다)
+export function bridgePaths(bridges: readonly Bridge[]): Path[] {
+  const out: Path[] = [];
+  for (const br of bridges) {
+    const laneOffs = bridgeLanes(br).filter((o) => o > 0);
+    if (laneOffs.length === 0) continue; // 철도 전용교
+    const len = Math.hypot(br.landB.x - br.landA.x, br.landB.z - br.landA.z);
+    const n = Math.min(BRIDGE_MAX_SAMPLES, Math.ceil(len / BRIDGE_STEP) + 1);
+    const xz = (t: number): [number, number] => [
+      br.landA.x + (br.landB.x - br.landA.x) * t,
+      br.landA.z + (br.landB.z - br.landA.z) * t,
+    ];
+    const deck = (t: number): number => {
+      const [x, z] = xz(t);
+      return Math.max(0, bridgeDeckY(br, x, z) ?? 0);
     };
-  });
+    const ys = Array.from({ length: n }, (_, i) => deck(i / (n - 1)));
+    const lift = new Array<number>(n).fill(0);
+    for (let i = 0; i + 1 < n; i++) {
+      let worst = 0; // 교대에서 꺾이는 볼록한 곳은 현이 상판 밑으로 들어가 두 끝을 올린다
+      for (let k = 1; k < BRIDGE_SUB; k++) {
+        const f = k / BRIDGE_SUB;
+        const chord = (ys[i] as number) * (1 - f) + (ys[i + 1] as number) * f;
+        worst = Math.max(worst, deck((i + f) / (n - 1)) - chord);
+      }
+      lift[i] = Math.max(lift[i] as number, worst);
+      lift[i + 1] = Math.max(lift[i + 1] as number, worst);
+    }
+    const points = ys.map((y, i) => {
+      const [x, z] = xz(i / (n - 1));
+      return { x, y: y + (lift[i] as number), z };
+    });
+    out.push({
+      id: br.id,
+      points,
+      length: len,
+      closed: false,
+      kind: 'bridge',
+      fade: 12,
+      laneOffs,
+    });
+  }
+  return out;
 }
 
 const RAIL_MAX_SAMPLES = 512;
@@ -227,7 +260,7 @@ export function laneSlots(
     return both(Array.from({ length: p.lanes }, (_, i) => LANE_W * (i + 0.5)));
   if (p.kind === 'ground')
     return both(p.length > 300 ? [LANE_W * 0.5, LANE_W * 1.5] : [LANE_W * 0.5]);
-  if (p.kind === 'bridge') return both([LANE_W * 0.5 + 0.6, LANE_W * 1.5 + 0.6]);
+  if (p.kind === 'bridge') return both([...(p.laneOffs ?? [LANE_W * 0.5, LANE_W * 1.5])]);
   const h = hw.get(p.id);
   if (!h) return both([LANE_W * 0.5]);
   const offs = laneOffsets(h);
