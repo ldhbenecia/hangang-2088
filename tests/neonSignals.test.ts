@@ -23,7 +23,7 @@ import {
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS, modelSize } from '../src/neon/vehicleModels';
-import { VEHICLE_WIDTH } from '../src/neon/traffic';
+import { FLEET } from '../src/neon/traffic';
 import { roadLanes } from '../src/buildings/roads';
 import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
@@ -34,7 +34,7 @@ const paths: Path[] = [
   ...bridgePaths(LAYOUT.bridges),
   ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
 ];
-const streams = vehicleStreams(paths, LAYOUT.highways, { width: VEHICLE_WIDTH });
+const streams = vehicleStreams(paths, LAYOUT.highways, { fleet: FLEET });
 const plan = planTraffic(LAYOUT.roads, paths, streams);
 const index = new Map(paths.map((p, i) => [p.id, i]));
 const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
@@ -365,12 +365,43 @@ describe('신호 교차로', () => {
     for (const cars of lanes.values()) {
       const p = paths[(cars[0] as Vehicle).path] as Path;
       const loop = p.length * pathLoop(p);
-      const us = cars.map((v) => v.u0 * loop).sort((a, b) => a - b);
-      us.forEach((u, i) => {
-        const next = i + 1 < us.length ? (us[i + 1] as number) : (us[0] as number) + loop;
-        if (us.length > 1) expect(next - u).toBeGreaterThan(11.5);
+      const us = cars.map((v) => ({ u: v.u0 * loop, len: carLen(v) })).sort((a, b) => a.u - b.u);
+      us.forEach((q, i) => {
+        const n = us[(i + 1) % us.length] as { u: number; len: number };
+        const next = i + 1 < us.length ? n.u : n.u + loop;
+        if (us.length > 1) expect(next - q.u - (q.len + n.len) / 2).toBeGreaterThan(1.2);
       });
     }
+  });
+
+  it('고가와 대교에 자율주행 군집과 화물 포드 열차가 촘촘히 붙어 달린다', () => {
+    const lanes = new Map<string, Vehicle[]>();
+    for (const v of plan.vehicles) {
+      const p = paths[v.path] as Path;
+      if (p.kind !== 'bridge' && p.kind !== 'highway') continue;
+      const key = `${v.path}:${v.dir}:${v.lane}`;
+      lanes.set(key, [...(lanes.get(key) ?? []), v]);
+    }
+    const runs = { pod: 0, cargo: 0 };
+    for (const cars of lanes.values()) {
+      const p = paths[(cars[0] as Vehicle).path] as Path;
+      const loop = p.length * pathLoop(p);
+      const sorted = [...cars].sort((a, b) => a.u0 - b.u0);
+      let run = 1;
+      sorted.forEach((v, i) => {
+        const n = sorted[i + 1];
+        const name = CAR_MODELS[carModel(v.seed)]!.name;
+        const same = n && CAR_MODELS[carModel(n.seed)]!.name === name;
+        const gap = n ? (n.u0 - v.u0) * loop - (carLen(v) + carLen(n)) / 2 : Infinity;
+        if (same && gap < 3) run++;
+        else {
+          if (run >= 3 && (name === 'pod' || name === 'cargo')) runs[name]++;
+          run = 1;
+        }
+      });
+    }
+    expect(runs.pod).toBeGreaterThan(10);
+    expect(runs.cargo).toBeGreaterThan(5);
   });
 
   it('고가와 대교의 옆 차로에 나란히 선 두 차는 0.6 m 넘게 떨어진다', () => {

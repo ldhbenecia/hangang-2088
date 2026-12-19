@@ -52,7 +52,7 @@ import {
 import { buildStreet } from './street';
 import { planStreet } from './streetPlan';
 import { bulbPositions, bulbStrings, stringObstacles } from './strings';
-import { buildTraffic, VEHICLE_WIDTH, type Traffic } from './traffic';
+import { buildTraffic, FLEET, type Traffic } from './traffic';
 import {
   DECAL_ROAD_GAP,
   bannerWires,
@@ -298,7 +298,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   paths.push(...skyPaths(L.skyLanes));
   const tracks = ctx.infra?.railTracks;
   if (tracks) paths.push(...railPaths(tracks));
-  const streams = vehicleStreams(paths, L.highways, { width: VEHICLE_WIDTH });
+  const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
   let traffic: Traffic | null = null;
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
