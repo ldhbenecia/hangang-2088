@@ -243,8 +243,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   disposables.push(fountains.geometry, fountains.material as THREE.Material);
   let drones: THREE.Mesh | null = null;
   let disposed = false;
-  void import('./drones').then(({ buildDrones }) => {
-    // 첫 프레임에 필요 없어 나중에 불러온다
+  void import('./drones').then(async ({ buildDrones }) => {
+    // 첫 프레임에 필요 없어 나중에 불러오고, 대형 글자는 간판 글꼴을 받은 뒤 굽는다
+    await atlas.ready;
     if (disposed) return;
     drones = buildDrones(shared, L);
     if (!drones) return;

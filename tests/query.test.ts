@@ -21,6 +21,9 @@ import {
   streetAnchors,
   streetFallback,
   nearBlockers,
+  PRESET_NEAR,
+  VIEW_BLOCK_LIMIT,
+  viewBlocked,
   onCarriageway,
   streetFrontage,
   streetPose,
@@ -124,7 +127,10 @@ describe('CAMERA_PRESETS', () => {
       1,
     );
     const br = LAYOUT.bridges.find((b) => b.id === 'br-seongsu')!;
-    expect(CAMERA_PRESETS.seongsu.position[1]).toBeCloseTo(br.deckY + 20);
+    const sp = CAMERA_PRESETS.seongsu.position;
+    expect(sp[1]).toBeGreaterThan(br.deckY + br.structureH + 10); // 트러스 꼭대기 위
+    const mid = { x: (br.a.x + br.b.x) / 2, z: (br.a.z + br.b.z) / 2 };
+    expect(Math.hypot(sp[0] - mid.x, sp[2] - mid.z)).toBeLessThan(br.width / 2 + 80); // 다리 바로 옆
     // Old names stay as aliases.
     expect(CAMERA_PRESETS.skyline).toEqual(CAMERA_PRESETS.banpo);
     expect(CAMERA_PRESETS.core).toEqual(CAMERA_PRESETS.yeouido);
@@ -178,6 +184,19 @@ describe('CAMERA_PRESETS', () => {
   it('keeps trees and buildings out of the near view of the framed presets', () => {
     for (const name of ['banpo', 'jamsil', 'teheran', 'hongdae'] as const) {
       expect(nearBlockers(CAMERA_PRESETS[name]), name).toBe(0);
+    }
+  });
+
+  it('keeps near tower walls off the screen of the high presets', () => {
+    for (const name of ['namsan', 'yeouido', 'jamsil', 'banpo', 'bugak', 'overview'] as const) {
+      const { position: p, target: t } = CAMERA_PRESETS[name];
+      const pose = {
+        position: { x: p[0], y: p[1], z: p[2] },
+        target: { x: t[0], y: t[1], z: t[2] },
+      };
+      expect(viewBlocked(LAYOUT, pose, { near: PRESET_NEAR }), name).toBeLessThanOrEqual(
+        VIEW_BLOCK_LIMIT,
+      );
     }
   });
 

@@ -29,7 +29,7 @@ describe('roads and sidewalks follow the ground', () => {
       worst = Math.min(worst, (p[i + 1] as number) - t);
     }
     expect(raised).toBeGreaterThan(0);
-    expect(worst).toBeGreaterThanOrEqual(ROAD_Y - 1e-4);
+    expect(worst).toBeGreaterThanOrEqual(ROAD_Y - 0.015 - 1e-4); // T자 끝의 비스듬한 꼭짓점은 칸 가운데라 TERRAIN_TOL만큼 낮을 수 있다
   });
 
   it('sidewalk tops sit SIDEWALK_H above the terrain', () => {
