@@ -117,15 +117,13 @@ export function buildScreens(
       // 낱말 칸 셋 중 k번째
       vec4 wordRect(float k) { return vec4(vWords.x + vWords.z * k / 3.0, vWords.y, vWords.z / 3.0, vWords.w); }
 
-      // 머리글 세 줄: 낱말 셋이 차례로 밀려 들어와 장면 내내 남고(지금 낱말이 가장 밝다), 장면 끝에 함께 나간다
+      // 머리글 세 줄: 장면이 바뀔 때 낱말 셋이 차례로 밀려 들어와 장면 내내 남는다(지금 낱말이 가장 밝다)
       vec3 headline(vec3 col, vec2 p, vec2 c, float w, vec3 hue, float lt, float per) {
         float lh = w / WORD_ASPECT * 1.12;
         float now = min(floor(lt / (per / 3.0)), 2.0);
         for (int i = 0; i < 3; i++) {
           float k = float(i);
-          float inT = ease((lt - k * 0.45) / 0.6);
-          float outT = ease((lt - per + 0.9 - k * 0.12) / 0.5);
-          float off = ((1.0 - inT) - outT) * (w + 1.0) * uMotion;
+          float off = (1.0 - ease((lt - k * 0.3) / 0.5)) * (w + 1.0) * uMotion;
           vec4 r = wordRect(k);
           vec2 q = p - vec2(off, 0.0);
           vec2 lc = c + vec2(0.0, (1.0 - k) * lh);
