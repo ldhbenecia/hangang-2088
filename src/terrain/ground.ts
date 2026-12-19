@@ -1,21 +1,12 @@
 import * as THREE from 'three';
-import { LAYOUT, MOUNTAIN_RANGES, terrainHeight } from '../city/layout';
+import { LAYOUT } from '../city/layout';
 import { groundRadius, groundAxes, groundVertex, groundWaterDistance, noise2 } from './shape';
 import { FOREST_START, groundColor, groundPalette, shadeValleys, tintRock } from './groundColor';
 import { canopyLift, forestMask, mastAt } from './forest';
+import { MOUNTAIN_CELL, cellRaised } from './groundMesh';
 import { LAKE_HOLE, buildLakeShore, lakeDistance, lakeTouches } from './lake';
 
 const KEEP_DISTANCE = 6; // m, bankReach() 안이어야 둑을 따라 틈이 생기지 않는다
-const MOUNTAIN_CELL = 8; // 산지 셀 최대 변 길이(m)
-const MOUNTAIN_RISE = 2; // 이만큼(m) 솟은 셀만 나눈다
-
-function raised(x: number, z: number): boolean {
-  for (const r of MOUNTAIN_RANGES) {
-    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)
-      return terrainHeight(x, z) > MOUNTAIN_RISE;
-  }
-  return false;
-}
 
 // 공유 변이 양쪽 분할 여부를 알도록 모든 셀을 먼저 판정한다(행 우선, 1 = 분할).
 export function mountainSplit(xs: readonly number[], zs: readonly number[]): Uint8Array {
@@ -27,13 +18,7 @@ export function mountainSplit(xs: readonly number[], zs: readonly number[]): Uin
       const x1 = xs[i + 1] ?? 0;
       const z0 = zs[j] ?? 0;
       const z1 = zs[j + 1] ?? 0;
-      let hit = false;
-      for (const fx of [0, 0.5, 1]) {
-        for (const fz of [0, 0.5, 1]) {
-          if (!hit && raised(x0 + (x1 - x0) * fx, z0 + (z1 - z0) * fz)) hit = true;
-        }
-      }
-      split[j * cw + i] = hit ? 1 : 0;
+      split[j * cw + i] = cellRaised(x0, x1, z0, z1) ? 1 : 0;
     }
   }
   return split;

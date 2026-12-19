@@ -14,6 +14,7 @@ import {
   type Ridge,
   type Vec2,
 } from '../city/layout';
+import { beltClear } from './beltClear';
 import { noise2 } from './ridgeShape';
 
 export { EMBANK_SLOPE };
@@ -667,7 +668,8 @@ export function beltHill(x: number, z: number, water?: number): number {
   if (shape <= 0) return 0;
   const wet = smoothstep01(((water ?? groundWaterDistance(x, z)) - 15) / 45); // 강 띠 밖은 FAR_FROM_WATER(60)로 온다
   const rise = smoothstep01((out - BELT_HILL.start) / BELT_HILL.ramp);
-  return BELT_HILL.height * shape * wet * rise;
+  if (rise <= 0) return 0;
+  return BELT_HILL.height * shape * wet * rise * beltClear(x, z);
 }
 
 function smoothstep01(t: number): number {
