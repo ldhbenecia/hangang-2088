@@ -117,19 +117,23 @@ export function buildScreens(
       // 낱말 칸 셋 중 k번째
       vec4 wordRect(float k) { return vec4(vWords.x + vWords.z * k / 3.0, vWords.y, vWords.z / 3.0, vWords.w); }
 
-      // 큰 낱말: 한 장면 동안 낱말 셋이 차례로 밀려 들어오고 나간다. 밝은 글자 + 색 번짐
-      vec3 bigWord(vec3 col, vec2 p, vec2 c, float w, vec3 hue, float lt, float per) {
-        float slot = per / 3.0;
-        float k = min(floor(lt / slot), 2.0);
-        float lk = lt - k * slot;
-        float off = ((1.0 - ease(lk / 0.6)) - ease((lk - slot + 0.5) / 0.5)) * (w + 1.0) * uMotion;
-        vec4 r = wordRect(k);
-        vec2 q = p - vec2(off, 0.0);
-        float halo = textAt(r, WORD_ASPECT, q, c, w, 3.5);
-        float m = textAt(r, WORD_ASPECT, q, c, w, 0.0);
-        col = col * (1.0 - 0.8 * halo) + hue * halo * 0.5;
-        return mix(col, mix(hue, vec3(1.0), 0.7) * 0.75, smoothstep(0.25, 0.6, m)); // 블룸에 번지지 않게 1 아래로
-
+      // 머리글 세 줄: 장면이 바뀔 때 낱말 셋이 차례로 밀려 들어와 장면 내내 남는다(지금 낱말이 가장 밝다)
+      vec3 headline(vec3 col, vec2 p, vec2 c, float w, vec3 hue, float lt, float per) {
+        float lh = w / WORD_ASPECT * 1.12;
+        float now = min(floor(lt / (per / 3.0)), 2.0);
+        for (int i = 0; i < 3; i++) {
+          float k = float(i);
+          float off = (1.0 - ease((lt - k * 0.3) / 0.5)) * (w + 1.0) * uMotion;
+          vec4 r = wordRect(k);
+          vec2 q = p - vec2(off, 0.0);
+          vec2 lc = c + vec2(0.0, (1.0 - k) * lh);
+          float halo = textAt(r, WORD_ASPECT, q, lc, w, 3.5);
+          float m = textAt(r, WORD_ASPECT, q, lc, w, 0.0);
+          float lead = k == now ? 1.0 : 0.62;
+          col = col * (1.0 - 0.8 * halo) + hue * halo * 0.5 * lead;
+          col = mix(col, mix(hue, vec3(1.0), 0.7) * 0.75 * lead, smoothstep(0.25, 0.6, m)); // 블룸에 번지지 않게 1 아래로
+        }
+        return col;
       }
 
       // 아래 흐르는 띠: 진한 색 바탕에 헤드라인과 둘째 문구가 번갈아 흐른다
@@ -215,12 +219,22 @@ export function buildScreens(
           vec3 fc = fi < 0.5 ? hue : (fi < 1.5 ? hue2 : vec3(1.0, 0.85, 0.5));
           col += fc * ring * (1.0 - ph) * 3.0 * step(r, r0 + 0.05);
         }
+        // 아래는 객석의 응원봉 물결: 사람 없이 흔들리는 빛 점만
+        vec2 g = vec2(p.x * 26.0, (p.y + 0.3) * 26.0);
+        vec2 gi = floor(g);
+        if (gi.y >= 0.0 && gi.y < 3.0 && abs(p.x) < A * 0.5) {
+          float h = nHash2(gi + floor(seed * 40.0));
+          float sway = sin(t * 3.0 + gi.x * 0.45 + h * 2.0) * 0.25 * uMotion;
+          vec2 d = fract(g) - vec2(0.5 + sway, 0.5);
+          vec3 lc = h < 0.5 ? hue : (h < 0.85 ? hue2 : vec3(1.0));
+          col += lc * fill(length(d) - 0.13, 0.06) * (0.9 + 0.6 * sin(t * 4.0 + gi.x * 0.8)) * step(0.15, h);
+        }
         return col;
       }
 
       vec3 gInfo(vec3 col, vec2 p, float A, vec3 hue, vec3 hue2, float seed, float t) {
-        float w = min(A * 0.8, 0.16 * vMeta.y);
-        col = mix(col, vec3(0.8), smoothstep(0.3, 0.6, textAt(vInfo, vMeta.y, p, vec2(0.0, 0.1), w, 0.0)));
+        float w = min(A * 0.8, 0.12 * vMeta.y);
+        col = mix(col, vec3(0.8), smoothstep(0.3, 0.6, textAt(vInfo, vMeta.y, p, vec2(0.0, 0.05), w, 0.0)));
         float n = 10.0;
         float x = (p.x / (A * 0.8) + 0.5) * n;
         float bi = floor(x);
@@ -232,7 +246,7 @@ export function buildScreens(
         return col;
       }
 
-      // 칸 하나: which 0 제품(없으면 추상), 1 추상, 2 축제, 3 정보. 넓은 칸은 낱말 왼쪽, 그래픽 오른쪽
+      // 칸 하나: which 0 제품(없으면 추상), 1 추상, 2 축제와 응원봉, 3 정보. 넓은 칸은 낱말 왼쪽, 그래픽 오른쪽
       vec3 compose(float which, vec2 tuv, vec2 tSize, vec3 hue, vec3 hue2, float seed, float lt, float per, float t) {
         float A = tSize.x / tSize.y;
         vec2 p = vec2((tuv.x - 0.5) * A, tuv.y - 0.5);
@@ -247,11 +261,9 @@ export function buildScreens(
         else if (which < 1.5) col = gAbstract(col, p, hue, hue2, seed, t);
         else if (which < 2.5) col = gFestival(col, wide ? gp : p, wide ? A * 0.4 : A, hue, hue2, seed, t);
         else col = gInfo(col, wide ? gp : p, wide ? A * 0.4 : A, hue, hue2, seed, t);
-        if (which < 2.5 || wide) {
-          vec2 wc = wide ? vec2(-A * 0.2, 0.06) : vec2(0.0, 0.3);
-          float ww = wide ? min(A * 0.5, 0.6 * WORD_ASPECT) : min(A * 0.9, 0.3 * WORD_ASPECT);
-          col = bigWord(col, p, wc, ww, hue, lt, per);
-        }
+        vec2 wc = wide ? vec2(-A * 0.2, 0.08) : vec2(0.0, 0.3);
+        float ww = wide ? min(A * 0.45, 0.24 * WORD_ASPECT) : min(A * 0.85, 0.11 * WORD_ASPECT);
+        col = headline(col, p, wc, ww, hue, lt, per); // 어느 장면이든 머리글, 그래픽, 띠 셋이 늘 보인다
         return ticker(col, p, A, -0.5, band, hue2, t);
       }
 
@@ -286,7 +298,7 @@ export function buildScreens(
             vec2 fp = vec2((cuv.x - 0.5) * vSize.x, y - footH * 0.5) / footH; // 높이 1
             float fa = vSize.x / footH;
             col = mix(hue * 0.05, hue2 * 0.2, smoothstep(-0.5, 0.5, fp.y));
-            col = bigWord(col, fp, vec2(0.0, 0.08), min(fa * 0.9, 0.55 * WORD_ASPECT), hue, lt, period);
+            col = headline(col, fp, vec2(0.0, 0.08), min(fa * 0.85, 0.22 * WORD_ASPECT), hue, lt, period);
             col = ticker(col, fp, fa, -0.5, 0.2, hue2, t);
           } else if (y > vSize.y - headH) {
             float hy = (y - (vSize.y - headH)) / headH;
