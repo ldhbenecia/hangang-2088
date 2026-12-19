@@ -10,6 +10,8 @@ import {
   pylonLines,
   sampleBelt,
   treeSpots,
+  treeKindOf,
+  TREE_FORMS,
 } from '../src/terrain/greenbelt';
 import { createGreenbeltMesh } from '../src/terrain/greenbeltMesh';
 import {
@@ -85,6 +87,25 @@ describe('greenbelt objects', () => {
       expect(Math.hypot(t.x, t.z)).toBeLessThan(groundRadius());
       expect(sampleBelt(field, t.x, t.z, 0)).toBeGreaterThanOrEqual(0.35);
     }
+  });
+
+  it('mixes conifers, broadleaf masses and shrubs, with more shrubs at the forest edge', () => {
+    const trees = treeSpots(field, groundRadius());
+    const kinds = trees.map((t) => treeKindOf(t.r, t.h));
+    const share = (k: string): number => kinds.filter((q) => q === k).length / kinds.length;
+    for (const k of ['conifer', 'broadleaf', 'shrub']) expect(share(k)).toBeGreaterThan(0.1);
+    for (const t of trees) {
+      const [r0, r1, h0, h1] = TREE_FORMS[treeKindOf(t.r, t.h)];
+      expect(t.r).toBeGreaterThanOrEqual(r0);
+      expect(t.r).toBeLessThanOrEqual(r1);
+      expect(t.h).toBeGreaterThanOrEqual(h0);
+      expect(t.h).toBeLessThanOrEqual(h1);
+    }
+    const edge = trees.filter((t) => sampleBelt(field, t.x, t.z, 2) < 0.72);
+    const inner = trees.filter((t) => sampleBelt(field, t.x, t.z, 2) > 0.9);
+    const shrubs = (a: typeof trees): number =>
+      a.filter((t) => treeKindOf(t.r, t.h) === 'shrub').length / Math.max(1, a.length);
+    expect(shrubs(edge)).toBeGreaterThan(shrubs(inner) + 0.15);
   });
 
   it('pylon lines run outside the map and are deterministic', () => {
