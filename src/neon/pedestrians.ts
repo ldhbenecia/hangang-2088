@@ -5,6 +5,7 @@ import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES, buildRobots, type Robots } from './robotMesh';
+import { YARD_LOW, YARD_MAX, yardGeometry } from './robotsDistrict';
 import { TRACK_GLSL } from './sidewalks';
 import {
   STAND,
@@ -166,6 +167,7 @@ export function buildPedestrians(
   let index: WalkerIndex | null = null;
   let plans: (CrossPlan | null)[] = [];
   let robots: Robots | null = null;
+  let yard: Robots | null = null;
   let disposed = false;
   const group = new THREE.Group();
   group.name = 'neon-street-life';
@@ -263,6 +265,14 @@ export function buildPedestrians(
     );
     robots = buildRobots(shared, life.robots, windowAt);
     group.add(robots.mesh);
+    yard = buildRobots(shared, life.yard, windowAt, {
+      name: 'neon-yard-robots',
+      geometry: yardGeometry,
+      max: YARD_MAX,
+      low: YARD_LOW,
+      radius: 180,
+    });
+    group.add(yard.mesh);
     cellX = Number.NaN;
   });
 
@@ -274,6 +284,7 @@ export function buildPedestrians(
     },
     update(camera, env) {
       robots?.update(camera, env);
+      yard?.update(camera, env);
       mesh.visible = camera.y < MAX_CAM_Y;
       if (!mesh.visible) return;
       uRain.value = env.rain;
@@ -293,6 +304,7 @@ export function buildPedestrians(
       base.dispose();
       mat.dispose();
       robots?.dispose();
+      yard?.dispose();
     },
   };
 }

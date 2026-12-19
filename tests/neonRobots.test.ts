@@ -43,15 +43,18 @@ describe('인도 로봇', () => {
     const kinds = new Set(robots.map((r) => r.kind));
     expect(kinds.size).toBe(ROBOT_KINDS);
     expect(robots.some((r) => r.mode === RobotMode.cross)).toBe(true);
-    expect(robots.length).toBeGreaterThan(1500);
+    expect(robots.length).toBeGreaterThan(6000);
   });
 
-  it('번화가 트랙에는 이족 로봇이 사람 사이에 5~10% 섞이고 궁궐에는 안내 로봇만 있다', () => {
+  it('번화가 트랙의 셋에 하나 이상이 로봇이고 이족은 10~18%, 궁궐에는 안내 로봇만 있다', () => {
     const hot = new Set(['nightlife', 'megacore', 'corridor']);
     const busy = agents.filter((a) => hot.has(districtAt(a.a[0], a.a[2])));
     const biped = busy.filter((a) => a.tag === `robot${RobotKind.biped}`).length;
-    expect(biped / busy.length).toBeGreaterThan(0.05);
-    expect(biped / busy.length).toBeLessThan(0.1);
+    const bots = busy.filter((a) => a.tag !== 'ped').length;
+    expect(bots / busy.length).toBeGreaterThan(0.3);
+    expect(bots / busy.length).toBeLessThan(0.55);
+    expect(biped / busy.length).toBeGreaterThan(0.1);
+    expect(biped / busy.length).toBeLessThan(0.18);
     const palace = robots.filter((r) => districtAt(r.a[0], r.a[2]) === 'palace');
     for (const r of palace)
       expect([RobotKind.guide, RobotKind.dock, RobotKind.delivery]).toContain(r.kind);
@@ -82,7 +85,9 @@ describe('인도 로봇', () => {
           if (Math.abs(q.x - p.x) < 4 && Math.hypot(q.x - p.x, q.z - p.z) < half * 0.7)
             bad.push(`${q.kind} ${at}`);
         }
-        if (Math.abs(p.y - terrainHeight(p.x, p.z) - 0.15) > 0.25) bad.push(`height ${at}`);
+        const park = Math.abs(p.y - LAYOUT.river.parkY) < 0.01; // 둔치 산책로 배달 로봇
+        if (!park && Math.abs(p.y - terrainHeight(p.x, p.z) - 0.15) > 0.25)
+          bad.push(`height ${at}`);
       }
     }
     for (const w of walkers.filter((q) => q.kind === STAND)) {

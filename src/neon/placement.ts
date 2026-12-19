@@ -24,6 +24,11 @@ import {
   ALLEY_BLADE_MAX,
   placeAlleyBlades,
   placeBands,
+  placeDirectory,
+  placeMenuBoard,
+  placeSheets,
+  placeRowBands,
+  placeStackedBlades,
   placeBlades,
   placePaint,
   placeTubes,
@@ -143,13 +148,30 @@ export function placeSigns(
     const tower = TOWERS.has(a);
     if (d.street && (a === 'sangga' || (a === 'officeSlab' && d.shops))) {
       const sc = d.shopScale;
+      const used = new Set<number>();
       shopFaces(c, b).forEach((fi, k) => {
+        if (d.rows && b.h < 40) {
+          const p = d.rows * (k === 0 ? 1 : 0.5);
+          placeRowBands(c, b, rng, zone, fi, used, p, d.banners ? 3 : 2); // 2층 높이는 전구 줄 자리
+          if (k === 0) placeDirectory(c, b, rng, zone, fi);
+          if (d.alleyBlades && c.bladeCursor < ALLEY_BLADE_MAX)
+            placeAlleyBlades(c, b, rng, zone, fi);
+          else placeStackedBlades(c, b, rng, zone, fi, used, p);
+          return;
+        }
         placeBands(c, b, rng, zone, fi, (k === 0 ? 1.6 : 0.7) * sc);
         const bp = (a === 'sangga' ? 0.5 : 0.3) * (k === 0 ? 1.3 : 0.6) * sc;
         // 골목 블레이드가 양끝 블레이드를 대신하고, 상한을 넘으면 양끝 블레이드로 돌아감
         if (d.alleyBlades && c.bladeCursor < ALLEY_BLADE_MAX) placeAlleyBlades(c, b, rng, zone, fi);
         else placeBlades(c, b, rng, zone, d.bladeScale === undefined ? bp : bp * d.bladeScale, fi);
       });
+      if (d.sheets && b.h < 40) {
+        const srng = createRng((seed ^ Math.imul((b.seed | 0) + 29, 0x27d4eb2d)) >>> 0); // 따로 된 흐름이라 다른 간판 배치가 그대로다
+        shopFaces(c, b).forEach((fi, k) => {
+          placeSheets(c, b, srng, zone, fi, (d.sheets ?? 0) * (k === 0 ? 1 : 0.5));
+          if (k === 0) placeMenuBoard(c, b, srng, zone, fi, opts.sidewalkH ?? 0.15, d.sheets ?? 0);
+        });
+      }
     } else if (d.street && a === 'officeSlab' && b.h < 40) {
       const fi = shopFaces(c, b)[0];
       if (fi !== undefined) placeBlades(c, b, rng, zone, 0.15, fi);

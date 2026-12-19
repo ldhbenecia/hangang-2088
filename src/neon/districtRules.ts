@@ -26,6 +26,8 @@ export interface DistrictSigns {
   alleyBlades?: boolean; // 홍대 골목 블레이드
   paint?: boolean; // 성수 창고 벽 페인트 글씨
   campus?: boolean; // 마곡 연구소 크라운
+  sheets?: number; // 상가 2~4층 유리창 시트 글자와 가게 앞 입간판(값은 층마다 붙을 확률 배수)
+  rows?: number; // 상권: 층 띠마다 간판이 줄짓고 모서리 돌출 간판이 층층이, 층별 안내판(값은 층마다 붙을 확률 배수)
 }
 
 const MIDTOWN: DistrictSigns = {
@@ -117,14 +119,17 @@ const KIND_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
 const QUIET_SANGGA: Partial<DistrictSigns> = { shopScale: 0.65, bladeScale: 0.5 };
 const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['guro', { tubes: false, vtext: false, holos: false, shopScale: 0.15 }], // 서버 블록의 빛은 buildings의 상태등 띠
+  ['hongdae', { rows: 1, sheets: 1 }],
+  ['jongno', { rows: 0.3, sheets: 0.3 }], // 종로 대로변 상가, 한옥과 업무 빌딩은 그대로
+  ['gangnam', { rows: 1, shops: true, sheets: 1 }], // 강남역 뒷길
   ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
-  ['dongjak', { shopScale: 1.1, vtextFromH: 12 }], // 노량진 고시촌: 학원·고시원 간판이 촘촘하다
+  ['dongjak', { shopScale: 1.1, vtextFromH: 12, sheets: 1 }], // 노량진 고시촌: 학원·고시원 간판이 촘촘하다
   ['yeongdeungpo', { shopScale: 0.35, vtext: false }], // 문 닫은 철공소 거리
   [
     'gwanak',
     { street: true, shops: true, shopScale: 0.8, vtext: true, vtextMinH: 6, vtextFromH: 12 },
   ], // 캡슐 더미 사이 좁은 골목의 촘촘한 간판
-  ['seodaemun', QUIET_SANGGA],
+  ['seodaemun', { ...QUIET_SANGGA, sheets: 1 }], // 신촌 학원가
   ['seongbuk', QUIET_SANGGA],
   ['dongdaemun-gu', QUIET_SANGGA],
 ]);
