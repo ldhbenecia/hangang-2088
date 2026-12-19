@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import { MATERIAL, NEON } from '../core/palette';
 import { mixHex } from '../core/color';
 import { createRng } from '../core/random';
-import { buildingFaces, type BuildingFace, type BuildingSpec, type Layout } from '../city/layout';
+import {
+  buildingContaining,
+  buildingFaces,
+  buildingsInAabb,
+  surfaceHeight,
+  terrainHeight,
+  type BuildingFace,
+  type BuildingSpec,
+  type Layout,
+} from '../city/layout';
+import { planStreetProps } from '../buildings/streetProps';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES } from './robotMesh';
 
@@ -13,6 +23,7 @@ export const Move = {
   slide: 2, // aAxis.zw 방향으로 왕복
   print: 3, // slide + aAxis.xy 방향 빠른 왕복(프린트 헤드)
   swing: 4, // aPivot 둘레로 좌우 회전(로봇 팔)
+  fly: 5, // 이륙, 순항, 착륙 왕복(aAxis = 상승·하강 비율, 수평 이동, aExtra = 높이차, 순항 높이)
 } as const;
 type Move = (typeof Move)[keyof typeof Move];
 
@@ -52,6 +63,8 @@ interface Piece {
   color: number;
   glow?: number; // 색
   glowGain?: number;
+  axis?: readonly [number, number, number, number]; // 없으면 frame의 ax, az
+  flip?: boolean; // fly: 끝에서 돌아서서 앞을 보고 돌아온다
 }
 
 export class SiteGeometry {
@@ -91,8 +104,9 @@ export class SiteGeometry {
       this.col.push(cr, cg, cb);
       this.glow.push(g[0] as number, g[1] as number, g[2] as number);
       this.move.push(p.move, p.range, p.speed, p.phase);
-      this.extra.push(p.range2 ?? 0, p.freq2 ?? 0, p.blink ? 1 : 0, 0);
-      this.axis.push(f.ax[0], f.ax[1], f.az[0], f.az[1]);
+      this.extra.push(p.range2 ?? 0, p.freq2 ?? 0, p.blink ? 1 : 0, p.flip ? 1 : 0);
+      if (p.axis) this.axis.push(...p.axis);
+      else this.axis.push(f.ax[0], f.ax[1], f.az[0], f.az[1]);
       this.pivot.push(piv[0], piv[1], piv[2]);
     }
   }
@@ -301,11 +315,237 @@ function site(G: SiteGeometry, spec: BuildingSpec, phase: number): void {
   }
 }
 
-export function siteGeometry(L: Pick<Layout, 'buildings'>): SiteGeometry {
+export interface Flight {
+  home: readonly [number, number, number]; // 이착륙장 위(헬리패드 상판)
+  to: readonly [number, number, number];
+  cruise: number; // m, home 위 순항 높이
+  taxi: boolean;
+  phase: number;
+}
+
+const DWELL = 0.06; // 셰이더 fly의 양 끝 머무는 비율과 같다
+const DELIVERY_MS = [10, 3] as const; // 수평, 수직 m/s
+const TAXI_MS = [32, 6] as const;
+const TAXI_MAX = 450; // m, 이보다 높이 올라야 하는 노선은 두지 않는다
+
+// home에서 출발한 지 u(0..1)만큼 간 비행체 원점. 셰이더 fly와 같은 계산
+export function flightAt(f: Flight, u: number): [number, number, number] {
+  const ss = (a: number, b: number, x: number): number => {
+    const t = Math.min(Math.max((x - a) / Math.max(b - a, 1e-6), 0), 1);
+    return t * t * (3 - 2 * t);
+  };
+  const [a, b] = flightFracs(f);
+  const drop = f.to[1] - f.home[1];
+  const h = ss(a, 1 - b, u);
+  return [
+    f.home[0] + (f.to[0] - f.home[0]) * h,
+    f.home[1] + f.cruise * ss(0, a, u) + (drop - f.cruise) * ss(1 - b, 1, u),
+    f.home[2] + (f.to[2] - f.home[2]) * h,
+  ];
+}
+
+function flightFracs(f: Flight): [number, number, number] {
+  const [hv, vv] = f.taxi ? TAXI_MS : DELIVERY_MS;
+  const up = f.cruise / vv;
+  const down = (f.cruise - (f.to[1] - f.home[1])) / vv;
+  const T = up + Math.hypot(f.to[0] - f.home[0], f.to[2] - f.home[2]) / hv + down;
+  return [up / T, down / T, T];
+}
+
+// 선분을 따라 건물, 지형, 탑 랜드마크 가운데 가장 높은 꼭대기
+function ceiling(L: Layout, a: readonly number[], b: readonly number[], pad: number): number {
+  const [ax = 0, , az = 0] = a;
+  const [bx = 0, , bz = 0] = b;
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 30));
+  let top = -Infinity;
+  for (let i = 0; i <= n; i++) {
+    const x = ax + ((bx - ax) * i) / n;
+    const z = az + ((bz - az) * i) / n;
+    top = Math.max(top, terrainHeight(x, z));
+    for (const id of buildingsInAabb(L, x - pad, z - pad, x + pad, z + pad)) {
+      const s = L.buildings[id] as BuildingSpec;
+      top = Math.max(top, s.baseY + s.h + s.spireH);
+    }
+    for (const m of L.landmarks)
+      if (m.buildingId === null && Math.hypot(m.x - x, m.z - z) < pad + m.w / 2 + 20)
+        top = Math.max(top, terrainHeight(m.x, m.z) + m.h);
+  }
+  return top;
+}
+
+const pad = (s: BuildingSpec): [number, number, number] | null => {
+  const t = s.tiers[s.tiers.length - 1];
+  return t ? [t.x, t.y1 + 0.6, t.z] : null; // towerProps helipad 상판
+};
+
+// 옥상 헬리패드(원통 타워)에서 근처 거리로 오가는 배송 드론
+export function planDeliveries(L: Layout, seed = 0xde11): Flight[] {
+  const rng = createRng(seed);
+  const props = planStreetProps(L).filter((p) => p.kind !== 'subway');
+  const out: Flight[] = [];
+  for (const s of L.buildings) {
+    if (s.archetype !== 'cylinderTower') continue;
+    const home = pad(s);
+    if (!home || home[1] - s.baseY > 60) continue; // 높은 패드는 드론 택시 몫
+    const near = props.filter((p) => {
+      const d = Math.hypot(p.x - home[0], p.z - home[2]);
+      return d > 40 && d < 180;
+    });
+    for (let tries = 0; tries < 6 && near.length > 0; tries++) {
+      const p = rng.pick(near);
+      const c = Math.cos(p.yaw);
+      const sn = Math.sin(p.yaw);
+      const x = p.x - sn * 1.5; // 소품에서 차도 쪽으로 1.5 m
+      const z = p.z - c * 1.5;
+      const to: [number, number, number] = [x, surfaceHeight(x, z) + 12, z];
+      const top = ceiling(L, home, to, 10);
+      const cruise = Math.max(top + 15, home[1] + 15, to[1] + 15) - home[1];
+      let clear = true;
+      for (let y = to[1]; y < home[1] + cruise && clear; y += 2)
+        if (buildingContaining(L, x, y, z) !== null) clear = false;
+      if (!clear) continue;
+      out.push({ home, to, cruise, taxi: false, phase: rng.next() });
+      break;
+    }
+  }
+  return out;
+}
+
+const TAXI_ROUTES: readonly (readonly [number, number, number, number])[] = [
+  [-674, 585, -420, -180], // 여의도 - 용산, 한강 위
+  [-874, 445, 1930, 280], // 여의도 - 강남 - 잠실
+];
+
+// 드론 택시: 노선 양 끝 가까운 고층 헬리패드 사이를 오간다
+export function planTaxis(L: Layout, seed = 0x7a61): Flight[] {
+  const rng = createRng(seed);
+  const pads = L.buildings
+    .filter((s) => s.archetype === 'cylinderTower' && s.h > 60)
+    .map(pad)
+    .filter((p): p is [number, number, number] => p !== null);
+  const nearest = (x: number, z: number): [number, number, number] | null => {
+    let best: [number, number, number] | null = null;
+    let bd = 80;
+    for (const p of pads) {
+      const d = Math.hypot(p[0] - x, p[2] - z);
+      if (d < bd) [best, bd] = [p, d];
+    }
+    return best;
+  };
+  const out: Flight[] = [];
+  for (const [ax, az, bx, bz] of TAXI_ROUTES) {
+    const home = nearest(ax, az);
+    const to = nearest(bx, bz);
+    if (!home || !to || home === to) continue;
+    const top = ceiling(L, home, to, 30) + 35;
+    if (top > TAXI_MAX) continue;
+    const cruise = Math.max(top, home[1] + 20, to[1] + 20) - home[1];
+    out.push({ home, to, cruise, taxi: true, phase: rng.next() });
+  }
+  return out;
+}
+
+const CARGO = mixHex(MATERIAL.laneYellow, MATERIAL.retainingWall, 0.45);
+
+function flight(G: SiteGeometry, f: Flight): void {
+  const dx = f.to[0] - f.home[0];
+  const dz = f.to[2] - f.home[2];
+  const len = Math.max(Math.hypot(dx, dz), 1e-6);
+  const F: readonly [number, number] = [dx / len, dz / len];
+  const frame: Frame = { o: f.home, ax: [F[1], -F[0]], az: F };
+  const [a, b, T] = flightFracs(f);
+  const fly = {
+    move: Move.fly,
+    range: 0,
+    speed: (1 - 2 * DWELL) / (2 * T),
+    phase: f.phase,
+    range2: f.to[1] - f.home[1],
+    freq2: f.cruise,
+    pivot: f.home,
+    axis: [a, b, dx, dz] as const,
+    flip: f.taxi,
+  } as const;
+  if (!f.taxi) {
+    G.emit(
+      piece((B) => {
+        B.box(-0.75, 0.75, 0.3, 0.36, -0.05, 0.05, 0);
+        B.box(-0.05, 0.05, 0.3, 0.36, -0.75, 0.75, 0);
+        for (const x of [-0.75, 0.75])
+          for (const z of [-0.75, 0.75]) B.box(x - 0.3, x + 0.3, 0.38, 0.42, z - 0.3, z + 0.3, 0);
+      }),
+      frame,
+      { ...fly, color: DARK },
+    );
+    G.emit(
+      piece((B) => B.box(-0.28, 0.28, 0.16, 0.42, -0.28, 0.28, 0)),
+      frame,
+      { ...fly, color: SHELL },
+    );
+    G.emit(
+      piece((B) => B.box(-0.2, 0.2, 0, 0.16, -0.2, 0.2, 0)),
+      frame,
+      { ...fly, color: CARGO },
+    );
+    G.emit(
+      piece((B) => B.box(-0.29, 0.29, 0.24, 0.3, -0.29, 0.29, 0, SIDES)),
+      frame,
+      { ...fly, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 1.2, blink: true },
+    );
+    return;
+  }
+  G.emit(
+    piece((B) => {
+      B.box(-1, 1, 0.6, 2, -2, 1.6, 0);
+      B.box(-0.3, 0.3, 1.2, 1.6, -3.6, -2, 0);
+      B.box(-0.1, 0.1, 1.6, 2.4, -3.6, -3.1, 0);
+    }),
+    frame,
+    { ...fly, color: SHELL },
+  );
+  G.emit(
+    piece((B) => {
+      for (const z of [0.75, -1.45]) {
+        B.box(-3, 3, 1.95, 2.1, z - 0.12, z + 0.12, 0);
+        for (const x of [-3, 3]) B.box(x - 1, x + 1, 2.1, 2.18, z - 1, z + 1, 0);
+      }
+      for (const x of [-0.95, 0.95]) {
+        B.box(x - 0.08, x + 0.08, 0, 0.12, -1.8, 1.8, 0);
+        for (const z of [-1.2, 1]) B.box(x - 0.05, x + 0.05, 0.12, 0.6, z - 0.05, z + 0.05, 0);
+      }
+    }),
+    frame,
+    { ...fly, color: DARK },
+  );
+  G.emit(
+    piece((B) => B.box(-0.85, 0.85, 1.05, 1.85, 1.6, 2.15, 0)),
+    frame,
+    { ...fly, color: DARK, glow: NEON.neonCyan.hex, glowGain: 0.35 },
+  );
+  G.emit(
+    piece((B) => {
+      B.box(-1.01, 1.01, 1.25, 1.35, -2, 1.6, 0, SIDES);
+      B.box(-0.9, 0.9, 0.58, 0.6, -1.6, 1.2, 0, ['ny']);
+    }),
+    frame,
+    { ...fly, color: SHELL, glow: NEON.neonTeal.hex, glowGain: 0.9 },
+  );
+  for (const [x, hex] of [
+    [-4, MATERIAL.taillight],
+    [4, NEON.neonTeal.hex],
+  ] as const)
+    G.emit(
+      piece((B) => B.box(x - 0.12, x + 0.12, 2, 2.25, 0.63, 0.87, 0)),
+      frame,
+      { ...fly, color: DARK, glow: hex, glowGain: 2, blink: x > 0 },
+    );
+}
+
+export function siteGeometry(L: Layout): SiteGeometry {
   const G = new SiteGeometry();
   for (const c of planClimbers(L)) climber(G, c);
   const rng = createRng(0x5173);
   for (const b of L.buildings) if (b.archetype === 'skeleton') site(G, b, rng.next());
+  for (const f of [...planDeliveries(L), ...planTaxis(L)]) flight(G, f);
   return G;
 }
 
@@ -334,6 +574,21 @@ if (aMove.x > 0.5 && aMove.x < 1.5) {
 } else if (aMove.x > 1.5 && aMove.x < 3.5) {
   sP.xz += aAxis.zw * sWave * aMove.y;
   if (aMove.x > 2.5) sP.xz += aAxis.xy * sin(sT * 6.2832 * aExtra.y) * aExtra.x;
+} else if (aMove.x > 4.5) {
+  float f = fract(sT);
+  float u = clamp(((1.0 - abs(2.0 * f - 1.0)) - 0.06) / 0.88, 0.0, 1.0); // 양 끝에서 머문다
+  if (aExtra.w > 0.5) {
+    float a = 3.14159 * (smoothstep(0.47, 0.53, f) + smoothstep(0.97, 1.0, f));
+    float c = cos(a);
+    float s = sin(a);
+    vec2 v = sP.xz - aPivot.xz;
+    sP.xz = aPivot.xz + vec2(c * v.x + s * v.y, -s * v.x + c * v.y);
+    sN.xz = vec2(c * sN.x + s * sN.z, -s * sN.x + c * sN.z);
+  }
+  float up = smoothstep(0.0, aAxis.x, u);
+  float down = smoothstep(1.0 - aAxis.y, 1.0, u);
+  sP.y += aExtra.y * up + (aExtra.x - aExtra.y) * down;
+  sP.xz += aAxis.zw * smoothstep(aAxis.x, 1.0 - aAxis.y, u);
 } else if (aMove.x > 3.5) {
   float a = sWave * aMove.y;
   float c = cos(a);
@@ -357,7 +612,7 @@ export interface SiteRobots {
 }
 
 // 외벽 정비 로봇과 공사장 로봇을 도시 전체 한 메시로 그린다(드로콜 하나)
-export function buildSiteRobots(shared: NeonUniforms, L: Pick<Layout, 'buildings'>): SiteRobots {
+export function buildSiteRobots(shared: NeonUniforms, L: Layout): SiteRobots {
   const geo = siteGeometry(L).geometry();
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.3 });
   mat.onBeforeCompile = (shader) => {
