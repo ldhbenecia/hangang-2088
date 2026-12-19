@@ -23,6 +23,7 @@ import {
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS, modelSize } from '../src/neon/vehicleModels';
+import { roadLanes } from '../src/buildings/roads';
 import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
@@ -239,6 +240,32 @@ describe('신호 교차로', () => {
     }
     expect(moves).toBeGreaterThan(100_000);
     expect(bad, where.join(' ')).toEqual({ back: 0, jump: 0, vanish: 0 });
+  });
+
+  it('지상 차는 칠한 차로 가운데에만 서고 가장 넓은 차도 옆 차와 0.6 m, 연석과 0.25 m 넘게 떨어진다', () => {
+    const widest = Math.max(...CAR_MODELS.map((m) => modelSize(m).wid));
+    let n = 0;
+    for (const v of plan.vehicles) {
+      const p = paths[v.path] as Path;
+      if (p.kind !== 'ground') continue;
+      const lanes = roadLanes(p.width ?? 0, !!p.arterial);
+      expect(
+        lanes.some((c) => Math.abs(c - v.lane) < 1e-9),
+        p.id,
+      ).toBe(true);
+      n++;
+    }
+    expect(n).toBeGreaterThan(1000);
+    for (const r of LAYOUT.roads) {
+      const lanes = roadLanes(r.width, r.kind === 'arterial');
+      for (let k = 1; k < lanes.length; k++)
+        expect((lanes[k] as number) - (lanes[k - 1] as number) - widest).toBeGreaterThanOrEqual(
+          0.6,
+        );
+      if (lanes.length > 1)
+        expect(r.width / 2 - (lanes.at(-1) as number) - widest / 2).toBeGreaterThanOrEqual(0.25);
+      else expect(lanes[0]).toBeGreaterThanOrEqual(1.6); // 좁은 길은 맞은편 차와 3.2 m
+    }
   });
 
   it('같은 길의 차는 앞뒤 1.5 m, 옆 0.6 m 넘게 떨어져 있다', () => {

@@ -11,7 +11,7 @@ import { bridgeLanes } from '../infra/bridges';
 import { BANK_PACK } from './glsl';
 import { smoothstep } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
-import { stripStations } from '../buildings/roads';
+import { roadLanes, stripStations } from '../buildings/roads';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
 
@@ -44,10 +44,8 @@ export interface Vehicle {
 }
 
 export const LANE_W = 3.3;
-export const CAR_HALF_W = 1.25; // m, 가장 넓은 차(버스) 반폭
 export const CURB_GAP = 0.25; // m, 차 옆과 연석 사이
 const CAR_HALF_LEN = 2.7; // m, 버스를 뺀 차의 반길이
-const TWO_LANE_HALF = LANE_W * 1.5 + CAR_HALF_W + CURB_GAP; // 한 방향 두 차로가 들어가는 반폭
 export const WIDE_ROAD_M = 30; // 테헤란로, 세종대로, 강남대로 같은 대로
 export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
 const WIDE_DENSITY = 10; // 대/km/차로
@@ -213,7 +211,7 @@ export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
       arterial: r.kind === 'arterial',
       width: r.width,
       ...(r.width >= WIDE_ROAD_M
-        ? { lanes: Math.min(5, Math.max(2, Math.floor((r.width / 2 - 2) / LANE_W))) }
+        ? { lanes: roadLanes(r.width, r.kind === 'arterial').length }
         : {}),
     });
   }
@@ -357,13 +355,7 @@ export function laneSlots(
     ([1, -1] as const).flatMap((dir) => offs.map((lane) => ({ dir, lane })));
   if (p.kind === 'flying') return both([0]);
   if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
-  if (p.kind === 'ground' && p.lanes)
-    return both(Array.from({ length: p.lanes }, (_, i) => LANE_W * (i + 0.5)));
-  if (p.kind === 'ground') {
-    const hw = (p.width ?? 2 * TWO_LANE_HALF) / 2;
-    if (p.length > 300 && hw >= TWO_LANE_HALF) return both([LANE_W * 0.5, LANE_W * 1.5]);
-    return both([Math.max(LANE_W * 0.5, hw / 2)]); // 한 차로는 반폭 가운데: 연석과 맞은편 차 사이를 고르게
-  }
+  if (p.kind === 'ground') return both(roadLanes(p.width ?? 2 * LANE_W, !!p.arterial)); // 칠한 차선 가운데
   if (p.kind === 'bridge') return both([...(p.laneOffs ?? [LANE_W * 0.5, LANE_W * 1.5])]);
   const h = hw.get(p.id);
   if (!h) return both([LANE_W * 0.5]);

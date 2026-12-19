@@ -91,7 +91,7 @@ vec2 facadeDetail(vec2 f, float type, float pick, float glass, float seed) {
   if (type > 8.5) { metalW = 0.0; concW = 0.0; tileW = 0.0; plasterW = 0.8; }
   vec3 tile = texture(uDetail, vec3(f / 1.6 + off, 1.0)).rgb * 2.0 - 1.0;
   float wall = a.r * concW + a.g * metalW + tile.r * tileW + b.b * plasterW;
-  float stain = (big.g * 0.6 + a.b * 0.25) * (1.0 - 0.6 * glass);
+  float stain = (big.g * 0.22 + a.b * 0.12) * (1.0 - 0.6 * glass); // 큰 얼룩이 진하면 콘크리트가 위장 무늬로 읽힌다
   return vec2(wall * (1.0 - glass) + stain, a.b * glass); // x 알베도 변화, y 유리 얼룩
 }
 
@@ -397,7 +397,9 @@ export const FRAG_MAIN = /* glsl */ `
     float fm = frame * gm * (1.0 - far);
     vec3 glass = mix(${vec3(FACADE_DAY.glassNight)}, ${vec3(FACADE_DAY.glassDay)}, day);
     fAlbedo = mix(fAlbedo, glass, gm);
-    fAlbedo = mix(fAlbedo, vec3(0.03), fm);
+    fAlbedo = mix(fAlbedo, mix(vec3(0.03), vec3(${glslFloat(FACADE_DAY.frame)}), day), fm); // 낮에는 밝은 창틀이 유리와 벽을 가른다
+    float slab = fpulse(c.y, 0.0, 0.24 / chh, fw.y) * (1.0 - gm) * (1.0 - far);
+    fAlbedo *= 1.0 + day * ${glslFloat(FACADE_DAY.slabBand)} * slab; // 층 띠
     fRough = mix(wallRough, 0.05, gm);
     fRough = mix(fRough, 0.5, fm);
     fMetal = mix(mix(0.04, 0.45, metal * day), 0.55 * day, gm);
@@ -409,7 +411,7 @@ export const FRAG_MAIN = /* glsl */ `
     float px = max(fwidth(f.x), fwidth(f.y));
     float dm = uDetailMix * (1.0 - smoothstep(0.25, 0.9, px)); // 한 픽셀이 수십 cm면 밉맵 평균뿐이라 끈다
     vec2 dt = facadeDetail(f, fType, matPick, fGlass, fSeed) * dm;
-    fAlbedo *= max(1.0 + mix(0.55, 0.95, 1.0 - uNight) * dt.x, 0.2); // 밤 휘도는 그대로, 낮에만 진하게
+    fAlbedo *= max(1.0 + 0.55 * dt.x, 0.2);
     fRough = clamp(fRough + 0.12 * dt.x * (1.0 - fGlass) + 0.6 * max(dt.y, 0.0), 0.04, 1.0);
   }
 #endif
