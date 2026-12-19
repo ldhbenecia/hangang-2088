@@ -11,7 +11,13 @@ import { bridgeLanes } from '../infra/bridges';
 import { BANK_PACK } from './glsl';
 import { smoothstep } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
-import { roadLanes, roadMeshOf, type RoadMesh } from '../buildings/roads';
+import {
+  roadLanes,
+  roadMeshOf,
+  tJunction,
+  type RoadMesh,
+  type TJunction,
+} from '../buildings/roads';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
 
@@ -161,6 +167,22 @@ export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
     const lifts: number[] = [];
     const e = Math.max(0, hw - CURB_GAP);
     const k = Math.max(1, Math.ceil((2 * e) / OVERLAP_STEP));
+    const tees: TJunction[] = []; // 끝이 큰길 차도 안에서 멈추는 T자: 연석선 너머는 자기 면을 그리지 않아 큰길 면을 탄다
+    for (const end of [r.a, r.b])
+      for (const q of grid.query({
+        minX: end.x - 1,
+        maxX: end.x + 1,
+        minZ: end.z - 1,
+        maxZ: end.z + 1,
+      })) {
+        const t = tJunction(r, drawn[q] as Road);
+        if (t && !tees.some((u) => u.end === t.end)) tees.push(t);
+      }
+    const cutBy = (s: number, l: number): Road | undefined =>
+      tees.find((t) => {
+        const at = t.sl + ((t.sr - t.sl) * (l + hw)) / (2 * hw); // 연석선은 비스듬해 가장자리마다 자르는 거리가 다르다
+        return t.end === 'b' ? s > at : s < at;
+      })?.r;
     for (let i = 0; i <= n; i++) {
       const s = (len * i) / n;
       const x = r.a.x + ux * s;
@@ -170,8 +192,9 @@ export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
       const hs: number[] = [];
       for (let j = 0; j <= k; j++) {
         const l = -e + (2 * e * j) / k;
+        const cut = cutBy(s, l);
         ls.push(l);
-        hs.push(roadMeshY(r, s, l));
+        hs.push((cut && meshY(cut, x - uz * l, z + ux * l)) ?? roadMeshY(r, s, l));
       }
       const lm = ls.reduce((p, q) => p + q, 0) / ls.length;
       const hm = hs.reduce((p, q) => p + q, 0) / hs.length;

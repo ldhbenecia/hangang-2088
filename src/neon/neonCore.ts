@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { parseQuery } from '../core/query';
 import { reducedMotion } from '../core/reducedMotion';
 import {
   buildingFaces,
@@ -215,7 +216,13 @@ export function init(ctx: Ctx): CityModuleInstance {
     flats.material as THREE.Material,
   );
 
-  const screens = buildScreens(shared, atlas.texture, catalog, P.screens);
+  const screens = buildScreens(
+    shared,
+    atlas.texture,
+    catalog,
+    P.screens,
+    parseQuery(location.search).screen,
+  ); // ?screen= 장면 고정
   const rings = buildRings(shared, atlas.texture, catalog, P.rings);
   const holos = buildHolograms(shared, atlas.texture, catalog, P.holos);
   const halos = buildHalos(shared, haloList(P));
