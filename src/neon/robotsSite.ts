@@ -185,29 +185,34 @@ function climber(G: SiteGeometry, c: Climber): void {
   G.emit(
     piece((B) => {
       for (const sx of [-1, 1])
-        B.box(sx * 0.6 - 0.04, sx * 0.6 + 0.04, 0, range + 1.2, 0.03, 0.03, 0, ['pz']);
+        B.box(sx * 1.0 - 0.05, sx * 1.0 + 0.05, 0, range + 2, 0.03, 0.03, 0, ['pz']);
     }),
     f,
     { move: Move.still, range: 0, speed: 0, phase: 0, color: DARK },
   );
   G.emit(
     piece((B) => {
-      B.box(-0.7, 0.7, 0, 1.1, 0.25, 0.75, 0);
+      B.box(-1.15, 1.15, 0, 1.8, 0.25, 0.95, 0);
       for (const sx of [-1, 1])
-        B.box(sx * 0.55 - 0.06, sx * 0.55 + 0.06, 0.15, 0.95, 0.04, 0.25, 0, SIDES);
+        B.box(sx * 0.95 - 0.08, sx * 0.95 + 0.08, 0.15, 1.65, 0.04, 0.25, 0, SIDES);
     }),
     f,
     { ...climb, color: SHELL },
   );
   G.emit(
-    piece((B) => B.box(-0.6, 0.6, 0.72, 0.84, 0.752, 0.752, 0, ['pz'])),
+    piece((B) => B.box(-1.05, 1.05, 1.2, 1.4, 0.952, 0.952, 0, ['pz'])),
     f,
-    { ...climb, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 0.7 },
+    { ...climb, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 1.6 },
   );
   G.emit(
-    piece((B) => B.box(-0.12, 0.12, 1.1, 1.22, 0.45, 0.7, 0)),
+    piece((B) => B.box(-0.9, 0.9, -0.01, -0.01, 0.35, 0.85, 0, ['ny'])),
     f,
-    { ...climb, color: SHELL, glow: MATERIAL.streetLightCore, glowGain: 1.1, blink: true },
+    { ...climb, color: SHELL, glow: MATERIAL.streetLightCore, glowGain: 1.4 }, // 아래를 비추는 작업등
+  );
+  G.emit(
+    piece((B) => B.box(-0.18, 0.18, 1.8, 2.0, 0.5, 0.8, 0)),
+    f,
+    { ...climb, color: SHELL, glow: MATERIAL.streetLightCore, glowGain: 2, blink: true },
   );
 }
 
@@ -489,7 +494,16 @@ function flight(G: SiteGeometry, f: Flight): void {
     G.emit(
       piece((B) => B.box(-0.29, 0.29, 0.24, 0.3, -0.29, 0.29, 0, SIDES)),
       frame,
-      { ...fly, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 1.2, blink: true },
+      { ...fly, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 2, blink: true },
+    );
+    G.emit(
+      piece((B) => {
+        for (const x of [-0.75, 0.75])
+          for (const z of [-0.75, 0.75])
+            B.box(x - 0.07, x + 0.07, 0.42, 0.5, z - 0.07, z + 0.07, 0);
+      }),
+      frame,
+      { ...fly, color: DARK, glow: MATERIAL.streetLightCore, glowGain: 1.6 }, // 프로펠러 축 항법등
     );
     return;
   }
