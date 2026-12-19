@@ -24,7 +24,7 @@ describe('노점 줄', () => {
     expect(rows.length).toBeGreaterThanOrEqual(13); // 광화문광장 자리에서 종로 골목이 줄었고, 영등포 간판 기둥이 빠져 슬롯 난수가 밀렸다
     for (const r of rows) expect(VENDOR_ZONES.has(zoneAt(r.x, r.z).id)).toBe(true);
     for (const id of ['hongdae', 'jongno', 'dongdaemun'])
-      expect(rows.some((r) => zoneAt(r.x, r.z).id === id)).toBe(true);
+      expect(rows.filter((r) => zoneAt(r.x, r.z).id === id).length, id).toBeGreaterThanOrEqual(3);
   });
 
   it('건물, 앞 소품, 포장마차, 다른 줄과 겹치지 않는다', () => {

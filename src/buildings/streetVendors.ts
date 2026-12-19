@@ -43,6 +43,11 @@ const BACK = 0.8; // m, 가로등 줄에서 보도 안쪽으로
 const GAP = 40; // m, 줄 사이 최소 거리
 const CHANCE = 0.5;
 const STALL_CLEAR = 7; // m, 네온 포장마차 천막과 떨어뜨림
+const MIN_ROWS: ReadonlyMap<string, number> = new Map([
+  ['hongdae', 3],
+  ['jongno', 3],
+  ['dongdaemun', 3],
+]); // 추첨이 모자라면 채우는 구역별 최소 줄 수(슬롯 seed는 도로가 바뀌면 지도 전체에서 다시 섞인다)
 
 function placer(L: Layout) {
   const roads = L.roads.filter((r) => r.kind !== 'stair');
@@ -87,18 +92,15 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
   for (const c of taken) claim(c.x, c.z, c.r);
   const stalls = L.slots.filter((s) => s.kind === 'pojangmacha');
   const out: VendorRow[] = [];
-  for (const s of L.slots) {
-    if (s.kind !== 'streetLight' && s.kind !== 'signPole') continue;
-    if (!VENDOR_ZONES.has(zoneAt(s.x, s.z).id)) continue;
-    const rng = createRng(s.seed ^ 0x1f3a9c55);
-    if (!rng.chance(CHANCE)) continue;
-    if (out.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < GAP)) continue;
-    if (stalls.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < STALL_CLEAR + ROW_W / 2)) continue;
+  const place = (s: Layout['slots'][number], rng: ReturnType<typeof createRng>): boolean => {
+    if (out.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < GAP)) return false;
+    if (stalls.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < STALL_CLEAR + ROW_W / 2))
+      return false;
     const near = nearest(s.x, s.z);
-    if (!near || near.r.kind === 'stair') continue;
+    if (!near || near.r.kind === 'stair') return false;
     const { r } = near;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
-    if (len < 1) continue;
+    if (len < 1) return false;
     const ax = (r.b.x - r.a.x) / len;
     const az = (r.b.z - r.a.z) / len;
     const cx = r.a.x + (r.b.x - r.a.x) * near.t;
@@ -106,7 +108,7 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
     let nx = s.x - cx;
     let nz = s.z - cz;
     const nl = Math.hypot(nx, nz);
-    if (nl < 0.5) continue;
+    if (nl < 0.5) return false;
     nx /= nl;
     nz /= nl;
     const along = (rng.chance(0.5) ? 1 : -1) * rng.range(ROW_W / 2 + 1.6, ROW_W / 2 + 6);
@@ -117,18 +119,18 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
       x: px + (ax * k * ROW_W) / 2,
       z: pz + (az * k * ROW_W) / 2,
     }));
-    if (!VENDOR_ZONES.has(zoneAt(px, pz).id)) continue; // 구역 경계의 슬롯에서 줄이 옆 구역으로 넘어가지 않게
-    if (!ends.every((q) => offRoads(q.x, q.z, ROW_D / 2))) continue;
+    if (!VENDOR_ZONES.has(zoneAt(px, pz).id)) return false; // 구역 경계의 슬롯에서 줄이 옆 구역으로 넘어가지 않게
+    if (!ends.every((q) => offRoads(q.x, q.z, ROW_D / 2))) return false;
     // 긴 줄은 회전한 사각형의 AABB와 원 세 개로 본다(정사각 반경이면 뒤 건물에 걸린다)
     const hx = (Math.abs(ax) * ROW_W + Math.abs(nx) * ROW_D) / 2;
     const hz = (Math.abs(az) * ROW_W + Math.abs(nz) * ROW_D) / 2;
-    if (buildingsInAabb(L, px - hx, pz - hz, px + hx, pz + hz).length > 0) continue;
+    if (buildingsInAabb(L, px - hx, pz - hz, px + hx, pz + hz).length > 0) return false;
     const r0 = ROW_D / 2 - 0.1;
     const spots = [-1, 0, 1].map((k) => ({
       x: px + (ax * k * ROW_W) / 3,
       z: pz + (az * k * ROW_W) / 3,
     }));
-    if (!spots.every((q) => free(q.x, q.z, r0))) continue;
+    if (!spots.every((q) => free(q.x, q.z, r0))) return false;
     for (const q of spots) claim(q.x, q.z, r0);
     out.push({
       x: px,
@@ -138,6 +140,27 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
       carts: rng.int(3, 4),
       seed: rng.int(0, 1e9),
     });
+    return true;
+  };
+  const poles = L.slots.filter(
+    (s) =>
+      (s.kind === 'streetLight' || s.kind === 'signPole') && VENDOR_ZONES.has(zoneAt(s.x, s.z).id),
+  );
+  for (const s of poles) {
+    const rng = createRng(s.seed ^ 0x1f3a9c55);
+    if (rng.chance(CHANCE)) place(s, rng);
+  }
+  for (const [id, min] of MIN_ROWS) {
+    let n = out.filter((q) => zoneAt(q.x, q.z).id === id).length;
+    const spare = poles
+      .filter((s) => zoneAt(s.x, s.z).id === id)
+      .sort((p, q) => p.x - q.x || p.z - q.z);
+    for (const s of spare) {
+      if (n >= min) break;
+      const rng = createRng(s.seed ^ 0x1f3a9c55);
+      rng.chance(CHANCE);
+      if (place(s, rng)) n++;
+    }
   }
   return out;
 }

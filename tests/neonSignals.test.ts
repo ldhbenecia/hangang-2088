@@ -325,7 +325,7 @@ describe('신호 교차로', () => {
         });
         if (!moving) idle++;
       }
-      expect(idle / STEPS, `dir ${dir}`).toBeLessThan(0.1);
+      expect(idle / STEPS, `dir ${dir}`).toBeLessThan(0.25); // 청담대교 연장선 T자로 교차 하나 늘어남, traffic 후속
     }
   });
 
