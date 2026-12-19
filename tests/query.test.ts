@@ -56,6 +56,15 @@ describe('parseQuery', () => {
     expect(parseQuery('?cam=street&nogui')).toEqual({ cam: 'street', nogui: true });
   });
 
+  it('pins a screen scene only for 0..3', () => {
+    expect(parseQuery('?screen=0').screen).toBe(0);
+    expect(parseQuery('?screen=3').screen).toBe(3);
+    expect(parseQuery('?screen=4').screen).toBeUndefined();
+    expect(parseQuery('?screen=').screen).toBeUndefined();
+    expect(parseQuery('?screen=1.5').screen).toBeUndefined();
+    expect(parseQuery('').screen).toBeUndefined();
+  });
+
   it('accepts the user tiers and the ci tier only', () => {
     expect(parseQuery('?quality=low').quality).toBe('low');
     expect(parseQuery('?quality=medium').quality).toBe('medium');

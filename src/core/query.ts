@@ -10,6 +10,7 @@ export interface QueryOptions {
   rain?: number;
   weather?: Weather;
   quality?: Quality;
+  screen?: number; // 전광판 장면 고정(0 제품, 1 추상, 2 축제, 3 정보), 화면 확인용
   nogui: boolean;
 }
 
@@ -39,5 +40,7 @@ export function parseQuery(search: string): QueryOptions {
   if (quality === 'high' || quality === 'medium' || quality === 'low' || quality === 'ci') {
     opts.quality = quality;
   }
+  const screen = params.get('screen')?.trim();
+  if (screen && /^[0-3]$/.test(screen)) opts.screen = Number(screen);
   return opts;
 }
