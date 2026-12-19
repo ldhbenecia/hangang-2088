@@ -643,15 +643,15 @@ const BUS_SEED = ((): ((q: number) => number) => {
   return (q) => q * 100 + start + (q % share); // carModel은 seed % 1000 % 100을 몫에 나눠 읽는다
 })();
 
-// 정류장 슬롯은 길 가운데, a → b 진행 방향 오른쪽 보도에 있다: 그 길 위 거리
-function stopOnRoad(r: Road, stops: readonly BusStopAt[]): number | undefined {
+// 정류장 슬롯은 차도 가장자리 보도에 있다: dir 방향으로 달리는 차의 오른쪽 보도면 그 방향 진행 거리
+function stopOnRoad(r: Road, stops: readonly BusStopAt[], dir: 1 | -1): number | undefined {
   const len = lenOf(r);
   const ux = (r.b.x - r.a.x) / len;
   const uz = (r.b.z - r.a.z) / len;
   for (const p of stops) {
     const s = (p.x - r.a.x) * ux + (p.z - r.a.z) * uz;
-    const l = -(p.x - r.a.x) * uz + (p.z - r.a.z) * ux;
-    if (s > 0 && s < len && l > r.width / 2 && l < r.width / 2 + 4) return s;
+    const l = (-(p.x - r.a.x) * uz + (p.z - r.a.z) * ux) * dir;
+    if (s > 0 && s < len && l > r.width / 2 && l < r.width / 2 + 4) return dir > 0 ? s : len - s;
   }
   return undefined;
 }
@@ -746,7 +746,7 @@ function* planSteps(
     for (const dir of [1, -1] as const) {
       const lanes = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
-      const stopS = dir > 0 ? stopOnRoad(r, stops) : undefined;
+      const stopS = stopOnRoad(r, stops, dir);
       const spot = stopS === undefined ? undefined : stopSpot(stopS, tz, p.length);
       const dwell: Dwell | undefined = spot === undefined ? undefined : { x: spot, t: DWELL_S };
       const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다

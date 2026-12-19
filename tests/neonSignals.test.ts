@@ -443,7 +443,7 @@ describe('신호 교차로', () => {
       const stop = row.built.leader.segs.find((q) => q.v === 0 && Math.abs(q.x - d.x) < 1e-3);
       expect(stop).toBeDefined();
       const p = paths[row.path] as Path;
-      const at = pathPoint(p, d.x / p.length);
+      const at = pathPoint(p, row.dir > 0 ? d.x / p.length : 1 - d.x / p.length);
       const shelter = busStops.map((q) => Math.hypot(q.x - at.x, q.z - at.z));
       expect(Math.min(...shelter)).toBeLessThan((p.width ?? 0) / 2 + 4 + 30); // 슬롯이 교차로 안이면 그 앞뒤에 선다
     }
