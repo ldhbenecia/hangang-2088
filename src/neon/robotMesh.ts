@@ -15,13 +15,13 @@ const MAX_CAM_Y = 160; // m
 
 const Part = { shell: 0, dark: 1, accent: 2, beacon: 3, screen: 4, ring: 5 } as const;
 
-type Face = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
-const SIDES: readonly Face[] = ['px', 'nx', 'pz', 'nz'];
+export type Face = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
+export const SIDES: readonly Face[] = ['px', 'nx', 'pz', 'nz'];
 const NO_BOTTOM: readonly Face[] = ['px', 'nx', 'py', 'pz', 'nz'];
 
-type P3 = readonly [number, number, number];
+export type P3 = readonly [number, number, number];
 
-class Builder {
+export class Builder {
   pos: number[] = [];
   nrm: number[] = [];
   kind: number[] = [];
@@ -65,10 +65,20 @@ class Builder {
     if (has('nz')) this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], p);
   }
 
-  prism(n: number, r0: number, r1: number, y0: number, y1: number, p: number, cap = -1): void {
+  prism(
+    n: number,
+    r0: number,
+    r1: number,
+    y0: number,
+    y1: number,
+    p: number,
+    cap = -1,
+    sx = 1,
+    sz = 1,
+  ): void {
     const at = (i: number, r: number, y: number): P3 => {
       const a = (i / n) * Math.PI * 2 + Math.PI / n;
-      return [Math.sin(a) * r, y, Math.cos(a) * r];
+      return [Math.sin(a) * r * sx, y, Math.cos(a) * r * sz];
     };
     for (let i = 0; i < n; i++) {
       this.quad(at(i, r0, y0), at(i + 1, r0, y0), at(i + 1, r1, y1), at(i, r1, y1), p);

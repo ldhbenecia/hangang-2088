@@ -1,9 +1,9 @@
-import { createRng } from '../core/random';
+import { createRng, type Rng } from '../core/random';
 import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { districtAt, terrainHeight, type Layout, type Road } from '../city/layout';
 import { SIZE, planStreetProps } from '../buildings/streetProps';
-import { Obstacles, freeSpans, loopLength, type Loop, type V3 } from './sidewalks';
+import { LoopSet, Obstacles, freeSpans, loopLength, type Loop, type V3 } from './sidewalks';
 import {
   ROBOT_LEN,
   ROBOT_SHELL,
@@ -22,9 +22,10 @@ import type { CrossingWindow } from './signals';
 
 export const WALK = 0; // 인도 트랙을 돈다(sidewalks.ts)
 export const WAIT = 1; // 횡단보도 끝에서 기다리다 그 자리의 차량 빈틈 창(crossing.ts)에만 건넌다
+export const STAND = 2; // 정류장, 가게 앞에 서 있거나 벤치에 앉아 있다
 
 export interface Walker {
-  kind: typeof WALK | typeof WAIT;
+  kind: typeof WALK | typeof WAIT | typeof STAND;
   a: V3; // WALK: 트랙 시작
   b: V3;
   speed: number; // m/s
@@ -37,6 +38,8 @@ export interface Walker {
   shift: number;
   road: number; // WAIT: 건너는 도로 id, WALK는 -1
   s: number; // m, WAIT: 그 도로 a에서 건너는 자리까지
+  yaw: number; // STAND: 바라보는 방향(rotation.y)
+  sit: number; // m, STAND: 앉으면 엉덩이를 내리는 높이, 서 있으면 0
 }
 
 const SIDEWALK_H = 0.15;
@@ -142,6 +145,10 @@ const AGENT_GAP = 0.55; // m, 트랙 위 앞뒤 몸 사이 최소 틈
 const CONVOY_GAP = 0.3; // m
 
 const PED_LEN = 0.45;
+const GROUP_GAP = 0.2; // m, 둘셋이 같이 걷는 무리
+const BUS_SEAT_DROP = 0.29; // m, street.ts 쉘터 의자 윗면 0.54
+const BENCH_DROP = 0.35; // m, streetProps.ts 벤치 윗면 0.48
+const SHOP_FRONT = 0.35; // m, 가게 앞에 선 사람과 건물 사이
 
 const cache = new WeakMap<Layout, StreetLife>();
 
@@ -151,7 +158,40 @@ export function planWalkers(L: Layout): Walker[] {
 
 export function planStreetLife(L: Layout): StreetLife {
   let out = cache.get(L);
-  if (!out) cache.set(L, (out = computeStreetLife(L, 0x9ed)));
+  if (!out) {
+    const steps = streetLifeSteps(L, SEED);
+    let r = steps.next();
+    while (!r.done) r = steps.next();
+    cache.set(L, (out = r.value));
+  }
+  return out;
+}
+
+// 첫 프레임 뒤 메인 스레드를 오래 잡지 않게 sliceMs씩 나눠 계산한다
+export async function planStreetLifeLater(L: Layout, sliceMs = 5): Promise<StreetLife> {
+  const done = cache.get(L);
+  if (done) return done;
+  const steps = streetLifeSteps(L, SEED);
+  for (;;) {
+    const t0 = performance.now();
+    let r = steps.next();
+    while (!r.done && performance.now() - t0 < sliceMs) r = steps.next();
+    if (r.done) {
+      const out = cache.get(L) ?? r.value;
+      cache.set(L, out);
+      return out;
+    }
+    await new Promise((ok) => setTimeout(ok, 0));
+  }
+}
+
+const SEED = 0x9ed;
+
+function pickSome<T>(rng: Rng, list: readonly T[], n: number): T[] {
+  const pool = [...list];
+  const out: T[] = [];
+  while (out.length < n && pool.length > 0)
+    out.push(...pool.splice(rng.int(0, pool.length - 1), 1));
   return out;
 }
 
@@ -184,14 +224,18 @@ function evenSlope(
   return [...evenSlope(P, s0, m - 0.6, l), ...evenSlope(P, m + 0.6, s1, l)];
 }
 
-function computeStreetLife(L: Layout, seed: number): StreetLife {
+function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> {
   const rng = createRng(seed);
   const bot = createRng(seed ^ 0x5a17);
+  const crowd = createRng(seed ^ 0x3e11);
   const all = L.roads.filter((r) => r.kind !== 'stair');
   const roads = all.filter((r) => r.kind === 'arterial' || r.kind === 'street');
   const grid = new GridHash();
   all.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
+  yield;
+  const loops = new LoopSet();
   const obstacles = new Obstacles(L, all);
+  yield;
   const clear = (w: Pick<Walker, 'a'>): boolean => {
     const p = { x: w.a[0], z: w.a[2] };
     for (const id of grid.query(segmentBounds(p, p, 0.5))) {
@@ -233,7 +277,60 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
     umbrella: rng.pick(UMBRELLAS),
   });
 
+  const still = (x: number, z: number, y: number, yaw: number, sit: number): void => {
+    if (!clear({ a: [x, y, z] })) return; // 차로에 걸친 정류장(지도 끝 띠)
+    walkers.push({
+      kind: STAND,
+      a: [x, y, z],
+      b: [x, y, z],
+      speed: 0,
+      phase: 0,
+      delay: crowd.range(0, 6.28),
+      road: -1,
+      s: 0,
+      side: 1,
+      shift: 0,
+      yaw,
+      sit,
+      ...look(),
+    });
+  };
+  const local = (
+    o: { x: number; z: number },
+    yaw: number,
+    lx: number,
+    lz: number,
+  ): { x: number; z: number } => ({
+    x: o.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz,
+    z: o.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz,
+  }); // three rotation.y와 같은 회전
+  for (const st of L.slots) {
+    if (st.kind !== 'busStop') continue;
+    const w = WEIGHT[districtAt(st.x, st.z)] ?? 0.15;
+    const y = st.y + SIDEWALK_H;
+    const stand = pickSome(crowd, [-1.4, -0.5, 0.4, 1.3], Math.round(crowd.range(0, 3) * w));
+    for (const lx of stand) {
+      const p = local(st, st.rotY, lx, -0.25);
+      still(p.x, p.z, y, st.rotY + Math.PI + crowd.range(-0.5, 0.5), 0); // 쉘터 앞쪽(-z)을 본다
+    }
+    const seat = pickSome(crowd, [-0.85, 0.05, 0.9], Math.round(crowd.range(0, 2) * w));
+    for (const lx of seat) {
+      const p = local(st, st.rotY, lx, 0.5);
+      still(p.x, p.z, y, st.rotY + Math.PI, BUS_SEAT_DROP);
+    }
+  }
+  let n = 0;
   for (const p of planStreetProps(L)) {
+    if (++n % 64 === 0) yield;
+    if (p.kind === 'bench') {
+      const w = WEIGHT[districtAt(p.x, p.z)] ?? 0.15;
+      const seat = pickSome(crowd, [-0.45, 0.45], Math.round(crowd.range(0, 2) * w));
+      for (const lx of seat) {
+        const q = local(p, p.yaw, lx, -0.02);
+        still(q.x, q.z, p.y, p.yaw + Math.PI, BENCH_DROP);
+      }
+      continue;
+    }
     if (p.kind !== 'subway' && p.kind !== 'robotPod') continue;
     const district = districtAt(p.x, p.z);
     const guide = p.kind === 'subway';
@@ -286,7 +383,25 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
     }
     const free = freeSpans(0, len, cuts, 10);
     const walk = SIDEWALK[district] ?? 2;
-    plans.push({ r, len, district, w: WEIGHT[district] ?? 0.15, walk, free, P });
+    const w = WEIGHT[district] ?? 0.15;
+    plans.push({ r, len, district, w, walk, free, P });
+    yield;
+    const outer = tracksFor(walk).reduce((m, t) => Math.max(m, t.x0 + t.shift), 0);
+    if (w >= 0.5 && walk - SHOP_FRONT - 0.35 >= outer + 0.4) {
+      for (const [f0, f1] of free) {
+        if (f1 - f0 < 14) continue;
+        for (const side of [-1, 1]) {
+          const k = Math.floor(((f1 - f0) / 30) * w * crowd.range(0.4, 1.6));
+          for (let i = 0; i < k; i++) {
+            const a = P(crowd.range(f0 + 5, f1 - 5), side * (r.width / 2 + walk - SHOP_FRONT));
+            if (!obstacles.freeAt(a[0], a[2], 0.3)) continue;
+            obstacles.add({ x: a[0], z: a[2], r: 0.35 });
+            const face = crowd.chance(0.6) ? side : -side; // 진열창을 보거나 거리를 본다
+            still(a[0], a[2], a[1], Math.atan2(-dz * face, dx * face) + crowd.range(-0.6, 0.6), 0);
+          }
+        }
+      }
+    }
     const mix = robotMix(district);
     if (r.kind !== 'arterial' || walk < 2.5) continue;
     for (const [f0, f1] of free) {
@@ -308,6 +423,7 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
   }
 
   for (const { r, len, district, w, walk, free, P } of plans) {
+    yield;
     const hw = r.width / 2;
     const mix = robotMix(district);
     const tracks = tracksFor(walk);
@@ -326,6 +442,7 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
           const spans = freeSpans(sA, sB, cuts, 6);
           for (const [s0, s1] of spans.flatMap(([p, q]) => evenSlope(P, p, q, inner))) {
             const loop: Loop = { a: P(s0, inner), b: P(s1, inner), side, shift };
+            if (!loops.add(loop)) continue;
             const span = s1 - s0;
             if (k === 0 && tracks.length >= 2 && bot.chance(mix.cleaner)) {
               const n = span > 40 ? 2 : 1;
@@ -362,6 +479,8 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
             s,
             side: 1,
             shift: 0,
+            yaw: 0,
+            sit: 0,
             ...look(),
           };
           if (clear(wk)) walkers.push(wk);
@@ -404,7 +523,12 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
           for (let c = bot.int(1, 2); c > 0; c--)
             items.push({ kind: RobotKind.delivery, gap: CONVOY_GAP }); // 줄지어 가는 배달 로봇
         }
-      } else items.push({ kind: -1, gap: AGENT_GAP });
+      } else {
+        items.push({ kind: -1, gap: AGENT_GAP });
+        if (crowd.chance(0.25)) {
+          for (let c = crowd.int(1, 2); c > 0; c--) items.push({ kind: -1, gap: GROUP_GAP }); // 같이 걷는 무리
+        }
+      }
     }
     const total = loopLength(loop);
     const size = (k: RobotKind | -1): number => (k < 0 ? PED_LEN : ROBOT_LEN[k as RobotKind]);
@@ -418,7 +542,7 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
     }
     if (fit.length === 0) return;
     const slack = total - used;
-    const weights = fit.map((it) => (it.gap === CONVOY_GAP ? 0 : rng.next()));
+    const weights = fit.map((it) => (it.gap < AGENT_GAP ? 0 : rng.next()));
     const sum = weights.reduce((p, q) => p + q, 0) || 1;
     let d = rng.next() * total;
     for (let i = 0; i < fit.length; i++) {
@@ -437,6 +561,8 @@ function computeStreetLife(L: Layout, seed: number): StreetLife {
           delay: 0,
           road: -1,
           s: 0,
+          yaw: 0,
+          sit: 0,
           ...look(),
         });
       } else {

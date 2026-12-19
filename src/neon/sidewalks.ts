@@ -244,3 +244,62 @@ export function freeSpans(
   if (s1 - cur >= min) out.push([cur, s1]);
   return out;
 }
+
+interface Rect {
+  cx: number;
+  cz: number;
+  ux: number;
+  uz: number;
+  hu: number;
+  hn: number;
+}
+
+function loopRect(l: Loop, pad: number): Rect {
+  const dx = l.b[0] - l.a[0];
+  const dz = l.b[2] - l.a[2];
+  const len = Math.max(Math.hypot(dx, dz), 0.01);
+  const ux = dx / len;
+  const uz = dz / len;
+  return {
+    cx: l.a[0] + dx / 2 - uz * l.side * (l.shift / 2),
+    cz: l.a[2] + dz / 2 + ux * l.side * (l.shift / 2),
+    ux,
+    uz,
+    hu: len / 2 + pad,
+    hn: l.shift / 2 + pad,
+  };
+}
+
+function rectsOverlap(p: Rect, q: Rect): boolean {
+  const dx = q.cx - p.cx;
+  const dz = q.cz - p.cz;
+  for (const [ax, az] of [
+    [p.ux, p.uz],
+    [-p.uz, p.ux],
+    [q.ux, q.uz],
+    [-q.uz, q.ux],
+  ] as const) {
+    const reach = (r: Rect): number =>
+      r.hu * Math.abs(r.ux * ax + r.uz * az) + r.hn * Math.abs(-r.uz * ax + r.ux * az);
+    if (Math.abs(dx * ax + dz * az) > reach(p) + reach(q)) return false;
+  }
+  return true;
+}
+
+// 꺾인 길의 안쪽 모서리처럼 다른 도로의 트랙이 겹치는 곳에서 나중 트랙을 버린다
+export class LoopSet {
+  private rects: Rect[] = [];
+  private grid = new GridHash(32);
+
+  constructor(private readonly pad = 0.3) {}
+
+  add(l: Loop): boolean {
+    const r = loopRect(l, this.pad);
+    const e = r.hu + r.hn;
+    const b = { minX: r.cx - e, minZ: r.cz - e, maxX: r.cx + e, maxZ: r.cz + e };
+    for (const id of this.grid.query(b)) if (rectsOverlap(r, this.rects[id] as Rect)) return false;
+    this.grid.insert(this.rects.length, b);
+    this.rects.push(r);
+    return true;
+  }
+}

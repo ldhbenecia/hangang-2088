@@ -4,7 +4,7 @@ import { SIZE, planStreetProps } from '../src/buildings/streetProps';
 import { ROBOT_MAX, robotGeometry } from '../src/neon/robotMesh';
 import { ROBOT_KINDS, RobotKind, RobotMode } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
-import { WALK, planStreetLife } from '../src/neon/walkers';
+import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
 
 const { walkers, robots } = planStreetLife(LAYOUT);
 const roads = LAYOUT.roads.filter((r) => r.kind !== 'stair');
@@ -16,7 +16,10 @@ const agents: Agent[] = [
     .filter((r) => r.mode === RobotMode.track)
     .map((r) => ({ ...r, r: r.kind === RobotKind.biped ? 0.22 : 0.28, tag: `robot${r.kind}` })),
 ];
-const stays = robots.filter((r) => r.mode === RobotMode.stay);
+const stays = [
+  ...robots.filter((r) => r.mode === RobotMode.stay),
+  ...walkers.filter((w) => w.kind === STAND && w.sit === 0),
+];
 
 function roadGap(x: number, z: number): number {
   let best = Infinity;
@@ -60,7 +63,7 @@ describe('인도 로봇', () => {
     expect(tris * ROBOT_MAX).toBeLessThanOrEqual(70000);
   });
 
-  it('트랙 위 사람과 로봇은 차로, 건물, 거리 소품을 뚫지 않는다', () => {
+  it('트랙 위 사람과 로봇, 서 있는 사람은 차로, 건물, 거리 소품을 뚫지 않는다', () => {
     const props = planStreetProps(LAYOUT);
     const poles = LAYOUT.slots.filter((s) => s.kind !== 'busStop' && s.kind !== 'pojangmacha');
     const bad: string[] = [];
@@ -81,6 +84,12 @@ describe('인도 로봇', () => {
         }
         if (Math.abs(p.y - terrainHeight(p.x, p.z) - 0.15) > 0.25) bad.push(`height ${at}`);
       }
+    }
+    for (const w of walkers.filter((q) => q.kind === STAND)) {
+      const at = `stand@${w.a[0].toFixed(1)},${w.a[2].toFixed(1)}`;
+      if (roadGap(w.a[0], w.a[2]) < 0.2) bad.push(`road ${at}`);
+      if (buildingContaining(LAYOUT, w.a[0], w.a[1] + 0.5, w.a[2]) !== null)
+        bad.push(`building ${at}`);
     }
     expect(bad).toEqual([]);
   });
