@@ -45,6 +45,7 @@ export function cellFonts(c: { kind: string; text: string }): { text: FontRole; 
       return { text: COMPLEX.test(c.text) ? 'gothic' : 'display', sub: 'tech' };
     case 'ring':
     case 'line':
+    case 'words':
       return { text: 'display', sub: 'tech' };
     case 'info':
     case 'logo':

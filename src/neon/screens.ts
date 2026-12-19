@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NEON } from '../core/palette';
-import type { Catalog } from './catalog';
+import { WORD_SLOT_H, WORD_SLOT_W, type Catalog } from './catalog';
+import { SCREEN_ADS } from './content';
 import { COMMON_PARS, EMISSIVE_TAIL, PANEL_ALBEDO, neonMaterial, type NeonUniforms } from './glsl';
 import { setInstanceAttributes, toInstanced } from './geom';
 import { GlowMode, glowMaterial } from './glow';
@@ -8,7 +9,7 @@ import type { Holo, Ring, Screen } from './signBase';
 
 const lin = (hex: number): THREE.Color => new THREE.Color(hex);
 
-// 화면 장면: 키네틱 타이포, 제품 실루엣, 추상 그래픽, 정보, 축제, 뉴스 띠. 사람 얼굴과 인체는 그리지 않는다
+// 화면 구성: 큰 낱말(광고 셋 중 하나씩) + 그래픽(제품, 추상, 축제, 정보) + 아래 흐르는 띠. 사람 얼굴과 인체는 그리지 않는다
 export function buildScreens(
   shared: NeonUniforms,
   atlas: THREE.Texture,
@@ -18,29 +19,33 @@ export function buildScreens(
   const n = list.length;
   const lines = cat.byKind.line;
   const infos = cat.byKind.info;
+  const words = cat.cells.filter((c) => c.kind === 'words');
   const iPos = new Float32Array(n * 3);
   const iDir = new Float32Array(n * 4);
   const iRect = new Float32Array(n * 4);
   const iAlt = new Float32Array(n * 4);
   const iInfo = new Float32Array(n * 4);
   const iLogo = new Float32Array(n * 4);
+  const iWords = new Float32Array(n * 4);
   const iParam = new Float32Array(n * 4);
-  const iAsp = new Float32Array(n * 2);
+  const iMeta = new Float32Array(n * 4);
   list.forEach((s, i) => {
     iPos.set([s.x, s.y, s.z], i * 3);
     iDir.set([s.nx, s.nz, s.w, s.h], i * 4);
     const c = cat.cells[s.cell];
-    const k = lines.indexOf(s.cell);
+    const k = Math.max(0, lines.indexOf(s.cell));
     const altIdx =
       lines.length > 1 ? lines[(k + 1 + (s.seed % (lines.length - 1))) % lines.length] : s.cell;
     const alt = cat.cells[altIdx ?? s.cell];
     const info = cat.cells[infos[s.seed % Math.max(1, infos.length)] ?? s.cell];
+    const w = words[k % Math.max(1, words.length)];
     iRect.set(c?.uv ?? [0, 0, 0, 0], i * 4);
     iAlt.set(alt?.uv ?? [0, 0, 0, 0], i * 4);
     iInfo.set(info?.uv ?? [0, 0, 0, 0], i * 4);
     iLogo.set(cat.cells[s.logo]?.uv ?? [0, 0, 0, 0], i * 4);
+    iWords.set(w?.uv ?? [0, 0, 0, 0], i * 4);
     iParam.set([s.hue, (s.seed % 9973) / 9973, s.zone, c?.aspect ?? 8], i * 4);
-    iAsp.set([alt?.aspect ?? 8, info?.aspect ?? 8], i * 2);
+    iMeta.set([alt?.aspect ?? 8, info?.aspect ?? 8, SCREEN_ADS[k]?.product ?? -1, 0], i * 4);
   });
   const geo = setInstanceAttributes(toInstanced(new THREE.PlaneGeometry(1, 1)), n, {
     iPos: { size: 3, data: iPos },
@@ -49,8 +54,9 @@ export function buildScreens(
     iAlt: { size: 4, data: iAlt },
     iInfo: { size: 4, data: iInfo },
     iLogo: { size: 4, data: iLogo },
+    iWords: { size: 4, data: iWords },
     iParam: { size: 4, data: iParam },
-    iAsp: { size: 2, data: iAsp },
+    iMeta: { size: 4, data: iMeta },
   });
   const mat = neonMaterial(shared, {
     uniforms: {
@@ -63,9 +69,9 @@ export function buildScreens(
     vertexShader: /* glsl */ `
       ${COMMON_PARS}
       attribute vec3 iPos; attribute vec4 iDir; attribute vec4 iRect; attribute vec4 iAlt; attribute vec4 iInfo;
-      attribute vec4 iLogo; attribute vec4 iParam; attribute vec2 iAsp;
+      attribute vec4 iLogo; attribute vec4 iWords; attribute vec4 iParam; attribute vec4 iMeta;
       varying vec2 vUv; varying vec2 vSize; varying vec4 vRect; varying vec4 vAlt; varying vec4 vInfo;
-      varying vec4 vLogo; varying vec4 vParam; varying vec2 vAsp; varying float vPower;
+      varying vec4 vLogo; varying vec4 vWords; varying vec4 vParam; varying vec4 vMeta; varying float vPower;
       #include <fog_pars_vertex>
       void main() {
         vec3 t = vec3(iDir.y, 0.0, -iDir.x);
@@ -73,7 +79,7 @@ export function buildScreens(
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         vUv = uv; vSize = iDir.zw; vRect = iRect; vAlt = iAlt; vInfo = iInfo; vLogo = iLogo;
-        vParam = iParam; vAsp = iAsp;
+        vWords = iWords; vParam = iParam; vMeta = iMeta;
         vPower = powerOn(iParam.z, iParam.y * 40.0);
         #include <fog_vertex>
       }
@@ -81,11 +87,12 @@ export function buildScreens(
     fragmentShader: /* glsl */ `
       ${COMMON_PARS}
       #define PANEL_ALBEDO ${PANEL_ALBEDO.toFixed(3)}
+      #define WORD_ASPECT ${(WORD_SLOT_W / WORD_SLOT_H).toFixed(4)}
       uniform vec3 uSkyFill;
       uniform sampler2D uAtlas;
       uniform vec3 uHueA; uniform vec3 uHueB; uniform vec3 uHueC;
       varying vec2 vUv; varying vec2 vSize; varying vec4 vRect; varying vec4 vAlt; varying vec4 vInfo;
-      varying vec4 vLogo; varying vec4 vParam; varying vec2 vAsp; varying float vPower;
+      varying vec4 vLogo; varying vec4 vWords; varying vec4 vParam; varying vec4 vMeta; varying float vPower;
       #include <fog_pars_fragment>
       float sdEllipse(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
       float sdRBox(vec2 p, vec2 b, float r) {
@@ -95,11 +102,11 @@ export function buildScreens(
       float fill(float d, float px) { return 1.0 - smoothstep(-px, px, d); }
       float ease(float x) { x = clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
 
-      // 셀 글자의 밝기. 셀 비율(ca) 그대로 중심 c, 폭 w에 놓는다(누르거나 늘리지 않음)
-      float textAt(vec4 rect, float ca, vec2 p, vec2 c, float w) {
+      // 셀 글자의 밝기. 셀 비율(ca) 그대로 중심 c, 폭 w에 놓는다(누르거나 늘리지 않음). bias는 번짐용 mip
+      float textAt(vec4 rect, float ca, vec2 p, vec2 c, float w, float bias) {
         vec2 q = (p - c) / vec2(w, w / ca) + 0.5;
         if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0;
-        vec3 g = texture2D(uAtlas, rect.xy + clamp(q, 0.002, 0.998) * rect.zw).rgb;
+        vec3 g = texture2D(uAtlas, rect.xy + clamp(q, 0.004, 0.996) * rect.zw, bias).rgb;
         return max(g.r, max(g.g, g.b));
       }
       vec3 logoAt(vec2 p, vec2 c, float w) {
@@ -107,55 +114,42 @@ export function buildScreens(
         if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec3(0.0);
         return texture2D(uAtlas, vLogo.xy + clamp(q, 0.01, 0.99) * vLogo.zw).rgb;
       }
-      // 폭 A, 높이 1 칸에 맞는 글자 폭: 가로 88%, 세로는 칸의 hMax까지
-      float fitW(float A, float ca, float hMax) { return min(A * 0.88, hMax * ca); }
+      // 낱말 칸 셋 중 k번째
+      vec4 wordRect(float k) { return vec4(vWords.x + vWords.z * k / 3.0, vWords.y, vWords.z / 3.0, vWords.w); }
 
-      // p: 칸 중심 기준, 높이 1(-0.5..0.5), 폭 A
-      vec3 sceneKinetic(vec2 p, float A, vec3 hue, vec3 hue2, float lt, float per) {
-        bool rot = A < 0.75; // 세로로 긴 칸은 아래에서 위로 읽는 세로 타이포
-        if (rot) { p = vec2(p.y, -p.x) / A; A = 1.0 / A; }
-        vec3 col = mix(hue * 0.04, hue2 * 0.16, smoothstep(-0.6, 0.6, p.y + 0.25 * sin(p.x * 1.7 + lt * 0.5)));
-        float halfP = per * 0.5;
-        bool second = lt >= halfP;
-        float k = second ? lt - halfP : lt;
-        float inT = ease(k / 0.8);
-        float outT = ease((k - halfP + 0.7) / 0.7);
-        float off = ((1.0 - inT) - outT) * (A + 0.5) * uMotion;
-        vec4 rect = second ? vAlt : vRect;
-        float ca = second ? vAsp.x : vParam.w;
-        float w = fitW(A, ca, 0.34);
-        float m = textAt(rect, ca, p, vec2(off, 0.03), w);
-        float barY = -0.03 - w / ca * 0.62;
-        float reach = -w * 0.5 + w * inT * (1.0 - outT);
-        float bar = step(abs(p.y - barY), 0.018) * step(-w * 0.5, p.x) * step(p.x, reach);
-        col += hue2 * 1.6 * bar;
-        col = mix(col, mix(hue, vec3(1.0), 0.7) * 1.4, m);
-        return col;
+      // 큰 낱말: 한 장면 동안 낱말 셋이 차례로 밀려 들어오고 나간다. 밝은 글자 + 색 번짐
+      vec3 bigWord(vec3 col, vec2 p, vec2 c, float w, vec3 hue, float lt, float per) {
+        float slot = per / 3.0;
+        float k = min(floor(lt / slot), 2.0);
+        float lk = lt - k * slot;
+        float off = ((1.0 - ease(lk / 0.6)) - ease((lk - slot + 0.5) / 0.5)) * (w + 1.0) * uMotion;
+        vec4 r = wordRect(k);
+        vec2 q = p - vec2(off, 0.0);
+        float halo = textAt(r, WORD_ASPECT, q, c, w, 3.5);
+        float m = textAt(r, WORD_ASPECT, q, c, w, 0.0);
+        col = col * (1.0 - 0.8 * halo) + hue * halo * 0.5;
+        return mix(col, mix(hue, vec3(1.0), 0.7) * 0.75, smoothstep(0.25, 0.6, m)); // 블룸에 번지지 않게 1 아래로
+
       }
 
-      vec3 sceneTicker(vec2 p, float A, vec3 hue, vec3 hue2, float t) {
-        vec3 col = hue * 0.05;
-        float lab = 0.9; // 왼쪽 LIVE 블록 폭
-        float x = p.x + A * 0.5;
-        if (x < lab) {
-          col = hue2 * 0.5;
-          float lamp = fill(length(vec2(x - lab * 0.5, p.y)) - 0.16, 0.02);
-          col = mix(col, vec3(1.2), lamp * step(0.5, fract(t * 0.8)));
-          return col;
-        }
-        float h = 0.6;
-        float wv = h * vParam.w;
-        float gap = 0.8;
-        float span = wv + gap + h * vAsp.x;
-        float u = x - lab + t * 1.6 * uScroll;
-        float rep = floor(u / (span + gap));
-        float lu = u - rep * (span + gap);
+      // 아래 흐르는 띠: 진한 색 바탕에 헤드라인과 둘째 문구가 번갈아 흐른다
+      vec3 ticker(vec3 col, vec2 p, float A, float y0, float h, vec3 hue2, float t) {
+        if (p.y > y0 + h || p.y < y0) return col;
+        vec3 c = hue2 * 0.35;
+        float y = p.y - (y0 + h * 0.5);
+        float th = h * 0.7;
+        float wv = th * vParam.w;
+        float wa = th * vMeta.x;
+        float gap = th * 2.0;
+        float span = wv + wa + gap * 2.0;
+        float u = p.x + A * 0.5 + t * 1.2 * uScroll;
+        float lu = mod(u, span);
         float m = lu < wv
-          ? textAt(vRect, vParam.w, vec2(lu, p.y), vec2(wv * 0.5, 0.0), wv)
-          : textAt(vAlt, vAsp.x, vec2(lu - wv - gap, p.y), vec2(h * vAsp.x * 0.5, 0.0), h * vAsp.x);
-        col = mix(col, vec3(1.25), m);
-        col += hue2 * step(0.44, abs(p.y)) * 0.8;
-        return col;
+          ? textAt(vRect, vParam.w, vec2(lu, y), vec2(wv * 0.5, 0.0), wv, 0.0)
+          : textAt(vAlt, vMeta.x, vec2(lu - wv - gap, y), vec2(wa * 0.5, 0.0), wa, 0.0);
+        c = mix(c, vec3(0.8), smoothstep(0.3, 0.6, m));
+        c += hue2 * step(abs(y), h * 0.5) * step(h * 0.44, abs(y)) * 1.5;
+        return c;
       }
 
       float product(vec2 p, float kind) {
@@ -166,9 +160,7 @@ export function buildScreens(
           float collar = sdEllipse(p - vec2(-0.2, -0.0), vec2(0.1, 0.12));
           return min(sole, min(upper, collar));
         }
-        if (kind < 1.5) { // 음료 캔
-          return sdRBox(p, vec2(0.13, 0.27), 0.05);
-        }
+        if (kind < 1.5) return sdRBox(p, vec2(0.13, 0.27), 0.05); // 음료 캔
         if (kind < 2.5) { // 자동차 옆모습
           float body = sdRBox(p - vec2(0.0, -0.08), vec2(0.42, 0.06), 0.05);
           float cabin = max(sdEllipse(p - vec2(-0.03, -0.04), vec2(0.25, 0.14)), -(p.y + 0.04));
@@ -176,97 +168,91 @@ export function buildScreens(
           float wheel = min(length(p - vec2(-0.26, -0.15)), length(p - vec2(0.26, -0.15))) - 0.065;
           return max(d, -wheel + 0.015);
         }
-        return sdRBox(p, vec2(0.12, 0.25), 0.035); // 기기(전화기)
+        return sdRBox(p, vec2(0.12, 0.25), 0.035); // 기기
       }
 
-      vec3 sceneProduct(vec2 p, float A, vec3 hue, vec3 hue2, float seed, float lt, float idx) {
-        vec3 col = mix(hue2 * 0.03, hue * 0.22, smoothstep(0.6, -0.4, length(p - vec2(0.0, 0.05))));
-        float s = min(A, 1.0) * 1.2;
-        float kind = mod(floor(seed * 4.0) + idx, 4.0);
-        vec2 q = (p - vec2(0.0, 0.08 + 0.015 * sin(lt * 1.3) * uMotion)) / s;
+      vec3 gProduct(vec3 col, vec2 p, float s, float kind, vec3 hue, vec3 hue2, float lt) {
+        vec2 q = (p + vec2(0.0, 0.015 * sin(lt * 1.3) * uMotion)) / s;
+        col += hue * 0.35 * smoothstep(0.5, 0.0, length(q)); // 뒤 광원
         float d = product(q, kind);
-        float body = fill(d, 0.006);
-        float rim = 1.0 - smoothstep(0.0, 0.012, abs(d));
+        float body = fill(d, 0.008);
+        float rim = 1.0 - smoothstep(0.0, 0.015, abs(d));
         float sweep = fract(lt * 0.18) * 1.6 - 0.8;
         float sheen = smoothstep(0.08, 0.0, abs(q.x + q.y * 0.4 - sweep)) * body;
-        col = mix(col, hue * 0.06, body);
-        if (kind > 0.5 && kind < 1.5) col += hue2 * 0.9 * body * step(abs(q.y - 0.02), 0.06); // 캔 띠
-        if (kind > 2.5) col += hue * 0.5 * fill(sdRBox(q, vec2(0.1, 0.22), 0.02), 0.006); // 기기 화면
-        col += mix(hue, vec3(1.0), 0.5) * (rim * 1.6 + sheen * 0.9);
-        col += hue * 0.5 * smoothstep(0.02, 0.0, abs(p.y + 0.3)) * smoothstep(0.45 * s, 0.0, abs(p.x));
-        float w = fitW(A, vParam.w, 0.11);
-        col = mix(col, vec3(1.2), textAt(vRect, vParam.w, p, vec2(0.0, -0.4), w));
+        vec3 paint = kind < 0.5 ? hue2 * 0.9 : (kind < 1.5 ? mix(hue2, vec3(1.0), 0.3) : vec3(0.12));
+        col = mix(col, paint, body);
+        if (kind > 0.5 && kind < 1.5) col += vec3(1.0) * body * step(abs(q.y - 0.02), 0.05); // 캔 띠
+        if (kind > 2.5) col = mix(col, hue * 1.2 + 0.2, fill(sdRBox(q, vec2(0.1, 0.22), 0.02), 0.008)); // 기기 화면
+        col += mix(hue, vec3(1.0), 0.6) * (rim * 1.8 + sheen * 1.2);
         return col;
       }
 
-      vec3 sceneAbstract(vec2 p, float A, vec3 hue, vec3 hue2, float seed, float t) {
+      vec3 gAbstract(vec3 col, vec2 p, vec3 hue, vec3 hue2, float seed, float t) {
         float f = sin(p.x * 3.0 + t * 0.6 + sin(p.y * 4.0 - t * 0.4 + seed * 6.0) * 1.5)
           + sin(p.y * 5.0 + t * 0.35 + seed * 9.0);
-        vec3 col = mix(hue, hue2, 0.5 + 0.5 * sin(f * 1.4)) * (0.12 + 0.12 * sin(f * 2.0 + t));
-        float y = 0.12 * sin(p.x * 7.0 + t * 2.2) * sin(p.x * 1.3 - t * 0.7);
-        col += mix(hue, vec3(1.0), 0.4) * exp(-abs(p.y - y) * 90.0) * 1.2;
-        vec2 g = p * 18.0 + vec2(0.0, -t * 0.8 * uMotion);
-        vec2 cell = floor(g);
-        float r = nHash2(cell + floor(seed * 50.0));
-        float dotM = fill(length(fract(g) - 0.5) - 0.08, 0.05) * step(0.88, r);
-        col += hue2 * dotM * 1.5;
+        col += mix(hue, hue2, 0.5 + 0.5 * sin(f * 1.4)) * (0.15 + 0.15 * sin(f * 2.0 + t));
+        float y = -0.1 + 0.1 * sin(p.x * 7.0 + t * 2.2) * sin(p.x * 1.3 - t * 0.7);
+        col += mix(hue2, vec3(1.0), 0.5) * exp(-abs(p.y - y) * 70.0) * 1.6;
+        vec2 g = p * 16.0 + vec2(0.0, -t * 0.8 * uMotion);
+        float r = nHash2(floor(g) + floor(seed * 50.0));
+        col += hue * fill(length(fract(g) - 0.5) - 0.1, 0.05) * step(0.86, r) * 1.8;
         return col;
       }
 
-      vec3 sceneInfo(vec2 p, float A, vec3 hue, vec3 hue2, float seed, float t) {
-        vec3 col = hue * 0.04 + hue * 0.06 * step(0.3, p.y);
-        float w = fitW(A, vAsp.y, 0.16);
-        col = mix(col, vec3(1.25), textAt(vInfo, vAsp.y, p, vec2(0.0, 0.37), w));
-        col += hue * step(abs(p.y - 0.26), 0.006) * step(abs(p.x), A * 0.44);
-        float n = 12.0;
-        float x = (p.x / (A * 0.88) + 0.5) * n;
-        float bi = floor(x);
-        if (bi >= 0.0 && bi < n && p.y < 0.18 && p.y > -0.42) {
-          float hgt = 0.12 + 0.45 * nHash(bi + floor(seed * 30.0)) + 0.08 * sin(t * 0.9 + bi) * uMotion;
-          float on = step(p.y + 0.42, hgt) * step(0.18, fract(x)) * step(fract(x), 0.82);
-          col = mix(col, mix(hue2, hue, bi / n) * 1.3, on);
-        }
-        return col;
-      }
-
-      vec3 sceneFestival(vec2 p, float A, vec3 hue, vec3 hue2, float seed, float t) {
-        vec3 col = mix(vec3(0.0), hue * 0.08, smoothstep(0.5, -0.5, p.y));
+      vec3 gFestival(vec3 col, vec2 p, float A, vec3 hue, vec3 hue2, float seed, float t) {
         for (int i = 0; i < 3; i++) {
           float fi = float(i);
           float per = 2.6 + fi * 0.7;
-          float ph = fract(t / per + nHash(fi + seed * 7.0));
-          float k = floor(t / per + nHash(fi + seed * 7.0));
-          vec2 c = vec2((nHash(k + fi * 13.0) - 0.5) * A * 0.7, 0.05 + 0.25 * nHash(k * 1.7 + fi));
+          float h0 = nHash(fi + seed * 7.0);
+          float ph = fract(t / per + h0);
+          float k = floor(t / per + h0);
+          vec2 c = vec2((nHash(k + fi * 13.0) - 0.5) * A * 0.7, -0.05 + 0.2 * nHash(k * 1.7 + fi));
           vec2 d = p - c;
           float r = length(d);
           float a = atan(d.y, d.x);
-          float r0 = ease(ph * 1.4) * 0.28;
-          float ring = exp(-abs(r - r0) * 60.0) * pow(abs(cos(a * 9.0 + fi)), 24.0);
-          vec3 fc = fi < 0.5 ? hue : (fi < 1.5 ? hue2 : mix(hue, vec3(1.0), 0.6));
-          col += fc * ring * (1.0 - ph) * 2.4 * step(r, r0 + 0.05);
+          float r0 = ease(ph * 1.4) * 0.26;
+          float ring = exp(-abs(r - r0) * 50.0) * pow(abs(cos(a * 9.0 + fi)), 16.0);
+          vec3 fc = fi < 0.5 ? hue : (fi < 1.5 ? hue2 : vec3(1.0, 0.85, 0.5));
+          col += fc * ring * (1.0 - ph) * 3.0 * step(r, r0 + 0.05);
         }
-        if (p.y < -0.25) { // 응원봉 물결
-          vec2 g = vec2(p.x * 26.0, (p.y + 0.25) * 26.0);
-          vec2 cell = floor(g);
-          float wave = 0.5 + 0.5 * sin(cell.x * 0.45 - t * 3.0 * uMotion + cell.y * 0.8);
-          float dotM = fill(length(fract(g) - 0.5) - 0.18, 0.08);
-          col += mix(hue2, hue, wave) * dotM * (0.3 + 1.1 * wave);
-        }
-        float w = fitW(A, vParam.w, 0.12);
-        col = mix(col, vec3(1.2), textAt(vRect, vParam.w, p, vec2(0.0, -0.14), w));
         return col;
       }
 
-      // 칸 하나의 장면. which: 0 키네틱, 1 제품, 2 추상, 3 정보, 4 축제, 5 뉴스 띠
-      vec3 scene(float which, vec2 tuv, vec2 tSize, vec3 hue, vec3 hue2, float seed, float lt, float per, float idx, float t) {
+      vec3 gInfo(vec3 col, vec2 p, float A, vec3 hue, vec3 hue2, float seed, float t) {
+        float w = min(A * 0.8, 0.16 * vMeta.y);
+        col = mix(col, vec3(0.8), smoothstep(0.3, 0.6, textAt(vInfo, vMeta.y, p, vec2(0.0, 0.1), w, 0.0)));
+        float n = 10.0;
+        float x = (p.x / (A * 0.8) + 0.5) * n;
+        float bi = floor(x);
+        if (bi >= 0.0 && bi < n && p.y < 0.0 && p.y > -0.3) {
+          float hgt = 0.08 + 0.2 * nHash(bi + floor(seed * 30.0)) + 0.04 * sin(t * 0.9 + bi) * uMotion;
+          float on = step(p.y + 0.3, hgt) * step(0.2, fract(x)) * step(fract(x), 0.8);
+          col = mix(col, mix(hue2, hue, bi / n) * 1.5, on);
+        }
+        return col;
+      }
+
+      // 칸 하나: which 0 제품(없으면 추상), 1 추상, 2 축제, 3 정보. 넓은 칸은 낱말 왼쪽, 그래픽 오른쪽
+      vec3 compose(float which, vec2 tuv, vec2 tSize, vec3 hue, vec3 hue2, float seed, float lt, float per, float t) {
         float A = tSize.x / tSize.y;
         vec2 p = vec2((tuv.x - 0.5) * A, tuv.y - 0.5);
-        if (which < 0.5) return sceneKinetic(p, A, hue, hue2, lt, per);
-        if (which < 1.5) return sceneProduct(p, A, hue, hue2, seed, lt, idx);
-        if (which < 2.5) return sceneAbstract(p, A, hue, hue2, seed, t);
-        if (which < 3.5) return sceneInfo(p, A, hue, hue2, seed, t);
-        if (which < 4.5) return sceneFestival(p, A, hue, hue2, seed, t);
-        return sceneTicker(p, A, hue, hue2, t);
+        vec3 col = mix(hue2 * 0.02, hue * 0.1, smoothstep(-0.5, 0.6, p.y));
+        bool wide = A > 2.2;
+        float band = A < 0.9 ? 0.1 : 0.16; // 아래 띠 높이
+        float kind = vMeta.z;
+        if (which < 0.5 && kind < -0.5) which = 1.0;
+        vec2 gp = wide ? p - vec2(A * 0.27, 0.06) : p - vec2(0.0, -0.08);
+        float s = wide ? 0.75 : min(A, 1.0) * 0.8;
+        if (which < 0.5) col = gProduct(col, gp, s, kind, hue, hue2, lt);
+        else if (which < 1.5) col = gAbstract(col, p, hue, hue2, seed, t);
+        else if (which < 2.5) col = gFestival(col, wide ? gp : p, wide ? A * 0.4 : A, hue, hue2, seed, t);
+        else col = gInfo(col, wide ? gp : p, wide ? A * 0.4 : A, hue, hue2, seed, t);
+        if (which < 2.5 || wide) {
+          vec2 wc = wide ? vec2(-A * 0.2, 0.06) : vec2(0.0, 0.3);
+          float ww = wide ? min(A * 0.5, 0.6 * WORD_ASPECT) : min(A * 0.9, 0.3 * WORD_ASPECT);
+          col = bigWord(col, p, wc, ww, hue, lt, per);
+        }
+        return ticker(col, p, A, -0.5, band, hue2, t);
       }
 
       void main() {
@@ -281,52 +267,45 @@ export function buildScreens(
         float k = (t + seed * 50.0) / period;
         float idx = floor(k);
         float lt = fract(k) * period;
-        float glitch = (lt < 0.4 && uMotion > 0.5) ? 1.0 : 0.0;
+        float glitch = (lt < 0.3 && uMotion > 0.5) ? 1.0 : 0.0;
         if (glitch > 0.5) {
-          float band = floor(uv.y * 24.0);
-          uv.x = fract(uv.x + (nHash(band + floor(t * 30.0)) - 0.5) * 0.25);
+          float gb = floor(uv.y * 24.0);
+          uv.x = fract(uv.x + (nHash(gb + floor(t * 30.0)) - 0.5) * 0.25);
         }
         vec2 cuv = (floor(uv * cells) + 0.5) / cells;
         float A = vSize.x / vSize.y;
+        float which = mod(idx + floor(seed * 4.0), 4.0);
         vec3 col;
         if (A < 0.62) {
-          // 세로로 긴 벽면: 위 머리띠(브랜드), 가운데 장면 하나, 아래 칸은 늘 글자(거리에서는 아래만 보인다)
+          // 세로로 긴 벽면: 위 로고 띠, 가운데 그래픽 + 낱말 + 띠, 아래 칸은 가로로 큰 낱말과 띠(거리에서는 아래만 보인다)
           float y = cuv.y * vSize.y;
-          float footH = min(vSize.x * 0.9, vSize.y * 0.35);
-          float headH = min(vSize.x * 0.45, vSize.y * 0.18);
+          float footH = min(vSize.x * 0.75, vSize.y * 0.35);
+          float headH = min(vSize.x * 0.45, vSize.y * 0.15);
           float bodyH = vSize.y - footH - headH;
-          vec2 rp = vec2((cuv.x - 0.5) * vSize.x, 0.0);
           if (y < footH) {
-            col = scene(0.0, vec2(cuv.x, y / footH), vec2(vSize.x, footH), hue, hue2, seed, lt, period, idx, t);
+            vec2 fp = vec2((cuv.x - 0.5) * vSize.x, y - footH * 0.5) / footH; // 높이 1
+            float fa = vSize.x / footH;
+            col = mix(hue * 0.05, hue2 * 0.2, smoothstep(-0.5, 0.5, fp.y));
+            col = bigWord(col, fp, vec2(0.0, 0.08), min(fa * 0.9, 0.55 * WORD_ASPECT), hue, lt, period);
+            col = ticker(col, fp, fa, -0.5, 0.2, hue2, t);
           } else if (y > vSize.y - headH) {
             float hy = (y - (vSize.y - headH)) / headH;
-            vec2 p = vec2(rp.x / headH, hy - 0.5);
+            vec2 p = vec2((cuv.x - 0.5) * vSize.x / headH, hy - 0.5);
             float ha = vSize.x / headH;
-            col = hue * 0.05 + hue2 * 0.25 * step(0.42, abs(p.y));
-            col += logoAt(p, vec2(-ha * 0.5 + 0.55, 0.0), 0.9) * 1.2;
-            float w = (ha - 1.2) * 0.9; // 로고 오른쪽 남은 폭
-            if (w > 0.3) col = mix(col, vec3(1.2), textAt(vInfo, vAsp.y, p, vec2(0.5, 0.0), min(w, 0.5 * vAsp.y)));
+            col = hue * 0.06 + hue2 * 0.4 * step(0.42, abs(p.y));
+            col += logoAt(p, vec2(-ha * 0.5 + 0.55, 0.0), 0.9) * 1.3;
+            float w = (ha - 1.2) * 0.9;
+            if (w > 0.3) col = mix(col, vec3(0.8), smoothstep(0.3, 0.6, textAt(vInfo, vMeta.y, p, vec2(0.5, 0.0), min(w, 0.5 * vMeta.y), 0.0)));
           } else {
-            float which = 1.0 + mod(idx + floor(seed * 4.0), 4.0);
-            col = scene(which, vec2(cuv.x, (y - footH) / bodyH), vec2(vSize.x, bodyH), hue, hue2, seed, lt, period, idx, t);
+            col = compose(which, vec2(cuv.x, (y - footH) / bodyH), vec2(vSize.x, bodyH), hue, hue2, seed, lt, period, t);
           }
           float yb = min(abs(y - footH), abs(y - (vSize.y - headH)));
-          col = mix(col, hue2 * 1.4, step(yb, 0.12));
-        } else if (A > 2.6) {
-          float which = mod(idx + floor(seed * 3.0), 3.0);
-          which = which < 0.5 ? 5.0 : (which < 1.5 ? 0.0 : 2.0);
-          col = scene(which, cuv, vSize, hue, hue2, seed, lt, period, idx, t);
-          if (which > 1.5 && which < 2.5) {
-            vec2 p = vec2((cuv.x - 0.5) * A, cuv.y - 0.5);
-            col = mix(col, vec3(1.2), textAt(vRect, vParam.w, p, vec2(0.0, 0.0), fitW(A, vParam.w, 0.4)));
-          }
+          col = mix(col, hue2 * 1.6, step(yb, 0.15));
         } else {
-          float which = mod(idx + floor(seed * 5.0), 5.0);
-          col = scene(which, cuv, vSize, hue, hue2, seed, lt, period, idx, t);
+          col = compose(which, cuv, vSize, hue, hue2, seed, lt, period, t);
         }
         if (glitch > 0.5) col = vec3(col.r * 1.4, col.g * 0.7, col.b * 1.3) + hue * 0.2 * nHash(floor(cuv.y * 40.0) + t);
-        vec2 ledUv = uv * cells;
-        vec2 led = fract(ledUv);
+        vec2 led = fract(uv * cells);
         const float ramp = 0.18;
         float mask = smoothstep(0.0, ramp, led.x) * smoothstep(1.0, 1.0 - ramp, led.x) * smoothstep(0.0, ramp, led.y) * smoothstep(1.0, 1.0 - ramp, led.y);
         // LED 셀이 픽셀만큼 작아지면 격자를 평균으로 흐려 모아레 방지(글리치 전 uv 기준)
