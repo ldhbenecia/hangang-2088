@@ -283,22 +283,26 @@ function strip(
   const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
   const dx = (r.b.x - r.a.x) / len;
   const dz = (r.b.z - r.a.z) / len;
-  const px = -dz;
-  const pz = dx;
-  const P = (s: number, l: number): [number, number, number] => {
-    const x = r.a.x + dx * s + px * l;
-    const z = r.a.z + dz * s + pz * l;
-    return [x, roadHeight(r, x, z) + lift, z];
-  };
-  const st = stripStations(r, s0, s1, l0, l1);
+  const m = roadMesh(r);
+  const P = (s: number, l: number): [number, number, number] => [
+    r.a.x + dx * s - dz * l,
+    m.y(s, l) + lift,
+    r.a.z + dz * s + dx * l,
+  ];
+  const st = [s0, ...m.s.filter((v) => v > s0 + 1e-6 && v < s1 - 1e-6), s1];
   for (let i = 1; i < st.length; i++) {
     const a = st[i - 1] as number;
     const b = st[i] as number;
-    B.quad([P(a, l1), P(b, l1), P(b, l0), P(a, l0)], hex);
+    const n = Math.max(1, Math.ceil((m.sub((a + b) / 2) * (l1 - l0)) / r.width - 1e-9));
+    for (let k = 0; k < n; k++) {
+      const lo = l0 + ((l1 - l0) * k) / n;
+      const hi = l0 + ((l1 - l0) * (k + 1)) / n;
+      B.quad([P(a, hi), P(b, hi), P(b, lo), P(a, lo)], hex); // 대각선 (a, hi)–(b, lo): RoadMesh.y가 같은 삼각형으로 잰다
+    }
   }
 }
 
-// strip이 남기는 정점의 s(m). 두 가장자리 모두 직선 보간에서 TERRAIN_TOL 안이라 사각형이 거의 평면이다(차 궤적도 쓴다)
+// strip이 남기는 정점의 s(m). 두 가장자리 모두 직선 보간에서 TERRAIN_TOL 안이다
 export function stripStations(r: Road, s0: number, s1: number, l0: number, l1: number): number[] {
   const n = raised(r) ? Math.max(1, Math.ceil((s1 - s0) / TERRAIN_STEP)) : 1;
   const at = (i: number): number => s0 + ((s1 - s0) * i) / n;
@@ -314,6 +318,101 @@ export function stripStations(r: Road, s0: number, s1: number, l0: number, l1: n
     });
   const keep = new Set([...terrainBreaks(edge(l0)), ...terrainBreaks(edge(l1))]);
   return [...keep].sort((p, q) => p - q).map(at);
+}
+
+type HeightFn = (x: number, z: number, r: Road) => number;
+
+const MAX_SUB = 24;
+
+// 차도 면: 가로는 두 가장자리 사이 직선(실제 도로처럼 가로 경사가 곧다), 세로는 stripStations. 비틀린 칸은 가로로 sub(s)개로 나눠
+// 삼각형과 이중선형 면의 차가 TERRAIN_TOL 안이다. y(s, l)은 그려진 삼각형 그대로의 높이(s: a에서 m, l: (-dz, dx) 쪽 m)
+export interface RoadMesh {
+  s: number[];
+  y: (s: number, l: number) => number;
+  sub: (s: number) => number;
+}
+
+const cellOf = (v: readonly number[], x: number): number => {
+  let lo = 0;
+  let hi = v.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((v[mid] as number) <= x) lo = mid;
+    else hi = mid - 1;
+  }
+  return Math.max(0, lo);
+};
+
+export function roadMeshOf(r: Road, y: HeightFn = (x, z, o) => roadHeight(o, x, z)): RoadMesh {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const hw = r.width / 2;
+  const s = stripStations(r, 0, len, -hw, hw);
+  const dx = (r.b.x - r.a.x) / len;
+  const dz = (r.b.z - r.a.z) / len;
+  const at = (v: number, l: number): number =>
+    y(r.a.x + dx * v - dz * l, r.a.z + dz * v + dx * l, r);
+  const yl = s.map((v) => at(v, -hw));
+  const yr = s.map((v) => at(v, hw));
+  const subs = s.slice(1).map((_, i) => {
+    const twist = Math.abs(
+      (yl[i] as number) + (yr[i + 1] as number) - (yr[i] as number) - (yl[i + 1] as number),
+    );
+    return Math.min(MAX_SUB, Math.max(1, Math.ceil(twist / (4 * TERRAIN_TOL))));
+  });
+  if (raised(r)) {
+    const grid = Math.max(1, Math.ceil(r.width));
+    s.forEach((v, i) => {
+      const fs = new Set<number>();
+      for (let j = 1; j < grid; j++) fs.add(j / grid);
+      for (const n of [subs[i - 1] ?? 1, subs[i] ?? 1]) for (let k = 1; k < n; k++) fs.add(k / n);
+      let up = 0; // 가로로 볼록한 비탈에서 곧은 단면이 지면 밑으로 들어가지 않게 단면째 올린다(비틀림은 그대로)
+      for (const f of fs) {
+        const lin = (yl[i] as number) + ((yr[i] as number) - (yl[i] as number)) * f;
+        up = Math.max(up, at(v, -hw + 2 * hw * f) - lin);
+      }
+      yl[i] = (yl[i] as number) + up;
+      yr[i] = (yr[i] as number) + up;
+    });
+  }
+  const sub = (v: number): number => subs[Math.min(subs.length - 1, cellOf(s, v))] ?? 1;
+  return {
+    s,
+    sub,
+    y: (sv, lv) => {
+      const i = cellOf(s, sv);
+      const sa = s[i] as number;
+      const sb = s[i + 1] ?? sa;
+      const u = sb > sa ? Math.min(1, Math.max(0, (sv - sa) / (sb - sa))) : 0;
+      const t = hw > 0 ? Math.min(1, Math.max(0, (lv + hw) / (2 * hw))) : 0;
+      const n = subs[i] ?? 1;
+      const k = Math.min(n - 1, Math.floor(t * n));
+      const v = t * n - k;
+      const at = (j: number, f: number): number => {
+        const a = (yl[j] ?? yl[i]) as number;
+        const b = (yr[j] ?? yr[i]) as number;
+        return a + (b - a) * f;
+      };
+      const h00 = at(i, k / n);
+      const h01 = at(i, (k + 1) / n);
+      const h10 = at(i + 1, k / n);
+      const h11 = at(i + 1, (k + 1) / n);
+      return u + v >= 1
+        ? h01 + u * (h11 - h01) + (1 - v) * (h10 - h11)
+        : h00 + u * (h10 - h00) + v * (h01 - h00);
+    },
+  };
+}
+
+const meshCache = new WeakMap<Road, RoadMesh>();
+
+function roadMesh(r: Road): RoadMesh {
+  let m = meshCache.get(r);
+  if (!m) meshCache.set(r, (m = roadMeshOf(r)));
+  return m;
+}
+
+export function roadMeshY(r: Road, s: number, l: number): number {
+  return roadMesh(r).y(s, l);
 }
 
 export function buildRoads(L: Layout): THREE.BufferGeometry {
