@@ -189,12 +189,9 @@ export function buildScreens(
         vec3 paint = kind < 0.5 ? hue2 * 0.9 : (kind < 1.5 ? mix(hue2, vec3(1.0), 0.3) : vec3(0.12));
         col = mix(col, paint, body);
         if (kind > 0.5 && kind < 1.5) col += vec3(1.0) * body * step(abs(q.y - 0.02), 0.05); // 캔 띠
-        if (kind > 2.5) { // 접는 폰: 화면에 물결, 가운데 접힘선, 위 카메라 점
-          float scr = fill(sdRBox(q, vec2(0.1, 0.22), 0.02), 0.008);
-          float wave = 0.5 + 0.5 * sin(q.x * 30.0 + q.y * 12.0 + lt * 1.5);
-          col = mix(col, mix(hue2 * 0.5, hue * 1.2 + 0.15, wave), scr);
-          col = mix(col, vec3(0.02), scr * (1.0 - smoothstep(0.0, 0.006, abs(q.y))));
-          col = mix(col, vec3(0.02), fill(length(q - vec2(0.0, 0.19)) - 0.012, 0.004));
+        if (kind > 2.5) {
+          float scr = fill(sdRBox(q, vec2(0.1, 0.22), 0.02), 0.008) * smoothstep(0.0, 0.006, abs(q.y));
+          col = mix(col, mix(hue2 * 0.5, hue * 1.2 + 0.15, 0.5 + 0.5 * sin(q.x * 30.0 + lt * 1.5)), scr);
         }
         col += mix(hue, vec3(1.0), 0.6) * (rim * 1.8 + sheen * 1.2);
         return col;
@@ -270,7 +267,7 @@ export function buildScreens(
         else if (which < 1.5) col = gAbstract(col, p, hue, hue2, seed, t);
         else if (which < 2.5) col = gFestival(col, wide ? gp : p, wide ? A * 0.4 : A, hue, hue2, seed, t);
         else col = gInfo(col, wide ? gp : p, wide ? A * 0.4 : A, hue, hue2, seed, t);
-        vec2 wc = wide ? vec2(-A * 0.2, 0.08) : vec2(0.0, 0.21); // 맨 윗줄이 위 가장자리에 잘리지 않게
+        vec2 wc = wide ? vec2(-A * 0.2, 0.08) : vec2(0.0, 0.21);
         float ww = wide ? min(A * 0.45, 0.24 * WORD_ASPECT) : min(A * 0.85, 0.1 * WORD_ASPECT);
         col = headline(col, p, wc, ww, hue, lt, per); // 어느 장면이든 머리글, 그래픽, 띠 셋이 늘 보인다
         return ticker(col, p, A, -0.5, band, hue2, t);
@@ -307,7 +304,7 @@ export function buildScreens(
             vec2 fp = vec2((cuv.x - 0.5) * vSize.x, y - footH * 0.5) / footH; // 높이 1
             float fa = vSize.x / footH;
             col = mix(hue * 0.05, hue2 * 0.2, smoothstep(-0.5, 0.5, fp.y));
-            col = headline(col, fp, vec2(0.0, 0.1), min(fa * 0.85, 0.17 * WORD_ASPECT), hue, lt, period); // 세 줄이 칸 위에 잘리지 않는 크기
+            col = headline(col, fp, vec2(0.0, 0.1), min(fa * 0.85, 0.17 * WORD_ASPECT), hue, lt, period);
             col = ticker(col, fp, fa, -0.5, 0.2, hue2, t);
           } else if (y > vSize.y - headH) {
             float hy = (y - (vSize.y - headH)) / headH;
