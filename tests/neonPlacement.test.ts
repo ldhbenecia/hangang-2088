@@ -30,6 +30,7 @@ import {
 import { buildingSolids, firstHit, solidsOverlap, type Solid } from '../src/neon/solids';
 import { planStreet } from '../src/neon/streetPlan';
 import { TEHERAN_MEDIA } from '../src/neon/mediaAnchors';
+import { DIRECTORY_FOOT } from '../src/neon/wallSigns';
 
 const faces = LAYOUT.buildings.map((b) => buildingFaces(b));
 const cat = buildCatalog(LAYOUT);
@@ -63,8 +64,10 @@ describe('neon sign placement: zero penetration (5.1)', () => {
     expect(wall.length).toBeGreaterThan(1000);
     for (const s of wall) {
       const f = face(s.building, s.face);
-      expect(insideFace(f, s.u0, s.u1, s.y0, s.y1)).toBe(true);
-      expect(s.y0).toBeGreaterThanOrEqual(f.y0 + TIER_MARGIN - EPS);
+      // 층별 안내판만 1층 차양 밑 눈높이에 붙는다
+      const bottom = cat.cells[s.cell]?.kind === 'floors' ? DIRECTORY_FOOT : TIER_MARGIN;
+      expect(insideFace(f, s.u0, s.u1, s.y0, s.y1, bottom)).toBe(true);
+      expect(s.y0).toBeGreaterThanOrEqual(f.y0 + bottom - EPS);
       expect(s.y1).toBeLessThanOrEqual(f.y1 - TIER_MARGIN + EPS);
       expect(Math.abs(s.u0)).toBeLessThanOrEqual(f.width / 2 - EDGE_IN + EPS);
       expect(Math.abs(s.u1)).toBeLessThanOrEqual(f.width / 2 - EDGE_IN + EPS);
@@ -432,7 +435,7 @@ describe('neon sign placement: zero penetration (5.1)', () => {
       sangga: [2, 6],
       nightlife: [3, 9],
       brick: [0.5, 3],
-      oldtown: [0.3, 2],
+      oldtown: [0.3, 3.5], // 종로 대로변 상가의 층 띠 간판(rows)
       megacore: [0.2, 1.5],
       midtown: [0.5, 2],
       apartment: [0.5, 1.5],
@@ -461,7 +464,7 @@ describe('neon sign placement: zero penetration (5.1)', () => {
     }
     const mean = (d: string): number => (signs.get(d) ?? 0) / (buildings.get(d) ?? 1);
     expect(mean('nightlife')).toBeGreaterThan(mean('sangga'));
-    expect(mean('oldtown')).toBeLessThan(mean('sangga') / 2);
+    expect(mean('oldtown')).toBeLessThan(mean('sangga')); // 종로 rows 뒤에도 상가보다는 어둡다
     expect(mean('brick')).toBeLessThan(mean('sangga'));
   });
 

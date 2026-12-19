@@ -23,6 +23,7 @@ import {
   type Junction,
 } from '../src/neon/signals';
 import { carModel, CAR_MODELS, modelSize } from '../src/neon/vehicleModels';
+import { VEHICLE_WIDTH } from '../src/neon/traffic';
 import { roadLanes } from '../src/buildings/roads';
 import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
@@ -33,7 +34,7 @@ const paths: Path[] = [
   ...bridgePaths(LAYOUT.bridges),
   ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
 ];
-const streams = vehicleStreams(paths, LAYOUT.highways);
+const streams = vehicleStreams(paths, LAYOUT.highways, { width: VEHICLE_WIDTH });
 const plan = planTraffic(LAYOUT.roads, paths, streams);
 const index = new Map(paths.map((p, i) => [p.id, i]));
 const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
@@ -89,7 +90,7 @@ describe('신호 교차로', () => {
 
   it('지상 차가 신호에 서고 대부분의 지상 길에 차가 다닌다', () => {
     const ground = paths.filter((p) => p.kind === 'ground').length;
-    expect(sim.size).toBeGreaterThan(ground * 0.95);
+    expect(ground - sim.size).toBeLessThanOrEqual(11); // 남은 것은 대로가 낀 비스듬한 교차와 T자
     let stopped = 0;
     for (const g of sim.values())
       for (let k = 0; k < g.cars.length; k++)
@@ -370,6 +371,31 @@ describe('신호 교차로', () => {
         if (us.length > 1) expect(next - u).toBeGreaterThan(11.5);
       });
     }
+  });
+
+  it('고가와 대교의 옆 차로에 나란히 선 두 차는 0.6 m 넘게 떨어진다', () => {
+    const wid = (v: Vehicle): number => modelSize(CAR_MODELS[carModel(v.seed)]!).wid;
+    let checked = 0;
+    paths.forEach((p, pi) => {
+      if (p.kind !== 'bridge' && p.kind !== 'highway') return;
+      for (const dir of [1, -1] as const) {
+        const widest = new Map<number, number>();
+        for (const v of streams)
+          if (v.path === pi && v.dir === dir)
+            widest.set(v.lane, Math.max(widest.get(v.lane) ?? 0, wid(v)));
+        const lanes = [...widest.keys()].sort((a, b) => a - b);
+        for (let i = 1; i < lanes.length; i++) {
+          const a = lanes[i - 1] as number;
+          const b = lanes[i] as number;
+          expect(
+            b - a - ((widest.get(a) as number) + (widest.get(b) as number)) / 2,
+            p.id,
+          ).toBeGreaterThanOrEqual(0.6 - 1e-9);
+          checked++;
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(20);
   });
 
   it('CPU 위치는 숨은 차를 빼고 경로 위에 있다', () => {

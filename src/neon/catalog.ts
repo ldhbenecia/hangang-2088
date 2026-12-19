@@ -7,6 +7,7 @@ import {
   campusKey,
   CORP_EN,
   SCREEN_ADS,
+  FLOOR_DIRECTORIES,
   SCREEN_LINES,
   INFO_LINES,
   LIGHTBOX_NOTES,
@@ -166,6 +167,18 @@ function specs(
   PAINT_COPY.forEach((t) => add('paint', t, '', 'neonWhite', 512, 96));
   SCREEN_LINES.forEach((t, i) => add('line', t, '', i % 2 ? 'neonCyan' : 'neonOrange', 512, 64));
   INFO_LINES.forEach((t) => add('info', t, '', 'neonWhite', 512, 64));
+  FLOOR_DIRECTORIES.forEach((rows, i) =>
+    out.push({
+      kind: 'floors',
+      text: rows.join('|'),
+      sub: '층별 안내',
+      color: (['neonCyan', 'neonOrange', 'neonTeal', 'neonMagenta'] as const)[i % 4] ?? 'neonCyan',
+      pw: 128,
+      ph: 320,
+      chars: rows.length,
+      key: `floors:${i}`,
+    }),
+  );
   SCREEN_ADS.forEach((a) =>
     out.push({ ...wordStrip(a.words), key: `words:${a.line}`, pooled: false }),
   );
@@ -221,6 +234,7 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     line: [],
     info: [],
     words: [],
+    floors: [],
     ad: [],
     tent: [],
     logo: [],

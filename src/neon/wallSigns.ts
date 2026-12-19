@@ -97,7 +97,7 @@ function pushBlade(
   w: number,
   h: number,
   claim: { r: Rect; vol: Solid },
-  props: Pick<FlatSign, 'cell' | 'color' | 'anim' | 'zone' | 'seed'>,
+  props: Pick<FlatSign, 'cell' | 'color' | 'anim' | 'zone' | 'seed' | 'dim'>,
 ): void {
   const { r, vol } = claim;
   const out = WALL_GAP.blade + w / 2;
@@ -406,4 +406,112 @@ export function placePaint(c: Ctx, b: BuildingSpec, rng: Rng, zone: number): voi
     y1: y0 + h,
     y: y0 + h / 2,
   });
+}
+
+// 줄지은 간판은 다 켜 두면 벽이 하얗게 뜬다: 켜짐, 반쯤 나감, 꺼짐. seed로 정해 rng 흐름을 바꾸지 않는다
+export function rowDim(seed: number): number {
+  const r = seed % 100;
+  return r < 60 ? 1 : r < 82 ? 0.4 : 0;
+}
+
+// 상권(districtSigns.rows): 층 띠마다 가로 간판이 줄지어 붙는다. 한 건물에 같은 가게는 한 번
+export function placeRowBands(
+  c: Ctx,
+  b: BuildingSpec,
+  rng: Rng,
+  zone: number,
+  fi: number,
+  used: Set<number>,
+  p: number,
+  from: number,
+): void {
+  const f = c.faces[b.id]?.[fi];
+  if (!f || !usable(f)) return;
+  const span = f.width - 2 * EDGE_IN;
+  if (span < 4) return;
+  const top = Math.min(5, b.floors);
+  const h = Math.min(1.3, b.floorH * 0.42);
+  for (let floor = from; floor <= top; floor++) {
+    if (!rng.chance(0.85 * p)) continue;
+    const y0 = b.baseY + b.groundFloorH + (floor - 2) * b.floorH + 0.2;
+    const n = span > 14 ? rng.int(2, 3) : span > 8 ? rng.int(1, 2) : 1;
+    const gap = 0.4;
+    const seg = (span - (n - 1) * gap) / n;
+    for (let k = 0; k < n; k++) {
+      const u0 = -span / 2 + k * (seg + gap);
+      const cell = distinctCell(c.cat.byKind.band, pickCell(c, 'band', rng), used);
+      const seed = rng.int(0, 1e6);
+      tryWallSign(c, b, fi, 'band', { u0, u1: u0 + seg, y0, y1: y0 + h }, WALL_GAP.band, 0.15, {
+        cell,
+        color: cellColor(c, cell, 'neonOrange'),
+        anim: animFor(rng, 0.03),
+        zone,
+        seed,
+        dim: rowDim(seed),
+      });
+    }
+  }
+}
+
+// 상권: 모서리에 층마다 짧은 돌출 간판이 층층이 달린다
+export function placeStackedBlades(
+  c: Ctx,
+  b: BuildingSpec,
+  rng: Rng,
+  zone: number,
+  fi: number,
+  used: Set<number>,
+  p: number,
+): void {
+  const f = c.faces[b.id]?.[fi];
+  if (!f || f.width < 6 || !usable(f)) return;
+  const top = Math.min(5, b.floors);
+  for (const end of [-1, 1]) {
+    const uc = end * (f.width / 2 - EDGE_IN - 0.1);
+    for (let floor = 2; floor <= top; floor++) {
+      if (!rng.chance(0.55 * p)) continue;
+      const w = 0.8;
+      const h = b.floorH * 0.85;
+      const y0 = b.baseY + b.groundFloorH + (floor - 2) * b.floorH + 0.1;
+      const claim = claimBlade(c, b, fi, f, uc, y0, h, w);
+      if (!claim) continue;
+      const cell = distinctCell(c.cat.byKind.blade, pickCell(c, 'blade', rng), used);
+      const seed = rng.int(0, 1e6);
+      pushBlade(c, b, fi, f, uc, w, h, claim, {
+        cell,
+        color: cellColor(c, cell, 'neonRed'),
+        anim: animFor(rng, 0),
+        zone,
+        seed,
+        dim: rowDim(seed),
+      });
+    }
+  }
+}
+
+// 상권: 입구 옆 층별 안내판. buildings의 상가 차양(1층 위 0.85 m에서 1.7 m 내려옴) 밑에 들어간다
+export const DIRECTORY_FOOT = 0.9;
+const AWNING_CLEAR = 1.75;
+export function placeDirectory(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, fi: number): void {
+  const f = c.faces[b.id]?.[fi];
+  const pool = c.cat.byKind.floors;
+  if (!f || f.width < 8 || !usable(f) || pool.length === 0 || b.floors < 3) return;
+  const end = rng.chance(0.5) ? -1 : 1;
+  const uc = end * (f.width / 2 - EDGE_IN - 0.6);
+  const y0 = f.y0 + DIRECTORY_FOOT;
+  const y1 = Math.min(y0 + 1.7, f.y0 + b.groundFloorH - AWNING_CLEAR);
+  const cell = rng.pick(pool);
+  const seed = rng.int(0, 1e6);
+  if (y1 - y0 < 1.1) return;
+  tryWallSign(
+    c,
+    b,
+    fi,
+    'panel',
+    { u0: uc - (y1 - y0) * 0.2, u1: uc + (y1 - y0) * 0.2, y0, y1 },
+    WALL_GAP.band,
+    0.05,
+    { cell, color: cellColor(c, cell, 'neonWhite'), anim: Anim.none, zone, seed },
+    DIRECTORY_FOOT,
+  );
 }
