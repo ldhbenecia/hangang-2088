@@ -412,8 +412,8 @@ export const RIDGE_COLORS = {
 export const GREENBELT_COLORS = {
   forest: 0x17351f, // 숲 지면(수관 아래 그늘)
   tree: 0x16341f, // 활엽수 덩이
-  conifer: 0x0f2a24, // 침엽수: 더 어둡고 푸르게
-  shrub: 0x26341a, // 덤불: 누런 풀빛
+  conifer: 0x123426, // 침엽수: 조금 더 어둡고 푸르게
+  shrub: 0x20381c, // 덤불: 옅은 풀빛
   crop: 0x2a3a1c, // 논밭: 작물, 익은 곡식, 갈아엎은 흙
   ripe: 0x3d3b1f,
   soil: 0x2b2319,

@@ -113,6 +113,15 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
 
   const tree = new THREE.ConeGeometry(1, 1, 6, 1, true); // 6삼각형 수관, 밑면은 땅에 묻힌다
   tree.translate(0, 0.5, 0);
+  const tn = tree.getAttribute('normal');
+  const tp = tree.getAttribute('position');
+  for (let i = 0; i < tn.count; i++) {
+    const x = tp.getX(i);
+    const z = tp.getZ(i);
+    const top = tp.getY(i) > 0.99;
+    const v = new THREE.Vector3(top ? 0 : x, top ? 1 : 0.9, top ? 0 : z).normalize(); // 둥근 수관처럼 보이게 법선을 위로 모은다
+    tn.setXYZ(i, v.x, v.y, v.z);
+  }
   geos.push(tree);
   const tint = {
     broadleaf: new THREE.Color().setHex(GREENBELT_COLORS.tree),
