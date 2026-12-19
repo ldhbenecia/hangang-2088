@@ -169,6 +169,16 @@ export function shopFaces(c: Ctx, b: BuildingSpec): number[] {
   return out;
 }
 
+// 이미 쓴 셀이면 풀에서 다음 셀로 넘긴다(rng를 더 부르지 않아 뒤 배치가 그대로다)
+function distinctCell(pool: readonly number[], cell: number, used: Set<number>): number {
+  let i = pool.indexOf(cell);
+  for (let k = 0; i >= 0 && k < pool.length && used.has(pool[i] ?? -1); k++)
+    i = (i + 1) % pool.length;
+  const out = i >= 0 ? (pool[i] ?? cell) : cell;
+  used.add(out);
+  return out;
+}
+
 export function placeBands(
   c: Ctx,
   b: BuildingSpec,
@@ -182,6 +192,7 @@ export function placeBands(
   const isSangga = signForm(b) === 'sangga';
   const top = Math.min(6, b.floors);
   const p = (isSangga ? 0.3 : 0.15) * pScale;
+  const used = new Set<number>(); // 한 벽에 같은 가게가 두 번 붙지 않게
   for (let floor = 2; floor <= top; floor++) {
     if (!rng.chance(p)) continue;
     const h = rng.range(1.0, 1.6);
@@ -198,7 +209,7 @@ export function placeBands(
         ]
       : [[uStart, uStart + w]];
     for (const [u0, u1] of parts) {
-      const cell = pickCell(c, 'band', rng);
+      const cell = distinctCell(c.cat.byKind.band, pickCell(c, 'band', rng), used);
       tryWallSign(c, b, fi, 'band', { u0, u1, y0, y1: y0 + h }, WALL_GAP.band, 0.15, {
         cell,
         color: cellColor(c, cell, 'neonOrange'),

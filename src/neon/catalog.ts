@@ -8,6 +8,7 @@ import {
   CORP_EN,
   SCREEN_LINES,
   INFO_LINES,
+  LIGHTBOX_NOTES,
   GENERIC_BANDS,
   GENERIC_BLADES,
   GENERIC_COLORS,
@@ -30,7 +31,7 @@ export interface CellSpec {
   ph: number;
   chars: number;
   key: string;
-  style?: 0 | 1 | 2; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리
+  style?: 0 | 1 | 2 | 3; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리, 3 채널 글자
   pooled?: boolean; // false면 pickCell 무작위 풀에서 뺀다
 }
 
@@ -166,7 +167,12 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
   ];
   const list = specs(complexes, tag('crown'), tag('corp'));
   let band = 0;
-  for (const c of list) if (c.kind === 'band') c.style = (band++ % 3) as 0 | 1 | 2;
+  for (const c of list) {
+    if (c.kind !== 'band') continue;
+    c.style = (band % 4) as 0 | 1 | 2 | 3;
+    if (c.style === 1 && !c.sub) c.sub = LIGHTBOX_NOTES[band % LIGHTBOX_NOTES.length] ?? ''; // 라이트박스 부제: 영업시간, 층, 전화
+    band++;
+  }
   const order = list.map((_, i) => i).sort((a, b) => (list[b]?.ph ?? 0) - (list[a]?.ph ?? 0));
   const pos: { x: number; y: number }[] = list.map(() => ({ x: 0, y: 0 }));
   let x = 0;
