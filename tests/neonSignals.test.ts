@@ -206,6 +206,79 @@ describe('신호 교차로', () => {
     expect(bad / seen).toBeLessThanOrEqual(0.005);
   });
 
+  it('지상 차는 순간이동하지 않고 뒤로 가지 않으며 길 가운데서 사라지지 않는다', () => {
+    const vmax = 50 / 3.6; // m/s, SPEED_KMH ground 상한
+    let moves = 0;
+    const bad = { back: 0, jump: 0, vanish: 0 };
+    const where: string[] = [];
+    for (const [pi, g] of sim) {
+      const p = paths[pi] as Path;
+      const edge = p.fade + 1; // 끝에서는 줄어들며 숨는다
+      g.cars.forEach((v, k) => {
+        for (let i = 1; i < STEPS; i++) {
+          const a = g.s[k * STEPS + i - 1] as number;
+          const b = g.s[k * STEPS + i] as number;
+          const aOn = !Number.isNaN(a);
+          const bOn = !Number.isNaN(b);
+          if (aOn && bOn) {
+            moves++;
+            const ds = (b - a) * v.dir; // s는 경로 좌표라 역방향 차는 줄어든다
+            if (ds < -0.01) bad.back++;
+            else if (ds > vmax * STEP_S * 1.2 + 0.05) bad.jump++;
+            else continue;
+            if (where.length < 8) where.push(`${p.id}@${a.toFixed(1)}→${b.toFixed(1)}`);
+          } else if (aOn !== bOn) {
+            const at = aOn ? a : b;
+            if (at > edge && at < p.length - edge) {
+              bad.vanish++;
+              if (where.length < 8) where.push(`${p.id} vanish@${at.toFixed(1)}`);
+            }
+          }
+        }
+      });
+    }
+    expect(moves).toBeGreaterThan(100_000);
+    expect(bad, where.join(' ')).toEqual({ back: 0, jump: 0, vanish: 0 });
+  });
+
+  it('같은 길의 차는 앞뒤 1.5 m, 옆 0.6 m 넘게 떨어져 있다', () => {
+    const cars = [...sim.values()].flatMap((g) => g.cars.map((v, k) => ({ v, g, k })));
+    let close = 0;
+    let pairs = 0;
+    const where: string[] = [];
+    for (let step = 0; step < STEPS; step += 4) {
+      const byPath = new Map<number, { v: Vehicle; s: number }[]>();
+      for (const { v, g, k } of cars) {
+        const s = g.s[k * STEPS + step] as number;
+        if (Number.isNaN(s)) continue;
+        const list = byPath.get(v.path) ?? [];
+        list.push({ v, s });
+        byPath.set(v.path, list);
+      }
+      for (const [pi, list] of byPath) {
+        for (let i = 0; i < list.length; i++)
+          for (let j = i + 1; j < list.length; j++) {
+            const A = list[i] as { v: Vehicle; s: number };
+            const B = list[j] as { v: Vehicle; s: number };
+            if (A.v.dir !== B.v.dir) continue;
+            const ha = CAR_MODELS[carModel(A.v.seed)]?.hulls[0];
+            const hb = CAR_MODELS[carModel(B.v.seed)]?.hulls[0];
+            const along = Math.abs(A.s - B.s) - ((ha?.len ?? 0) + (hb?.len ?? 0)) / 2;
+            const side = Math.abs(A.v.lane - B.v.lane) - ((ha?.wid ?? 0) + (hb?.wid ?? 0)) / 2;
+            if (along >= 1.5 || side >= 0.6) continue;
+            pairs++;
+            if (along > -1e-6 || side > -1e-6) close++;
+            if (where.length < 8)
+              where.push(
+                `${(paths[pi] as Path).id} along=${along.toFixed(2)} side=${side.toFixed(2)}`,
+              );
+          }
+      }
+    }
+    expect(pairs, where.join(' ')).toBe(0);
+    expect(close).toBe(0);
+  });
+
   it('줄의 맨 앞 차는 정지선에서 초록이 켜질 때 1 s 안에 출발한다', () => {
     expect(LANE_LAG_S).toBeLessThan(1);
     let checked = 0;
