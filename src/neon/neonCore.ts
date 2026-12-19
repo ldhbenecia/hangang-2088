@@ -305,7 +305,8 @@ export function init(ctx: Ctx): CityModuleInstance {
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
   void import('./signals').then(async ({ planTrafficLater, crossingWindows }) => {
-    const plan = await planTrafficLater(L.roads, paths, streams); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
+    const busStops = L.slots.filter((q) => q.kind === 'busStop');
+    const plan = await planTrafficLater(L.roads, paths, streams, busStops); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
     if (disposed) return;
     traffic = buildTraffic(shared, paths, plan.vehicles, ctx.camera, plan.sched);
     group.add(traffic.group);
