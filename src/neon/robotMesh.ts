@@ -184,6 +184,7 @@ const VERT_PARS = /* glsl */ `
 uniform float uTime;
 uniform float uGain;
 uniform float uPower;
+uniform float uNight;
 uniform vec3 uBeaconA;
 uniform vec3 uBeaconB;
 uniform vec3 uBeaconC;
@@ -278,6 +279,7 @@ export function buildRobots(
       uTime: shared.uTime,
       uGain: shared.uGain,
       uPower: shared.uPower,
+      uNight: shared.uNight,
       uBeaconA: { value: new THREE.Color(NEON.neonRed.hex) },
       uBeaconB: { value: new THREE.Color(NEON.neonCyan.hex) },
       uBeaconC: { value: new THREE.Color(NEON.neonAmber.hex) },
@@ -306,9 +308,9 @@ export function buildRobots(
         float lit = uGain * uPower;
         float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
         vCol = aPart < 0.5 ? iShell : (aPart < 1.5 || aPart > 2.5 && aPart < 3.5 ? iShell * 0.16 + 0.015 : iAccent * 0.3);
-        vGlow = vec3(0.0);
-        if (aPart > 1.5 && aPart < 2.5) vGlow = iAccent * 0.9 * pulse * lit;
-        if (aPart > 3.5 && aPart < 4.5) vGlow = iAccent * 1.3 * lit;
+        vGlow = aPart < 0.5 ? iShell * 0.07 * uNight * uPower : vec3(0.0); // 밤에 흰 몸체가 사람 실루엣과 갈리게
+        if (aPart > 1.5 && aPart < 2.5) vGlow = iAccent * 1.6 * pulse * lit;
+        if (aPart > 3.5 && aPart < 4.5) vGlow = iAccent * 2.2 * lit;
         if (aPart > 4.5) vGlow = iAccent * (0.5 + 0.4 * sin(uTime * 1.3 + iT.w * 9.0)) * lit;
         if (aPart > 2.5 && aPart < 3.5) {
           float blink = step(0.5, fract(uTime * 1.1 + iT.w));
