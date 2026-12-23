@@ -28,7 +28,7 @@ const TURN = Math.PI / 4;
 const CONE = 1.1; // rad, 첫 방향에서 벗어나는 한도. 양쪽 길이 서로 넘지 않는다
 const PYLON_H = 30;
 
-export const TRAIL_LIFT = 2.9; // m, 숲 지면은 수관만큼(최대 2.5 m) 올라와 있다
+export const TRAIL_LIFT = 0.7; // m, 숲 바닥의 굴곡(최대 0.4 m) 위
 
 const deckY = (x: number, z: number): number => groundMeshHeight(x, z) + TRAIL_LIFT;
 

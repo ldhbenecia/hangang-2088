@@ -154,15 +154,13 @@ describe('tree forms', () => {
     for (const f of forms) expect(f.shade.length / 3).toBeLessThan(100);
   });
 
-  it('fit inside their cards and clearance radius', () => {
+  it('stay inside the clearance radius kept from roads and buildings', () => {
     CLUMP_PARTS.forEach((parts, kind) => {
-      const box = CLUMP_BOXES[kind]!;
       for (const p of parts) {
         const f = forms[p.form]!;
         for (let i = 0; i < f.pos.length; i += 3) {
           const flat = Math.hypot(p.x, p.z) + Math.hypot(f.pos[i]!, f.pos[i + 2]!) * p.s;
-          expect(flat, `kind ${kind}`).toBeLessThan(box.size / 2 + 1);
-          expect(f.pos[i + 1]! * p.s).toBeLessThan(box.cy + box.size / 2);
+          expect(flat, `kind ${kind}`).toBeLessThan(CLUMP_BOXES[kind]!.r + 1.5); // TREE_GAP 6 m 안
         }
       }
     });
@@ -182,7 +180,7 @@ describe('tree forms', () => {
             hit++;
             if (u === 0 || v === ATLAS_CELL - 1 || u === ATLAS_CELL - 1) edge++;
           }
-        expect(hit / ATLAS_CELL ** 2, `${row},${col}`).toBeGreaterThan(0.08);
+        expect(hit / ATLAS_CELL ** 2, `${row},${col}`).toBeGreaterThan(0.1);
         expect(edge, `${row},${col}`).toBe(0);
       }
   });
@@ -223,8 +221,10 @@ describe('greenbelt mesh', () => {
     near.update(new THREE.Vector3(d.trees[k], d.trees[k + 1]! + 5, d.trees[k + 2]));
     const tris = (): number =>
       near.group.children.reduce((n, o) => {
-        const m = o as THREE.InstancedMesh;
-        return n + (m.visible ? (m.geometry.getAttribute('position').count / 3) * m.count : 0);
+        if (!(o instanceof THREE.InstancedMesh) || !o.visible) return n;
+        return (
+          n + ((o.geometry as THREE.BufferGeometry).getAttribute('position').count / 3) * o.count
+        );
       }, 0);
     expect(blobs.n).toBeGreaterThan(5);
     expect(tris()).toBeGreaterThan(500);

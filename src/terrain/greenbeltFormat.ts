@@ -19,12 +19,12 @@ export interface ClumpBox {
 }
 
 export const CLUMP_BOXES: readonly ClumpBox[] = [
-  { size: 23, cy: 6.6, r: 10 },
-  { size: 19, cy: 5.8, r: 9 },
-  { size: 22, cy: 7.2, r: 9 },
-  { size: 21, cy: 7.8, r: 7.5 },
-  { size: 9, cy: 1.1, r: 4 },
-  { size: 17, cy: 6.6, r: 5.5 },
+  { size: 18.5, cy: 5.9, r: 10 },
+  { size: 16.5, cy: 5.1, r: 9 },
+  { size: 18, cy: 6.6, r: 9 },
+  { size: 18, cy: 6.9, r: 7.5 },
+  { size: 8, cy: 0.9, r: 4 },
+  { size: 14.5, cy: 5.6, r: 5.5 },
 ];
 
 export const ATLAS_CELL = 128; // px
