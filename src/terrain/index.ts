@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
+import { DRAW_LAST } from '../core/drawOrder';
 import { tileMesh } from '../core/tileMesh';
 import { fillColorOrNight } from '../core/color';
 import type { Ctx, CityModuleInstance } from '../core/types';
@@ -37,6 +38,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.name = 'ground';
   ground.receiveShadow = true;
+  ground.renderOrder = DRAW_LAST.ground;
   const groundTiles = tileMesh(ground, 8);
   group.add(groundTiles.group);
 
@@ -55,11 +57,13 @@ export function init(ctx: Ctx): CityModuleInstance {
   const channel = new THREE.Mesh(channelGeo, channelMat);
   channel.name = 'river-channel';
   channel.receiveShadow = true;
+  channel.renderOrder = DRAW_LAST.ground;
   channel.matrixAutoUpdate = false;
   group.add(channel);
 
   const water = createWater(env.quality !== 'ci', rim);
   water.mesh.matrixAutoUpdate = false;
+  water.mesh.renderOrder = DRAW_LAST.water;
   group.add(water.mesh);
 
   const greenbelt: GreenbeltMesh | null =
@@ -100,7 +104,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       ridgeEnv.dayFactor = env.dayFactor;
       ridgeEnv.rain = env.rain;
       ridgeEnv.clear = env.clear;
-      water.update(elapsed, env.nightFactor, env.skyColor, env.horizonColor);
+      water.update(elapsed, env);
       ridges.update(elapsed, ridgeEnv, renderer.getPixelRatio());
       rim.update(ridgeEnv);
     },

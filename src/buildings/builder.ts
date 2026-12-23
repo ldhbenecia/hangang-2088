@@ -99,6 +99,10 @@ export class GeoBuilder {
     return this.count;
   }
 
+  get indexCount(): number {
+    return this.idx.len;
+  }
+
   vertex(p: V3, n: V3, u: number, s: Style): number {
     return this.put(p[0], p[1], p[2], n[0], n[1], n[2], u, s);
   }
