@@ -192,6 +192,15 @@ describe('neon sign placement: zero penetration (5.1)', () => {
     }
   });
 
+  it('marks every lightbox cell so the daytime print can tell letters from the board', () => {
+    const cells = buildCatalog(LAYOUT).cells;
+    for (const c of cells) {
+      if (c.kind === 'band') expect(c.light, c.key).toBe(c.style === 1);
+      else if (!['blade', 'vtext', 'panel'].includes(c.kind)) expect(c.light).toBeFalsy();
+    }
+    expect(cells.some((c) => c.kind === 'panel' && c.light)).toBe(true);
+  });
+
   it('giant screens follow 5.1 (14–24, ≤ 2 per tower, 25–75% height, ≤ 85% tier, ratio ≥ 3)', () => {
     const giant = P.screens.filter((s) => !districtSigns(spec(s.building).district).media);
     expect(giant.length).toBeGreaterThanOrEqual(14); // 끊긴 길을 이으면서 고층 필지 하나가 줄었다
