@@ -195,6 +195,13 @@ export class GeoBuilder {
     for (let i = 1; i < pts.length - 1; i++) this.tri(base, base + i, base + i + 1);
   }
 
+  // 위를 보는 볼록 바닥 조각. 꼭짓점마다 높이가 달라도 된다
+  fan(pts: readonly { x: number; y: number; z: number }[], s: Style): void {
+    const base = this.count;
+    for (const p of pts) this.vertex([p.x, p.y, p.z], [0, 1, 0], p.x, s);
+    for (let i = 1; i < pts.length - 1; i++) this.tri(base, base + i, base + i + 1);
+  }
+
   geometry(g: THREE.BufferGeometry, m: THREE.Matrix4, s: Style): void {
     const P = g.getAttribute('position');
     const N = g.getAttribute('normal');
