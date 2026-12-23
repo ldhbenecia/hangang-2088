@@ -74,6 +74,43 @@ export class Kit {
     this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], st);
   }
 
+  // n각 기둥(밑면 없음, 윗면 있음)
+  post(
+    x: number,
+    y: number,
+    z: number,
+    r0: number,
+    r1: number,
+    h: number,
+    n: number,
+    st: Style,
+  ): void {
+    const pt = (k: number, r: number, ly: number): V3 => {
+      const a = (k / n) * Math.PI * 2;
+      return [x + Math.sin(a) * r, ly, z + Math.cos(a) * r];
+    };
+    for (let k = 0; k < n; k++) {
+      const m = ((k + 0.5) / n) * Math.PI * 2;
+      this.quad(
+        pt(k, r0, y),
+        pt(k + 1, r0, y),
+        pt(k + 1, r1, y + h),
+        pt(k, r1, y + h),
+        [Math.sin(m), 0, Math.cos(m)],
+        st,
+      );
+    }
+    for (let k = 1; k + 1 < n; k += 2)
+      this.quad(
+        pt(0, r1, y + h),
+        pt(k, r1, y + h),
+        pt(k + 1, r1, y + h),
+        pt(k + 2, r1, y + h),
+        [0, 1, 0],
+        st,
+      );
+  }
+
   // 차도 쪽을 보는 판 하나
   panel(x: number, y: number, z: number, w: number, h: number, st: Style): void {
     this.box(x, y, z, w, h, 0, st, 'front');
