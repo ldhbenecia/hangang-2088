@@ -37,8 +37,8 @@ export interface CityLoad {
   buildings: Promise<BuildingsPrebuilt | null>;
 }
 
-const WORKER_TIMEOUT_MS = 8000; // 메시지 사이 기한: 오류 없이 죽은 워커가 로더를 붙잡지 않게. 짧으면 바쁜 기기에서 메인 스레드가 1 s 넘게 다시 만든다
-const LAYOUT_TIMEOUT_MS = 20000; // 레이아웃도 안 오면 메인 스레드에서 만든다
+// 메시지 사이 기한. 오류로 죽은 워커는 onerror로 바로 알므로, 살아 있는 워커의 일을 메인 스레드가 1 s 넘게 다시 하지 않도록 길게 둔다
+const WORKER_TIMEOUT_MS = 20000;
 
 function inWorker(
   seed: number,
@@ -118,7 +118,7 @@ export function loadCity(
   seed: number,
   createWorker: (() => LayoutWorker) | null = typeof Worker === 'undefined' ? null : cityWorker,
   timeoutMs = WORKER_TIMEOUT_MS,
-  layoutTimeoutMs = LAYOUT_TIMEOUT_MS,
+  layoutTimeoutMs = timeoutMs,
 ): CityLoad {
   const none = { terrain: Promise.resolve(null), buildings: Promise.resolve(null) };
   if (!createWorker) return { layout: onMainThread(seed), ...none };
