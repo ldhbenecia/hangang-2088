@@ -2,6 +2,8 @@ import { crossingHalf } from '../buildings/roads';
 import type { Road } from '../city/types';
 import { createRng } from '../core/random';
 import {
+  Cover,
+  eachSecond,
   ALL_RED_S,
   CYCLE_S,
   build,
@@ -28,6 +30,8 @@ const PATH_MAX_M = 1000; // 경로 텍스처 폭 512점
 const LEAD_M = 25; // 호 앞뒤로 남아야 하는 직선
 const PHASES = 16;
 const TRY_PER_MEET = 2;
+const FILL_LEAST = 8; // 구간·초, 이만큼은 메워야 먼저 놓는다
+const FILL_GAIN = 100; // 10 구간·초가 정지 한 번과 같다
 const AHEAD_M = 1.5; // 다른 차와 앞뒤 틈
 const BESIDE_M = 0.6;
 const WALK_M = 7; // 횡단보도 가운데에서 이 안에 차 중심이 있으면 보행자를 막는다
@@ -346,6 +350,7 @@ export function* planTurns(
   rows: readonly LaneCars[],
   want: number, // 길 위에 보일 도는 차 수(평균)
   uturns: readonly UTurn[],
+  covers: ReadonlyMap<string, Cover>, // 긴 대로의 `길:방향`마다 보이는 차
 ): Generator<void, TurnRow[]> {
   const rng = createRng(0x70c2);
   // 주기 위 칸마다 길 위에 있는 차: 도는 차 후보를 여러 위상으로 재므로 한 번만 편다
@@ -439,7 +444,31 @@ export function* planTurns(
     return true;
   };
 
-  const place = (A: TurnRoad, dA: 1 | -1, B: TurnRoad, dB: 1 | -1): TurnRow | null => {
+  // 긴 대로의 빈 200 m 구간을 메우는 정도(구간·초)
+  const fill = (b: Built, legs: TurnRow['legs'], put: boolean): number => {
+    const on = legs.flatMap((l) => {
+      const cover = covers.get(`${l.road}:${l.dir}`);
+      return cover ? [{ l, cover }] : [];
+    });
+    let sum = 0;
+    if (on.length)
+      eachSecond(b, (t, x) => {
+        for (const { l, cover } of on) {
+          if (x < l.x0 || x > l.x1) continue;
+          if (put) cover.mark(t, x + l.shift);
+          else sum += cover.fills(t, x + l.shift);
+        }
+      });
+    return sum;
+  };
+
+  const place = (
+    A: TurnRoad,
+    dA: 1 | -1,
+    B: TurnRoad,
+    dB: 1 | -1,
+    least: number,
+  ): TurnRow | null => {
     const pA = paths[A.path] as Path;
     const pB = paths[B.path] as Path;
     const wA = wayOf(A.road, dA);
@@ -509,7 +538,12 @@ export function* planTurns(
       const phase = (((from + k) % PHASES) * CYCLE_S) / PHASES;
       const b = build(tz, phase, 1, V, path.length, 1, undefined, slow);
       if (!b || hiddenStops(b.leader)) continue;
-      const score = b.leader.stops() * 1000 + (b.leader.tin(path.length) - b.leader.tin(0));
+      const filled = fill(b, legs, false);
+      if (filled < least) continue;
+      const score =
+        b.leader.stops() * 1000 +
+        (b.leader.tin(path.length) - b.leader.tin(0)) -
+        filled * FILL_GAIN;
       if (score >= bestScore) continue;
       const t0 = b.leader.tin(walk - WALK_M - shift);
       const t1 = b.leader.tin(walk + WALK_M - shift);
@@ -595,6 +629,7 @@ export function* planTurns(
     while (hullOf(seed).len / 2 > HALF_LEN + 0.06) seed = rng.int(0, 1e6);
     row.seed = seed;
     placed.push(row);
+    fill(row.built, row.legs, true);
     const at = bins<Pose>();
     const T = new Track(row.built);
     for (let k = 0; k < Math.round(row.built.P / STEP_S); k++) {
@@ -614,7 +649,14 @@ export function* planTurns(
     .filter((m) => !m.tee && roadOf.has(m.r.id) && roadOf.has(m.o.id))
     .map((m) => ({ m, k: rng.next() * (120 / Math.max(m.r.width + m.o.width, 1)) }))
     .sort((a, b) => a.k - b.k);
-  for (const { m } of order) {
+  const onLong = (r: Road): boolean => covers.has(`${r.id}:1`);
+  // 먼저 긴 대로가 비는 때를 메우는 차, 그다음 나머지
+  for (const { m, least } of [
+    ...order
+      .filter((q) => onLong(q.m.r) || onLong(q.m.o))
+      .map((q) => ({ ...q, least: FILL_LEAST })),
+    ...order.map((q) => ({ ...q, least: 0 })),
+  ]) {
     if (shown >= want) break;
     const combos = ([1, -1] as const)
       .flatMap((dA) =>
@@ -627,13 +669,14 @@ export function* planTurns(
       .sort((a, b) => a.k - b.k);
     let n = 0;
     for (const { c } of combos) {
-      if (n >= TRY_PER_MEET || shown >= want) break;
+      if (n >= (least ? 4 : TRY_PER_MEET) || shown >= want) break;
       yield;
       const row = place(
         roadOf.get(c[0].id) as TurnRoad,
         c[1],
         roadOf.get(c[2].id) as TurnRoad,
         c[3],
+        least,
       );
       if (!row) continue;
       paint(row);
