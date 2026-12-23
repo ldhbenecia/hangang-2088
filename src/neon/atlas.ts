@@ -281,15 +281,15 @@ function drawWords(g: G, c: Cell): void {
   });
 }
 
-// 층별 안내판: 색 머리띠에 제목, 아래로 층마다 한 줄
+// 층별 안내판: 제목과 밑줄, 아래로 층마다 한 줄. 제목을 색 판에 얹으면 낮밤 모두 번짐에 묻힌다
 function drawFloors(g: G, c: Cell): void {
   const col = NEON[c.color].hex;
   g.fillStyle = css(BOARD);
   g.fillRect(0, 0, c.pw, c.ph);
   const head = c.ph * 0.16;
-  g.fillStyle = mixCss(col, BLACK, 0.2);
-  g.fillRect(4, 4, c.pw - 8, head);
-  glowText(g, c.sub, c.pw / 2, 4 + head / 2, head * 0.5, WHITE, c.pw * 0.85, 'neon', 700);
+  glowText(g, c.sub, c.pw / 2, head * 0.48, head * 0.5, col, c.pw * 0.85, 'neon', 700);
+  g.fillStyle = css(col);
+  g.fillRect(8, head * 0.92, c.pw - 16, 3);
   const rows = c.text.split('|');
   const rh = (c.ph - head - 12) / rows.length;
   rows.forEach((r, i) => {
