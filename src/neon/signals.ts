@@ -28,6 +28,7 @@ import {
   EXIT_MARGIN_S,
   MOVE_BINS,
   STAND_GAP_M,
+  Cover,
   build,
   hiddenStops,
   lenOf,
@@ -66,11 +67,14 @@ const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers�
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
 const SHOWN_WIDE = 0.28; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
-const SHOWN_MAIN = 0.26;
-const SHOWN_SIDE = 0.16;
+const SHOWN_MAIN = 0.22;
+const SHOWN_SIDE = 0.14;
 const TURN_SHARE = 0.25; // 도는 차 / 직진 차(보이는 수)
 const STRIDE_MAX = 6; // 드문 길은 이 주기마다 차 하나까지 비운다
-const STILL_COST = 120; // 움직이는 차가 없는 칸 하나. 8칸(4 s)쯤이 정지 한 번과 같다
+const WAVE_CARS = [5, 4, 3, 2] as const; // 긴 대로에서 차로마다 한 주기에 보내는 차
+const HEADS_S = [4, 3, 2, 1.2] as const; // 긴 대로는 무리를 길게 편다
+const SHORT_COST = 3000; // 200 m 구간에 모자라는 차 한 대
+const STILL_COST = 150; // 움직이는 차가 없는 칸 하나. 7칸(3.5 s)쯤이 정지 한 번과 같다
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
 
 // 두 길이 만나는 자리: r 위 비율 t, o 위 비율 u. 평행이면 없다
@@ -646,6 +650,8 @@ function* planSteps(
     const target = Math.max(1, Math.round((perLane * share * V * CYCLE_S) / p.length));
     const flowCap = Math.max(1, Math.round((groundDensity(p) / 1000) * V * CYCLE_S));
     const nWant = Math.min(target, flowCap);
+    const service = serviceLane(r);
+    const long = isLong(pi) && service !== undefined;
     const uLane = Math.min(...slots.map((q) => q.lane));
     const uDir = freeEnd(r, roads, paths);
     const busOnly =
@@ -662,31 +668,50 @@ function* planSteps(
       const spot = stopS === undefined ? undefined : stopSpot(stopS, tz, p.length);
       const dwell: Dwell | undefined = spot === undefined ? undefined : { x: spot, t: DWELL_S };
       const all = slots.filter((q) => q.dir === dir).map((q) => q.lane);
-      const free = dwell ? undefined : serviceLane(r);
+      const free = dwell ? undefined : service;
       const lanes = all.filter((q) => q !== free && !(looped && q === uLane)); // 막다른 끝에서 돌아 나오는 차로는 planTurns가 채운다
-      const covered = new Uint8Array(MOVE_BINS);
       const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다
       // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
-      lanes.forEach((lane, li) => {
+      const chosen: (Built | null)[] = lanes.map(() => null);
+      const choose = (lane: number, li: number): Built | null => {
         const dw = lane === busLane ? dwell : undefined;
+        const covered = new Uint8Array(MOVE_BINS);
+        const cover = long ? new Cover(p.length) : undefined;
+        for (const [i, b] of chosen.entries()) {
+          if (!b || i === li) continue;
+          movingBins(b).forEach((m, k) => (covered[k] = (covered[k] as number) | m));
+          cover?.add(b);
+        }
         const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
         const still = (b: Built): number =>
           movingBins(b).reduce((a, m, i) => a + (m || covered[i] ? 0 : 1), 0);
-        const pick = (from: number, stride = 1): Built | null => {
+        const worth = (b: Built): number =>
+          still(b) * STILL_COST + (cover ? cover.short(b) * SHORT_COST : 0);
+        const pick = (from: number, stride = 1, head = HEADWAY_S): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;
           for (let n = from; n >= 1 && !best; n = n > 4 ? Math.floor(n * 0.75) : n - 1)
             for (let k = 0; k < PHASE_TRIES; k++) {
               const off = k / PHASE_TRIES;
-              const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride, dw);
+              const b = build(
+                tz,
+                (spread + off) * CYCLE_S,
+                n,
+                V,
+                p.length,
+                stride,
+                dw,
+                undefined,
+                head,
+              );
               if (!b) continue;
               const near = Math.min(off, 1 - off) * CYCLE_S;
               const score =
-                b.leader.stops() * 1000 +
+                b.leader.stops() * (cover ? 200 : 1000) +
                 hiddenStops(b.leader) * 600 +
                 near * 4 +
                 b.P +
-                still(b) * STILL_COST;
+                worth(b);
               if (score < bestScore) {
                 best = b;
                 bestScore = score;
@@ -698,17 +723,32 @@ function* planSteps(
           1,
           Math.round(nWant * (0.6 + 0.4 * ((li * 0.618 + (dir < 0 ? 0.31 : 0)) % 1))),
         );
-        let best = pick(nLane);
+        const alone = lane === service; // 정류장 차로에는 버스만 다닌다
+        let best = alone ? pick(1) : null;
+        if (cover && !alone)
+          for (const n of WAVE_CARS)
+            for (const head of HEADS_S) {
+              const b = pick(n, 1, head);
+              if (b && (!best || worth(b) < worth(best) - 60)) best = b;
+            }
+        const fixed = !!best;
+        best ??= pick(nLane);
         const want = perLane * share;
         const shown = (b: Built): number =>
           (b.n * (b.leader.tin(p.length) - b.leader.tin(0))) / (CYCLE_S * b.stride); // 길 위에 보이는 차 수(평균)
-        if (best && best.n > 1 && shown(best) > want * 1.1)
+        if (!fixed && best && best.n > 1 && shown(best) > want * 1.1)
           best = pick(Math.max(1, Math.floor((best.n * want) / shown(best)))) ?? best; // 신호에 선 차가 오래 보이는 만큼 줄인다
-        if (best && best.n === 1 && shown(best) > want * 1.5)
+        if (!fixed && best && best.n === 1 && shown(best) > want * 1.5)
           best = pick(1, Math.min(STRIDE_MAX, Math.floor(shown(best) / want))) ?? best;
-        if (!best || best.leader.segs.length > MAX_SEGS) return;
-        const b = best;
-        movingBins(b).forEach((m, i) => (covered[i] = (covered[i] as number) | m));
+        return best && best.leader.segs.length <= MAX_SEGS ? best : null;
+      };
+      // 긴 대로는 먼저 고른 차로를 나머지에 맞춰 한 번 더 고른다
+      for (let round = 0; round < (long ? 2 : 1); round++)
+        lanes.forEach((lane, li) => (chosen[li] = choose(lane, li)));
+      lanes.forEach((lane, li) => {
+        const b = chosen[li];
+        if (!b) return;
+        const dw = lane === busLane ? dwell : undefined;
         const base = pack(b);
         const Lm = p.length;
         const cars: Vehicle[] = [];
@@ -733,7 +773,7 @@ function* planSteps(
               seed: seedV,
               sched: {
                 base,
-                phase: b.phase + c * b.stride * CYCLE_S + j * HEADWAY_S + lag,
+                phase: b.phase + c * b.stride * CYCLE_S + j * b.head + lag,
                 back: backM / Lm,
               },
             });
