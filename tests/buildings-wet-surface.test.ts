@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
+import { EDGE_UNIT, QUIET } from '../src/buildings/edgeSpan';
 import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
+import { pavedBlocks } from '../src/buildings/roads';
 import { addLanes } from '../src/buildings/wetSurface';
 
 describe('바닥 무늬 속성', () => {
@@ -22,7 +24,7 @@ describe('바닥 무늬 속성', () => {
     expect(g.getAttribute('normal').getY(0)).toBeCloseTo(1, 5);
   });
 
-  it('차도의 반폭은 가장 넓은 도로를 넘지 않고, 보도 옆면(경계석)에는 무늬 폭이 없다', () => {
+  it('차도의 반폭은 가장 넓은 도로를 넘지 않는다', () => {
     const roads = buildRoads(LAYOUT);
     addLanes(roads, true);
     const widest = Math.max(...LAYOUT.roads.map((r) => r.width));
@@ -31,15 +33,34 @@ describe('바닥 무늬 속성', () => {
     for (let i = 0; i < lane.count; i++) max = Math.max(max, lane.getW(i));
     expect(max).toBeGreaterThan(1000);
     expect(max / 100).toBeLessThanOrEqual(widest / 2 + 0.01);
+  });
 
-    const walks = buildSidewalks(LAYOUT);
-    const flat = Array.from({ length: walks.getAttribute('normal').count }, (_, i) =>
-      walks.getAttribute('normal').getY(i),
+  it('보도는 판의 네 변까지 거리를 싣고, 턱에는 무늬가 없다', () => {
+    const longest = Math.max(
+      ...pavedBlocks(LAYOUT).map(({ rect: r }) => Math.max(r.x1 - r.x0, r.z1 - r.z0)),
     );
+    expect(longest).toBeLessThan(QUIET); // 넘으면 점자블록 표시와 거리가 섞인다
+    const walks = buildSidewalks(LAYOUT);
+    const n = walks.getAttribute('normal');
+    const top = Array.from({ length: n.count }, (_, i) => n.getY(i) > 0.5);
     addLanes(walks, false);
-    const w = walks.getAttribute('aLane');
-    flat.forEach((ny, i) => {
-      if (ny < 0.5) expect(w.getW(i)).toBeLessThan(50);
+    expect(walks.getAttribute('edge')).toBeUndefined();
+    const a = walks.getAttribute('aLane');
+    let busy = 0;
+    let quiet = 0;
+    let bad = 0;
+    top.forEach((up, i) => {
+      const e = [a.getX(i), a.getY(i), a.getZ(i), a.getW(i)].map((v) => v * EDGE_UNIT);
+      if (!up) {
+        if (e.some((v) => v > -0.5)) bad++;
+        return;
+      }
+      if (e.some((v) => v < -0.01 || v > 2 * QUIET)) bad++;
+      if (e.some((v) => v < QUIET)) busy++;
+      else quiet++;
     });
+    expect(bad).toBe(0);
+    expect(busy).toBeGreaterThan(1000);
+    expect(quiet).toBeGreaterThan(0);
   });
 });
