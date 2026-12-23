@@ -506,6 +506,11 @@ the ground, built first, used to shade every pixel that buildings then covered. 
 ground now draw last (`DRAW_LAST`). M4, 1728×1117 CSS px at DPR 1.5, median of 3 alternating runs, ms:
 night 9.4 → 8.6, Teheran-ro night 10.0 → 9.4, topdown night 16.4 → 14.9, topdown noon 17.0 → 15.3.
 
+**Idle frame rate** (`src/ux/idlePace.ts`, opt-in with `?idlefps=30`). After 20 s without input the
+loop draws at that rate; any input brings the full rate back on the next frame, and the moving
+cinematic camera always keeps it. Whole-laptop power on the M4, night preset 1, 60 → 30 fps: about
+6.5 → 3.4 W (three alternating runs, one 60 fps reading of 19.2 W left out).
+
 **DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
 anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
 at most 2 and never above the device ratio: a 390×844 phone gets low 1.5, medium 2, high 2. Before

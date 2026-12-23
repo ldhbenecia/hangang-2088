@@ -103,6 +103,9 @@ describe('parseUxQuery', () => {
       nan: false,
     });
     expect(parseUxQuery('?stats').stats).toBe(true);
+    expect(parseUxQuery('?idlefps=30').idleFps).toBe(30);
+    for (const bad of ['', '=', '=0', '=60', '=abc'])
+      expect(parseUxQuery(`?idlefps${bad}`).idleFps, bad).toBeUndefined();
     expect(parseUxQuery('?stats=0').stats).toBe(false);
     expect(parseUxQuery('?preset=9').preset).toBeUndefined();
     expect(parseUxQuery('?preset=1.5').preset).toBeUndefined();
