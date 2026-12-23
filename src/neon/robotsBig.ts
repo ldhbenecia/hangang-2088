@@ -10,7 +10,7 @@ import {
   type Road,
 } from '../city/layout';
 import type { DistrictKind } from '../city/types';
-import { GridHash, segmentBounds } from '../city/spatial';
+import { GridHash } from '../city/spatial';
 import { serviceLane } from './lanes';
 import { BigKind, ROBOT_SHELL, RobotKind, RobotMode, robotAccent, type Robot } from './robots';
 import { planClimbers } from './robotsSite';
@@ -282,9 +282,9 @@ function riverRoute(L: Layout, rng: Rng): Robot[] {
 
 // 번화가에서 인도 띠 바깥의 빈터(건물 앞 빈 보도, 교차로 옆 남은 땅)를 채울 확률
 const FILL: Partial<Record<DistrictKind, number>> = {
-  nightlife: 0.85,
+  nightlife: 1,
   megacore: 0.4,
-  corridor: 0.75,
+  corridor: 1,
   core: 0.4,
   midtown: 0.25,
   sangga: 0.3,
@@ -300,39 +300,21 @@ const BIG_STAY: readonly (readonly [BigKind, number])[] = [
 ];
 const CAM_BODY = 7; // m, 프리셋 카메라 코앞을 막지 않는다
 const CAM_BIG = 14; // m
-const SENTINEL_GAP = 18; // m, 안내·경비는 띄엄띄엄 선다
-const ROAD_PAD = 1.6; // m, 빈 땅에 설 때 차도와 횡단보도에서 더 떨어진다
+const SENTINEL_GAP = 10; // m, 안내·경비는 띄엄띄엄 선다
 const SMALL_STAY: readonly RobotKind[] = [
   RobotKind.strider,
   RobotKind.porter,
   RobotKind.guide,
   RobotKind.recycler,
-  RobotKind.ballbot,
   RobotKind.quad,
-  RobotKind.biped,
   RobotKind.hexa,
   RobotKind.delivery,
 ];
-// 그려진 차도 위인지. 도로 끝은 교차로에서 반폭만큼 더 나가 그려진다
-function roadTest(L: Layout): (x: number, z: number, pad: number) => boolean {
-  const grid = new GridHash(64);
-  const roads = L.roads.filter((r) => r.kind !== 'stair');
-  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width + 6)));
-  return (x, z, pad) => {
-    for (const id of grid.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
-      const r = roads[id] as Road;
-      const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
-      const dx = (r.b.x - r.a.x) / len;
-      const dz = (r.b.z - r.a.z) / len;
-      const s = (x - r.a.x) * dx + (z - r.a.z) * dz;
-      const l = -(x - r.a.x) * dz + (z - r.a.z) * dx;
-      const h = r.width / 2 + pad;
-      if (Math.abs(l) < h && s > -h && s < len + h) return true;
-    }
-    return false;
-  };
-}
-
+// 채운 자리 가운데 큰 로봇의 몫, 로봇 전체의 몫. 나머지는 사람
+const FILL_SHARE: Partial<Record<DistrictKind, readonly [number, number]>> = {
+  nightlife: [0.3, 0.5],
+  corridor: [0.2, 0.44],
+};
 const FILL_STEP = 3.2; // m
 const FILL_DEPTH = 14; // m, 인도 끝에서 이만큼 안쪽까지 본다
 const SIDEWALK_H = 0.15; // m
@@ -354,7 +336,6 @@ function* fillLots(
   L: Layout,
   rng: Rng,
   y: Yard,
-  onRoad: (x: number, z: number, pad: number) => boolean,
 ): Generator<void, { big: Robot[]; street: Robot[]; people: Standing[] }> {
   const big: Robot[] = [];
   const street: Robot[] = [];
@@ -367,42 +348,43 @@ function* fillLots(
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     const chance = FILL[districtAt((r.a.x + r.b.x) / 2, (r.a.z + r.b.z) / 2)] ?? 0;
     if (chance === 0 || len < 20) continue;
+    const step = chance === 1 ? 2.2 : FILL_STEP; // 번화가와 업무 대로는 포장된 빈자리가 좁아 촘촘히 본다
     yield;
     const dx = (r.b.x - r.a.x) / len;
     const dz = (r.b.z - r.a.z) / len;
     for (const side of [1, -1]) {
-      for (let s = 3; s < len - 3; s += FILL_STEP) {
-        for (let o = 1.2; o < FILL_DEPTH; o += FILL_STEP) {
+      for (let s = 3; s < len - 3; s += step) {
+        for (let o = 1.2; o < FILL_DEPTH; o += step) {
           if (!rng.chance(chance)) continue; // 지형 높이 계산이 비싸서 버릴 칸을 먼저 거른다
           const l0 = side * (r.width / 2 + o);
           const x0 = r.a.x + dx * s - dz * l0;
           const z0 = r.a.z + dz * s + dx * l0;
-          const island = !y.paved(x0, z0, 0.6);
-          const l = island ? l0 : l0 + side * y.walk(districtAt(x0, z0)); // 보도에서는 사람이 다니는 띠 바깥
+          if (!y.paved(x0, z0, 0.6)) continue;
+          const l = l0 + side * y.walk(districtAt(x0, z0)); // 사람이 다니는 인도 띠 바깥
           const x = r.a.x + dx * s - dz * l;
           const z = r.a.z + dz * s + dx * l;
-          if (island === y.paved(x, z, 0.6) || y.near(x, z, CAM_BODY)) continue;
-          if (!y.free(x, z, 0.75) || (island && onRoad(x, z, ROAD_PAD))) continue;
+          if (!y.paved(x, z, 0.9) || y.near(x, z, CAM_BODY) || !y.free(x, z, 0.75)) continue;
           const ground = terrainHeight(x, z);
           if (Math.abs(terrainHeight(x0, z0) - ground) > 0.15) continue;
           const d = districtAt(x, z);
-          const p = [x, ground + (island ? 0.03 : SIDEWALK_H), z] as const;
+          const p = [x, ground + SIDEWALK_H, z] as const;
           const yaw = Math.atan2(dz * side, -dx * side) + rng.range(-0.4, 0.4); // 길을 본다
+          const [large, robot] = FILL_SHARE[d] ?? [0.16, 0.42];
           const roll = rng.next();
-          if (roll > 0.42) {
+          if (roll > robot) {
             const n = rng.int(2, 4); // 둘러서서 이야기하는 사람들
             const turn0 = rng.range(0, 6.28);
             for (let k = 0; k < n; k++) {
               const a = turn0 + (k / n) * 6.28;
-              people.push({
-                p: [x + Math.sin(a) * 0.5, p[1], z + Math.cos(a) * 0.5],
-                yaw: a + Math.PI + rng.range(-0.4, 0.4),
-              });
+              const px = x + Math.sin(a) * 0.5;
+              const pz = z + Math.cos(a) * 0.5;
+              if (!y.paved(px, pz, 0.2)) continue; // 판을 깔지 않는 구역과의 경계
+              people.push({ p: [px, p[1], pz], yaw: a + Math.PI + rng.range(-0.4, 0.4) });
             }
             y.claim(x, z, 0.8);
             continue;
           }
-          if (roll < 0.16) {
+          if (roll < large) {
             const at = [0, 1, 2, 3].find((n) => {
               const [k, room] = BIG_STAY[(turn + n) % BIG_STAY.length] as readonly [
                 BigKind,
@@ -414,7 +396,7 @@ function* fillLots(
               )
                 return false;
               return (
-                y.free(x, z, room) && !y.near(x, z, CAM_BIG) && !onRoad(x, z, room + ROAD_PAD - 0.8)
+                y.free(x, z, room) && !y.near(x, z, CAM_BIG) && y.paved(x, z, Math.min(room, 1.2))
               );
             });
             if (at === undefined) continue;
@@ -468,7 +450,7 @@ export function* bigSteps(
     y.claim(c.p[0], c.p[2], SENTINEL_R + 0.1);
     ground.push(bigRobot(rng, BigKind.sentinel, RobotMode.stay, { a: c.p, yaw: c.yaw }));
   }
-  const fill = yield* fillLots(L, rng, y, roadTest(L));
+  const fill = yield* fillLots(L, rng, y);
   ground.push(...fill.big);
   yield;
   const sky: Robot[] = [];

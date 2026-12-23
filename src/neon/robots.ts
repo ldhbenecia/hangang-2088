@@ -152,7 +152,7 @@ const MIX: Partial<Record<DistrictKind, RobotMix>> = {
   midtown: MID,
   megacore: BUSY,
   corridor: BUSY,
-  nightlife: { ...BUSY, delivery: 0.16, per100: 6 },
+  nightlife: { ...BUSY, biped: 0.1, delivery: 0.2, per100: 7 },
   sangga: { ...MID, delivery: 0.13 },
   oldtown: { ...HOME, biped: 0.02 },
   brick: HOME,
