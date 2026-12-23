@@ -501,6 +501,11 @@ back-to-back frames, before → after, ms (median of 3, two alternating runs ave
 | 1    | 9.6 → 5.1  | 10.9 → 5.2   | 21.7 → 9.3    |
 | 0.75 | 6.4 → 3.6  | 7.0 → 3.7    | 15.8 → 6.6    |
 
+**Draw order** (`src/core/drawOrder.ts`). three sorts opaque objects by material before depth, so
+the ground, built first, used to shade every pixel that buildings then covered. Roads, water and
+ground now draw last (`DRAW_LAST`). M4, 1728×1117 CSS px at DPR 1.5, median of 3 alternating runs, ms:
+night 9.4 → 8.6, Teheran-ro night 10.0 → 9.4, topdown night 16.4 → 14.9, topdown noon 17.0 → 15.3.
+
 **DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
 anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
 at most 2 and never above the device ratio: a 390×844 phone gets low 1.5, medium 2, high 2. Before
