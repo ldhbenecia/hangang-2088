@@ -353,18 +353,25 @@ function waveOffsets(
   const fixed = list.some((z) => timed.has(z.j));
   const step = fixed ? 2 : 1;
   let best = { c1: 0, c2: 0, cost: Infinity };
-  for (let c1 = 0; c1 < (fixed ? CYCLE_S : 1); c1 += step)
-    for (let c2 = 0; c2 < CYCLE_S; c2 += step) {
+  const shifts = Array.from({ length: CYCLE_S / step }, (_, i) => i * step);
+  const each = list.map((z) => {
+    const T = pass(z);
+    const a = z.s0 / V;
+    const b = (L - z.s1) / V;
+    const [g0, gl] = win(z);
+    const w = (junctions[z.j] as Junction).offset + g0;
+    const over = (s: number): number[] => shifts.map((c) => overflow(s + c, T, w, gl));
+    return { T, a, b, gl, over: timed.has(z.j) ? ([over(a), over(b)] as const) : undefined };
+  });
+  for (let i = 0; i < (fixed ? shifts.length : 1) && best.cost > 0; i++)
+    for (let k = 0; k < shifts.length && best.cost > 0; k++) {
+      const c1 = i * step;
+      const c2 = k * step;
       let cost = 0;
-      for (const z of list) {
-        const T = pass(z);
-        const a = z.s0 / V + c1;
-        const b = (L - z.s1) / V + c2;
-        const [g0, gl] = win(z);
-        if (timed.has(z.j)) {
-          const w = (junctions[z.j] as Junction).offset + g0;
-          cost += overflow(a, T, w, gl) + overflow(b, T, w, gl);
-        } else cost += Math.max(0, cover(a, b, T)[1] - gl);
+      for (const { T, a, b, gl, over } of each) {
+        cost += over
+          ? (over[0][i] as number) + (over[1][k] as number)
+          : Math.max(0, cover(a + c1, b + c2, T)[1] - gl);
         if (cost >= best.cost) break;
       }
       if (cost < best.cost - 1e-9) best = { c1, c2, cost };
@@ -762,9 +769,17 @@ function* planSteps(
         const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
         const still = (b: Built): number =>
           movingBins(b).reduce((a, m, i) => a + (m || covered[i] ? 0 : 1), 0);
-        const worth = (b: Built): number =>
-          still(b) * STILL_COST * (cover ? STILL_WIDE : 1) +
-          (cover ? cover.short(b) * SHORT_COST : 0);
+        const known = new Map<Built, number>();
+        const worth = (b: Built): number => {
+          let w = known.get(b);
+          if (w === undefined) {
+            w =
+              still(b) * STILL_COST * (cover ? STILL_WIDE : 1) +
+              (cover ? cover.short(b) * SHORT_COST : 0);
+            known.set(b, w);
+          }
+          return w;
+        };
         const pick = (from: number, stride = 1, head = HEADWAY_S): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;

@@ -509,15 +509,18 @@ export function* planTurns(
           x1: z.x1 - shift,
         })),
     ];
-    const path: Path = {
-      id: `turn-${A.road.id}${dA > 0 ? 'f' : 'r'}-${B.road.id}${dB > 0 ? 'f' : 'r'}`,
-      ...liftPath(shape, wA, pA, wB, pB),
-      length: shape.length,
-      closed: false,
-      kind: 'ground',
-      fade: 10,
-      oneWay: 1,
-    };
+    let made: Path | undefined;
+    const pathOf = (): Path =>
+      // 높이를 읽는 값이 커서 위상이 맞을 때만 만든다
+      (made ??= {
+        id: `turn-${A.road.id}${dA > 0 ? 'f' : 'r'}-${B.road.id}${dB > 0 ? 'f' : 'r'}`,
+        ...liftPath(shape, wA, pA, wB, pB),
+        length: shape.length,
+        closed: false,
+        kind: 'ground',
+        fade: 10,
+        oneWay: 1,
+      });
     const slow: Slow = { x0: shape.arc0, x1: shape.arc1, v: TURN_MS };
     const legs: TurnRow['legs'] = [
       { road: A.road.id, dir: dA, x0: 0, x1: shape.arc0, shift: 0 },
@@ -536,13 +539,13 @@ export function* planTurns(
     let bestScore = Infinity;
     for (let k = 0; k < PHASES; k++) {
       const phase = (((from + k) % PHASES) * CYCLE_S) / PHASES;
-      const b = build(tz, phase, 1, V, path.length, 1, undefined, slow);
+      const b = build(tz, phase, 1, V, shape.length, 1, undefined, slow);
       if (!b || hiddenStops(b.leader)) continue;
       const filled = fill(b, legs, false);
       if (filled < least) continue;
       const score =
         b.leader.stops() * 1000 +
-        (b.leader.tin(path.length) - b.leader.tin(0)) -
+        (b.leader.tin(shape.length) - b.leader.tin(0)) -
         filled * FILL_GAIN;
       if (score >= bestScore) continue;
       const t0 = b.leader.tin(walk - WALK_M - shift);
@@ -558,9 +561,9 @@ export function* planTurns(
       const near = taken.filter((q) => q.s0 < mine.s1 && q.s1 > mine.s0);
       const gap = longestGap(w0, W, [...near, mine]);
       if (gap[1] - gap[0] < pedNeed(B.road.width)) continue;
-      if (!clear(path, b, legs, slow)) continue;
+      if (!clear(pathOf(), b, legs, slow)) continue;
       best = {
-        path,
+        path: pathOf(),
         built: b,
         side: right ? 1 : -1,
         mid: (shape.arc0 + shape.arc1) / 2,
@@ -592,15 +595,18 @@ export function* planTurns(
         x1: z.x1 - shift,
       })),
     ];
-    const path: Path = {
-      id: `uturn-${road}${dir > 0 ? 'f' : 'r'}`,
-      ...liftPath(shape, way, p, back, p),
-      length: shape.length,
-      closed: false,
-      kind: 'ground',
-      fade: 10,
-      oneWay: 1,
-    };
+    let made: Path | undefined;
+    const pathOf = (): Path =>
+      // 높이를 읽는 값이 커서 위상이 맞을 때만 만든다
+      (made ??= {
+        id: `uturn-${road}${dir > 0 ? 'f' : 'r'}`,
+        ...liftPath(shape, way, p, back, p),
+        length: shape.length,
+        closed: false,
+        kind: 'ground',
+        fade: 10,
+        oneWay: 1,
+      });
     const slow: Slow = { x0: shape.arc0, x1: shape.arc1, v: U_MS };
     const legs: TurnRow['legs'] = [
       { road, dir, x0: 0, x1: shape.arc0, shift: 0 },
@@ -611,15 +617,23 @@ export function* planTurns(
     let bestScore = Infinity;
     for (let k = 0; k < PHASES; k++) {
       const phase = (((from + k) % PHASES) * CYCLE_S) / PHASES;
-      const one = build(tz, phase, 1, R.V, path.length, 1, undefined, slow);
+      const one = build(tz, phase, 1, R.V, shape.length, 1, undefined, slow);
       if (!one || hiddenStops(one.leader)) continue;
-      const time = one.leader.tin(path.length) - one.leader.tin(0);
+      const time = one.leader.tin(shape.length) - one.leader.tin(0);
       const score = one.leader.stops() * 1000 + time;
       if (score >= bestScore) continue;
       const stride = Math.min(U_STRIDE_MAX, Math.max(1, Math.round(time / CYCLE_S / few)));
-      const b = stride > 1 ? build(tz, phase, 1, R.V, path.length, stride, undefined, slow) : one;
-      if (!b || !clear(path, b, legs, slow)) continue;
-      best = { path, built: b, side: -1, mid: (shape.arc0 + shape.arc1) / 2, slow, legs, seed: 0 };
+      const b = stride > 1 ? build(tz, phase, 1, R.V, shape.length, stride, undefined, slow) : one;
+      if (!b || !clear(pathOf(), b, legs, slow)) continue;
+      best = {
+        path: pathOf(),
+        built: b,
+        side: -1,
+        mid: (shape.arc0 + shape.arc1) / 2,
+        slow,
+        legs,
+        seed: 0,
+      };
       bestScore = score;
     }
     return best;
