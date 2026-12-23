@@ -21,7 +21,7 @@ const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
 export function buildFlatSigns(
   shared: NeonUniforms,
   atlas: THREE.Texture,
-  cat: { cells: readonly Pick<Cell, 'uv' | 'aspect' | 'chars' | 'text'>[] },
+  cat: { cells: readonly Pick<Cell, 'uv' | 'aspect' | 'chars' | 'text' | 'light'>[] },
   flats: readonly FlatSign[],
 ): THREE.Mesh {
   const n = flats.length;
@@ -35,7 +35,15 @@ export function buildFlatSigns(
     iHue.set([...linearRgb(NEON[s.color].hex, 1), s.dim ?? 1], i * 4);
     const cell = cat.cells[s.cell];
     iPos.set([s.x, s.y, s.z], i * 3);
-    iDir.set([s.nx, s.nz, s.doubleSided ? 1 : 0, FAR_FADE_KINDS.has(s.kind) ? 1 : 0], i * 4);
+    iDir.set(
+      [
+        s.nx,
+        s.nz,
+        s.doubleSided ? 1 : 0,
+        (FAR_FADE_KINDS.has(s.kind) ? 1 : 0) + (cell?.light ? 2 : 0),
+      ], // 비트 0 먼 곳 페이드, 1 라이트박스
+      i * 4,
+    );
     iSize.set(
       [
         s.w,
@@ -72,7 +80,7 @@ export function buildFlatSigns(
       attribute vec3 iPos; attribute vec4 iDir; attribute vec4 iSize; attribute vec4 iRect; attribute vec4 iAnim;
       attribute vec4 iHue;
       varying vec2 vUv; varying vec4 vRect; varying vec4 vSize; varying vec4 vAnim; varying float vDouble;
-      varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue;
+      varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue; varying float vLight;
       #include <fog_pars_vertex>
       void main() {
         vec3 n = vec3(iDir.x, 0.0, iDir.y);
@@ -82,7 +90,8 @@ export function buildFlatSigns(
         gl_Position = projectionMatrix * mvPosition;
         vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z; vHue = iHue;
         float dist = length(cameraPosition - iPos);
-        vFar = iDir.w > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
+        vLight = step(1.5, iDir.w);
+        vFar = mod(iDir.w, 2.0) > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
         vNear = 1.0 - smoothstep(25.0, 140.0, dist); // 가까이서는 블룸 아래로 눌러 한글 가독성 유지
         vPower = powerOn(iAnim.z, iAnim.y * 50.0);
         #include <fog_vertex>
@@ -96,7 +105,7 @@ export function buildFlatSigns(
       uniform sampler2D uAtlas;
       uniform vec3 uSkyFill;
       varying vec2 vUv; varying vec4 vRect; varying vec4 vSize; varying vec4 vAnim; varying float vDouble;
-      varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue;
+      varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue; varying float vLight;
       #include <fog_pars_fragment>
       void main() {
         if (vFar < 1.0 && nHash2(gl_FragCoord.xy) > vFar) discard;
@@ -140,7 +149,9 @@ export function buildFlatSigns(
         // 낮에는 빛나는 판 대신 인쇄된 판: 어두운 바탕은 간판 색의 밝은 판, 빛나던 글자는 진한 같은 색 글자
         float day = smoothstep(0.04, 0.25, max(uSkyFill.r, max(uSkyFill.g, uSkyFill.b)));
         if (day > 0.0) {
-          float ink = smoothstep(0.05, 0.25, max(col.r, max(col.g, col.b))); // 휘도로 재면 빨강·파랑 글자가 흰 판에서 사라진다
+          // 휘도로 재면 빨강·파랑 글자가 흰 판에서 사라져 가장 밝은 채널로 잰다. 글자 둘레 번짐까지 잉크로 치면 획 사이가 메워진다
+          float peak = max(col.r, max(col.g, col.b)) / clamp(max(vHue.r, max(vHue.g, vHue.b)), 0.3, 1.0);
+          float ink = vLight > 0.5 ? 1.0 - smoothstep(0.03, 0.12, peak) : smoothstep(0.36, 0.72, peak);
           bool white = fract(vAnim.y * 7.0) < 0.5; // 반은 흰 판에 색 글자, 반은 색 판에 검은 글자
           vec3 paper = white ? vec3(0.78) : mix(vHue.rgb, vec3(1.0), 0.25) * 0.75;
           float hueMax = max(vHue.r, max(vHue.g, vHue.b));
