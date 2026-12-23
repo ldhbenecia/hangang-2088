@@ -131,8 +131,8 @@ export function decalList(
     const x = s.x + s.nx * off;
     const z = s.z + s.nz * off;
     // 길에서 보이는 아래 칸은 둘째 색이 주를 이룬다(screens.ts의 hue2)
-    const a = signColor(SCREEN_HUES[s.hue] ?? 'neonCyan', 0.25);
-    const b = signColor(SCREEN_HUES[(s.hue + 2) % 3] ?? 'neonMagenta', 0.6);
+    const a = signColor(SCREEN_HUES[s.hue] ?? 'neonCyan', 0.3);
+    const b = signColor(SCREEN_HUES[(s.hue + 2) % 3] ?? 'neonMagenta', 1.4);
     out.push({
       x,
       y: ground(x, z),
