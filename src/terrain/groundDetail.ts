@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GREENBELT_COLORS as GB } from '../core/palette';
+import { GREENBELT_COLORS as GB, TERRAIN_COLORS as TC } from '../core/palette';
 import { createRng } from '../core/random';
 import type { BeltField } from './greenbelt';
 import { FIELD, FIELD_AXIS, FIELD_SIZE } from './greenbeltFormat';
@@ -21,7 +21,7 @@ function noiseTexture(): THREE.DataTexture {
 }
 
 export interface GroundDetail {
-  patch(material: THREE.Material): void; // 재질의 기존 onBeforeCompile(rim 패치) 다음에 돈다
+  patch(material: THREE.Material, city?: boolean): void; // 재질의 기존 onBeforeCompile(rim 패치) 다음에 돈다
   update(skyFill: THREE.Color | undefined, night: number): void;
   dispose(): void;
 }
@@ -153,6 +153,37 @@ const WET_ENV = /* glsl */ `
 }
 `;
 
+// 도시 안에서 포장되지 않은 땅: 시멘트 바닥과 다진 흙이 얼룩지고 높은 곳일수록 흙과 풀이 많다.
+// 얼룩은 이미 읽은 잡음을 쓰고, 줄눈과 자갈과 잡초는 픽셀이 작을 때만 읽는다
+const CITY_GLSL = /* glsl */ `
+if ( uGroundCity > 0.5 ) {
+  float slope = smoothstep( 1.5, 14.0, vGroundY );
+  float cement = smoothstep( 0.44, 0.52, 0.6 * n9 + 0.4 * n37 + 0.22 - 0.42 * slope ) * ( 1.0 - smoothstep( 14.0, 24.0, vGroundY ) );
+  vec3 dirt = diffuseColor.rgb;
+  vec3 slab = ${lin(TC.groundCement)} * ( 0.75 + 0.5 * n2 );
+  float near = 1.0 - smoothstep( 0.12, 0.5, gpx );
+  if ( near > 0.0 ) {
+    float mid = groundNoise( vGroundXZ / 0.7 + 31.0 );
+    float fine = mix( 0.5, groundNoise( vGroundXZ / 0.045 + 77.0 ), 1.0 - smoothstep( 0.012, 0.045, gpx ) );
+    float weed = groundNoise( vGroundXZ / 1.6 + 113.0 );
+    vec2 j = abs( fract( vGroundXZ / 3.0 + 0.5 ) - 0.5 ) * 3.0;
+    float seam = min( j.x, j.y );
+    float w = 0.02 + gpx;
+    float joint = ( 1.0 - smoothstep( 0.5 * w, w, seam ) ) * min( 1.0, 0.04 / w );
+    float vein = abs( 0.65 * n2 + 0.35 * mid - 0.5 );
+    float crack = ( 1.0 - smoothstep( 0.006, 0.006 + 0.25 * gpx + 0.006, vein ) ) * min( 1.0, 0.03 / w );
+    slab *= mix( 1.0, ( 0.82 + 0.36 * mid ) * ( 0.88 + 0.24 * fine ) * ( 1.0 - 0.6 * max( joint, 0.7 * crack ) ), near );
+    float stone = smoothstep( 0.74, 0.86, fine );
+    dirt *= mix( 1.0, ( 0.78 + 0.44 * mid ) * ( 0.88 + 0.24 * fine + 0.4 * stone ), near );
+    float tuft = smoothstep( 0.6, 0.9, 0.75 * weed + 0.25 * mid + 0.2 * ( fine - 0.5 ) + 0.2 * slope );
+    vec3 green = ${lin(TC.groundWeed)} * ( 0.7 + 0.6 * fine );
+    dirt = mix( dirt, green, 0.85 * near * tuft );
+    slab = mix( slab, green, 0.7 * near * smoothstep( 0.6, 0.75, weed ) * ( 1.0 - smoothstep( 0.03, 0.1 + gpx, seam + 0.1 * ( fine - 0.5 ) ) ) ); // 줄눈에 난 풀
+  }
+  diffuseColor.rgb = mix( dirt, slab, cement );
+}
+`;
+
 export function createGroundDetail(belt?: BeltField): GroundDetail {
   const uSkyFill = { value: new THREE.Color(0, 0, 0) };
   const uNight = { value: 0 };
@@ -186,7 +217,9 @@ uniform sampler2D uFields;
 uniform sampler2D uGroundNoise;
 uniform float uBeltExtent;
 uniform float uGroundNight;
+uniform float uGroundCity;
 varying vec2 vGroundXZ;
+varying float vGroundY;
 float beltGlow = 0.0;
 float beltWet = 0.0;
 float groundHash( vec2 p ) {
@@ -202,10 +235,14 @@ float groundNoise( vec2 p ) {
   const grain = /* glsl */ `
 #include <color_fragment>
 vec4 belt = texture2D( uBelt, vGroundXZ / ( 2.0 * uBeltExtent ) + 0.5 );
+vec2 gw = fwidth( vGroundXZ ); // 분기 안에서는 미분이 정해지지 않는다
+float gpx = max( gw.x, gw.y );
 if ( max( belt.r, belt.g ) < 0.999 ) { // 그린벨트 안은 아래에서 색을 통째로 덮는다
-  float gn = 0.55 * groundNoise( vGroundXZ / 37.0 ) + 0.3 * groundNoise( vGroundXZ / 9.0 )
-    + 0.15 * groundNoise( vGroundXZ / 2.3 );
-  diffuseColor.rgb *= ${lo} + ${span} * smoothstep( 0.25, 0.75, gn );
+  float n37 = groundNoise( vGroundXZ / 37.0 );
+  float n9 = groundNoise( vGroundXZ / 9.0 );
+  float n2 = groundNoise( vGroundXZ / 2.3 );
+  diffuseColor.rgb *= ${lo} + ${span} * smoothstep( 0.25, 0.75, 0.55 * n37 + 0.3 * n9 + 0.15 * n2 );
+  ${CITY_GLSL}
 }
 ${BELT_GLSL}
 `;
@@ -218,7 +255,8 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
   totalEmissiveRadiance += beltWet * ( uGroundSkyFill + emissive * 2.0 ) * ( 0.06 + 0.34 * graze ); // 물에 비친 하늘
 }
 `;
-  const apply = (shader: THREE.WebGLProgramParametersWithUniforms): void => {
+  const apply = (shader: THREE.WebGLProgramParametersWithUniforms, city: boolean): void => {
+    shader.uniforms.uGroundCity = { value: city ? 1 : 0 }; // 둔치와 제방도 같은 프로그램을 쓴다
     shader.uniforms.uGroundSkyFill = uSkyFill;
     shader.uniforms.uBelt = uBelt;
     shader.uniforms.uFields = { value: cells };
@@ -226,10 +264,13 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
     shader.uniforms.uBeltExtent = uBeltExtent;
     shader.uniforms.uGroundNight = uNight;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vGroundXZ;\nvarying float vGroundY;',
+      )
       .replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvGroundXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;',
+        '#include <project_vertex>\nvec3 groundPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\nvGroundXZ = groundPos.xz;\nvGroundY = groundPos.y;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${pars}`)
@@ -242,12 +283,12 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${WET_ENV}`);
   };
   return {
-    patch(material) {
+    patch(material, city = false) {
       const prev = material.onBeforeCompile.bind(material);
       const prevKey = material.customProgramCacheKey.bind(material);
       material.onBeforeCompile = (shader, renderer) => {
         prev(shader, renderer);
-        apply(shader);
+        apply(shader, city);
       };
       material.customProgramCacheKey = () => `${prevKey()}:ground-detail`;
     },
