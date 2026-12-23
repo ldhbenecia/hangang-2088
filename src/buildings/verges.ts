@@ -3,7 +3,7 @@ import { onAtGradeHighway } from '../city/highways';
 import { obbCorners, pointInPolygon, pointSegmentDistance } from '../city/math';
 import { waterClear } from '../city/river';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
-import type { Bridge, Lake, Road, Vec2 } from '../city/types';
+import type { Bridge, Lake, Road, TaxiStand, Vec2 } from '../city/types';
 import { joint, pavedBlocks, taperLength } from './roads';
 
 // 필지가 빠진 자리에는 보도 판이 없어 차도가 맨땅과 바로 맞닿고 가로등이 흙 위에 선다.
@@ -16,6 +16,8 @@ export interface Verge {
   s1: number;
   w0: number; // m, 차도 가장자리에서 띠 바깥까지(s0, s1에서)
   w1: number;
+  i0: number; // m, 차도 가장자리에서 띠 안쪽까지. 승강장 뒤에서만 0보다 크다
+  i1: number;
   back: boolean; // 바깥 변이 판에 붙지 않아 턱이 보인다
   capA: boolean; // 끝이 다른 띠나 판에 이어지지 않는다
   capB: boolean;
@@ -24,6 +26,7 @@ export interface Verge {
 const WALK_W = 3.4; // m, 뒤에 판이 없을 때 띠의 폭. 가로등·가로수·정류장 자리(가장자리에서 2 m)를 덮는다
 const REACH = 8; // m, 이 안에 판이 있으면 판까지 넓힌다
 const CURB = 0.05; // m, 보도 판과 차도 사이 틈(roads.ts의 PAVE_GAP)
+const BEHIND_BAY = 1.5; // m, 판이 없을 때 승강장 뒤에 두는 보도
 const MIN_W = 0.3;
 const MIN_LEN = 0.5;
 const GROUND_STEP = 12; // m
@@ -128,11 +131,16 @@ export function planVerges(L: Layout): Verge[] {
       true,
     );
   }
-  for (const t of L.taxiStands)
+  const bayOf = new Map<number, TaxiStand[]>();
+  const standShape = new Map<number, TaxiStand>();
+  for (const t of L.taxiStands) {
+    bayOf.set(t.roadId, [...(bayOf.get(t.roadId) ?? []), t]);
+    standShape.set(shapes.length, t);
     add(
       obbCorners({ x: t.x, z: t.z, hw: t.length / 2 + t.taper, hd: t.depth / 2, rotY: t.rotY }),
       false,
     );
+  }
   for (const m of L.landmarks)
     if (m.buildingId === null && m.w > 0)
       add(obbCorners({ x: m.x, z: m.z, hw: m.w / 2, hd: m.d / 2, rotY: m.rotY }), false);
@@ -171,9 +179,17 @@ export function planVerges(L: Layout): Verge[] {
     lakes = L.lakes.filter((k) => hits(reach, grow(polyBounds(k.poly), k.shoreW)));
     const near = grid.query(reach).filter((i) => i !== shapeOf.get(r));
     for (const side of [1, -1] as const) {
+      const bays = (bayOf.get(r.id) ?? []).filter((t) => t.dir === side);
+      const inner = (s: number): number =>
+        Math.max(0, ...bays.map((t) => bayDepth(t, Math.abs(s - t.s))));
       const local: { poly: [number, number][]; slab: boolean; lo: number; hi: number }[] = [];
       const cuts = [0, n];
+      for (const t of bays) {
+        const h = t.length / 2;
+        cuts.push(t.s - h - t.taper, t.s - h, t.s + h, t.s + h + t.taper);
+      }
       for (const i of near) {
+        if (standShape.get(i)?.roadId === r.id) continue; // 제 승강장은 띠가 뒤로 돌아간다
         const shape = shapes[i] as Shape;
         let poly = shape.poly.map((p): [number, number] => {
           const dx = p.x - r.a.x;
@@ -213,11 +229,14 @@ export function planVerges(L: Layout): Verge[] {
               slab = o.slab;
             }
           }
-          return slab ? { w, slab } : { w: Math.min(w, WALK_W), slab };
+          return slab
+            ? { w, slab }
+            : { w: Math.min(w, Math.max(WALK_W, inner(s) + BEHIND_BAY)), slab };
         };
         const a = at(s0 + e);
         const b = at(s1 - e);
-        if (Math.max(a.w, b.w) < MIN_W) continue;
+        const [i0, i1] = [inner(s0 + e), inner(s1 - e)];
+        if (Math.max(a.w - i0, b.w - i1) < MIN_W) continue;
         const prev = runs.at(-1);
         const back = !(a.slab && b.slab);
         const flat = Math.abs(a.w - b.w) < 0.02;
@@ -226,11 +245,25 @@ export function planVerges(L: Layout): Verge[] {
           flat &&
           prev.back === back &&
           Math.abs(prev.s1 - s0) < 2e-3 &&
+          Math.max(prev.i0, prev.i1, i0, i1) < 0.02 &&
           Math.abs(prev.w0 - prev.w1) < 0.02 &&
           Math.abs(prev.w1 - a.w) < 0.02
         )
           prev.s1 = s1;
-        else runs.push({ road: r, side, s0, s1, w0: a.w, w1: b.w, back, capA: true, capB: true });
+        else
+          runs.push({
+            road: r,
+            side,
+            s0,
+            s1,
+            w0: a.w,
+            w1: b.w,
+            i0,
+            i1,
+            back,
+            capA: true,
+            capB: true,
+          });
       }
       const kept = runs.flatMap((v) => groundRuns(v, open)).filter((v) => v.s1 - v.s0 >= MIN_LEN);
       kept.forEach((v, k) => {
@@ -249,12 +282,16 @@ export function planVerges(L: Layout): Verge[] {
 export function vergeCorners(v: Verge): Vec2[] {
   const h = v.road.width / 2;
   return trapezoid(v.road, [
-    [v.s0, (h + CURB) * v.side],
-    [v.s1, (h + CURB) * v.side],
-    [v.s1, (h + Math.max(CURB, v.w1)) * v.side],
-    [v.s0, (h + Math.max(CURB, v.w0)) * v.side],
+    [v.s0, (h + Math.max(CURB, v.i0)) * v.side],
+    [v.s1, (h + Math.max(CURB, v.i1)) * v.side],
+    [v.s1, (h + Math.max(CURB, v.i1, v.w1)) * v.side],
+    [v.s0, (h + Math.max(CURB, v.i0, v.w0)) * v.side],
   ]);
 }
+
+// 줄 가운데에서 u만큼 떨어진 곳의 승강장 깊이(테이퍼에서 얕아진다)
+const bayDepth = (t: TaxiStand, u: number): number =>
+  t.depth * Math.max(0, Math.min(1, (t.length / 2 + t.taper - u) / t.taper));
 
 function clip(poly: [number, number][], f: (p: [number, number]) => number): [number, number][] {
   const out: [number, number][] = [];
@@ -275,6 +312,7 @@ function clip(poly: [number, number][], f: (p: [number, number]) => number): [nu
 function groundRuns(v: Verge, open: (x: number, z: number) => boolean): Verge[] {
   const n = Math.max(1, Math.ceil((v.s1 - v.s0) / GROUND_STEP));
   const w = (t: number): number => v.w0 + (v.w1 - v.w0) * t;
+  const inn = (t: number): number => v.i0 + (v.i1 - v.i0) * t;
   const h = v.road.width / 2;
   const ok = Array.from({ length: n + 1 }, (_, i) => {
     const t = i / n;
@@ -290,7 +328,7 @@ function groundRuns(v: Verge, open: (x: number, z: number) => boolean): Verge[] 
     if (j > i) {
       const [a, b] = [i / n, j / n];
       const s = (t: number): number => v.s0 + (v.s1 - v.s0) * t;
-      out.push({ ...v, s0: s(a), s1: s(b), w0: w(a), w1: w(b) });
+      out.push({ ...v, s0: s(a), s1: s(b), w0: w(a), w1: w(b), i0: inn(a), i1: inn(b) });
     }
     i = Math.max(j, i + 1);
   }

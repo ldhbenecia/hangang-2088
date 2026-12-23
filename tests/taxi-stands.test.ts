@@ -70,6 +70,16 @@ describe('로보택시 승강장', () => {
     }
   });
 
+  it('칸 바로 뒤에는 맨땅이 아니라 보도나 건물 앞이 있다', () => {
+    const walks = buildSidewalks(LAYOUT);
+    for (const s of stands) {
+      const out = (s.depth / 2 + 0.6) * s.dir;
+      const x = s.x + Math.sin(s.rotY) * out;
+      const z = s.z + Math.cos(s.rotY) * out;
+      expect(topAt(walks, x, z), s.name).toBeCloseTo(SIDEWALK_H, 6);
+    }
+  });
+
   it('칸마다 보도 판이 비고 차도 높이의 바닥이 있다', () => {
     const roads = buildRoads(LAYOUT);
     const walks = buildSidewalks(LAYOUT);
