@@ -204,7 +204,7 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
       .replace('#include <emissivemap_fragment>', fill)
       .replace(
         '#include <lights_fragment_end>',
-        '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.9 * beltWet * uGroundNight; // 도시 조명이 논에 색 얼룩으로 번지지 않게',
+        '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.92 * beltWet; // 환경 맵의 도시 네온이 논에 색 띠로 비치지 않게. 하늘은 따로 더한다',
       );
   };
   return {
