@@ -1,5 +1,6 @@
+import { riverSites } from '../src/infra/riverworks';
 import { describe, expect, it } from 'vitest';
-import { LAYOUT, buildingContaining, terrainHeight } from '../src/city/layout';
+import { LAYOUT, buildingContaining, surfaceHeight, terrainHeight } from '../src/city/layout';
 import { BigKind, type Robot } from '../src/neon/robots';
 import {
   cargoLights,
@@ -8,6 +9,7 @@ import {
   planClimbers,
   planDeliveries,
   planTaxis,
+  portPlan,
   siteGeometry,
   skeletonSlabY,
   vertiport,
@@ -120,8 +122,21 @@ describe('배송 드론과 드론 택시', () => {
       );
     const routed = taxis.filter((f) => (f.via?.length ?? 0) > 0);
     expect(routed.length).toBeGreaterThanOrEqual(2);
+    const { pads, bank, f: at } = portPlan(LAYOUT);
+    expect(new Set(routed.map((f) => f.to.join())).size).toBe(routed.length);
+    for (const [x, , z] of pads) expect(waterSignedDistance(x, z)).toBeLessThan(-30);
+    const end = [at.o[0] + at.az[0] * bank, at.o[2] + at.az[1] * bank] as const;
+    expect(surfaceHeight(...end)).toBeCloseTo(LAYOUT.river.parkY, 1); // 연결 다리가 둔치에 닿는다
+    expect(waterSignedDistance(...end)).toBeLessThan(0);
+    for (const { edge, along, out } of riverSites(LAYOUT))
+      for (let d = 26; d <= bank; d++) {
+        const dx = at.o[0] + at.az[0] * d - edge[0];
+        const dz = at.o[2] + at.az[1] * d - edge[2];
+        const [a, o] = [dx * along[0] + dz * along[2], dx * out[0] + dz * out[2]];
+        expect(Math.abs(a) > 13 || o > 16 || o < -8).toBe(true); // 물가 데크와 겹치지 않는다
+      }
     for (const f of routed) {
-      expect(f.to).toEqual(port);
+      expect(pads).toContainEqual(f.to);
       expect(f.home[1] + f.cruise).toBeLessThanOrEqual(450);
       for (const [x, z] of f.via ?? []) expect(waterSignedDistance(x, z)).toBeLessThan(0);
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { riverSites } from '../infra/riverworks';
 import { MATERIAL, NEON } from '../core/palette';
 import { mixHex } from '../core/color';
 import { createRng } from '../core/random';
@@ -765,8 +766,9 @@ export function planTaxis(L: Layout, seed = 0x7a61): Flight[] {
     const f = plan(home, to, []);
     if (f) out.push(f);
   }
-  const port = vertiport(L);
-  for (const [x, z] of RIVER_ROUTES) {
+  const { pads: ports } = portPlan(L);
+  for (const [i, [x, z]] of RIVER_ROUTES.entries()) {
+    const port = ports[i] ?? vertiport(L); // 노선마다 다른 착륙장에 내린다
     const home = nearest(x, z);
     if (!home) continue;
     const f = plan(home, port, riverVia(home, port));
@@ -775,51 +777,274 @@ export function planTaxis(L: Layout, seed = 0x7a61): Flight[] {
   return out;
 }
 
-function vertiportGeometry(G: SiteGeometry, o: readonly [number, number, number]): void {
-  const f: Frame = { o: [o[0], o[1] - VERTIPORT_Y, o[2]], ax: [1, 0], az: [0, 1] };
-  const still = { move: Move.still, range: 0, speed: 0, phase: 0 } as const;
-  const R = VERTIPORT_R;
-  G.emit(
-    piece((B) => {
-      B.prism(8, R, R - 0.6, -0.6, VERTIPORT_Y, 0, 0);
-      B.box(R - 2, R + 4, VERTIPORT_Y, VERTIPORT_Y + 3, -2.5, 2.5, 0);
-    }),
-    f,
-    { ...still, color: DARK },
-  );
-  G.emit(
-    piece((B) => {
-      B.ring(16, R * 0.55, R * 0.62, VERTIPORT_Y + 0.02, 0);
-      B.box(-0.35, 0.35, VERTIPORT_Y + 0.02, VERTIPORT_Y + 0.02, -R * 0.35, R * 0.35, 0, ['py']);
-      B.box(-R * 0.35, R * 0.35, VERTIPORT_Y + 0.02, VERTIPORT_Y + 0.02, -0.35, 0.35, 0, ['py']);
-    }),
-    f,
-    { ...still, color: DARK, glow: NEON.neonCyan.hex, glowGain: 1.4 },
-  );
-  G.emit(
-    piece((B) => B.prism(8, R + 0.02, R + 0.02, 0.2, 0.5, 0)),
-    f,
-    { ...still, color: DARK, glow: NEON.neonTeal.hex, glowGain: 1.1 },
-  );
-  G.emit(
-    piece((B) => {
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-        const x = Math.sin(a) * (R - 0.5);
-        const z = Math.cos(a) * (R - 0.5);
-        B.box(x - 0.2, x + 0.2, VERTIPORT_Y, VERTIPORT_Y + 0.5, z - 0.2, z + 0.2, 0);
+// 승강장의 방향과 연결 다리: 로컬 z가 가까운 둔치 쪽, x는 강을 따라간다
+export interface Port {
+  f: Frame;
+  bank: number; // m, 다리가 둔치에 닿는 z
+  pads: readonly (readonly [number, number, number])[]; // 착륙장 상판 가운데(월드): 가운데, 강 양옆
+}
+
+const PADS = [
+  [0, 0, VERTIPORT_R],
+  [-23, 3, 9],
+  [23, 3, 9],
+] as const; // 로컬 x, z, 반지름
+
+export function portPlan(L: Layout): Port {
+  const [x, y, z] = vertiport(L);
+  const water = y - VERTIPORT_Y;
+  const sites = riverSites(L);
+  const taken = (px: number, pz: number): boolean =>
+    sites.some(({ edge, along }) => {
+      const [dx, dz] = [px - edge[0], pz - edge[2]];
+      return Math.hypot(dx, dz) < 40 && Math.abs(dx * along[0] + dz * along[2]) < 18;
+    });
+  let bank = Infinity;
+  let az: readonly [number, number] = [0, 1];
+  for (let k = 0; k < 72; k++) {
+    const a = (k / 72) * Math.PI * 2;
+    const [dx, dz] = [Math.sin(a), Math.cos(a)];
+    for (let d = 30; d < bank; d += 1) {
+      const [px, pz] = [x + dx * d, z + dz * d];
+      if (surfaceHeight(px, pz) <= L.river.parkY - 0.05) continue;
+      if (!taken(px, pz)) {
+        bank = d;
+        az = [dx, dz];
       }
-    }),
-    f,
-    { ...still, color: DARK, glow: NEON.neonAmber.hex, glowGain: 2, blink: true },
+      break;
+    }
+  }
+  const ax = [az[1], -az[0]] as const;
+  return {
+    f: { o: [x, water, z], ax, az },
+    bank: bank + 3,
+    pads: PADS.map(([lx, lz]) => [x + ax[0] * lx + az[0] * lz, y, z + ax[1] * lx + az[1] * lz]),
+  };
+}
+
+const DECK = mixHex(MATERIAL.concrete, MATERIAL.laneWhite, 0.25);
+
+function vertiportGeometry(G: SiteGeometry, L: Layout): void {
+  const { f, bank, pads } = portPlan(L);
+  const Y = VERTIPORT_Y;
+  const add = (color: number, build: (B: Builder) => void, light?: Partial<Piece>): void =>
+    G.emit(piece(build), f, {
+      move: Move.still,
+      range: 0,
+      speed: 0,
+      phase: 0,
+      color,
+      ...light,
+    });
+  const lamp = (glow: number, glowGain: number): Partial<Piece> => ({ glow, glowGain });
+  const round = (n: number, R: number, cb: (x: number, z: number, i: number) => void): void => {
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      cb(Math.sin(a) * R, Math.cos(a) * R, i);
+    }
+  };
+  const HALL = [13.5, 23] as const; // 대합실 z
+  const DOCK = 26; // m, 다리가 시작하는 z
+
+  add(DARK, (B) => {
+    for (const [x, z, R] of PADS) B.prism(20, R - 0.9, R + 0.3, -0.7, Y - 0.35, 0, -1, 1, 1, x, z);
+    B.box(-8.6, 8.6, -0.7, Y - 0.05, 8, DOCK, 0);
+    for (const x of [-14, 14]) B.box(x - 3, x + 3, 0.3, Y - 0.04, 0.5, 5.5, 0);
+  });
+  add(DECK, (B) => {
+    for (const [x, z, R] of PADS) B.prism(20, R + 0.3, R, Y - 0.35, Y, 0, 0, 1, 1, x, z);
+    B.box(-8.3, 8.3, Y - 0.04, Y - 0.01, 8, DOCK - 0.3, 0, ['py']);
+  });
+  // 착륙 표시: 흰 고리와 V
+  add(MATERIAL.laneWhite, (B) => {
+    for (const [x, z, R] of PADS) {
+      B.ring(24, R * 0.66, R * 0.71, Y + 0.02, 0, x, z);
+      const k = R * 0.32;
+      const w = R * 0.07;
+      for (const m of [-1, 1]) {
+        const top = [x + m * k, z - k] as const;
+        const q = [
+          [top[0] - w, Y + 0.02, top[1]],
+          [x - w, Y + 0.02, z + k],
+          [x + w, Y + 0.02, z + k],
+          [top[0] + w, Y + 0.02, top[1]],
+        ] as const;
+        B.quad(q[0], q[1], q[2], q[3], 0);
+      }
+    }
+  });
+  // 유도등: 안쪽 고리는 늘 켜져 있고 바깥 등은 깜빡인다
+  add(
+    DARK,
+    (B) => {
+      for (const [x, z, R] of PADS) {
+        B.ring(24, R * 0.73, R * 0.755, Y + 0.025, 0, x, z);
+        B.prism(20, R + 0.32, R + 0.32, Y - 0.3, Y - 0.18, 0, -1, 1, 1, x, z);
+      }
+    },
+    lamp(NEON.neonTeal.hex, 1.1),
   );
-  G.emit(
-    piece((B) =>
-      B.box(R - 1.99, R + 3.99, VERTIPORT_Y + 1.6, VERTIPORT_Y + 2.4, -2.51, 2.51, 0, SIDES),
+  add(
+    DARK,
+    (B) => {
+      for (const [x, z, R] of PADS)
+        round(R > 10 ? 16 : 10, R - 0.5, (dx, dz) =>
+          B.box(x + dx - 0.13, x + dx + 0.13, Y, Y + 0.16, z + dz - 0.13, z + dz + 0.13, 0),
+        );
+    },
+    { ...lamp(NEON.neonAmber.hex, 1.8), blink: true },
+  );
+
+  // 바깥 난간. 대합실과 옆 착륙장으로 이어지는 쪽은 비운다
+  add(MATERIAL.laneWhite, (B) => {
+    for (const [x, z, R] of PADS) {
+      const n = R > 10 ? 28 : 20;
+      const at = (i: number): [number, number] => {
+        const a = (i / n) * Math.PI * 2;
+        return [x + Math.sin(a) * (R + 0.1), z + Math.cos(a) * (R + 0.1)];
+      };
+      const open = ([px, pz]: readonly [number, number]): boolean =>
+        (Math.abs(px) < 8.6 && pz > 7) ||
+        (Math.abs(Math.abs(px) - 13.5) < 3.4 && pz > -0.5 && pz < 6.5);
+      for (let i = 0; i < n; i++) {
+        const [p, q] = [at(i), at(i + 1)];
+        if (open(p)) continue;
+        B.bar([p[0], Y, p[1]], [p[0], Y + 1.05, p[1]], 0.07, 0);
+        if (open(q)) continue;
+        for (const h of [0.55, 1.05]) B.bar([p[0], Y + h, p[1]], [q[0], Y + h, q[1]], 0.06, 0);
+      }
+    }
+  });
+
+  // 대합실: 사방 유리와 안쪽 불빛, 강으로 내민 지붕
+  const [z0, z1] = HALL;
+  const H = Y + 3.5;
+  add(DARK, (B) => {
+    B.box(-6.5, 6.5, Y, H, z0, z1, 0);
+    for (const [x, z] of [
+      [-7.4, 11.6],
+      [7.4, 11.6],
+    ] as const)
+      B.bar([x, Y, z], [x, H, z], 0.18, 0);
+  });
+  add(
+    DARK,
+    (B) => {
+      for (let i = 0; i < 6; i++) {
+        const x = -6.4 + i * 2.15;
+        if (i === 2 || i === 3) continue; // 문
+        B.box(x + 0.08, x + 2.0, Y + 0.45, H - 0.45, z0 - 0.02, z0 - 0.02, 0, ['nz']);
+        B.box(x + 0.08, x + 2.0, Y + 0.45, H - 0.45, z1 + 0.02, z1 + 0.02, 0, ['pz']);
+      }
+      for (let i = 0; i < 4; i++) {
+        const z = z0 + 0.15 + i * 2.35;
+        B.box(-6.52, 6.52, Y + 0.45, H - 0.45, z + 0.08, z + 2.1, 0, ['px', 'nx']);
+      }
+    },
+    lamp(MATERIAL.streetLightCore, 0.5),
+  );
+  add(
+    DARK,
+    (B) => {
+      B.box(-2.0, 2.0, Y + 0.05, H - 0.7, z0 - 0.03, z0 - 0.03, 0, ['nz']);
+      B.box(-2.0, 2.0, Y + 0.05, H - 0.7, z1 + 0.03, z1 + 0.03, 0, ['pz']);
+    },
+    lamp(MATERIAL.headlight, 0.75),
+  );
+  // 유리에 비치는 의자와 기다리는 사람 그림자
+  add(MATERIAL.facadeDark, (B) => {
+    for (const [x, h] of [
+      [-5.6, 1.7],
+      [-3.4, 1.62],
+      [3.1, 1.72],
+      [5.2, 1.6],
+    ] as const)
+      for (const z of [z0 - 0.05, z1 + 0.05]) {
+        const face = z < z0 ? 'nz' : 'pz';
+        B.box(x - 0.22, x + 0.22, Y + 0.45, Y + h - 0.28, z, z, 0, [face]);
+        B.box(x - 0.11, x + 0.11, Y + h - 0.25, Y + h, z, z, 0, [face]);
+      }
+    for (const x of [-2.05, 0, 2.05])
+      for (const z of [z0 - 0.05, z1 + 0.05])
+        B.box(x - 0.05, x + 0.05, Y, H - 0.4, z, z, 0, ['nz', 'pz']);
+  });
+  add(SHELL, (B) =>
+    B.shell(
+      [
+        { y: H, x: 8.1, z0: z0 - 2.6, z1: z1 + 1.8, c: 1.2 },
+        { y: H + 0.28, x: 8.3, z0: z0 - 2.9, z1: z1 + 2, c: 1.4 },
+        { y: H + 0.62, x: 6.2, z0: z0 - 0.6, z1: z1 - 0.2, c: 1.4 },
+      ],
+      0,
+      { floor: true },
     ),
-    f,
-    { ...still, color: DARK, glow: MATERIAL.streetLightCore, glowGain: 0.9 }, // 대합실 창 띠
   );
+  add(
+    DARK,
+    (B) => {
+      B.box(-7, 7, H - 0.03, H - 0.03, z0 - 1.7, z0 - 1.5, 0, ['ny']);
+      B.box(-7, 7, H - 0.03, H - 0.03, z1 + 0.9, z1 + 1.1, 0, ['ny']);
+    },
+    lamp(MATERIAL.streetLightCore, 1.6),
+  );
+
+  // 둔치로 이어지는 연결 다리: 물 위 뜬 받침에 얹혀 둔치 높이로 오른다
+  const end = L.river.parkY - L.river.waterY + 0.06;
+  const top = (z: number): number => Y + ((end - Y) * (z - DOCK)) / (bank - DOCK);
+  const span = bank - DOCK;
+  const n = Math.max(2, Math.round(span / 4));
+  const zAt = (i: number): number => DOCK + (span * i) / n;
+  add(DECK, (B) => {
+    const [a, b] = [DOCK - 0.4, bank];
+    B.quad(
+      [-1.6, top(a), b - span - 0.4],
+      [-1.6, top(b), b],
+      [1.6, top(b), b],
+      [1.6, top(a), a],
+      0,
+    );
+  });
+  add(DARK, (B) => {
+    for (const x of [-1.6, 1.6])
+      B.bar([x, top(DOCK) - 0.16, DOCK - 0.4], [x, top(bank) - 0.16, bank], 0.32, 0);
+    for (let i = 2; i < n - 2; i += 4) B.prism(8, 1.7, 1.9, -0.5, 0.45, 0, 0, 1, 1, 0, zAt(i));
+  });
+  add(MATERIAL.laneWhite, (B) => {
+    for (const x of [-1.55, 1.55]) {
+      for (let i = 0; i <= n; i++)
+        B.bar([x, top(zAt(i)), zAt(i)], [x, top(zAt(i)) + 1.05, zAt(i)], 0.07, 0);
+      for (const h of [0.55, 1.05])
+        B.bar([x, top(DOCK) + h, DOCK], [x, top(bank) + h, bank], 0.06, 0);
+    }
+  });
+  add(
+    DARK,
+    (B) => {
+      for (const x of [-1.46, 1.46])
+        B.bar([x, top(DOCK) + 0.06, DOCK], [x, top(bank) + 0.06, bank], 0.07, 0);
+      const y = top(bank);
+      for (const x of [-2, 2]) B.box(x - 0.14, x + 0.14, y, y + 3, bank - 0.14, bank + 0.14, 0);
+      B.box(-2.14, 2.14, y + 3, y + 3.25, bank - 0.14, bank + 0.14, 0, [...SIDES, 'py', 'ny']); // 둔치 쪽 문
+    },
+    lamp(NEON.neonTeal.hex, 1),
+  );
+
+  // 신호 기둥과 충전기
+  add(SHELL, (B) => {
+    B.bar([7.6, Y, 24.6], [7.6, Y + 8, 24.6], 0.2, 0);
+    B.box(15.4, 16.2, Y, Y + 1.7, 7.4, 8.4, 0);
+  });
+  add(DARK, (B) => B.box(7.4, 7.8, Y + 8, Y + 8.4, 24.4, 24.8, 0), {
+    ...lamp(MATERIAL.taillight, 2.2),
+    blink: true,
+  });
+  add(
+    DARK,
+    (B) => B.box(15.38, 15.38, Y + 0.9, Y + 1.4, 7.6, 8.2, 0, ['nx']),
+    lamp(NEON.neonCyan.hex, 1.4),
+  );
+
+  taxiBody(G, { ...f, o: pads[2] ?? f.o }, { move: Move.still, range: 0, speed: 0, phase: 0.3 });
 }
 
 const CARGO = mixHex(MATERIAL.laneYellow, MATERIAL.retainingWall, 0.45);
@@ -894,6 +1119,10 @@ function flight(G: SiteGeometry, f: Flight): void {
     );
     return;
   }
+  taxiBody(G, frame, fly);
+}
+
+function taxiBody(G: SiteGeometry, frame: Frame, fly: Omit<Piece, 'color'>): void {
   G.emit(
     piece((B) => {
       B.box(-1, 1, 0.6, 2, -2, 1.6, 0);
@@ -971,7 +1200,7 @@ export function siteGeometry(L: Layout): SiteGeometry {
   crawler(G, L, rng);
   hangerBots(G, L, rng);
   for (const f of [...planDeliveries(L), ...planTaxis(L)]) flight(G, f);
-  vertiportGeometry(G, vertiport(L));
+  vertiportGeometry(G, L);
   return G;
 }
 
