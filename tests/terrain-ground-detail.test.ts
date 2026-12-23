@@ -21,6 +21,11 @@ describe('ground detail (day grain and sky fill)', () => {
     expect(shader.fragmentShader).toContain('groundNoise( vGroundXZ');
     expect(shader.fragmentShader).toContain('diffuseColor.rgb * uGroundSkyFill');
     expect(shader.vertexShader).toContain('vGroundXZ =');
+    const noise = (shader.uniforms as Record<string, { value: THREE.DataTexture }>).uGroundNoise;
+    const texels = noise?.value.image.data as Uint8Array;
+    const mean = texels.reduce((sum, v) => sum + v, 0) / texels.length / 255;
+    expect(mean).toBeGreaterThan(0.48);
+    expect(mean).toBeLessThan(0.52);
     detail.update(new THREE.Color(0.1, 0.2, 0.3), 0);
     const u = (shader.uniforms as Record<string, { value: THREE.Color }>).uGroundSkyFill;
     expect(u?.value.g).toBeCloseTo(0.2, 6);
