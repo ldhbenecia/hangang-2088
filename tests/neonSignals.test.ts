@@ -614,6 +614,39 @@ describe('신호 교차로', () => {
       }
     });
 
+    it('도는 차가 횡단보도를 지나는 때에는 보행 시간이 열리지 않는다', () => {
+      const table = crossingWindows(plan, paths);
+      const inner = ZONE_PAD_M - 3.5;
+      const opens = (road: number, s: number, t: number): boolean => {
+        const w = table(road, s);
+        const k = (((t - w.open[0]) % CYCLE_S) + CYCLE_S) % CYCLE_S;
+        return w.period === 0 || k < w.open[1] - w.open[0] - 1e-6;
+      };
+      const zoned = (road: number, s: number): boolean =>
+        !!plan.zones.get(road)?.some((q) => s >= q.s0 + inner && s <= q.s1 - inner);
+      const bad: string[] = [];
+      let cuts = 0;
+      let passes = 0;
+      for (const t of plan.turns) {
+        const b = t.busy;
+        if (b && zoned(b.road, (b.s0 + b.s1) / 2)) {
+          cuts++;
+          if (opens(b.road, (b.s0 + b.s1) / 2, b.t0 + b.dt / 2)) bad.push(`${t.path.id} 교차로`);
+        }
+        for (const leg of t.legs) {
+          const x = (leg.x0 + leg.x1) / 2;
+          const along = x + leg.shift;
+          const s = leg.dir > 0 ? along : paths[index.get(`road-${leg.road}`)!]!.length - along;
+          if (zoned(leg.road, s)) continue;
+          passes++;
+          if (opens(leg.road, s, t.built.leader.tin(x))) bad.push(`${t.path.id} 길 ${leg.road}`);
+        }
+      }
+      expect(cuts).toBeGreaterThan(50);
+      expect(passes).toBeGreaterThan(50);
+      expect(bad).toEqual([]);
+    });
+
     it('교차로는 나오는 길의 초록에만 지난다', () => {
       for (const t of crossing) {
         const [A, B] = t.legs;

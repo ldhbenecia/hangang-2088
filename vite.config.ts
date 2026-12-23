@@ -49,10 +49,14 @@ function preloadApp(): Plugin {
  */
 function threeLite(): Plugin {
   const lite = fileURLToPath(new URL('./src/city/three-lite.ts', import.meta.url));
+  const noObject3D = fileURLToPath(new URL('./src/city/noObject3D.ts', import.meta.url));
   return {
     name: 'hangang-worker-three-lite',
     enforce: 'pre',
     resolveId(id, importer) {
+      if (id === './Object3D.js' && importer?.endsWith('/three/src/core/BufferGeometry.js')) {
+        return noObject3D;
+      }
       return id === 'three' && importer && /\/src\/(city|terrain|buildings|core)\//.test(importer)
         ? lite
         : null;
