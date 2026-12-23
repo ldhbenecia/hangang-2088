@@ -6,11 +6,13 @@ import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
 import { emitKit, planKits } from './facadeKit';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
-import { emitYardFar, emitYardNear, planAptYards } from './aptYards';
-import { groundPieces, planAptGrounds } from './aptGrounds';
+import { aptYardSteps, emitYardFar, emitYardNear } from './aptYards';
+import { aptGroundSteps, groundPieces, type GroundPiece } from './aptGrounds';
 import { addLateDetail } from './lateDetail';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
+import type { Steps } from './slices';
+export { nextFrame, runSliced } from './slices';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
 
 // 2088 공중 구조물(ART_DIRECTION 4.6): 이웃 고층을 잇는 통로, 넓은 공중 데크, 꼭대기를 잇는 문 모양 메가 블록.
@@ -239,14 +241,18 @@ export function emitSpan(g: GeoBuilder, s: Span, floorH = 4): void {
 // 구역마다 메시를 나누면 드로콜이 구역 수만큼 는다. 큰 칸으로 묶어 몇 개로 줄이고 칸 단위 컬링만 남긴다
 export const SKYWORKS_CELL = 1600; // m
 
-export function createSkyworks(
+// 여러 프레임에 나눠 돈다(slices.ts). 중간에 닫으면 만든 메시를 치운다
+export function* skyworksSteps(
   L: Layout,
   parent: THREE.Group,
   material: THREE.Material,
   near?: (x: number, z: number, part: (g: GeoBuilder) => void) => boolean, // 근경 청크 LOD0에 붙일 디테일
-): { spans: number; dispose(): void } {
+  attach?: () => void, // 근경 디테일을 붙이는 순간. 다른 늦은 디테일도 이때 붙이면 청크를 한 번만 다시 만든다
+): Steps<{ spans: number; dispose(): void }> {
   const spans = planSkyworks(L);
+  yield;
   const podiums = planPodiums(L);
+  yield;
   const roofs = planRoofs(L, new Set(spans.flatMap((s) => (s.kind === 'gate' ? [s.a, s.b] : []))));
   const kits = planKits(L, new Set(podiums.flatMap((p) => p.members)));
   const byCell = new Map<string, { x: number; z: number; draw: ((g: GeoBuilder) => void)[] }>();
@@ -275,8 +281,17 @@ export function createSkyworks(
     const b = L.buildings[k.id];
     if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
   }
-  if (near) addLateDetail(L, near);
+  yield;
   const plazas = planPlazas(L);
+  const yards = yield* aptYardSteps(L);
+  const pieces: GroundPiece[] = [];
+  for (const G of yield* aptGroundSteps(L, yards)) {
+    pieces.push(...groundPieces(G));
+    yield;
+  }
+  // 여기부터 근경을 붙이는 일은 한 조각으로 끝낸다
+  attach?.();
+  if (near) addLateDetail(L, near);
   for (const p of plazas) {
     const b = L.blocks[p.block];
     if (!b) continue;
@@ -284,40 +299,49 @@ export function createSkyworks(
     if (!near?.(b.x, b.z, (g) => emitPlazaNear(g, b, p)))
       put(b.x, b.z, (g) => emitPlazaNear(g, b, p));
   }
-  const yards = planAptYards(L);
   for (const y of yards) {
     put(y.x, y.z, (g) => emitYardFar(g, y));
     if (!near?.(y.x, y.z, (g) => emitYardNear(g, y))) put(y.x, y.z, (g) => emitYardNear(g, y));
   }
-  for (const G of planAptGrounds(L, yards))
-    for (const p of groundPieces(G)) {
-      put(p.x, p.z, (g) => p.draw(g, 'far'));
-      if (!near?.(p.x, p.z, (g) => p.draw(g, 'near'))) put(p.x, p.z, (g) => p.draw(g, 'near'));
-    }
+  for (const p of pieces) {
+    put(p.x, p.z, (g) => p.draw(g, 'far'));
+    if (!near?.(p.x, p.z, (g) => p.draw(g, 'near'))) put(p.x, p.z, (g) => p.draw(g, 'near'));
+  }
+  yield;
   const meshes: THREE.Mesh[] = [];
-  for (const [cell, o] of byCell) {
-    const g = new GeoBuilder(o.x, o.z);
-    for (const draw of o.draw) draw(g);
-    const geo = g.build();
-    if (!geo) continue;
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.name = `skyworks ${cell}`;
-    mesh.position.set(o.x, 0, o.z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.updateMatrix();
-    mesh.matrixAutoUpdate = false;
-    parent.add(mesh);
-    meshes.push(mesh);
+  const dispose = (): void => {
+    for (const m of meshes) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+  };
+  let done = false;
+  try {
+    for (const [cell, o] of byCell) {
+      const g = new GeoBuilder(o.x, o.z);
+      for (const draw of o.draw) {
+        draw(g);
+        yield;
+      }
+      const geo = g.build();
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.name = `skyworks ${cell}`;
+      mesh.position.set(o.x, 0, o.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
+      parent.add(mesh);
+      meshes.push(mesh);
+    }
+    done = true;
+  } finally {
+    if (!done) dispose();
   }
   return {
     spans:
       spans.length + podiums.length + roofs.length + kits.length + plazas.length + yards.length,
-    dispose(): void {
-      for (const m of meshes) {
-        m.removeFromParent();
-        m.geometry.dispose();
-      }
-    },
+    dispose,
   };
 }

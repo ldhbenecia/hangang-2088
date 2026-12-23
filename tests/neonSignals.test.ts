@@ -313,25 +313,40 @@ describe('신호 교차로', () => {
     expect(close).toBe(0);
   });
 
+  // 그 길을 그 방향으로 달리는 차의 자리(진행 방향 m). 교차로에서 돌아 드나드는 차도 센다
+  const onRoad = (roadId: number, dir: 1 | -1): ((step: number) => number)[] => {
+    const g = sim.get(index.get(`road-${roadId}`) as number);
+    const out = (g?.cars ?? []).flatMap((v, k) =>
+      v.dir === dir ? [(step: number): number => g?.s[k * STEPS + step] as number] : [],
+    );
+    plan.turns.forEach((t, i) => {
+      const h = sim.get(base.length + i);
+      for (const leg of t.legs)
+        if (leg.road === roadId && leg.dir === dir)
+          h?.cars.forEach((_, k) =>
+            out.push((step) => {
+              const x = h.s[k * STEPS + step] as number;
+              return x >= leg.x0 && x <= leg.x1 ? x + leg.shift : NaN;
+            }),
+          );
+    });
+    return out;
+  };
+
   // 움직이는 차가 없는 몫: 그 방향의 보이는 차가 0.25 s에 0.1 m 넘게 가는 일이 하나도 없는 시간
   const idleShare = (roadId: number, dir: 1 | -1): number => {
-    const g = sim.get(index.get(`road-${roadId}`) as number);
+    const cars = onRoad(roadId, dir);
     let idle = 0;
-    for (let i = 1; i < STEPS; i++) {
-      const moving = g?.cars.some(
-        (v, k) =>
-          v.dir === dir &&
-          Math.abs((g.s[k * STEPS + i - 1] as number) - (g.s[k * STEPS + i] as number)) > 0.1,
-      );
-      if (!moving) idle++;
-    }
+    for (let i = 1; i < STEPS; i++)
+      if (!cars.some((at) => Math.abs(at(i - 1) - at(i)) > 0.1)) idle++;
     return idle / STEPS;
   };
 
+  const teheran = LAYOUT.roads.find(
+    (r) => Math.hypot(r.a.x - 559, r.a.z - 592) < 5 && Math.hypot(r.b.x - 1073, r.b.z - 389) < 5,
+  ) as Road;
+
   it('테헤란로는 두 방향 모두 움직이는 차가 없는 때가 8% 이하', () => {
-    const teheran = LAYOUT.roads.find(
-      (r) => Math.hypot(r.a.x - 559, r.a.z - 592) < 5 && Math.hypot(r.b.x - 1073, r.b.z - 389) < 5,
-    ) as Road;
     for (const dir of [1, -1] as const)
       expect(idleShare(teheran.id, dir), `dir ${dir}`).toBeLessThan(0.08);
   });
@@ -342,6 +357,27 @@ describe('신호 교차로', () => {
     for (const r of long)
       for (const dir of [1, -1] as const)
         expect(idleShare(r.id, dir), `road-${r.id} dir ${dir}`).toBeLessThanOrEqual(0.2);
+  });
+
+  it('300 m가 넘는 대로는 200 m 구간에 차가 한 대도 없는 때가 드물고 테헤란로는 더 드물다', () => {
+    const emptyShare = (r: Road, dir: 1 | -1): number => {
+      const L = lenOf(r);
+      const cars = onRoad(r.id, dir);
+      const windows = Math.round(L / 100) - 1;
+      let empty = 0;
+      let n = 0;
+      for (let step = 0; step < STEPS; step += 8) {
+        const at = cars.map((q) => q(step)).filter((x) => !Number.isNaN(x));
+        for (let w = 0; w < windows; w++, n++)
+          if (!at.some((s) => s >= w * 100 && s < w * 100 + 200)) empty++;
+      }
+      return empty / n;
+    };
+    const long = LAYOUT.roads.filter((r) => r.width >= WIDE_ROAD_M && lenOf(r) >= 300);
+    const shares = long.flatMap((r) => ([1, -1] as const).map((dir) => emptyShare(r, dir)));
+    expect(shares.reduce((a, b) => a + b, 0) / shares.length).toBeLessThan(0.25); // 차로를 모으기 전 33%
+    const [a, b] = ([1, -1] as const).map((dir) => emptyShare(teheran, dir)) as [number, number];
+    expect((a + b) / 2).toBeLessThan(0.2); // 전에는 두 방향 평균 29%
   });
 
   it('지상 차가 드물고 로봇 차로(serviceLane)에는 정류장 쪽을 빼고 차가 없다', () => {

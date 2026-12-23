@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
+import { tileMesh } from '../core/tileMesh';
 import { buildingTop, type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
 import { reducedMotion } from '../core/reducedMotion';
@@ -12,6 +13,7 @@ import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
+const SLICE_MS = 8; // 한 프레임에 쓰는 준비 시간
 import { chunkGrid, lodDistancesFor } from './params';
 import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
@@ -39,14 +41,16 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const walks = new THREE.Mesh(walkGeo, walkMat);
   walks.name = 'sidewalks';
   walks.receiveShadow = true;
+  const walkTiles = tileMesh(walks, 4); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
   return {
-    meshes: [roads, walks] as const,
+    meshes: [roads, walkTiles.group] as const,
     marks: createRoadMarks(roadGeo),
     roadMat,
     walkMat,
     wet,
     puddleNight,
     dispose(): void {
+      walkTiles.dispose();
       roadGeo.dispose();
       walkGeo.dispose();
       roadMat.dispose();
@@ -120,12 +124,15 @@ export function init(ctx: Ctx): CityModuleInstance {
       });
   }
   const loadSkyworks = (): void => {
+    const gone = (): boolean => disposed; // await 사이에 바뀐다
     Promise.all([import('./skyworks'), import('./streetFurniture'), import('./streetNear')])
-      .then(([m, furniture, near]) => {
-        if (disposed) return;
-        furniture.addStreetFurniture(LAYOUT, lods.addLod0);
+      .then(async ([m, furniture, near]) => {
+        if (gone()) return;
         nearDetail = near.createNearDetail(furniture.nearDetails(LAYOUT), group, facadeNear);
-        skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
+        const attach = (): void => furniture.addStreetFurniture(LAYOUT, lods.addLod0);
+        const steps = m.skyworksSteps(LAYOUT, group, facade, lods.addLod0, attach);
+        skyworks = await m.runSliced(steps, SLICE_MS, m.nextFrame, gone);
+        if (gone()) skyworks?.dispose();
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined) // 없어도 도시는 그대로

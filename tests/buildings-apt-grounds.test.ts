@@ -84,7 +84,7 @@ describe('apartment complex grounds', () => {
           const x = G.x + Math.cos(G.rotY) * u + Math.sin(G.rotY) * v;
           const z = G.z - Math.sin(G.rotY) * u + Math.cos(G.rotY) * v;
           if (onRoad(x, z, 0)) bad.push(`${G.zoneId} road`);
-          if (onLot(x, z, -1)) bad.push(`${G.zoneId} lot`); // 모서리는 더 높은 슬래브 밑으로 조금 들어간다
+          if (onLot(x, z, -0.6)) bad.push(`${G.zoneId} lot`); // 모서리는 더 높은 슬래브 밑으로 조금 들어간다
           if (riverSignedDistance(x, z) <= RIVER.bandWidth) bad.push(`${G.zoneId} river`);
         }
     expect([...new Set(bad)]).toEqual([]);

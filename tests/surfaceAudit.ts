@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildRoads, buildSidewalks } from '../src/buildings/roads';
+import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
 import { GeoBuilder } from '../src/buildings/builder';
 import { emitPlazaNear, planPlazas } from '../src/buildings/plazas';
 import { createGwanghwamunPlaza } from '../src/buildings/gwanghwamun';
