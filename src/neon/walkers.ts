@@ -365,8 +365,8 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     umbrella: rng.pick(UMBRELLAS),
   });
 
-  const still = (x: number, z: number, y: number, yaw: number, sit: number, lot = false): void => {
-    if (!lot && !pave.on(x, z)) return; // 인도 밖 정류장·벤치
+  const still = (x: number, z: number, y: number, yaw: number, sit: number): void => {
+    if (!pave.on(x, z)) return; // 인도 밖 정류장·벤치
     if (sit === 0) {
       if (!bodyFree([x, y, z], PED_R)) return;
       claimBody([x, y, z], PED_R);
@@ -539,7 +539,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     near: (x, z, r) => cams.some((c) => Math.hypot(x - c.x, z - c.z) < r),
   });
   robots.push(...large.street);
-  for (const q of large.people) still(q.p[0], q.p[2], q.p[1], q.yaw, 0, true);
+  for (const q of large.people) still(q.p[0], q.p[2], q.p[1], q.yaw, 0);
 
   interface Plan {
     r: Road;

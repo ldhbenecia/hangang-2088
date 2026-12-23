@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
 import { LAYOUT, districtAt, highwaySamples, surfaceHeight } from '../src/city/layout';
 import { crossingWindows, planTraffic } from '../src/neon/signals';
 import {
@@ -8,7 +9,17 @@ import {
   vehicleStreams,
   type Path,
 } from '../src/neon/lanes';
-import { PED_MAX, PED_TRIS, pedestrianGeometry } from '../src/neon/pedestrians';
+import { NEAR_MAX, PED_MAX } from '../src/neon/pedestrians';
+import {
+  LEG,
+  NEAR_TRIS_MAX,
+  PED_TRIS,
+  STANCE,
+  STRIDE,
+  footAt,
+  nearPedestrianGeometry,
+  pedestrianGeometry,
+} from '../src/neon/pedestrianBody';
 import {
   CROSS_MAX_MS,
   WAIT,
@@ -66,6 +77,38 @@ describe('보행자', () => {
     const near = index.near(w.a[0], w.a[2], 170, PED_MAX);
     expect(near.length).toBeGreaterThan(0);
     expect(near.length).toBeLessThanOrEqual(PED_MAX);
+  });
+
+  it('가까운 몸은 바깥을 보는 면으로 되어 있고 모두 합쳐 4만 삼각형 안쪽이다', () => {
+    const g = nearPedestrianGeometry();
+    const pos = g.getAttribute('position');
+    const nrm = g.getAttribute('normal');
+    const tris = pos.count / 3;
+    expect(tris).toBeLessThanOrEqual(NEAR_TRIS_MAX);
+    expect(tris * NEAR_MAX).toBeLessThanOrEqual(40000);
+    let flipped = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(pos, i + k)) as [
+        Vector3,
+        Vector3,
+        Vector3,
+      ];
+      const face = b.clone().sub(a).cross(c.clone().sub(a));
+      const n = new Vector3().fromBufferAttribute(nrm, i);
+      expect(Number.isFinite(n.length())).toBe(true);
+      if (face.length() < 1e-9 || face.dot(n) < 0) flipped++;
+    }
+    expect(flipped).toBe(0);
+  });
+
+  it('디딘 발은 몸이 간 만큼 뒤로 가서 미끄러지지 않고, 다리가 닿는 자리에 있다', () => {
+    const cycle = (Math.PI * 2) / STRIDE; // m, 한 주기에 몸이 가는 거리
+    for (let q = 0; q < STANCE - 0.02; q += 0.01) {
+      const dz = footAt(q + 0.01)[0] - footAt(q)[0];
+      expect(dz + 0.01 * cycle).toBeCloseTo(0, 6);
+    }
+    expect(footAt(0.9999)[0]).toBeCloseTo(footAt(0)[0], 3);
+    for (let q = 0; q < 1; q += 0.01) expect(Math.abs(footAt(q)[0])).toBeLessThan(LEG);
   });
 
   it('보행자는 어느 차로(골목 포함)에도 들어가지 않는다', () => {
