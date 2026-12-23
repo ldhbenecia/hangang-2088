@@ -8,11 +8,13 @@ const city = loadCity(CITY_SEED);
 const layout = city.layout;
 providePrebuilt('terrain', city.terrain, city.layout);
 providePrebuilt('buildings', city.buildings, city.layout);
+providePrebuilt('trees', city.trees, city.layout);
 // 워커가 지오메트리를 못 줄 때만 받는 청크. 네트워크가 아닌 이유(CSP, 구형 브라우저)로 실패한 워커를 대신한다
 const prebuild = (): Promise<typeof import('./city/prebuild')> =>
   import('./city/prebuild').catch(() => import('./city/prebuild'));
 provideFallback('terrain', (l) => prebuild().then((m) => m.terrainPrebuilt(l)));
 provideFallback('buildings', (l) => prebuild().then((m) => m.buildingsPrebuilt(l)));
+provideFallback('trees', (l) => prebuild().then((m) => m.treesPrebuilt(l)));
 app.catch(() => {}); // 워커가 도는 동안의 앱 실패가 unhandled rejection이 되지 않게
 
 layout

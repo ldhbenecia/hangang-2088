@@ -4,6 +4,7 @@ import type { Layout } from '../city/types';
 export interface Prebuilt {
   terrain: TerrainPrebuilt;
   buildings: BuildingsPrebuilt;
+  trees: Float32Array; // 첫 프레임 뒤에 온다. terrain이 스스로 기다린다
 }
 
 const pending = new Map<string, Promise<unknown>>();

@@ -7,8 +7,8 @@ import {
   emitPylonNear,
   emitTrail,
   emitWires,
-  planTrails,
 } from '../src/buildings/trails';
+import { planTrails } from '../src/terrain/trailPlan';
 
 const works = planTrails(LAYOUT);
 

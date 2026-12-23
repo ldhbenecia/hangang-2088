@@ -9,7 +9,7 @@ import {
 } from '../city/layout';
 import { FOREST_START, forestAt } from './groundColor';
 
-const CANOPY = 2.5; // 숲 지면 위 수관 높이(m), 보기용
+const CANOPY = 0.4; // m, 숲 바닥의 굴곡. 수관은 greenbelt의 나무가 만든다
 const SUMMIT_FLAT = 50; // 남산 송신탑 둘레에 수관 없이 남기는 반경(m)
 const FOREST_CELL = 16; // m
 const BUILDING_CLEAR = 8; // 건물 둘레 수관 제외 여유(m)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { buildGround } from '../src/terrain/ground';
-import { buildGreenbeltData } from '../src/terrain/greenbelt';
+import { buildGreenbeltData, buildTrees, clumpRadius } from '../src/terrain/greenbelt';
 import { TREE_STRIDE } from '../src/terrain/greenbeltFormat';
 import {
   buildLakeShore,
@@ -94,11 +94,11 @@ describe('석촌호수 지형', () => {
   });
 
   it('greenbelt trees keep off the lakes and their walkways', () => {
-    const d = buildGreenbeltData(LAYOUT);
-    for (let i = 0; i < d.trees.length; i += TREE_STRIDE) {
-      const x = d.trees[i]!;
-      const z = d.trees[i + 2]!;
-      const r = d.trees[i + 3]!;
+    const trees = buildTrees(LAYOUT, buildGreenbeltData(LAYOUT).field);
+    for (let i = 0; i < trees.length; i += TREE_STRIDE) {
+      const x = trees[i]!;
+      const z = trees[i + 2]!;
+      const r = clumpRadius(trees[i + 3]!, trees[i + 4]!);
       for (const l of LAYOUT.lakes) expect(lakeDistance([l], x, z)).toBeGreaterThan(l.shoreW + r);
     }
   });
@@ -124,10 +124,10 @@ describe('석촌호수 지형', () => {
         expect(hit).toBe(false);
       }
     });
-    const d = buildGreenbeltData(LAYOUT);
-    for (let i = 0; i < d.trees.length; i += TREE_STRIDE) {
-      const x = d.trees[i]!;
-      const z = d.trees[i + 2]!;
+    const trees = buildTrees(LAYOUT, buildGreenbeltData(LAYOUT).field);
+    for (let i = 0; i < trees.length; i += TREE_STRIDE) {
+      const x = trees[i]!;
+      const z = trees[i + 2]!;
       for (const p of parks) expect(x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1).toBe(false);
     }
   });

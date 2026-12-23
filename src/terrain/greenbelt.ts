@@ -1,10 +1,11 @@
 import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
+import { LAYOUT } from '../city/layout';
 import { MOUNTAIN_RANGES, isForest, terrainHeight } from '../city/mountains';
 import type { BuildingSpec, Lake, Layout, Vec2 } from '../city/types';
 import { builtDistance } from './beltClear';
 import { mastAt } from './forest';
-import { PYLON_STRIDE, TREE_STRIDE, type TreeKind } from './greenbeltFormat';
+import { CLUMP, CLUMP_BOXES, PYLON_STRIDE, TREE_STRIDE } from './greenbeltFormat';
 import {
   MAP_HALF_X,
   MAP_HALF_Z,
@@ -17,12 +18,13 @@ import {
   outsideMap,
 } from './shape';
 import { lakeDistance, lakeParks, type LakePark } from './lake';
+import { planTrails, trailDistance } from './trailPlan';
 
 export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
   near: 30, // m, 건물에서 이만큼까지는 도시 지면
   far: 150, // m, 여기서부터 온전한 그린벨트
-  treeStep: 40, // m, 나무 무리 지터 격자
+  treeStep: 25, // m, 나무 무리 지터 격자
   pylonStep: 210, // m, 송전탑 간격
   pylonLines: 3,
 } as const;
@@ -132,36 +134,36 @@ export function sampleBelt(f: BeltField, x: number, z: number, channel: 0 | 1 | 
   return top + (bottom - top) * fv;
 }
 
-// 같은 6삼각형 원뿔을 비율로 나눈다: 좁고 높은 침엽수, 넓고 낮은 활엽수 덩이, 땅에 붙은 덤불
-export const TREE_FORMS: Record<
-  TreeKind,
-  readonly [r0: number, r1: number, h0: number, h1: number]
-> = {
-  conifer: [8, 12, 13, 19],
-  broadleaf: [17, 26, 7, 10], // 이웃과 겹쳐 수관이 이어지게
-  shrub: [7, 12, 2.5, 4.5],
-};
-
-// 산비탈 나무는 작고 도톰하다. 그린벨트의 넓은 덩이는 비탈에 묻혀 위쪽 가장자리만 다각형으로 비친다
-const SLOPE_FORMS: Record<'conifer' | 'broadleaf', (typeof TREE_FORMS)[TreeKind]> = {
-  conifer: [5, 7.5, 12, 17],
-  broadleaf: [9, 12, 7.5, 9],
-};
-const SLOPE_STEP = 20; // m
+const SLOPE_STEP = 11.5; // m
 const MAST_CLEAR = 55; // m, 남산 송신탑 광장
 const FOREST_LOW = 6; // m, 이보다 낮은 비탈 끝자락은 비운다
 
 const TREE_GAP = 6; // m, 수관 끝에서 도로·건물까지. builtDistance가 16 m 격자라 여유를 둔다
-const FAR_BELT = 550; // m, 지도 밖 이 거리부터 나무를 솎아 산에 심은 만큼 삼각형을 던다
-const FAR_THIN = 0.6;
+const FAR_BELT = 550; // m, 지도 밖 이 거리부터 나무를 솎는다
+const FAR_THIN = 0.45;
 
 export interface TreeSpot {
   x: number;
   z: number;
-  r: number; // m, 수관 반경
-  h: number; // m, 높이
+  kind: number; // CLUMP
+  s: number; // 크기 배율
   shade: number; // 0..1 색 변화
 }
+
+export function clumpRadius(kind: number, s: number): number {
+  return (CLUMP_BOXES[kind]?.r ?? 0) * s;
+}
+
+// 같은 나무가 고르게 뿌려지지 않게 수종은 넓은 얼룩을 따른다
+function pickKind(x: number, z: number, roll: number, edge: boolean): number {
+  if (edge) return roll < 0.38 ? CLUMP.shrub : roll < 0.68 ? CLUMP.edge : CLUMP.single;
+  const pine = noise2(x / 130 + 19, z / 130 + 87) + (roll - 0.5) * 0.3;
+  return pine > 0.62 ? CLUMP.conifer : pine > 0.5 ? CLUMP.mixed : CLUMP.broad;
+}
+
+// 숲 안의 빈터. 0에 가까울수록 비어 있다
+const cover = (x: number, z: number): number =>
+  noise2(x / 62 + 7, z / 62 + 29) * 0.7 + noise2(x / 24 + 3, z / 24 + 51) * 0.3;
 
 // 숲 비중이 높은 그린벨트에만 나무 무리를 둔다. 지면 반경 끝은 능선 발치라 비운다
 export function treeSpots(
@@ -176,33 +178,27 @@ export function treeSpots(
   const step = BELT.treeStep;
   for (let z = -radius; z <= radius; z += step) {
     for (let x = -radius; x <= radius; x += step) {
-      let px = x + rng.range(-0.45, 0.45) * step;
-      let pz = z + rng.range(-0.45, 0.45) * step;
+      const px = x + rng.range(-0.45, 0.45) * step;
+      const pz = z + rng.range(-0.45, 0.45) * step;
       const roll = rng.next();
       const shade = rng.next();
-      const a = rng.range(0, 1);
-      const b = rng.range(0, 1);
+      const s = rng.range(0.82, 1.2);
+      const thin = rng.next();
       if (Math.hypot(px, pz) > radius - 120) continue;
       const belt = sampleBelt(f, px, pz, 0);
       const wood = sampleBelt(f, px, pz, 2);
-      if (belt < 0.35 || wood < 0.55) continue;
+      if (belt < 0.35 || wood < 0.5) continue;
+      if (outsideMap(px, pz) > FAR_BELT && thin < FAR_THIN) continue;
+      const c = cover(px, pz) + (wood - 0.7) * 0.5;
+      if (c < 0.4) continue;
       if (terrainHeight(px, pz) > 0) continue; // 산은 slopeTreeSpots가 심는다
-      if (outsideMap(px, pz) > FAR_BELT && shade < FAR_THIN) continue;
-      const edge = belt < 0.6 || wood < 0.72; // 숲 가장자리는 덤불이 많고 줄이 흐트러진다
-      const kind: TreeKind =
-        roll < (edge ? 0.5 : 0.12) ? 'shrub' : roll < (edge ? 0.75 : 0.5) ? 'conifer' : 'broadleaf';
-      if (edge) {
-        px += (a - 0.5) * step * 0.5;
-        pz += (b - 0.5) * step * 0.5;
-      }
-      const [r0, r1, h0, h1] = TREE_FORMS[kind];
-      const r = r0 + (r1 - r0) * a;
-      const h = h0 + (h1 - h0) * b;
+      const kind = pickKind(px, pz, roll, c < 0.47 || belt < 0.6 || wood < 0.66);
+      const r = clumpRadius(kind, s);
       if (builtDistance(px, pz) < r + TREE_GAP) continue; // 지도 끝 진입로 위로 수관이 나오지 않게
       if (lakes.some((l) => lakeDistance([l], px, pz) < l.shoreW + r)) continue; // 수관이 물과 산책로에 걸리지 않게
       if (parks.some((p) => px > p.x0 - r && px < p.x1 + r && pz > p.z0 - r && pz < p.z1 + r))
         continue; // 호수 공원에는 lakeside가 작은 나무를 심는다
-      out.push({ x: px, z: pz, r, h, shade });
+      out.push({ x: px, z: pz, kind, s, shade });
     }
   }
   return out;
@@ -212,21 +208,27 @@ export function treeSpots(
 export function slopeTreeSpots(seed = 8803): TreeSpot[] {
   const rng = createRng(seed);
   const mast = mastAt();
+  const trail = trailDistance(planTrails(LAYOUT));
   const out: TreeSpot[] = [];
   for (const m of MOUNTAIN_RANGES) {
     for (let z = m.z0; z <= m.z1; z += SLOPE_STEP) {
       for (let x = m.x0; x <= m.x1; x += SLOPE_STEP) {
         const px = x + rng.range(-0.45, 0.45) * SLOPE_STEP;
         const pz = z + rng.range(-0.45, 0.45) * SLOPE_STEP;
-        const kind = rng.next() < 0.4 ? 'conifer' : 'broadleaf';
-        const [r0, r1, h0, h1] = SLOPE_FORMS[kind];
-        const r = rng.range(r0, r1);
-        const h = rng.range(h0, h1);
+        const roll = rng.next();
+        const s = rng.range(0.78, 1.12);
         const shade = rng.next();
-        if (terrainHeight(px, pz) < FOREST_LOW || !isForest(px, pz)) continue;
-        if (builtDistance(px, pz) < r + TREE_GAP) continue;
+        const c = cover(px, pz);
+        if (c < 0.27) continue;
+        if (terrainHeight(px, pz) < FOREST_LOW) continue;
+        const clear = trail(px, pz);
+        let kind = pickKind(px, pz, roll, c < 0.32);
+        if (clear < clumpRadius(kind, s)) kind = roll < 0.5 ? CLUMP.shrub : CLUMP.single; // 길가는 작은 것으로
+        const r = clumpRadius(kind, s);
+        if (clear < r) continue;
+        if (builtDistance(px, pz) < r + TREE_GAP || !isForest(px, pz)) continue; // isForest가 비싸 뒤에 둔다
         if (mast && Math.hypot(px - mast.x, pz - mast.z) < MAST_CLEAR) continue;
-        out.push({ x: px, z: pz, r, h, shade });
+        out.push({ x: px, z: pz, kind, s, shade });
       }
     }
   }
@@ -300,18 +302,30 @@ export function groundHeightAt(): (x: number, z: number) => number {
 
 export interface GreenbeltData {
   field: BeltField;
-  trees: Float32Array;
   pylons: Float32Array;
 }
 
 // 레이아웃 워커에서 구워 넘긴다(메인 스레드 부팅 약 0.2 s 절약). 없으면 terrain이 직접 부른다
-export function buildGreenbeltData(
-  layout: Pick<Layout, 'buildings' | 'districts'> &
-    Partial<Pick<Layout, 'lakes' | 'roads' | 'blocks'>>,
-): GreenbeltData {
+type BeltLayout = Pick<Layout, 'buildings' | 'districts'> &
+  Partial<Pick<Layout, 'lakes' | 'roads' | 'blocks'>>;
+
+export function buildGreenbeltData(layout: BeltLayout): GreenbeltData {
   const radius = groundRadius();
   const parks = layout.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
   const field = buildBeltField(layout.buildings, parks, radius);
+  const height = groundHeightAt();
+  const lines = pylonLines(radius);
+  const pylons = new Float32Array(lines.reduce((n, l) => n + l.length, 0) * PYLON_STRIDE);
+  let k = 0;
+  lines.forEach((line, li) => {
+    for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
+  });
+  return { field, pylons };
+}
+
+// 첫 프레임에 필요 없고 오래 걸려서 워커가 맨 뒤에 만든다. TREE_STRIDE 배열
+export function buildTrees(layout: BeltLayout, field: BeltField): Float32Array {
+  const radius = groundRadius();
   const height = groundHeightAt();
   const lakes = layout.lakes ?? [];
   const lakeParkRects = lakeParks(lakes, layout.roads ?? [], layout.blocks ?? []);
@@ -323,15 +337,10 @@ export function buildGreenbeltData(
     const slope = i >= belt.length;
     const y = slope ? groundVertex(t.x, t.z).y : height(t.x, t.z);
     const at = slope ? terrainHeight : height;
-    const gx = (at(t.x + E, t.z) - at(t.x - E, t.z)) / (2 * E);
-    const gz = (at(t.x, t.z + E) - at(t.x, t.z - E)) / (2 * E);
-    trees.set([t.x, y, t.z, t.r, t.h, t.shade, gx, gz], i * TREE_STRIDE);
+    const y0 = slope ? at(t.x, t.z) : y;
+    const gx = (at(t.x + E, t.z) - y0) / E;
+    const gz = (at(t.x, t.z + E) - y0) / E;
+    trees.set([t.x, y, t.z, t.kind, t.s, t.shade, gx, gz], i * TREE_STRIDE);
   });
-  const lines = pylonLines(radius);
-  const pylons = new Float32Array(lines.reduce((n, l) => n + l.length, 0) * PYLON_STRIDE);
-  let k = 0;
-  lines.forEach((line, li) => {
-    for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
-  });
-  return { field, trees, pylons };
+  return trees;
 }
