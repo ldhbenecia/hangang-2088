@@ -62,7 +62,7 @@ export function planPlanters(L: Layout): Planter[] {
 const STONE = plain(0x3a3c3b, 0.85);
 const WOOD = plain(0x4a3826, 0.8);
 const HEDGE = [0x1c2c18, 0x22341c, 0x182818] as const;
-const BLOOM = [0x7a3a4c, 0x8a7434, 0x5c4a7c] as const;
+const BLOOM = [0x5a3440, 0x6a5c34, 0x443c58] as const;
 
 export function planterBody(K: Kit, p: Planter): void {
   const rng = createRng(p.seed);
@@ -80,7 +80,7 @@ export function planterNear(K: Kit, p: Planter): void {
   const bloom = plain(rng.pick(BLOOM), 0.9);
   for (let k = 0; k < 6; k++) {
     const x = -BED / 2 + 0.9 + k * 1.32 + rng.range(-0.2, 0.2);
-    const r = rng.range(0.35, 0.6);
+    const r = rng.range(0.25, 0.42);
     K.post(
       x,
       0.8,

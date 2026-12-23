@@ -237,6 +237,7 @@ function teeEnd(B: FlatBuilder, t: TJunction, hex: number): void {
 }
 
 const ICON_GAP = 45; // m
+const ICON_TALL = 2; // 눈높이에서 눌려 보이는 만큼 진행 방향으로 늘린다
 const PAINT_STEP = 50; // m, 표시 칸(MARK_CELL)마다 나눠 담게 자르는 길이
 
 // 넓은 색 바닥. 점선처럼 가까운 칸에서만 그리고, 그 위의 표시(0.03)보다 낮게 둔다
@@ -276,7 +277,7 @@ function serviceIcon(marks: MarkSink, r: Road, s: number, l: number, dir: number
   const t = s / len;
   const [near] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
   for (const [s0, s1, l0, l1] of ROBOT) {
-    const [a, b] = [s + dir * s0, s + dir * s1];
+    const [a, b] = [s + dir * s0 * ICON_TALL, s + dir * s1 * ICON_TALL];
     strip(near, r, Math.min(a, b), Math.max(a, b), l + l0, l + l1, 0.03, ROAD.markWhite);
   }
 }
