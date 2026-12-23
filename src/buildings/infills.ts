@@ -72,7 +72,6 @@ function intersect(a: readonly Vec2[], b: readonly Vec2[]): Vec2[] {
 
 // 볼록 a에서 볼록 b를 뺀 나머지(볼록 조각들). 둘 다 시계 방향
 export function subtract(a: Vec2[], b: readonly Vec2[]): Vec2[][] {
-  if (size(intersect(a, b)) < 1e-3) return [a];
   const out: Vec2[][] = [];
   let rest = a;
   for (let i = 0; i < b.length; i++) {
@@ -81,7 +80,7 @@ export function subtract(a: Vec2[], b: readonly Vec2[]): Vec2[][] {
     const cut = half(rest, p, q, -1);
     if (size(cut) > MIN_PIECE) out.push(cut);
     rest = half(rest, p, q, 1);
-    if (size(rest) < 1e-3) break;
+    if (size(rest) < 1e-3) return [a]; // 만나지 않는다
   }
   return out;
 }
@@ -185,40 +184,73 @@ const SKIP: ReadonlySet<DistrictKind> = new Set([...NO_WALK, 'apartment'] as Dis
 
 const raised = (x: number, z: number): boolean => onRange(x, z) && terrainHeight(x, z) > 0;
 
-const dry = (x: number, z: number): boolean =>
-  !SKIP.has(zoneAt(x, z).kind) &&
-  !raised(x, z) &&
-  waterClear(x, z, 8) &&
-  !onAtGradeHighway(x, z, 2);
+// (x, z) 둘레 r 안에서 물, 지상 고가, 다른 바닥을 쓰는 구역을 피했는지 묻는 함수. 물과 고가가 멀면 점마다 다시 묻지 않는다
+function dryNear(x: number, z: number, r: number): (x: number, z: number) => boolean {
+  const water = !waterClear(x, z, 8 + r);
+  const highway = onAtGradeHighway(x, z, 2 + r);
+  return (px, pz) =>
+    (!water || waterClear(px, pz, 8)) &&
+    (!highway || !onAtGradeHighway(px, pz, 2)) &&
+    !SKIP.has(zoneAt(px, pz).kind);
+}
 
 // 물, 비탈, 다른 바닥을 쓰는 구역에 걸친 조각은 표본 칸으로 덜어 낸다
 function trimGround(p: Vec2[], zone: DistrictZone): Vec2[][] {
   if (size(p) < SAMPLE * SAMPLE) {
     const c = center(p);
-    return dry(c.x, c.z) && !p.some((q) => raised(q.x, q.z)) ? [p] : [];
+    return dryNear(c.x, c.z, 0)(c.x, c.z) && !raised(c.x, c.z) && !p.some((q) => raised(q.x, q.z))
+      ? [p]
+      : [];
   }
   const step = size(p) > COARSE ? 2 * SAMPLE : SAMPLE;
   const l = p.map((q) => toLocal(q.x, q.z, zone.gridAngle));
   const b = polyBounds(l);
+  const mid = toWorld((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, zone.gridAngle);
+  const r = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 2 * step;
+  const hilly = onRange(mid.x, mid.z, r);
+  const dry = dryNear(mid.x, mid.z, r);
+  const known = new Map<string, boolean>();
+  const high = (u: number, v: number): boolean => {
+    const key = `${u},${v}`;
+    let h = known.get(key);
+    if (h === undefined) {
+      const q = toWorld(u * step, v * step, zone.gridAngle);
+      known.set(key, (h = raised(q.x, q.z)));
+    }
+    return h;
+  };
+  const reach = -step * Math.SQRT1_2 - 0.1;
+  const apart = (x: number, z: number): boolean =>
+    l.some((q, i) => {
+      const r = l[(i + 1) % l.length] as Vec2;
+      return cross(q, r, { x, z }) < reach * Math.hypot(r.x - q.x, r.z - q.z);
+    });
   let left = [p];
+  const [u0, u1] = [Math.floor(b.minX / step), Math.ceil(b.maxX / step)];
   for (let v = Math.floor(b.minZ / step); v * step < b.maxZ; v++) {
+    let [first, end] = [u0, u1];
+    while (first < end && apart((first + 0.5) * step, (v + 0.5) * step)) first++;
+    while (first < end && apart((end - 0.5) * step, (v + 0.5) * step)) end--;
     let from: number | null = null;
-    const end = Math.ceil(b.maxX / step);
-    for (let u = Math.floor(b.minX / step); u <= end; u++) {
+    for (let u = first; u <= end; u++) {
       const c = toWorld((u + 0.5) * step, (v + 0.5) * step, zone.gridAngle);
       const wet =
         u < end &&
         (!dry(c.x, c.z) ||
-          (onRange(c.x, c.z) &&
-            obbCorners({ ...c, hw: step / 2, hd: step / 2, rotY: zone.gridAngle }).some((q) =>
-              raised(q.x, q.z),
-            )));
+          (hilly &&
+            (high(u + 0.5, v + 0.5) ||
+              high(u, v) ||
+              high(u + 1, v) ||
+              high(u, v + 1) ||
+              high(u + 1, v + 1))));
       if (wet && from === null) from = u;
       if (wet || from === null) continue;
-      const m = toWorld(((from + u) / 2) * step, (v + 0.5) * step, zone.gridAngle);
+      // 조각 밖으로 이어지는 쪽은 끝까지 늘려, 자르는 선이 조각을 더 나누지 않게 한다
+      const [x0, x1] = [from === first ? u0 : from, u === end ? u1 : u];
+      const m = toWorld(((x0 + x1) / 2) * step, (v + 0.5) * step, zone.gridAngle);
       const o = {
         ...m,
-        hw: ((u - from) / 2) * step + 0.01,
+        hw: ((x1 - x0) / 2) * step + 0.01,
         hd: step / 2 + 0.01,
         rotY: zone.gridAngle,
       };

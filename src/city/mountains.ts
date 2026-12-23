@@ -156,6 +156,18 @@ const SEGMENTS = RANGES.map((r) =>
   }),
 );
 
+// (x, z)에서 r 안에 산줄기가 닿을 수 있는지. 아니면 그 안의 terrainHeight는 모두 0이다
+export function nearRange(x: number, z: number, r = 0): boolean {
+  return SEGMENTS.some((list, k) => {
+    const b = RANGE_BOX[k] as (typeof RANGE_BOX)[number];
+    if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) return false;
+    return list.some(({ a, dx, dz, len2, r2 }) => {
+      const t = len2 > 0 ? clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1) : 0;
+      return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) <= Math.sqrt(r2) + r;
+    });
+  });
+}
+
 function rangeHeight(k: number, top: number, x: number, z: number): number {
   let h = 0;
   for (const { a, dx, dz, len2, dh, wa, dw, r2 } of SEGMENTS[k] as (typeof SEGMENTS)[number]) {
@@ -269,7 +281,15 @@ export const TALL_GROUND = 20; // m, TALL_H를 넘는 건물이 설 수 있는 �
 export const TALL_H = 40;
 
 export function isForest(x: number, z: number): boolean {
-  const { h, top } = terrainSample(x, z);
-  if (h <= 0) return false;
-  return h > FOREST_LINE * top || terrainSlope(x, z) > FOREST_SLOPE;
+  return onForest(terrainSample(x, z), x, z);
+}
+
+const onForest = ({ h, top }: { h: number; top: number }, x: number, z: number): boolean =>
+  h > 0 && (h > FOREST_LINE * top || terrainSlope(x, z) > FOREST_SLOPE);
+
+// 숲이 아니고 높이가 max 이하인 땅
+export function openGround(x: number, z: number, max: number): boolean {
+  if (!nearRange(x, z)) return true;
+  const s = terrainSample(x, z);
+  return s.h <= max && !onForest(s, x, z);
 }

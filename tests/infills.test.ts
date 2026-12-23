@@ -14,6 +14,8 @@ import { lakeParks } from '../src/terrain/lake';
 import { SIDEWALK_H } from '../src/buildings/roads';
 import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
 import { subtract } from '../src/buildings/infills';
+import { polyBounds } from '../src/buildings/verges';
+import { GridHash } from '../src/city/spatial';
 import type { Vec2 } from '../src/city/types';
 import { SurfaceGrid } from './surfaceAudit';
 
@@ -65,6 +67,23 @@ describe('블록 안쪽 맨땅을 채운 바닥', () => {
       expect(f.bays.length > 0).toBe(f.kind === 'parking');
       for (const b of f.bays) expect(f.pieces.some((p) => pointInPolygon(b, p))).toBe(true);
     });
+  });
+
+  it('보도 띠와 겹치지 않는다(뾰족한 띠는 길이 0인 변이 있다)', () => {
+    const grid = new GridHash();
+    const pieces = F.flatMap((f) => f.pieces);
+    pieces.forEach((p, i) => grid.insert(i, polyBounds(p)));
+    const hits = LAYOUT.verges.filter(({ poly }) => {
+      const c = { x: 0, z: 0 };
+      for (const q of poly) {
+        c.x += q.x / poly.length;
+        c.z += q.z / poly.length;
+      }
+      return grid
+        .query({ minX: c.x, minZ: c.z, maxX: c.x, maxZ: c.z })
+        .some((i) => pointInPolygon(c, pieces[i]!));
+    });
+    expect(hits).toEqual([]);
   });
 
   it('보도 띠도 infills와 같은 방향의 볼록 사각형으로 낸다', () => {
