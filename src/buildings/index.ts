@@ -41,7 +41,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   walks.receiveShadow = true;
   return {
     meshes: [roads, walks] as const,
-    marks: createRoadMarks(roadGeo),
+    marks: [createRoadMarks(roadGeo), createRoadMarks(walkGeo)],
     roadMat,
     walkMat,
     wet,
@@ -191,7 +191,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
       vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       nearDetail?.update(ctx.camera.position, lodDistancesFor(env.quality)[1] > 0);
-      street.marks.update(ctx.camera);
+      for (const m of street.marks) m.update(ctx.camera);
       info['LOD0 chunks'] = lods.lod0Count();
     },
     dispose() {
