@@ -92,6 +92,10 @@ vec2 q = vLane.xy;
 vec2 qw = fwidth(q);
 if (vLane.z > 1.2 && paint < 0.5) {
   float hw = vLane.z;
+  float day = 1.0 - 0.6 * uNight;
+  float stone = smoothstep(0.52, 0.72, texture2D(uPuddle, vWXZ / 0.9).g); // 골재 알갱이. 멀어지면 밉맵이 고르게 편다
+  float stain = texture2D(uPuddle, vWXZ.yx / 27.0, 2.0).r;
+  diffuseColor.rgb *= 1.0 + day * (0.7 * stone + 0.5 * (wGrain - 0.5) - 0.22 * stain);
   float e = max(qw.x, qw.y) + 0.004;
   float n = max(1.0, floor((hw - 0.7) / 3.2));
   float lw = (hw - 0.7) / n;
@@ -100,7 +104,7 @@ if (vLane.z > 1.2 && paint < 0.5) {
   if (hw > 2.7) {
     float t = (abs(q.y - mid) - 0.85) / 0.32;
     float track = exp(-t * t) * smoothstep(0.38, 0.62, wWide); // 바퀴 자국: 매끈하고 조금 어둡다
-    diffuseColor.rgb *= 1.0 - 0.13 * track;
+    diffuseColor.rgb *= 1.0 - 0.26 * day * track;
     wRough -= 0.1 * track;
   } else {
     diffuseColor.rgb *= 1.0 - 0.45 * wLine(q.x / 4.0, qw.x / 4.0, 0.006); // 골목 콘크리트 줄눈
@@ -110,12 +114,15 @@ if (vLane.z > 1.2 && paint < 0.5) {
   float h2 = wHash(c + 3.7);
   vec2 d = abs(vec2((fract(q.x / 17.0) - 0.5) * 17.0, q.y - mid - (h2 - 0.5) * 0.8)) - vec2(1.0 + 3.5 * h2, 0.5 + 0.9 * wHash(c + 9.1));
   float box = max(d.x, d.y);
-  float has = step(h, 0.3);
+  float has = step(h, 0.4);
   float patchy = has * (1.0 - smoothstep(-e, e, box));
   float seam = has * (1.0 - smoothstep(0.03, 0.03 + e, abs(box))) * min(1.0, 0.06 / e);
   diffuseColor.rgb *= mix(1.0, h2 > 0.5 ? 0.68 : 1.35, patchy) * (1.0 - 0.45 * seam); // 보수 자국과 이음 타르
-  vec2 mc = vec2(floor(q.x / 29.0), hw);
-  vec2 m = vec2((fract(q.x / 29.0) - 0.2 - 0.6 * wHash(mc)) * 29.0, q.y - (wHash(mc + 5.3) - 0.5) * hw);
+  float bend = 0.14 * sin(q.x * 0.9 + h * 40.0) + 0.05 * sin(q.x * 2.7 + h2 * 9.0) + 0.1 * (wGrain - 0.5);
+  float crack = step(0.5, h) * (1.0 - smoothstep(0.02, 0.02 + e, abs(q.y - mid - 1.5 * (h2 - 0.5) - bend))) * min(1.0, 0.05 / e);
+  diffuseColor.rgb *= 1.0 - 0.5 * day * crack; // 타르로 메운 금
+  vec2 mc = vec2(floor(q.x / 23.0), hw);
+  vec2 m = vec2((fract(q.x / 23.0) - 0.2 - 0.6 * wHash(mc)) * 23.0, q.y - (wHash(mc + 5.3) - 0.5) * hw);
   float r = length(m);
   if (r < 0.6) {
     float lid = 1.0 - smoothstep(0.33, 0.33 + e, r);
@@ -214,6 +221,6 @@ export function createWetMaterial(
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v7-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v8-${name}`;
   return m;
 }
