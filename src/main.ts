@@ -37,6 +37,13 @@ provideBootChunk(
     ),
 );
 
+// 워커의 지형과 건물 데이터를 기다리는 동안 고가와 대교 형상을 만든다
+function prepareInfra(quality: Quality): void {
+  awaitPrebuilt('infra')
+    .then(() => infra?.prepare?.(LAYOUT, quality))
+    .catch(() => undefined); // init이 다시 계산하고, 거기서도 실패하면 오류 화면으로 간다
+}
+
 const MODULES: readonly (readonly [
   name: string,
   weight: number,
@@ -269,6 +276,7 @@ async function boot(): Promise<void> {
   for (const [name, weight, get] of MODULES) {
     loader.stage(name, weight);
     await nextFrame();
+    if (name === 'terrain') prepareInfra(ctx.env.quality);
     await awaitPrebuilt(name, LAYOUT); // 워커가 아직 만드는 중인 이 모듈 데이터(지형 형상)나 부팅 청크를 기다린다
     const mod = get();
     if (!mod) continue;

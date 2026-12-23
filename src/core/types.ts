@@ -106,5 +106,6 @@ export interface CityModuleInstance {
 }
 
 export interface CityModule {
+  prepare?(layout: Layout, quality: Quality): void; // 부팅 대기 중에 미리 하는 계산. 장면과 ctx를 건드리지 않는다
   init(ctx: Ctx): CityModuleInstance;
 }
