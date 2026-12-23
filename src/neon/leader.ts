@@ -337,11 +337,25 @@ export function movingBins(b: Built): Uint8Array {
   return out;
 }
 
-const WINDOW_CELL_M = 100; // 두 칸(200 m)이 한 화면에 드는 구간
+export const WINDOW_CELL_M = 100; // 두 칸(200 m)이 한 화면에 드는 구간
 const WINDOW_CARS = 3;
 const WINDOW_MANY = 4;
 const EMPTY_COST = 5; // 한 대도 없는 구간
 const MANY_COST = 0.3;
+
+// 맨 앞 차가 길 위에 있는 동안 초마다 자리를 준다
+export function eachSecond(b: Built, at: (t: number, x: number) => void): void {
+  const segs = b.leader.segs;
+  let i = 0;
+  for (let t = Math.ceil(b.leader.tin(0)); t < b.leader.t; t++) {
+    while (i + 1 < segs.length && (segs[i + 1] as Seg).t <= t) i++;
+    const q = segs[i] as Seg;
+    const dt = Math.max(0, t - q.t);
+    const x = q.x + (q.v + (q.a * dt) / 2) * dt;
+    if (x > b.L) return;
+    if (x >= 0) at(t, x);
+  }
+}
 
 // 길을 100 m 칸으로 나눠 주기의 초마다 보이는 차 수를 센다
 export class Cover {
@@ -396,5 +410,25 @@ export class Cover {
 
   add(b: Built): void {
     this.spread(b, this.have);
+  }
+
+  private cell(t: number, s: number): number {
+    const c = Math.min(this.cells - 1, Math.floor((s / this.L) * this.cells));
+    return mod(t, CYCLE_S) * this.cells + c;
+  }
+
+  // 이때 이 자리의 차가 채우는 빈 200 m 구간 수
+  fills(t: number, s: number): number {
+    if (s < 0 || s >= this.L) return 0;
+    const o = this.cell(t, s);
+    if (this.have[o]) return 0;
+    const c = o % this.cells;
+    return (c > 0 && !this.have[o - 1] ? 1 : 0) + (c + 1 < this.cells && !this.have[o + 1] ? 1 : 0);
+  }
+
+  mark(t: number, s: number): void {
+    if (s < 0 || s >= this.L) return;
+    const o = this.cell(t, s);
+    this.have[o] = (this.have[o] as number) + 1;
   }
 }
