@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from '../src/buildings/plazas';
 import { GeoBuilder } from '../src/buildings/builder';
-import { buildSidewalks } from '../src/buildings/roads';
+import { buildSidewalks } from '../src/buildings/roadGeo';
 import { windingAgreement } from './buildings-helpers';
 
 const plazas = planPlazas(LAYOUT);

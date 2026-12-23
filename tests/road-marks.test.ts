@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
-import { MARK_CELL, buildRoads, markCell, markCellOrigin } from '../src/buildings/roads';
+import { buildRoads } from '../src/buildings/roadGeo';
+import { MARK_CELL, markCell, markCellOrigin } from '../src/buildings/roads';
 import { MARK_NEAR, cellDistance, fillIndex, markPlan, pickNear } from '../src/buildings/roadMarks';
 
 describe('road markings near/far', () => {
