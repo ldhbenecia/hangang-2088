@@ -121,14 +121,15 @@ export function init(ctx: Ctx): CityModuleInstance {
       });
   }
   const loadSkyworks = (): void => {
+    const gone = (): boolean => disposed; // await 사이에 바뀐다
     Promise.all([import('./skyworks'), import('./streetFurniture'), import('./streetNear')])
       .then(async ([m, furniture, near]) => {
-        if (disposed) return;
+        if (gone()) return;
         nearDetail = near.createNearDetail(furniture.nearDetails(LAYOUT), group, facadeNear);
         const attach = (): void => furniture.addStreetFurniture(LAYOUT, lods.addLod0);
         const steps = m.skyworksSteps(LAYOUT, group, facade, lods.addLod0, attach);
-        skyworks = await m.runSliced(steps, SLICE_MS, m.nextFrame, () => disposed);
-        if (disposed) skyworks?.dispose();
+        skyworks = await m.runSliced(steps, SLICE_MS, m.nextFrame, gone);
+        if (gone()) skyworks?.dispose();
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined) // 없어도 도시는 그대로
