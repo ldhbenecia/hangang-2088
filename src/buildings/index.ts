@@ -173,11 +173,13 @@ export function init(ctx: Ctx): CityModuleInstance {
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
     addSignals: (heads, dims) => {
       if (ci) return;
-      void import('./streetSignals').then((m) => {
-        if (disposed) return;
-        signalItems = m.signalDetails(heads, dims);
-        nearDetail?.add(signalItems);
-      });
+      void import('./streetSignals')
+        .then((m) => {
+          if (disposed) return;
+          signalItems = m.signalDetails(heads, dims);
+          nearDetail?.add(signalItems);
+        })
+        .catch(() => undefined); // 없어도 기둥과 등은 neon이 그린다
     },
     lod0Pending: () => lods.pending() + sitesPending + (skyworksPending ? 1 : 0),
   };
