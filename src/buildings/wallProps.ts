@@ -1,10 +1,11 @@
+import { NEON } from '../core/palette';
 import type { Side, Tier } from '../city/types';
 import type { Bld } from './bld';
 import type { GeoBuilder, Style, V3 } from './builder';
 import { PROP } from './colors';
 import { frontFrame } from './lowRise';
 import { seeded01 } from './params';
-import { plain } from './shapes';
+import { glow, plain } from './shapes';
 
 // 골목 쪽 벽에 붙는 것들: 실외기 열, 가스관과 계량기, 주방 배기 덕트, 빗물 홈통, 비상계단.
 // 벽 로컬 좌표는 a가 벽을 따라, o가 벽에서 바깥으로(m)
@@ -124,6 +125,37 @@ function vents(g: GeoBuilder, f: Frame, b: Bld, t: Tier, a: number, salt: number
   }
 }
 
+// 골목 쪽 철문: 문짝, 문틀 위 처마, 문등
+function backDoor(g: GeoBuilder, f: Frame, t: Tier, a: number, lit: boolean): void {
+  shell(g, f, a, 1.25, 0.06, t.y0, t.y0 + 2.25, plain(PROP.greyMetal, 0.6));
+  shell(g, f, a, 1.05, 0.1, t.y0 + 0.05, t.y0 + 2.12, plain(PROP.fireEscape, 0.5));
+  shell(g, f, a, 1.6, 0.8, t.y0 + 2.45, t.y0 + 2.53, plain(STEEL, 0.5), 'both');
+  if (lit)
+    shell(g, f, a, 0.3, 0.14, t.y0 + 2.28, t.y0 + 2.4, glow(NEON.windowWarm.hex, 1.6), 'bottom');
+}
+
+// 바닥에 나란히 놓인 큰 실외기
+function groundUnits(g: GeoBuilder, f: Frame, t: Tier, a: number, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const u = a + i * 1.15;
+    const h = i % 2 ? 0.8 : 1.3;
+    shell(g, f, u, 0.95, 0.5, t.y0 + 0.12, t.y0 + 0.12 + h, plain(PROP.acUnit, 0.5), 'both');
+    const p = at(f, u - 0.36, 0.52);
+    const q = at(f, u + 0.2, 0.52);
+    for (let k = 0; k < (i % 2 ? 1 : 2); k++)
+      g.wall(
+        p.x,
+        p.z,
+        q.x,
+        q.z,
+        t.y0 + 0.2 + k * 0.6,
+        t.y0 + 0.72 + k * 0.6,
+        0,
+        plain(PROP.serverFan, 0.6),
+      );
+  }
+}
+
 // 층마다 참, 난간 두 줄과 난간살, 어긋나게 걸친 계단과 디딤판
 function fireEscape(g: GeoBuilder, b: Bld, t: Tier, f: Frame, a: number): void {
   const { spec } = b;
@@ -136,7 +168,10 @@ function fireEscape(g: GeoBuilder, b: Bld, t: Tier, f: Frame, a: number): void {
     shell(g, f, a, w, d, y - 0.12, y, steel, 'both');
     for (const h of [0.5, 0.95])
       plate(g, f, [a - w / 2, y + h], [a + w / 2, y + h], d, 0.07, steel);
-    for (const u of [-0.5, -0.17, 0.17, 0.5]) shell(g, f, a + u * w, 0.06, d, y, y + 1, steel);
+    for (let i = 0; i <= 6; i++) {
+      const u = a + (i / 6 - 0.5) * (w - 0.06);
+      plate(g, f, [u - 0.03, y], [u + 0.03, y], d, 1, steel);
+    }
     const dir = k % 2 ? 1 : -1;
     if (y + spec.floorH < t.y1 - 1) {
       for (let i = 1; i < TREADS; i++) {
@@ -192,6 +227,8 @@ export function wallKit(
     plain(PROP.greyMetal, 0.5),
   ); // 홈통
   vents(g, f, b, t, half * 0.75, salt);
+  if (roll(5) < 0.6) backDoor(g, f, t, -half * 0.05, roll(6) < 0.7);
+  if (roll(7) < 0.55) groundUnits(g, f, t, -half * 0.8, half > 5 ? 2 + (spec.seed % 2) : 1);
   if (!full) {
     if (roll(4) < 0.6) acColumn(g, f, b, -half * (0.2 + roll(3) * 0.4), t.y1, salt);
     return;

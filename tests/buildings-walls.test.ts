@@ -39,7 +39,7 @@ describe('alley walls', () => {
       const g = new GeoBuilder(0, 0);
       wallKit(g, b, b.spec.tiers[0]!, 'px', 1, false);
       const tris = (g.build()?.index?.count ?? 0) / 3;
-      expect(tris).toBeLessThan(150);
+      expect(tris).toBeLessThan(200);
     }
   });
 });
