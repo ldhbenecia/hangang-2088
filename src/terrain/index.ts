@@ -63,7 +63,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(water.mesh);
 
   const greenbelt: GreenbeltMesh | null =
-    env.quality === 'ci' ? null : createGreenbeltMesh(greenbeltData);
+    env.quality === 'ci' ? null : createGreenbeltMesh(greenbeltData, rim);
   if (greenbelt) group.add(greenbelt.group);
 
   const ridges = createRidges(LAYOUT.ridges);

@@ -5,6 +5,7 @@ import { GREENBELT_COLORS } from '../core/palette';
 import type { Env } from '../core/types';
 import type { GreenbeltData } from './greenbelt';
 import { CANOPY_NIGHT, PYLON_STRIDE, type TreeFill } from './greenbeltFormat';
+import { RIM_WORLD, type Rim } from './rim';
 import type { GreenbeltTrees } from './treesNear';
 
 const PYLON_H = 46; // m
@@ -153,7 +154,10 @@ export interface GreenbeltMesh {
 }
 
 // 가까운 나무와 송전탑, 전선은 같은 재질이다. 먼 나무는 카드 재질을 따로 쓴다
-export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
+export function createGreenbeltMesh(
+  data: GreenbeltData,
+  rim?: Pick<Rim, 'patchShader'>, // 지면과 함께 먼 안개색으로 묻히게 한다
+): GreenbeltMesh {
   const group = new THREE.Group();
   group.name = 'greenbelt';
   const material = new THREE.MeshStandardMaterial({
@@ -172,6 +176,7 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
 
   const fill: TreeFill = { sky: new THREE.Color(0, 0, 0), night: new THREE.Color(0, 0, 0) }; // 지면처럼 그늘과 밤에도 하늘빛이 든다
   material.onBeforeCompile = (shader) => {
+    rim?.patchShader(shader);
     shader.uniforms.uGreenFill = { value: fill.sky };
     shader.uniforms.uGreenNight = { value: fill.night };
     shader.vertexShader = shader.vertexShader
@@ -184,7 +189,8 @@ vLeafAt = transformed;
 #ifdef USE_INSTANCING
 vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
 #endif`,
-      );
+      )
+      .replace(RIM_WORLD, 'vRimWorld = vLeafAt;'); // rim은 인스턴스 행렬을 모른다
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LEAF_PARS}`)
       .replace('#include <normal_fragment_begin>', LEAF_NORMAL)
@@ -193,14 +199,14 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill + uGreenNight * ( vLeaf > 0.5 ? canopyNight( normal, tuft ) : 1.0 );',
       );
   };
-  material.customProgramCacheKey = () => 'hangang-greenbelt-v3';
+  material.customProgramCacheKey = () => 'hangang-greenbelt-v4';
   let trees: GreenbeltTrees | null = null;
   let disposed = false;
   import('./treesNear')
     .then(async (m) => {
       const atlas = await m.loadTreeAtlas();
       if (disposed) return;
-      trees = m.createGreenbeltTrees(data.trees, atlas, material, fill);
+      trees = m.createGreenbeltTrees(data.trees, atlas, material, fill, rim);
       group.add(trees.group);
     })
     .catch(() => undefined); // 없어도 숲 바닥은 그대로

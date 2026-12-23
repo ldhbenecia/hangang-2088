@@ -16,12 +16,15 @@ import { ATLAS_CELL, CLUMP, CLUMP_BOXES, TREE_STRIDE } from '../src/terrain/gree
 import { CLUMP_PARTS, FORM, bakeTreeAtlas, buildTreeForms } from '../src/terrain/treeForms';
 import { isForest, terrainHeight } from '../src/city/mountains';
 import { createGreenbeltMesh } from '../src/terrain/greenbeltMesh';
+import { RIM_WORLD, createRim } from '../src/terrain/rim';
+import { createTreeCards } from '../src/terrain/treeCards';
 import { MAX_TREES, createNearTrees } from '../src/terrain/treesNear';
 import {
   BELT_HILL,
   beltHill,
   groundRadius,
   groundWaterDistance,
+  nearRidge,
   outsideMap,
 } from '../src/terrain/shape';
 
@@ -208,6 +211,34 @@ describe('greenbelt mesh', () => {
     for (const m of meshes) m.addEventListener('dispose', () => freed++);
     gm.dispose();
     expect(freed).toBe(meshes.length);
+  });
+
+  it('fades trees and pylons into the far haze with the ground', () => {
+    const rim = createRim(nearRidge());
+    const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT), rim);
+    const cards = createTreeCards(
+      new Float32Array(TREE_STRIDE),
+      { data: new Uint8Array(4), width: 1, height: 1 },
+      { sky: new THREE.Color(), night: new THREE.Color() },
+      rim,
+    );
+    for (const [group, set, before] of [
+      [gm.group, 'vRimWorld = vLeafAt;', 'vLeafAt = ( instanceMatrix'],
+      [cards.group, RIM_WORLD, 'transformed = world;'],
+    ] as const) {
+      const shader = {
+        uniforms: {},
+        vertexShader: THREE.ShaderLib.standard.vertexShader,
+        fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+      } as unknown as THREE.WebGLProgramParametersWithUniforms;
+      const m = (group.children[0] as THREE.Mesh).material as THREE.Material;
+      m.onBeforeCompile(shader, null as unknown as THREE.WebGLRenderer);
+      expect(shader.vertexShader).toContain(before);
+      expect(shader.vertexShader.indexOf(set)).toBeGreaterThan(shader.vertexShader.indexOf(before));
+      expect(shader.fragmentShader).toContain('cityFogFarColor()');
+    }
+    cards.dispose();
+    gm.dispose();
   });
 
   it('swaps cards for whole trees only around the camera', () => {
