@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
-import { closestSegmentPoint, toLocal } from '../city/math';
+import { closestSegmentPoint, pointInPolygon, toLocal } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
 import { planBands, type BandSpan } from './avenueBand';
 import type { Block, Layout, Road, TaxiStand, Vec2 } from '../city/types';
@@ -592,22 +592,55 @@ function edgeSpan(r: PaveRect, off: EdgeSpan, x: number, z: number): EdgeSpan {
   return [x - r.x0 + off[0], r.x1 - x + off[1], z - r.z0 + off[2], r.z1 - z + off[3]];
 }
 
-function quietEdges(L: Layout): (block: Block, r: PaveRect) => EdgeSpan {
+// 보도 띠에 붙은 변은 연석이 아니다: 띠의 폭을 더해 거리가 진짜 연석에서부터 이어지게 한다
+function quietEdges(L: Layout, verges: readonly Verge[]): (block: Block, r: PaveRect) => EdgeSpan {
   const roads = L.roads.filter((r) => r.kind === 'arterial' || r.kind === 'street');
   const grid = new GridHash();
   roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
+  const strips = verges.map((v) => vergeCorners(v));
+  const stripGrid = new GridHash();
+  strips.forEach((q, id) => {
+    const [xs, zs] = [q.map((p) => p.x), q.map((p) => p.z)];
+    stripGrid.insert(id, {
+      minX: Math.min(...xs),
+      minZ: Math.min(...zs),
+      maxX: Math.max(...xs),
+      maxZ: Math.max(...zs),
+    });
+  });
+  const stripWidth = (p: Vec2): number | null => {
+    for (const id of stripGrid.query({ minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z })) {
+      if (!pointInPolygon(p, strips[id] as Vec2[])) continue;
+      const o = (verges[id] as Verge).road;
+      return Math.max(0, closestSegmentPoint(p, o.a, o.b).d - o.width / 2);
+    }
+    return null;
+  };
   return (block, r) => {
     const c = Math.cos(block.rotY);
     const s = Math.sin(block.rotY);
+    const world = (lx: number, lz: number): Vec2 => ({
+      x: block.x + c * lx + s * lz,
+      z: block.z - s * lx + c * lz,
+    });
     const busy = (lx: number, lz: number): boolean => {
-      const p = { x: block.x + c * lx + s * lz, z: block.z - s * lx + c * lz };
+      const p = world(lx, lz);
       return grid.query({ minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z }).some((id) => {
         const o = roads[id] as Road;
         return closestSegmentPoint(p, o.a, o.b).d < o.width / 2 + 2;
       });
     };
-    const side = (x0: number, z0: number, x1: number, z1: number): number =>
-      [0.25, 0.5, 0.75].some((t) => busy(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) ? 0 : QUIET;
+    const cx = (r.x0 + r.x1) / 2;
+    const cz = (r.z0 + r.z1) / 2;
+    const side = (x0: number, z0: number, x1: number, z1: number): number => {
+      const [ox, oz] = x0 === x1 ? [Math.sign(x0 - cx) * 0.1, 0] : [0, Math.sign(z0 - cz) * 0.1];
+      const at = (t: number): [number, number] => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+      const widths = [0.1, 0.3, 0.5, 0.7, 0.9]
+        .map((t) => stripWidth(world(at(t)[0] + ox, at(t)[1] + oz)))
+        .filter((w): w is number => w !== null);
+      if (widths.length > 2) return widths.reduce((a, w) => a + w, 0) / widths.length;
+      return [0.25, 0.5, 0.75].some((t) => busy(...at(t))) ? 0 : QUIET;
+    };
     return [
       side(r.x0, r.z0, r.x0, r.z1),
       side(r.x1, r.z0, r.x1, r.z1),
@@ -620,7 +653,8 @@ function quietEdges(L: Layout): (block: Block, r: PaveRect) => EdgeSpan {
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const curbs = new MarkSink();
-  const plain = quietEdges(L);
+  const verges = planVerges(L);
+  const plain = quietEdges(L, verges);
   for (const { block, rect } of pavedBlocks(L)) {
     const off = plain(block, rect);
     const cuts = L.taxiStands
@@ -629,7 +663,7 @@ export function buildSidewalks(L: Layout): THREE.BufferGeometry {
     if (cuts.length) notchedSlab(B, curbs, block, rect, off, cuts);
     else slab(B, curbs, block, rect, off);
   }
-  for (const v of planVerges(L)) verge(B, curbs, v);
+  for (const v of verges) verge(B, curbs, v);
   const g = withMarks(B, curbs);
   g.setAttribute('edge', new THREE.Float32BufferAttribute(B.edge, 4));
   return g;
