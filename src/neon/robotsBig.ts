@@ -86,6 +86,7 @@ export function serviceSpans(
     const dz = (r.b.z - r.a.z) / len;
     const cuts = cutsOf(r, ZONE_PAD);
     for (const side of [1, -1]) {
+      if (L.taxiStands.some((t) => L.roads[t.roadId] === r && t.dir === side)) continue; // 로보택시가 드나드는 방향
       const bus = stops.some((p) => {
         const s = (p.x - r.a.x) * dx + (p.z - r.a.z) * dz;
         const l = -(p.x - r.a.x) * dz + (p.z - r.a.z) * dx;

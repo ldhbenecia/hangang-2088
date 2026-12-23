@@ -25,7 +25,7 @@ import {
   type Robot,
   type RobotMix,
 } from './robots';
-import type { DistrictKind } from '../city/types';
+import type { DistrictKind, TaxiStand } from '../city/types';
 import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
@@ -220,6 +220,22 @@ export async function planStreetLifeLater(L: Layout, sliceMs = 5): Promise<Stree
 const SEED = 0x9ed;
 const LOBBY_MIN_H = 80; // m, 로비 앞 안내·경비·도어맨 로봇을 세우는 타워
 const LOBBY_REACH = 40; // m
+// 보도를 파낸 택시 승강장 자리. 사람과 로봇이 차 자리에 서지 않게 원으로 덮는다
+export function taxiDiscs(L: Layout, t: TaxiStand): { x: number; z: number; r: number }[] {
+  const r = L.roads[t.roadId];
+  if (!r) return [];
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
+  const dx = (r.b.x - r.a.x) / len;
+  const dz = (r.b.z - r.a.z) / len;
+  const l = t.dir * (r.width / 2 + t.depth / 2);
+  const half = t.length / 2 + t.taper;
+  const n = Math.ceil(half);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const s = t.s - half + (2 * half * i) / n;
+    return { x: r.a.x + dx * s - dz * l, z: r.a.z + dz * s + dx * l, r: t.depth / 2 + 0.3 };
+  });
+}
+
 const CAMERA_CLEAR = 3; // m, 거리 높이 프리셋 카메라 둘레에는 사람과 로봇을 두지 않는다
 
 function streetCameras(): { x: number; z: number }[] {
@@ -284,6 +300,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     cams.some((c) => Math.hypot((p[0] ?? 0) - c.x, (p[2] ?? 0) - c.z) < CAMERA_CLEAR);
   const paved = (p: readonly number[]): boolean => pave.on(p[0] ?? 0, p[2] ?? 0);
   const obstacles = new Obstacles(L, all);
+  for (const t of L.taxiStands) for (const d of taxiDiscs(L, t)) obstacles.add(d);
   for (const c of cams) obstacles.add({ x: c.x, z: c.z, r: CAMERA_CLEAR }); // 정지한 사람·로봇·트랙이 카메라에 붙지 않게
   yield;
   const clear = (w: Pick<Walker, 'a'>): boolean => {

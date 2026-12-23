@@ -109,6 +109,36 @@ describe('큰 로봇', () => {
     }
   });
 
+  it('택시 승강장 자리와 그 방향 바깥 차로에는 로봇과 사람이 서지 않는다', () => {
+    expect(LAYOUT.taxiStands.length).toBeGreaterThan(0);
+    const still = [
+      ...life.robots.filter((r) => r.mode === RobotMode.stay),
+      ...life.big.filter((r) => r.mode === RobotMode.stay),
+      ...life.walkers.filter((w) => w.kind === STAND),
+    ];
+    for (const t of LAYOUT.taxiStands) {
+      const road = LAYOUT.roads[t.roadId];
+      if (!road) throw new Error(`road ${t.roadId}`);
+      const len = Math.hypot(road.b.x - road.a.x, road.b.z - road.a.z);
+      const dx = (road.b.x - road.a.x) / len;
+      const dz = (road.b.z - road.a.z) / len;
+      const inside = still.filter((r) => {
+        const s = (r.a[0] - road.a.x) * dx + (r.a[2] - road.a.z) * dz;
+        const l = (-(r.a[0] - road.a.x) * dz + (r.a[2] - road.a.z) * dx) * t.dir;
+        return (
+          Math.abs(s - t.s) < t.length / 2 && l > road.width / 2 && l < road.width / 2 + t.depth
+        );
+      });
+      expect(
+        inside.map((r) => [r.kind, ...r.a]),
+        `stand ${t.id}`,
+      ).toEqual([]);
+      const lane = life.big.filter((r) => r.mode === RobotMode.sweep && r.road === road.id);
+      for (const r of lane)
+        expect(Math.sign((r.b[0] - r.a[0]) * dx + (r.b[2] - r.a[2]) * dz)).toBe(-t.dir);
+    }
+  });
+
   it('외벽 로봇은 면 안에, 화물 드론은 빈 하늘에 있다', () => {
     for (const r of life.sky) {
       if (r.kind === BigKind.spider) {
