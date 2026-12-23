@@ -455,7 +455,7 @@ export function carGeometry(m: CarModel): THREE.BufferGeometry {
         const h1 = at(k + 1, r * 0.68, half);
         put(h0, o0, o1, flat, LITE.tire);
         put(h0, o1, h1, flat, LITE.tire);
-        put([x, r, half * side], h0, h1, flat, k % 5 < 3 ? LITE.hub : LITE.tire); // 휠 살이 비어 도는 것이 보인다
+        put([x, r, half * side], h0, h1, flat, k % 5 ? LITE.hub : LITE.tire); // 휠 덮개의 두 홈으로 도는 것이 보인다
       }
     }
   const size = modelSize(m);

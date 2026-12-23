@@ -371,7 +371,7 @@ export function bodyMaterial(
       )
       .replace(
         '#include <color_fragment>',
-        `diffuseColor.rgb = mix(vPaint, uGlass, vGlass);\nif (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.42) : liteK > ${LITE.hub} ? vec3(0.0) : vec3(0.04);`,
+        `diffuseColor.rgb = mix(vPaint, uGlass, vGlass);\nif (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.2) : liteK > ${LITE.hub} ? vec3(0.0) : vec3(0.04);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
@@ -387,6 +387,10 @@ export function bodyMaterial(
         if (liteK < ${LITE.shadow}) totalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등
         if (liteK > 0 && liteK < ${LITE.tire}) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight); // 낮에는 낮춰 블룸을 넘지 않게`,
       );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `if (liteK == ${LITE.shadow}) outgoingLight = vec3(0.0); // 반사가 남으면 어두운 노면보다 밝다\n#include <opaque_fragment>`,
+    );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
