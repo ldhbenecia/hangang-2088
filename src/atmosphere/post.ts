@@ -47,7 +47,7 @@ export function createPost(ctx: Ctx): Post | null {
 
   const sceneTarget = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
-    samples: msaaSamplesFor(pixelRatio),
+    samples: msaaSamplesFor(pixelRatio, window.devicePixelRatio),
   });
   sceneTarget.texture.name = 'atmosphere.sceneHDR';
 
@@ -95,7 +95,7 @@ export function createPost(ctx: Ctx): Post | null {
     const pr = renderer.getPixelRatio();
     if (pr === pixelRatio) return;
     pixelRatio = pr;
-    const samples = msaaSamplesFor(pr);
+    const samples = msaaSamplesFor(pr, window.devicePixelRatio);
     if (samples !== sceneTarget.samples) {
       sceneTarget.samples = samples;
       sceneTarget.dispose(); // three는 dispose() 뒤에야 새 샘플 수를 적용한다

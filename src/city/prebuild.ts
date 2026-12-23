@@ -1,4 +1,5 @@
 import { packGeometry } from '../core/packedGeometry';
+import { addLanes } from '../buildings/groundLanes';
 import { buildRoads, buildSidewalks } from '../buildings/roadGeo';
 import { PUDDLE_SIZE, puddleData } from '../buildings/puddle';
 import { buildChannel, buildGround } from '../terrain/ground';
@@ -13,9 +14,13 @@ export function terrainPrebuilt(layout: Layout): TerrainPrebuilt {
 }
 
 export function buildingsPrebuilt(layout: Layout): BuildingsPrebuilt {
+  const roads = buildRoads(layout);
+  const walks = buildSidewalks(layout);
+  addLanes(roads, true);
+  addLanes(walks, false);
   return {
-    roads: packGeometry(buildRoads(layout)),
-    walks: packGeometry(buildSidewalks(layout)),
+    roads: packGeometry(roads),
+    walks: packGeometry(walks),
     puddle: puddleData(layout.seed, PUDDLE_SIZE),
   };
 }

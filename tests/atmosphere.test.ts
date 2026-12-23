@@ -169,9 +169,9 @@ describe('searchlights', () => {
 
 describe('post and quality', () => {
   it('MSAA and bloom resolution drop with DPR', () => {
-    expect(msaaSamplesFor(1)).toBe(4);
-    expect(msaaSamplesFor(1.25)).toBe(2);
-    expect(msaaSamplesFor(2)).toBe(0);
+    expect(msaaSamplesFor(1, 1)).toBe(4);
+    expect(msaaSamplesFor(1.25, 1.25)).toBe(2);
+    expect(msaaSamplesFor(2, 2)).toBe(0);
     expect(bloomScaleFor(2, 0)).toBe(1);
     expect(bloomScaleFor(2, 1)).toBe(0.5);
     expect(bloomScaleFor(0.75, 0)).toBe(0.75);

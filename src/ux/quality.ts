@@ -20,8 +20,8 @@ export function tierDprCap(tier: UserTier, screenPx: number): number {
 export function tierFromRenderer(renderer: string | null | undefined, touch = false): UserTier {
   const r = (renderer ?? '').toLowerCase();
   if (!r) return 'medium';
-  // Safari는 모든 Apple GPU를 "Apple GPU"로 가린다: 터치 기기(iPhone, iPad)는 low, Mac은 medium.
-  if (/apple gpu\b/.test(r)) return touch ? 'low' : 'medium';
+  // Safari는 모든 Apple GPU를 "Apple GPU"로 가린다: 터치 기기(iPhone, iPad)는 low, Mac은 Chrome의 "Apple M"과 같이 high.
+  if (/apple gpu\b/.test(r)) return touch ? 'low' : 'high';
   if (/swiftshader|llvmpipe|software|mali|adreno|powervr/.test(r)) return 'low';
   if (/apple m\d|nvidia|geforce|rtx|radeon rx|radeon pro/.test(r)) return 'high';
   if (/intel|iris|uhd|radeon/.test(r)) return 'medium';
@@ -39,6 +39,7 @@ export interface QualityTuning {
   probeMs: number;
   skipFrames: number; // 셰이더 예열, LOD0 빌드, 점등 동안의 첫 프레임은 버린다
   undoWindowS: number; // 올린 뒤 이 시간(초) 안의 느려짐만 그 탓으로 본다
+  holdS: number; // 올렸다가 되돌린 뒤 다시 올려 보기까지(초), 실패할 때마다 두 배
 }
 
 const MAX_SAMPLES = 512; // 프레임 수: 240 Hz에서 2초
@@ -54,6 +55,7 @@ export const TUNING: QualityTuning = {
   probeMs: 25,
   skipFrames: 60,
   undoWindowS: 6,
+  holdS: 30,
 };
 
 export interface QualityState {
@@ -63,7 +65,7 @@ export interface QualityState {
 
 export type QualityChange = { tier: UserTier; dpr: number; tierChanged: boolean } | null;
 
-// 내릴 땐 DPR부터, 올린 뒤 느려지면 한 번 되돌리고 그 세션엔 더 올리지 않는다. 앱은 manual 대신 Perf.choose로 막는다.
+// 내릴 땐 DPR부터, 올린 뒤 느려지면 되돌리고 한동안 올리지 않는다. 앱은 manual 대신 Perf.choose로 막는다.
 export class QualityController {
   state: QualityState;
   private readonly boot: UserTier;
@@ -77,7 +79,8 @@ export class QualityController {
   private sinceStep = Infinity;
   private age = 0;
   private lastUp: QualityState | null = null;
-  private climbLocked = false;
+  private hold = 0; // 다시 올려 보기까지 남은 시간(초)
+  private nextHold: number;
 
   constructor(
     tier: UserTier,
@@ -87,6 +90,7 @@ export class QualityController {
     private readonly screenPx = REFERENCE_SCREEN_PX,
   ) {
     this.boot = tier;
+    this.nextHold = t.holdS;
     this.maxDpr = Math.max(0.5, deviceDpr);
     this.state = { tier, dpr: this.capFor(tier) };
   }
@@ -111,6 +115,7 @@ export class QualityController {
     if (++this.frames <= this.t.skipFrames) return null;
     this.age += dt;
     this.sinceStep += dt;
+    this.hold = Math.max(0, this.hold - dt);
     this.samples.push(dt);
     this.sum += dt;
     while (
@@ -131,17 +136,19 @@ export class QualityController {
     if (this.lastUp && med > this.t.slowMs) {
       const back = this.lastUp;
       this.lastUp = null;
-      this.climbLocked = true;
+      this.hold = this.nextHold;
+      this.nextHold *= 2;
       return this.apply(back);
     }
     if (this.sinceStep < this.t.minGapS) return null;
     if (this.slowFor >= this.t.slowForS) return this.down();
-    if (this.fastFor >= this.t.fastForS && !this.climbLocked) return this.up();
+    if (this.fastFor >= this.t.fastForS && this.hold === 0) return this.up();
     return null;
   }
 
   reset(tier: UserTier = this.boot): QualityChange {
-    this.climbLocked = false;
+    this.hold = 0;
+    this.nextHold = this.t.holdS;
     this.lastUp = null;
     const change = this.apply({ tier, dpr: this.capFor(tier) });
     this.clearWindow();
