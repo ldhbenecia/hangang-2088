@@ -12,9 +12,12 @@ import { WAIT, WalkerIndex, crossingPlan } from './walkers';
 const CELL = 20; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
 export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 지면 둘레에서 큰 로봇만 고른다
 const MAX_CAM_Y = 900; // m
+const TURN = Math.PI / 9; // rad, 이만큼 돌 때마다 화면 뒤쪽 로봇을 다시 뺀다
+const BEHIND = Math.cos((78 * Math.PI) / 180); // 21:9 화면의 반각 50°에 TURN과 여유를 더한 각
+const BESIDE = 30; // m, 이 안은 뒤에 있어도 둔다
 const LOOK_MAX = 900; // m, 높은 카메라가 보는 지면까지 수평 거리 상한
 const GROW_FROM = 200; // m, 높은 화면에서 이 거리부터 거리에 비례해 키운다
-export const NEAR_LOD = 60; // m, 이 안은 다듬은 몸, 밖은 먼 몸
+export const NEAR_LOD = 36; // m, 이 안은 다듬은 몸, 밖은 먼 몸
 
 export const SLOTS = 620;
 const BOT_TEXELS = 7;
@@ -26,10 +29,10 @@ export interface RobotPick {
   near?: number; // m, 다듬은 몸을 쓰는 거리(기본 NEAR_LOD)
   grow?: number; // GROW_FROM 밖에서 거리에 비례해 키우는 상한(기본 1)
 }
-export const STREET_PICK: RobotPick = { max: 230, low: 80, radius: 170 };
+export const STREET_PICK: RobotPick = { max: 170, low: 80, radius: 170 };
 export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 260 };
-export const BIG_PICK: RobotPick = { max: 70, low: 40, radius: 450, near: 110, grow: 1.6 };
-export const SKY_PICK: RobotPick = { max: 230, low: 80, radius: 1900, near: 110, grow: 3.6 };
+export const BIG_PICK: RobotPick = { max: 70, low: 40, radius: 450, near: 60, grow: 1.6 };
+export const SKY_PICK: RobotPick = { max: 210, low: 80, radius: 1900, near: 90, grow: 3.6 };
 export const FAR_PICK: RobotPick = { max: 200, low: 60, radius: 600, grow: 3 };
 export const FAR_BIG: RobotPick = { max: 150, low: 60, radius: 800, grow: 2.4 };
 
@@ -217,6 +220,9 @@ if (aPart > ${Part.ring}.5 - 1.0 && aPart < ${Part.ring}.5) {
 if (aPart > ${Part.metal}.5 - 1.0 && aPart < ${Part.metal}.5) { vCol = iShell * 0.42 + 0.03; vGlow *= 0.4; }
 if (aPart > ${Part.trim}.5 - 1.0 && aPart < ${Part.trim}.5) { vCol = mix(iShell, iAccent, 0.75) * 0.55; vGlow = vCol * 0.09 * uNight * uPower; }
 if (aPart > ${Part.lamp}.5 - 1.0) { vCol = uLamp * 0.6; vGlow = uLamp * mix(0.25, 1.5, uNight) * uPower; }
+float high = smoothstep(${FAR_VIEW_Y.toFixed(1)}, ${(FAR_VIEW_Y * 1.5).toFixed(1)}, cameraPosition.y);
+float flow = smoothstep(0.55, 0.95, fract(uTime * 0.45 - dot(rP.xz, vec2(0.011, 0.007)))); // 높은 화면에서는 작업등이 거리를 따라 흐른다
+if (aPart > ${Part.dark}.5) vGlow *= mix(1.0, 0.5 + 2.6 * flow, high);
 vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
 #ifdef USE_TANGENT
   vec3 objectTangent = vec3(tangent.xyz);
@@ -334,19 +340,26 @@ export function buildRobots(
   let key = '';
 
   const select = (eye: THREE.Vector3, high: boolean, low: boolean): void => {
+    const level = Math.hypot(dir.x, dir.z) > 0.5; // 거의 내려다볼 때는 앞뒤가 없다
     const slots: { r: Robot; range: readonly [number, number] }[] = [];
     for (const { robots, index, plans, ...picks } of sets) {
       const pick = high ? picks.high : picks.low;
       if (!pick) continue;
-      for (const id of index.near(focus.x, focus.z, pick.radius, low ? pick.low : pick.max)) {
+      let left = low ? pick.low : pick.max;
+      for (const id of index.near(focus.x, focus.z, pick.radius, Infinity)) {
         const r = robots[id];
-        if (!r || slots.length >= SLOTS) continue;
-        const d = Math.hypot((r.a[0] + r.b[0]) / 2 - eye.x, (r.a[2] + r.b[2]) / 2 - eye.z);
+        if (left === 0 || slots.length >= SLOTS) break;
+        if (!r) continue;
+        const ex = (r.a[0] + r.b[0]) / 2 - eye.x;
+        const ez = (r.a[2] + r.b[2]) / 2 - eye.z;
+        const d = Math.hypot(ex, ez);
         const reach = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) / 2;
+        if (level && d - reach > BESIDE && ex * dir.x + ez * dir.z < BEHIND * d - reach) continue;
         const range = (!high && d - reach < (pick.near ?? NEAR_LOD) ? tpl.near : tpl.far).get(
           r.kind,
         );
         if (!range) continue;
+        left--;
         const p = plans[id];
         const o = slots.length * BOT_TEXELS * 4;
         bots.set([r.a[0], r.a[1], r.a[2], r.mode], o);
@@ -398,9 +411,11 @@ export function buildRobots(
       const high = eye.y >= FAR_VIEW_Y;
       if (high) lookPoint(camera, focus);
       else focus.copy(eye);
+      camera.getWorldDirection(dir);
+      const heading = Math.round(Math.atan2(dir.x, dir.z) / TURN);
       const low = env.quality === 'low';
       const cell = high ? CELL * 3 : CELL;
-      const now = `${high}${low}${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
+      const now = `${high}${low}${heading}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
       if (now === key) return;
       key = now;
       select(eye, high, low);

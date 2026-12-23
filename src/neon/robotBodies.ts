@@ -1055,7 +1055,8 @@ const BODY: Record<number, (B: Builder) => void> = {
       shell,
       { cap: trim, floor: true },
     );
-    B.box(-0.55, 0.55, 0.0, 0.22, 1.31, 1.31, accent, ['pz']);
+    if (B.near) B.box(-0.55, 0.55, 0.0, 0.22, 1.31, 1.31, accent, ['pz']);
+    else B.box(-0.7, 0.7, -0.5, 0.5, 1.31, 1.31, screen, ['pz']); // 멀리서는 등판 전체가 빛난다
     B.box(-0.35, 0.35, 0.45, 0.6, 1.27, 1.27, screen, ['pz']);
     [1.7, 0.6, -0.6, -1.7].forEach((y, i) => {
       for (const x of [-1, 1]) {
@@ -1077,7 +1078,7 @@ const BODY: Record<number, (B: Builder) => void> = {
       }
     });
     B.box(-2.1, 2.1, -2.35, -2.15, 0.08, 0.34, dark, ['px', 'nx', 'pz', 'py', 'ny']); // 유리창 닦개
-    B.box(-2.0, 2.0, -2.3, -2.2, 0.345, 0.345, lamp, ['pz']);
+    B.box(-2.0, 2.0, B.near ? -2.3 : -2.5, B.near ? -2.2 : -2.0, 0.345, 0.345, lamp, ['pz']);
     for (const x of B.near ? [-0.4, 0.4] : [])
       B.bar([x, -0.9, 0.6], [x * 2.4, -2.2, 0.2], 0.12, metal);
     B.box(-0.14, 0.14, 1.2, 1.5, 0.5, 0.78, beacon);
@@ -1099,7 +1100,7 @@ const BODY: Record<number, (B: Builder) => void> = {
       for (const x of [-3.4, 3.4]) {
         if (B.near || z === 0) B.bar([Math.sign(x) * 0.8, 0.6, z * 0.8], [x, 0.8, z], 0.22, metal);
         const n = B.near ? 12 : 4;
-        B.prism(n, 1.12, 1.12, 0.7, 0.98, trim, -1, 1, 1, x, z);
+        B.prism(n, 1.12, 1.12, 0.7, 0.98, B.near ? trim : accent, -1, 1, 1, x, z);
         B.ring(n, 0.98, 1.13, 0.98, accent, x, z);
         for (let i = 0; B.near && i < n; i++) {
           const [a, b] = [(i / n) * 6.28319, ((i + 1) / n) * 6.28319];

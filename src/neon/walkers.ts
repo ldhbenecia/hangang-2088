@@ -519,6 +519,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     paved: (x, z, r) => pave.on(x, z, r),
     free: (x, z, r) => obstacles.freeAt(x, z, r) && bodyFree([x, 0, z], r),
     claim: (x, z, r) => obstacles.add({ x, z, r }),
+    near: (x, z, r) => cams.some((c) => Math.hypot(x - c.x, z - c.z) < r),
   });
   robots.push(...large.street);
   for (const q of large.people) still(q.p[0], q.p[2], q.p[1], q.yaw, 0, true);
