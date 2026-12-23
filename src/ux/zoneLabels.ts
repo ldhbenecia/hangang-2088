@@ -114,7 +114,7 @@ export function createZoneLabels(
   on(window, 'pointercancel', release);
 
   const anchors = zones.map((z) => {
-    const { x, z: zz } = z.target;
+    const { x, z: zz } = z.at;
     return new Vector3(x, surfaceHeight(x, zz) + 20, zz);
   });
   let sizes: { w: number; h: number }[] | null = null;
