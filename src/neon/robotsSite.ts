@@ -20,7 +20,7 @@ import { DRONE_MAX_H, DRONE_MAX_W, swarmAnchor } from './droneSwarm';
 import { planStreetProps } from '../buildings/streetProps';
 import { MAX_DECK_THICKNESS as DECK_THICKNESS } from '../city/highways';
 import type { NeonUniforms } from './glsl';
-import { Builder, SIDES } from './robotMesh';
+import { Builder, SIDES } from './robotBuilder';
 
 // 셰이더가 정점마다 고르는 움직임
 export const Move = {
