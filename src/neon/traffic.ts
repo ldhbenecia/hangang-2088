@@ -417,8 +417,9 @@ export function bodyMaterial(
         if (uLod.x > 0.5) {
           float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
           vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
-          vFade *= step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
         }
+        vKeep *= vFade; // 길 끝에서는 줄어들지 않고 디더로 옅어진다
+        vFade = step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
         vPaint = iPaint;
         vGlass = aGlass;
         vec3 objectNormal = vF * normal.x + vec3(0.0, normal.y, 0.0) + vR * normal.z;
