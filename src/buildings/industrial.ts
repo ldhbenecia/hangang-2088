@@ -79,18 +79,6 @@ export function gable(g: GeoBuilder, a: V3, c: V3, top: V3, s: Style): void {
   g.tri(i0, i1, i2);
 }
 
-export function warehouseProps(g: GeoBuilder, b: Bld): void {
-  const { spec, rng } = b;
-  const t = spec.tiers[0];
-  if (!t) return;
-  const metal = plain(PROP.greyMetal, 0.5);
-  const n = rng.int(2, 6);
-  for (let i = 0; i < n; i++) {
-    const p = toWorldP(t.x, t.z, spec.rotY, rng.range(-0.4, 0.4) * t.w, rng.range(-0.4, 0.4) * t.d);
-    g.place(UNIT_CYL8, p.x, t.y1, p.z, 0.6, rng.range(1.5, 3), 0.6, 0, metal);
-  }
-}
-
 export function industrialStacks(spec: BuildingSpec, T: Targets): void {
   if (baseArchetype(spec) !== 'warehouse') return;
   const rng = createRng(spec.seed ^ 0x5a5a);

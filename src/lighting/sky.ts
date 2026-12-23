@@ -36,9 +36,10 @@ void main() {
 
   vec3 horizon = mix(uHorizonAnti, uHorizon, pow(horizonSide(dir, uSunDir), 2.2));
 
-  float up = max(h, 0.0);
+  float bend = sqrt(h * h + 0.0009); // 지평선에서 꺾이지 않게 둥글린 |h|. 그냥 꺾으면 하늘에 가로줄이 선다
+  float up = 0.5 * (h + bend);
   vec3 col = mix(horizon, uZenith, 1.0 - exp(-up * 3.2));
-  col += uGlow * exp(-abs(h) / 0.075);
+  col += uGlow * exp(-(bend - 0.012) / 0.075);
 
   float cs = max(dot(dir, uSunDir), 0.0);
   float horizonMask = smoothstep(-0.015, 0.01, h);

@@ -7,7 +7,7 @@ import { LAMP, type Pool, type StreetPlan } from './streetPlan';
 
 // 위아래 마개 없는 육각 기둥(12)과 기둥에서 등기구 끝까지 넓어지는 사각 테이퍼 팔(마개 포함 10), 22 삼각형
 export function lampBodyGeometry(): THREE.BufferGeometry {
-  const pole = new THREE.CylinderGeometry(0.11, 0.16, LAMP.height, 6, 1, true)
+  const pole = new THREE.CylinderGeometry(0.07, 0.1, LAMP.height, 6, 1, true)
     .translate(0, LAMP.height / 2, 0)
     .toNonIndexed();
   pole.deleteAttribute('uv');
@@ -41,13 +41,14 @@ export function lampBodyGeometry(): THREE.BufferGeometry {
   return merge([pole, arm]);
 }
 
+// 뒷벽은 비운다. 창살, 벤치 널, 안내 화면은 buildings/streetFurniture.ts의 busStopNear가 가까이서만 붙인다
 function shelterGeometry(): THREE.BufferGeometry {
   return merge([
-    new THREE.BoxGeometry(4.2, 0.12, 1.7).translate(0, 2.55, 0.1),
-    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(-1.9, 1.25, 0.75),
-    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(1.9, 1.25, 0.75),
-    new THREE.BoxGeometry(4.0, 2.2, 0.05).translate(0, 1.35, 0.85),
-    new THREE.BoxGeometry(2.6, 0.08, 0.45).translate(0, 0.5, 0.55),
+    new THREE.BoxGeometry(4.2, 0.1, 1.7).translate(0, 2.56, 0.1),
+    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(-1.9, 1.25, 0.85),
+    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(1.9, 1.25, 0.85),
+    new THREE.BoxGeometry(3.8, 0.62, 0.04).translate(0, 0.67, 0.87),
+    new THREE.BoxGeometry(2.6, 0.06, 0.45).translate(0, 0.5, 0.55),
     new THREE.BoxGeometry(0.15, 2.2, 1.3).translate(2.1, 1.25, 0.2),
   ]);
 }
@@ -117,14 +118,16 @@ export function poolColor(p: Pool): [number, number, number] {
   return linearRgb(NEON[p.color].hex, p.strength);
 }
 
+const POLE_GREY = 0x454b50;
+
 export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): StreetMeshes {
   const group = new THREE.Group();
   group.name = 'neon-street';
   const disposables: { dispose(): void }[] = [];
   const metal = new THREE.MeshStandardMaterial({
-    color: MATERIAL.bracing,
-    metalness: 0.8,
-    roughness: 0.45,
+    color: POLE_GREY, // 낮에 새까만 막대로 보이지 않게 구조재 색보다 밝다
+    metalness: 0.45,
+    roughness: 0.5,
   });
   disposables.push(metal);
 

@@ -15,7 +15,10 @@ const aptZones = ZONES.filter((z) => z.kind === 'apartment').map((z) => z.id);
 
 const covered = (G: AptGround, x: number, z: number): boolean => {
   const l = toLocal(x - G.x, z - G.z, G.rotY);
-  return G.rects.some((r) => l.x >= r.u0 && l.x <= r.u1 && l.z >= r.v0 && l.z <= r.v1);
+  return (
+    G.rects.some((r) => l.x >= r.u0 && l.x <= r.u1 && l.z >= r.v0 && l.z <= r.v1) ||
+    G.edges.some((e) => pointInPolygon(l, e.pts))
+  );
 };
 const onRoad = (x: number, z: number, m: number): boolean =>
   LAYOUT.roads.some((r) => pointSegmentDistance({ x, z }, r.a, r.b) < r.width / 2 + m);
@@ -81,10 +84,31 @@ describe('apartment complex grounds', () => {
           const x = G.x + Math.cos(G.rotY) * u + Math.sin(G.rotY) * v;
           const z = G.z - Math.sin(G.rotY) * u + Math.cos(G.rotY) * v;
           if (onRoad(x, z, 0)) bad.push(`${G.zoneId} road`);
-          if (onLot(x, z, 0)) bad.push(`${G.zoneId} lot`);
+          if (onLot(x, z, -1)) bad.push(`${G.zoneId} lot`); // 모서리는 더 높은 슬래브 밑으로 조금 들어간다
           if (riverSignedDistance(x, z) <= RIVER.bandWidth) bad.push(`${G.zoneId} river`);
         }
     expect([...new Set(bad)]).toEqual([]);
+  });
+
+  it('cuts lawn edges along the real border instead of stepping by cells', () => {
+    for (const G of grounds) {
+      const bad: string[] = [];
+      let slanted = 0;
+      for (const e of G.edges) {
+        expect(e.pts.length).toBeGreaterThan(2);
+        e.pts.forEach((p, i) => {
+          const q = e.pts[(i + 1) % e.pts.length]!;
+          if (Math.abs(p.x - q.x) > 0.2 && Math.abs(p.z - q.z) > 0.2) slanted++;
+          const x = G.x + Math.cos(G.rotY) * p.x + Math.sin(G.rotY) * p.z;
+          const z = G.z - Math.sin(G.rotY) * p.x + Math.cos(G.rotY) * p.z;
+          if (onRoad(x, z, -0.6)) bad.push('road');
+          if (onLot(x, z, -0.6)) bad.push('lot');
+          if (riverSignedDistance(x, z) <= RIVER.bandWidth) bad.push('river');
+        });
+      }
+      expect([...new Set(bad)], G.zoneId).toEqual([]);
+      expect(slanted, G.zoneId).toBeGreaterThan(10);
+    }
   });
 
   it('lays raised lawn only inside apartment lots, clear of the slabs', () => {
