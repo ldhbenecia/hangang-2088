@@ -3,7 +3,9 @@ import { terrainHeight } from '../city/layout';
 import { toLocal } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
 import type { Block, Layout, Road, TaxiStand } from '../city/types';
+import { planBands, type BandSpan } from './avenueBand';
 import { ROAD } from './colors';
+import { laneSplit } from './laneSplit';
 import { mergeIntervals } from './params';
 import {
   SIDEWALK_H,
@@ -234,6 +236,51 @@ function teeEnd(B: FlatBuilder, t: TJunction, hex: number): void {
   }
 }
 
+const ICON_GAP = 45; // m
+const PAINT_STEP = 50; // m, 표시 칸(MARK_CELL)마다 나눠 담게 자르는 길이
+
+// 넓은 색 바닥. 점선처럼 가까운 칸에서만 그리고, 그 위의 표시(0.03)보다 낮게 둔다
+function paint(
+  marks: MarkSink,
+  r: Road,
+  s0: number,
+  s1: number,
+  a: number,
+  b: number,
+  hex: number,
+): void {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const n = Math.max(1, Math.ceil((s1 - s0) / PAINT_STEP));
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [s0 + ((s1 - s0) * i) / n, s0 + ((s1 - s0) * (i + 1)) / n];
+    const t = (p + q) / 2 / len;
+    const [near] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+    strip(near, r, p, q, Math.min(a, b), Math.max(a, b), 0.02, hex);
+  }
+}
+
+// 서비스 차로 바닥의 로봇 그림. [진행 방향 s0, s1, 옆 l0, l1] (m)
+const ROBOT: readonly (readonly [number, number, number, number])[] = [
+  [0, 0.3, -0.7, -0.25],
+  [0, 0.3, 0.25, 0.7],
+  [0.45, 1.1, -0.7, 0.7],
+  [1.1, 1.6, -0.7, -0.42],
+  [1.1, 1.6, -0.14, 0.14],
+  [1.1, 1.6, 0.42, 0.7],
+  [1.6, 2, -0.7, 0.7],
+  [2, 2.7, -0.07, 0.07],
+];
+
+function serviceIcon(marks: MarkSink, r: Road, s: number, l: number, dir: number): void {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const t = s / len;
+  const [near] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+  for (const [s0, s1, l0, l1] of ROBOT) {
+    const [a, b] = [s + dir * s0, s + dir * s1];
+    strip(near, r, Math.min(a, b), Math.max(a, b), l + l0, l + l1, 0.03, ROAD.markWhite);
+  }
+}
+
 export function buildRoads(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const marks = new MarkSink();
@@ -262,6 +309,8 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
     }
   }
+  const bands = new Map<Road, BandSpan[]>();
+  for (const s of planBands(L)) bands.set(s.road, [...(bands.get(s.road) ?? []), s]);
   for (const r of roads) {
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 0.5) continue;
@@ -372,12 +421,25 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
     }
     const lanes = roadLanes(r.width, arterial);
+    const { band, service } = laneSplit(lanes, arterial);
+    const laneHalf = lanes.length > 1 ? ((lanes[1] as number) - (lanes[0] as number)) / 2 : 0;
+    for (const s of bands.get(r) ?? [])
+      paint(marks, r, s.s0, s.s1, s.l0 * s.side, s.l1 * s.side, ROAD.band);
     for (const side of [-1, 1]) {
       for (const [f0, f1] of spans(mergeIntervals([...crossings, ...mouthIv(side)], len))) {
         const [m0, m1] = markRange(f0, f1);
         if (m1 - m0 < 2) continue;
-        for (let k = 1; k < lanes.length; k++)
-          dashes((side * ((lanes[k - 1] as number) + (lanes[k] as number))) / 2, 9, m0, m1);
+        for (let k = 1; k < lanes.length; k++) {
+          const l = ((lanes[k - 1] as number) + (lanes[k] as number)) / 2;
+          if (band && l > band[0] + 0.1 && l < band[1] - 0.1) continue; // 차가 다니지 않는 띠 안
+          dashes(side * l, 9, m0, m1);
+        }
+        if (service !== undefined) {
+          const w = laneHalf - 0.2;
+          paint(marks, r, m0, m1, side * service - w, side * service + w, ROAD.service);
+          for (let s = m0 + 12; s < m1 - 8; s += ICON_GAP)
+            serviceIcon(marks, r, s, side * service, side);
+        }
         const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
         const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
         if (e1 - e0 > 1) {

@@ -6,6 +6,8 @@ export const ROAD = {
   markYellow: 0x9a7a2a,
   pavement: 0x2c2e30,
   curb: 0x3c3e3e,
+  band: 0x323431, // 대로 띠의 판석. wetSurface.ts가 이 밝기로 차도와 구분한다
+  service: 0x15302d, // 서비스 차로의 색 포장
 } as const;
 
 export const STREET = {
