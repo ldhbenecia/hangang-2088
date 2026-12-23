@@ -25,11 +25,60 @@ export function cellRaised(x0: number, x1: number, z0: number, z1: number): bool
   return false;
 }
 
-let axesCache: { layout: typeof LAYOUT; xs: number[]; zs: number[] } | null = null;
+interface Cell {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  sx: number; // 나눈 칸 수. 나누지 않은 셀은 1
+  sz: number;
+  y: Float64Array; // (sx + 1) × (sz + 1) 정점 높이. 아직 재지 않은 곳은 NaN
+}
 
-function axes(): { xs: number[]; zs: number[] } {
-  if (axesCache?.layout !== LAYOUT) axesCache = { layout: LAYOUT, ...groundAxes() };
-  return axesCache;
+interface Grid {
+  layout: typeof LAYOUT;
+  xs: number[];
+  zs: number[];
+  raised: Map<number, boolean>;
+  cells: Map<number, Cell>;
+}
+
+let gridCache: Grid | null = null; // 도로 하나가 같은 셀의 높이를 수백 번 묻는다
+
+function grid(): Grid {
+  if (gridCache?.layout !== LAYOUT)
+    gridCache = { layout: LAYOUT, ...groundAxes(), raised: new Map(), cells: new Map() };
+  return gridCache;
+}
+
+function split(g: Grid, i: number, j: number): boolean {
+  const { xs, zs } = g;
+  const x0 = xs[i];
+  const x1 = xs[i + 1];
+  const z0 = zs[j];
+  const z1 = zs[j + 1];
+  if (x0 === undefined || x1 === undefined || z0 === undefined || z1 === undefined) return false;
+  const key = i * zs.length + j;
+  let v = g.raised.get(key);
+  if (v === undefined) g.raised.set(key, (v = cellRaised(x0, x1, z0, z1)));
+  return v;
+}
+
+function cellAt(g: Grid, i: number, j: number): Cell {
+  const key = i * g.zs.length + j;
+  let c = g.cells.get(key);
+  if (!c) {
+    const x0 = g.xs[i] ?? 0;
+    const x1 = g.xs[i + 1] ?? x0;
+    const z0 = g.zs[j] ?? 0;
+    const z1 = g.zs[j + 1] ?? z0;
+    const fine = split(g, i, j);
+    const sx = fine ? Math.ceil((x1 - x0) / MOUNTAIN_CELL - 1e-6) : 1;
+    const sz = fine ? Math.ceil((z1 - z0) / MOUNTAIN_CELL - 1e-6) : 1;
+    c = { x0, x1, z0, z1, sx, sz, y: new Float64Array((sx + 1) * (sz + 1)).fill(NaN) };
+    g.cells.set(key, c);
+  }
+  return c;
 }
 
 function cellIndex(a: readonly number[], v: number): number {
@@ -50,42 +99,35 @@ function tri(ya: number, yb: number, yd: number, ye: number, u: number, v: numbe
     : ye + (yd - ye) * (1 - u) + (yb - ye) * (1 - v);
 }
 
-export function groundMeshHeight(x: number, z: number): number {
-  const { xs, zs } = axes();
-  const i = cellIndex(xs, x);
-  const j = cellIndex(zs, z);
-  const x0 = xs[i] ?? 0;
-  const x1 = xs[i + 1] ?? x0;
-  const z0 = zs[j] ?? 0;
-  const z1 = zs[j + 1] ?? z0;
+// 나누지 않은 이웃과 맞닿은 변의 정점은 두 모서리를 잇는 직선 위에 있다(ground.ts fineVertex)
+function vertexHeight(g: Grid, i: number, j: number, c: Cell, a: number, b: number): number {
+  const { x0, x1, z0, z1, sx, sz } = c;
   const y = (px: number, pz: number): number => groundVertex(px, pz).y;
-  const u = x1 > x0 ? (x - x0) / (x1 - x0) : 0;
-  const v = z1 > z0 ? (z - z0) / (z1 - z0) : 0;
-  if (!cellRaised(x0, x1, z0, z1)) return tri(y(x0, z0), y(x1, z0), y(x0, z1), y(x1, z1), u, v);
-  const sx = Math.ceil((x1 - x0) / MOUNTAIN_CELL - 1e-6);
-  const sz = Math.ceil((z1 - z0) / MOUNTAIN_CELL - 1e-6);
-  const split = (di: number, dj: number): boolean => {
-    const a0 = xs[i + di];
-    const a1 = xs[i + di + 1];
-    const b0 = zs[j + dj];
-    const b1 = zs[j + dj + 1];
-    if (a0 === undefined || a1 === undefined || b0 === undefined || b1 === undefined) return false;
-    return cellRaised(a0, a1, b0, b1);
+  const px = a === sx ? x1 : x0 + ((x1 - x0) * a) / sx;
+  const pz = b === sz ? z1 : z0 + ((z1 - z0) * b) / sz;
+  if ((a === 0 || a === sx) && (b === 0 || b === sz)) return y(px, pz);
+  if (a === 0 && !split(g, i - 1, j)) return y(x0, z0) + (y(x0, z1) - y(x0, z0)) * (b / sz);
+  if (a === sx && !split(g, i + 1, j)) return y(x1, z0) + (y(x1, z1) - y(x1, z0)) * (b / sz);
+  if (b === 0 && !split(g, i, j - 1)) return y(x0, z0) + (y(x1, z0) - y(x0, z0)) * (a / sx);
+  if (b === sz && !split(g, i, j + 1)) return y(x0, z1) + (y(x1, z1) - y(x0, z1)) * (a / sx);
+  return y(px, pz);
+}
+
+export function groundMeshHeight(x: number, z: number): number {
+  const g = grid();
+  const i = cellIndex(g.xs, x);
+  const j = cellIndex(g.zs, z);
+  const c = cellAt(g, i, j);
+  const { x0, x1, z0, z1, sx, sz } = c;
+  const fu = (x1 > x0 ? (x - x0) / (x1 - x0) : 0) * sx;
+  const fv = (z1 > z0 ? (z - z0) / (z1 - z0) : 0) * sz;
+  const a = Math.max(0, Math.min(sx - 1, Math.floor(fu)));
+  const b = Math.max(0, Math.min(sz - 1, Math.floor(fv)));
+  const at = (p: number, q: number): number => {
+    const k = q * (sx + 1) + p;
+    let v = c.y[k] as number;
+    if (Number.isNaN(v)) c.y[k] = v = vertexHeight(g, i, j, c, p, q);
+    return v;
   };
-  // 나누지 않은 이웃과 맞닿은 변의 정점은 두 모서리를 잇는 직선 위에 있다(ground.ts fineVertex)
-  const sub = (a: number, b: number): number => {
-    const px = x0 + ((x1 - x0) * a) / sx;
-    const pz = z0 + ((z1 - z0) * b) / sz;
-    if ((a === 0 || a === sx) && (b === 0 || b === sz)) return y(px, pz);
-    if (a === 0 && !split(-1, 0)) return y(x0, z0) + (y(x0, z1) - y(x0, z0)) * (b / sz);
-    if (a === sx && !split(1, 0)) return y(x1, z0) + (y(x1, z1) - y(x1, z0)) * (b / sz);
-    if (b === 0 && !split(0, -1)) return y(x0, z0) + (y(x1, z0) - y(x0, z0)) * (a / sx);
-    if (b === sz && !split(0, 1)) return y(x0, z1) + (y(x1, z1) - y(x0, z1)) * (a / sx);
-    return y(px, pz);
-  };
-  const fu = u * sx;
-  const fv = v * sz;
-  const a = Math.min(sx - 1, Math.floor(fu));
-  const b = Math.min(sz - 1, Math.floor(fv));
-  return tri(sub(a, b), sub(a + 1, b), sub(a, b + 1), sub(a + 1, b + 1), fu - a, fv - b);
+  return tri(at(a, b), at(a + 1, b), at(a, b + 1), at(a + 1, b + 1), fu - a, fv - b);
 }
