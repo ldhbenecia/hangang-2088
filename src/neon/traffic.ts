@@ -332,16 +332,17 @@ float segBar(vec2 p, vec2 c, vec2 h, float w) {
   vec2 d = abs(p - c) - h;
   return 1.0 - smoothstep(-w, w, max(d.x, d.y));
 }
-const int SEG[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
 float seg7(vec2 p, int d, float w) {
-  float a = 0.0;
-  for (int i = 0; i < 7; i++) {
-    if ((SEG[d] >> i & 1) == 0) continue;
-    bool flatBar = i % 3 == 0;
-    vec2 c = flatBar ? vec2(0.2, i == 6 ? 0.32 : i == 0 ? 0.64 : 0.0) : vec2(i < 3 ? 0.36 : 0.04, i == 1 || i == 5 ? 0.48 : 0.16);
-    a = max(a, segBar(p, c, flatBar ? vec2(0.13, 0.035) : vec2(0.035, 0.12), w));
-  }
-  return a;
+  int on = (d < 4 ? 167166783 : d < 8 ? 16742118 : 14335) >> (d & 3) * 7;
+  float row = clamp(floor(p.y / 0.32 + 0.5), 0.0, 2.0);
+  bool up = p.y > 0.32;
+  bool right = p.x > 0.2;
+  int flatBit = row < 0.5 ? 3 : row < 1.5 ? 6 : 0;
+  int tallBit = right ? (up ? 1 : 2) : (up ? 5 : 4);
+  return max(
+    float(on >> flatBit & 1) * segBar(p, vec2(0.2, row * 0.32), vec2(0.13, 0.035), w),
+    float(on >> tallBit & 1) * segBar(p, vec2(right ? 0.36 : 0.04, up ? 0.48 : 0.16), vec2(0.035, 0.12), w)
+  );
 }
 float cellHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void carDetail(int k, inout vec3 base, inout float glass, inout vec3 glow) {
@@ -368,8 +369,8 @@ void carDetail(int k, inout vec3 base, inout float glass, inout vec3 glow) {
     float px = max(w.x, w.y);
     float lit = 0.0;
     if (at >= 0 && left >= 0) {
-      for (int i = 0; i < left; i++) route /= 10;
-      lit = seg7(vec2(fract(x) * 0.6 - 0.1, q.y - 0.18), route % 10, px);
+      int tens = left == 0 ? 1 : left == 1 ? 10 : left == 2 ? 100 : 1000;
+      lit = seg7(vec2(fract(x) * 0.6 - 0.1, q.y - 0.18), route / tens % 10, px);
     }
     vec3 line = (local ? uLites[6] : uLites[3]) * segBar(q, vec2(0.75, 0.5), vec2(0.5, 0.3), px);
     glass = 0.0;
