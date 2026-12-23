@@ -28,8 +28,8 @@ describe('외벽·공사장 로봇', () => {
   it('외벽 로봇은 고른 면의 폭과 tier 높이 안에서만 움직인다', () => {
     for (const c of climbers) {
       expect(Math.abs(c.u) + 2.5).toBeLessThan(c.face.width / 2);
-      expect(c.y0).toBeGreaterThan(c.face.y0);
-      expect(c.y1 + 1.8).toBeLessThan(c.face.y1);
+      expect(c.y0 - 2.5).toBeGreaterThan(c.face.y0); // 아래 닦개
+      expect(c.y1 + 2.3).toBeLessThan(c.face.y1); // 발을 뗀 위쪽 끝
       expect(c.y1).toBeGreaterThan(c.y0);
     }
   });

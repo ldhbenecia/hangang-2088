@@ -1,6 +1,7 @@
 import { buildingsInAabb, districtAt, toLocal, type Layout, type Road } from '../city/layout';
 import type { Block } from '../city/types';
 import { pavedBlocks, type PaveRect } from '../buildings/roads';
+import { planVerges, vergeCorners } from '../buildings/verges';
 import { footprintObb, obbCorners } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { SIZE, planStreetProps } from '../buildings/streetProps';
@@ -308,12 +309,14 @@ export class LoopSet {
 
 const UNPAVED: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace']); // buildSidewalks가 보도 판을 깔지 않는 구역
 
-// buildings/roads.ts buildSidewalks와 같은 판(pavedBlocks)
+// roadGeo.ts buildSidewalks가 까는 것과 같은 바닥: 판(pavedBlocks)과 필지가 빠진 길가의 띠(planVerges)
 export class Pavement {
   private rects: { b: Block; r: PaveRect }[] = [];
   private grid = new GridHash(64);
+  private verges: { x: number; z: number; nx: number; nz: number }[][] = []; // 변마다 안쪽을 보는 법선
+  private vergeGrid = new GridHash(32);
 
-  constructor(L: Pick<Layout, 'blocks' | 'buildings' | 'roads'>) {
+  constructor(L: Layout) {
     for (const { block: b, rect: r } of pavedBlocks(L)) {
       const e = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1));
       this.grid.insert(this.rects.length, {
@@ -324,17 +327,48 @@ export class Pavement {
       });
       this.rects.push({ b, r });
     }
+    for (const v of planVerges(L)) {
+      const q = vergeCorners(v);
+      const cx = q.reduce((n, p) => n + p.x, 0) / q.length;
+      const cz = q.reduce((n, p) => n + p.z, 0) / q.length;
+      const xs = q.map((p) => p.x);
+      const zs = q.map((p) => p.z);
+      this.vergeGrid.insert(this.verges.length, {
+        minX: Math.min(...xs),
+        minZ: Math.min(...zs),
+        maxX: Math.max(...xs),
+        maxZ: Math.max(...zs),
+      });
+      this.verges.push(
+        q.flatMap((a, i) => {
+          const b = q[(i + 1) % q.length] as { x: number; z: number };
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          if (len < 1e-3) return [];
+          const [nx, nz] = [-(b.z - a.z) / len, (b.x - a.x) / len];
+          const k = (cx - a.x) * nx + (cz - a.z) * nz < 0 ? -1 : 1;
+          return [{ x: a.x, z: a.z, nx: nx * k, nz: nz * k }];
+        }),
+      );
+    }
   }
 
-  // 판 위이거나 판을 깔지 않는 구역이면 true. pad만큼 판 가장자리에서 안쪽이어야 한다
-  on(x: number, z: number, pad = 0.2): boolean {
-    if (UNPAVED.has(districtAt(x, z))) return true;
+  private onSlab(x: number, z: number, pad: number): boolean {
     for (const id of this.grid.query({ minX: x, minZ: z, maxX: x, maxZ: z })) {
       const { b, r } = this.rects[id] as (typeof this.rects)[number];
       const p = toLocal(x - b.x, z - b.z, b.rotY);
       if (p.x >= r.x0 + pad && p.x <= r.x1 - pad && p.z >= r.z0 + pad && p.z <= r.z1 - pad)
         return true;
     }
+    for (const id of this.vergeGrid.query({ minX: x, minZ: z, maxX: x, maxZ: z }))
+      if (this.verges[id]?.every((e) => (x - e.x) * e.nx + (z - e.z) * e.nz >= pad)) return true;
     return false;
+  }
+
+  // 판 위이거나 판을 깔지 않는 구역이면 true. pad만큼 바닥 가장자리에서 안쪽이어야 한다
+  on(x: number, z: number, pad = 0.2): boolean {
+    if (UNPAVED.has(districtAt(x, z)) || this.onSlab(x, z, pad)) return true;
+    if (pad <= 0 || !this.onSlab(x, z, 0)) return false;
+    // 판과 띠가 맞닿은 이음매 위: 둘레가 모두 바닥이면 된다
+    return [-pad, pad].every((o) => this.onSlab(x + o, z, 0) && this.onSlab(x, z + o, 0));
   }
 }
