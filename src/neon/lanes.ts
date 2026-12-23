@@ -41,7 +41,7 @@ export interface Path {
 export interface Vehicle {
   path: number;
   u0: number;
-  speed: number;
+  speed: number; // 한 바퀴 / s. 궤적 차(sched)는 방향지시등 자리: 부호는 도는 쪽(+ 오른쪽), 크기는 호 가운데(경로 비율), 직진은 0
   dir: 1 | -1;
   lane: number;
   lift: number;
@@ -56,6 +56,12 @@ export const WIDE_ROAD_M = 30; // 테헤란로, 세종대로, 강남대로 같�
 export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
 const WIDE_DENSITY = 10; // 대/km/차로
 const GROUND_DENSITY = 2.2;
+
+// 한쪽 차로가 셋 이상인 간선의 맨 바깥 차로는 차를 비우고 청소·수거 로봇이 쓴다. 버스 정류장이 있는 쪽은 버스가 쓴다(signals.ts). 가운데선에서 m
+export function serviceLane(r: Pick<Road, 'width' | 'kind'>): number | undefined {
+  const lanes = roadLanes(r.width, r.kind === 'arterial');
+  return r.kind === 'arterial' && lanes.length >= 3 ? lanes[lanes.length - 1] : undefined;
+}
 
 export const groundDensity = (p: Pick<Path, 'lanes'>): number =>
   p.lanes ? WIDE_DENSITY : GROUND_DENSITY;
@@ -418,6 +424,7 @@ export function laneSlots(
     ([1, -1] as const).flatMap((dir) => offs.map((lane) => ({ dir, lane })));
   if (p.kind === 'flying') return both([0]);
   if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
+  if (p.kind === 'ground' && p.oneWay) return [{ dir: p.oneWay, lane: 0 }]; // 도는 차의 경로는 차로 가운데를 바로 지난다
   if (p.kind === 'ground') return both(roadLanes(p.width ?? 2 * LANE_W, !!p.arterial)); // 칠한 차선 가운데
   if (p.kind === 'bridge') return both([...(p.laneOffs ?? [LANE_W * 0.5, LANE_W * 1.5])]);
   const h = hw.get(p.id);
@@ -464,8 +471,8 @@ export function vehicleStreams(
   const hw = new Map(highways.map((h) => [h.id, h]));
   const density = {
     ground: GROUND_DENSITY,
-    bridge: 26,
-    highway: 34,
+    bridge: 17,
+    highway: 22,
     flying: 3,
     rail: 1.2,
     ...opts.density,

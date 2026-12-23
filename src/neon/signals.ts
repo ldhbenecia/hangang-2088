@@ -1,165 +1,77 @@
 import { crossingHalf } from '../buildings/roads';
 import type { Road } from '../city/types';
 import { createRng } from '../core/random';
-import { groundDensity, laneSlots, WIDE_ROAD_M, type Path, type Vehicle } from './lanes';
+import {
+  groundDensity,
+  laneSlots,
+  serviceLane,
+  WIDE_ROAD_M,
+  type Path,
+  type Vehicle,
+} from './lanes';
 import { SCHED_W } from './glsl';
+import {
+  longestGap,
+  planTurns,
+  uTurnFits,
+  type LaneCars,
+  type UTurn,
+  type TurnRoad,
+  type TurnRow,
+} from './turns';
+import {
+  ALL_RED_S,
+  CYCLE_S,
+  HEADWAY_S,
+  LANE_LAG_S,
+  LEN_MAX,
+  EXIT_MARGIN_S,
+  MOVE_BINS,
+  STAND_GAP_M,
+  build,
+  hiddenStops,
+  lenOf,
+  mod,
+  movingBins,
+  restTime,
+  travelZones,
+  type Built,
+  type Dwell,
+  type Junction,
+  type TravelZone,
+  type Zone,
+} from './leader';
 import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
+
+export {
+  ALL_RED_S,
+  CYCLE_S,
+  HEADWAY_S,
+  LANE_LAG_S,
+  STAND_GAP_M,
+  greenAt,
+  signalGreen,
+} from './leader';
+export type { Junction, Zone } from './leader';
 
 export interface CrossingWindow {
   period: number; // s, 0이면 차가 없어 늘 열려 있다
   open: readonly [t0: number, t1: number]; // s, uTime 기준. (uTime - t0) mod period < t1 - t0이면 건넌다
 }
 
-export const CYCLE_S = 80; // 모든 교차로가 같은 주기라 경로의 궤적이 주기의 정수배로 돌아온다
-export const ALL_RED_S = 3;
 export const ZONE_PAD_M = 10; // 횡단보도 바깥에 선 보행자(최대 3 m)에서 차 중심까지: 버스 반 길이 5.5 + 여유
-export const HEADWAY_S = 1.1; // 뒤차는 앞차가 지난 자리를 이만큼 늦게 지난다(Newell 추종)
-export const LANE_LAG_S = 0.8; // 차로마다 무리 전체를 늦추는 최대 시간
-export const STAND_GAP_M = 2.5; // 멈춘 차 사이
 export const CROSS_CLEAR_M = 7.5; // 신호 없는 횡단보도에서 보행자와 차 중심 사이(보행자는 건너며 0.6 m 비껴간다)
-const EXIT_MARGIN_S = 0.5;
-const MERGE_GAP_M = 30; // 두 교차로 구역 사이가 이보다 좁으면 신호 하나로 묶는다
-const ACC = 1.8; // m/s²
-const DEC = 3;
+const MERGE_GAP_M = 6; // 두 교차로 구역 사이가 이보다 좁으면 신호 하나로 묶는다
 const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
-const SHOWN_SHARE = 0.68; // 신호 전 무리 배치에서 지상 차가 길 위에 보이던 몫(밤 불빛 양을 맞춘다)
-const LEN_MAX = Math.max(...CAR_MODELS.map((m) => modelSize(m).len));
+const SHOWN_WIDE = 0.28; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
+const SHOWN_MAIN = 0.26;
+const SHOWN_SIDE = 0.16;
+const TURN_SHARE = 0.25; // 도는 차 / 직진 차(보이는 수)
+const STRIDE_MAX = 6; // 드문 길은 이 주기마다 차 하나까지 비운다
+const STILL_COST = 120; // 움직이는 차가 없는 칸 하나. 8칸(4 s)쯤이 정지 한 번과 같다
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
-
-export interface Junction {
-  x: number;
-  z: number;
-  offset: number; // s, 첫 단계 초록이 켜지는 uTime mod CYCLE_S
-  green: (readonly [g0: number, g1: number])[]; // 단계마다 offset 기준 초록 구간
-  roads: number[]; // road id
-  phase: number[]; // roads와 같은 순서, 그 길의 단계
-}
-
-export interface Zone {
-  s0: number; // m, 경로 시작에서. 이 구간에 차 중심은 자기 초록(+전적색) 동안만 있다
-  s1: number;
-  j: number;
-  c: number; // 단계
-}
-
-interface Seg {
-  t: number;
-  x: number;
-  v: number;
-  a: number;
-}
-
-class Leader {
-  segs: Seg[] = [];
-  constructor(
-    public t: number,
-    public x: number,
-    public v: number,
-  ) {}
-
-  private push(dt: number, a: number): void {
-    if (dt <= 1e-9) return;
-    this.segs.push({ t: this.t, x: this.x, v: this.v, a });
-    this.x += (this.v + (a * dt) / 2) * dt;
-    this.v = Math.max(0, this.v + a * dt);
-    this.t += dt;
-  }
-
-  go(X: number, V: number): void {
-    const D = X - this.x;
-    if (D <= 1e-9) return;
-    if (this.v < V) {
-      const da = (V * V - this.v * this.v) / (2 * ACC);
-      if (da >= D) {
-        this.push((Math.sqrt(this.v * this.v + 2 * ACC * D) - this.v) / ACC, ACC);
-        this.x = X;
-        return;
-      }
-      this.push((V - this.v) / ACC, ACC);
-      this.v = V;
-    }
-    this.push((X - this.x) / this.v, 0);
-    this.x = X;
-  }
-
-  stop(X: number, V: number): void {
-    const D = X - this.x;
-    const v = this.v;
-    if (D <= 1e-6) {
-      this.v = 0;
-      return;
-    }
-    if ((v * v) / (2 * DEC) >= D) {
-      const b = (v * v) / (2 * D); // 제동 거리가 모자라면 세게 선다
-      this.push(v / b, -b);
-    } else {
-      const vp = Math.min(
-        V,
-        Math.sqrt((D + (v * v) / (2 * ACC)) / (1 / (2 * ACC) + 1 / (2 * DEC))),
-      );
-      if (vp > v) this.push((vp - v) / ACC, ACC);
-      const cruise = D - (vp * vp - v * v) / (2 * ACC) - (vp * vp) / (2 * DEC);
-      if (cruise > 1e-6) this.push(cruise / vp, 0);
-      this.push(vp / DEC, -DEC);
-    }
-    this.x = X;
-    this.v = 0;
-  }
-
-  wait(T: number): void {
-    this.v = 0;
-    this.push(T - this.t, 0);
-  }
-
-  // 처음으로 X에 닿는 때. 멈춘 자리에서 떠나는 때는 tin(X + 1e-3)
-  tin(X: number): number {
-    const segs = this.segs;
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i] as Seg;
-      const xe = segs[i + 1]?.x ?? this.x;
-      if (X > xe) continue;
-      const dx = X - s.x;
-      if (dx <= 0) return s.t;
-      if (Math.abs(s.a) < 1e-9) return s.v > 0 ? s.t + dx / s.v : (segs[i + 1]?.t ?? this.t);
-      const disc = Math.max(0, s.v * s.v + 2 * s.a * dx);
-      return s.t + (Math.sqrt(disc) - s.v) / s.a;
-    }
-    return this.t + (X - this.x) / Math.max(this.v, 1e-3);
-  }
-
-  stops(): number {
-    return this.segs.filter((s) => s.v === 0 && s.a === 0).length;
-  }
-}
-
-// 길 시작 앞 숨은 구간에서 서면 그 뒤 차로들이 같은 초록에 함께 풀려 한 덩어리가 된다
-const hiddenStops = (L: Leader): number =>
-  L.segs.filter((s) => s.v === 0 && s.a === 0 && s.x < 0).length;
-
-const restTime = (D: number, V: number): number => goTime(0, D, V);
-
-// 속도 v에서 V까지 가속한 뒤 등속으로 D를 가는 시간
-function goTime(v: number, D: number, V: number): number {
-  if (D <= 0) return 0;
-  const da = (V * V - v * v) / (2 * ACC);
-  if (v >= V) return D / V;
-  if (D <= da) return (Math.sqrt(v * v + 2 * ACC * D) - v) / ACC;
-  return (V - v) / ACC + (D - da) / V;
-}
-
-const mod = (x: number, m: number): number => ((x % m) + m) % m;
-
-export function greenAt(J: Junction, c: number, t: number): [number, number] | null {
-  const [g0, g1] = J.green[c] as readonly [number, number];
-  const start = t - mod(t - J.offset - g0, CYCLE_S);
-  return t - start < g1 - g0 ? [start, start + g1 - g0] : null;
-}
-
-export function signalGreen(J: Junction, c: number, t: number): boolean {
-  return greenAt(J, c, t) !== null;
-}
 
 // 두 길이 만나는 자리: r 위 비율 t, o 위 비율 u. 평행이면 없다
 function meet(r: Road, o: Road): [t: number, u: number] | undefined {
@@ -175,7 +87,6 @@ function meet(r: Road, o: Road): [t: number, u: number] | undefined {
   ];
 }
 
-const lenOf = (r: Road): number => Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
 const pedNeed = (r: Road): number => (r.width + 3.2) / PED_MS + 2;
 
 const T_INSET_M = 10; // 길 끝이 상대 차도 가장자리에서 이보다 깊이 들어오면 T자 교차로 본다(얕으면 끝에서 사라지는 차라 둔다)
@@ -406,119 +317,6 @@ function splitGreen(
   return out;
 }
 
-interface TravelZone {
-  x0: number; // m, 진행 방향 거리
-  x1: number;
-  J: Junction;
-  c: number;
-}
-
-export interface Dwell {
-  x: number; // m, 진행 방향 거리. 차 중심이 여기 선다
-  t: number; // s
-}
-
-interface Built {
-  leader: Leader;
-  phase: number;
-  P: number;
-  B: number;
-  L: number;
-  lam: number;
-  n: number;
-  stride: number;
-}
-
-function zoneOk(L: Leader, z: TravelZone, back: number, lag: number): boolean {
-  const enter = L.tin(z.x0 + 1e-3);
-  const G = greenAt(z.J, z.c, enter);
-  if (!G) return false;
-  return L.tin(z.x1 + back + 1e-3) + lag <= G[1] + ALL_RED_S - EXIT_MARGIN_S;
-}
-
-function build(
-  zones: readonly TravelZone[],
-  phase: number,
-  n: number,
-  V: number,
-  length: number,
-  stride = 1, // 무리를 이 주기마다 하나씩
-  dwell?: Dwell,
-): Built | null {
-  const back = (n - 1) * (LEN_MAX + STAND_GAP_M);
-  const lag = (n - 1) * HEADWAY_S + LANE_LAG_S;
-  const brake = (V * V) / (2 * DEC) + 5;
-  const B = Math.max(0, -(zones[0]?.x0 ?? 0)) + brake;
-  const xEnd =
-    Math.max(length, zones[zones.length - 1]?.x1 ?? 0) +
-    back +
-    V * ((n - 1) * HEADWAY_S + LANE_LAG_S) +
-    10;
-  const forced = new Set<number>();
-  for (let iter = 0; iter <= zones.length + 1; iter++) {
-    const L = new Leader(phase, -B, V);
-    let failed = false;
-    let dwelt = !dwell;
-    const stopAt = (d: Dwell): void => {
-      L.stop(d.x, V);
-      L.wait(L.t + d.t);
-      dwelt = true;
-    };
-    for (let k = 0; k < zones.length && !failed; k++) {
-      const z = zones[k] as TravelZone;
-      if (!dwelt && dwell && dwell.x < z.x0) stopAt(dwell);
-      if (!forced.has(k)) {
-        const enter = L.t + goTime(L.v, z.x0 + 1e-3 - L.x, V);
-        const G = greenAt(z.J, z.c, enter);
-        const tail = L.t + goTime(L.v, z.x1 + back + 1e-3 - L.x, V) + lag;
-        if (G && tail <= G[1] + ALL_RED_S - EXIT_MARGIN_S) {
-          L.go(z.x0, V);
-          continue;
-        }
-      }
-      L.stop(z.x0, V);
-      const need = restTime(z.x1 + back - z.x0, V) + lag;
-      let td = L.t;
-      const G = greenAt(z.J, z.c, td);
-      if (!G || td + need > G[1] + ALL_RED_S - EXIT_MARGIN_S) {
-        const [g0, g1] = z.J.green[z.c] as readonly [number, number];
-        if (g1 - g0 + ALL_RED_S - EXIT_MARGIN_S < need) failed = true;
-        td = G ? G[0] + CYCLE_S : td + mod(z.J.offset + g0 - td, CYCLE_S);
-      }
-      L.wait(td);
-    }
-    if (failed) return null;
-    if (!dwelt && dwell) stopAt(dwell);
-    L.go(xEnd, V);
-    const bad = zones.findIndex((z) => !zoneOk(L, z, back, lag));
-    if (bad < 0) {
-      const T = L.t - phase;
-      const P = stride * CYCLE_S * Math.max(1, Math.ceil((T + 0.5) / (stride * CYCLE_S)));
-      L.go(xEnd + V * (P - T), V);
-      return { leader: L, phase, P, B, L: length, lam: L.x + B, n, stride };
-    }
-    if (forced.has(bad)) return null;
-    forced.add(bad);
-  }
-  return null;
-}
-
-function travelZones(
-  zs: readonly Zone[],
-  dir: 1 | -1,
-  length: number,
-  junctions: readonly Junction[],
-): TravelZone[] {
-  return zs
-    .map((z) => ({
-      x0: dir > 0 ? z.s0 : length - z.s1,
-      x1: dir > 0 ? z.s1 : length - z.s0,
-      J: junctions[z.j] as Junction,
-      c: z.c,
-    }))
-    .sort((a, b) => a.x0 - b.x0);
-}
-
 const WAVE_N = 3; // 물결을 맞출 때 가정하는 무리 크기
 
 // 구간 [s, s + T]가 창 [w, w + gl] 밖으로 나간 길이(주기 위)
@@ -581,6 +379,68 @@ function cover(a: number, b: number, T: number): [start: number, len: number] {
   return fromA <= fromB ? [a, fromA] : [b, fromB];
 }
 
+const LONG_M = 300; // m, 이보다 긴 대로는 늘 어딘가에서 차가 움직이게 오프셋을 고친다
+const FLOW_PHASES = 10;
+const FLOW_STEP_S = 10;
+const FLOW_SWEEPS = 2;
+const FLOW_OK = 0.04; // 한 방향이 멎는 몫이 이 아래면 더 찾지 않는다
+
+// 길 하나의 두 방향에서, 어느 위상으로 떠나도 움직이는 차로 메울 수 없는 칸 수(정지 횟수로 동점을 가른다)
+function stillCost(
+  tzs: readonly (readonly TravelZone[])[],
+  V: number,
+  length: number,
+): { cost: number; worst: number } {
+  let cost = 0;
+  let worst = 0;
+  for (const tz of tzs) {
+    const seen = new Uint8Array(MOVE_BINS);
+    let stops = 0;
+    for (let k = 0; k < FLOW_PHASES; k++) {
+      const b = build(tz, (k * CYCLE_S) / FLOW_PHASES, 1, V, length);
+      if (!b || hiddenStops(b.leader)) continue;
+      stops += b.leader.stops();
+      movingBins(b).forEach((m, i) => (seen[i] = (seen[i] as number) | m));
+    }
+    const still = seen.reduce((a, m) => a + (m ? 0 : 1), 0);
+    cost += still + still * still * 0.05 + stops * 0.25;
+    worst = Math.max(worst, still / MOVE_BINS);
+  }
+  return { cost, worst };
+}
+
+// 초록 물결만 맞추면 교차로가 한꺼번에 빨강이 되어 길 전체가 선다: 교차로를 하나씩 밀어 보며 멎는 때를 줄인다
+function* spreadOffsets(
+  zs: readonly Zone[],
+  length: number,
+  V: number,
+  junctions: readonly Junction[],
+  done: Set<number>,
+): Generator<void, void> {
+  const tzs = ([1, -1] as const).map((dir) => travelZones(zs, dir, length, junctions));
+  const ids = [...new Set(zs.map((z) => z.j))].filter((j) => !done.has(j));
+  let best = stillCost(tzs, V, length);
+  if (best.worst <= FLOW_OK) ids.length = 0;
+  for (let sweep = 0; sweep < FLOW_SWEEPS; sweep++)
+    for (const j of ids) {
+      const J = junctions[j] as Junction;
+      const from = J.offset;
+      let pick = from;
+      for (let d = FLOW_STEP_S; d < CYCLE_S; d += FLOW_STEP_S) {
+        yield;
+        J.offset = mod(from + d, CYCLE_S);
+        const c = stillCost(tzs, V, length);
+        if (c.cost < best.cost - 1e-9) {
+          best = c;
+          pick = J.offset;
+        }
+      }
+      J.offset = pick;
+      if (best.worst <= FLOW_OK) sweep = FLOW_SWEEPS;
+    }
+  for (const z of zs) done.add(z.j);
+}
+
 export interface Row {
   path: number;
   dir: 1 | -1;
@@ -595,6 +455,8 @@ export interface TrafficPlan {
   vehicles: Vehicle[]; // 지상 차는 궤적 차로 바뀐다
   sched: Float32Array; // RGBA 텍셀, 폭 SCHED_W
   rows: Row[];
+  paths: Path[]; // 받은 경로 뒤에 도는 차의 경로를 붙인 것. vehicles의 path는 이 번호다
+  turns: TurnRow[];
 }
 
 const SHALLOW_SIN = 0.45;
@@ -616,6 +478,32 @@ function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
 }
 
 const modelLen = (seed: number): number => modelSize(CAR_MODELS[carModel(seed)] as CarModel).len;
+
+const END_GAP_M = 3;
+const BRIDGE_JOIN_M = 30;
+
+// 다른 도로에 닿지 않는 끝이 있으면 그 끝으로 가는 방향
+function freeEnd(r: Road, roads: readonly Road[], paths: readonly Path[]): 1 | -1 | undefined {
+  const touched = (e: { x: number; z: number }): boolean =>
+    paths.some(
+      (p) =>
+        p.kind === 'bridge' && // 대교로 이어지는 끝
+        [p.points[0], p.points[p.points.length - 1]].some(
+          (q) => q && Math.hypot(q.x - e.x, q.z - e.z) < BRIDGE_JOIN_M,
+        ),
+    ) ||
+    roads.some((o) => {
+      if (o === r || o.kind === 'stair') return false;
+      const l = lenOf(o);
+      const dx = (o.b.x - o.a.x) / l;
+      const dz = (o.b.z - o.a.z) / l;
+      const s = (e.x - o.a.x) * dx + (e.z - o.a.z) * dz;
+      const d = Math.abs((e.z - o.a.z) * dx - (e.x - o.a.x) * dz);
+      const pad = o.width / 2 + END_GAP_M;
+      return s > -pad && s < l + pad && d < pad;
+    });
+  return !touched(r.b) ? 1 : !touched(r.a) ? -1 : undefined;
+}
 
 export interface BusStopAt {
   x: number;
@@ -724,14 +612,28 @@ function* planSteps(
     (a, b) => (byPath.get(b)?.length ?? 0) - (byPath.get(a)?.length ?? 0) || a - b,
   );
   const timed = new Set<number>();
-  for (const pi of order) {
+  const spread = new Set<number>();
+  const isLong = (pi: number): boolean =>
+    !!(paths[pi] as Path).lanes && (paths[pi] as Path).length >= LONG_M;
+  for (const pi of [...order.filter(isLong), ...order.filter((q) => !isLong(q))]) {
     yield;
-    const r = roadOfPath.get(pi) as Road;
-    waveOffsets(zones.get(r.id) ?? [], (paths[pi] as Path).length, speedOf(pi), junctions, timed); // 차가 많은 길부터 초록 물결
+    const zs = zones.get((roadOfPath.get(pi) as Road).id) ?? [];
+    const len = (paths[pi] as Path).length;
+    waveOffsets(zs, len, speedOf(pi), junctions, timed); // 긴 대로와 차가 많은 길부터 초록 물결
+    if (isLong(pi)) yield* spreadOffsets(zs, len, speedOf(pi), junctions, spread);
   }
   const texels: number[] = [];
   const rows: Row[] = [];
   const out: Vehicle[] = vehicles.filter((v) => paths[v.path]?.kind !== 'ground');
+  const laneCars: LaneCars[] = [];
+  const uturns: UTurn[] = [];
+  const pack = (b: Built): number => {
+    const base = texels.length / 4;
+    texels.push(b.P, b.lam / b.L, b.leader.segs.length, b.B / b.L);
+    for (const q of b.leader.segs)
+      texels.push(q.t - b.phase, (q.x + b.B) / b.L, q.v / b.L, q.a / b.L);
+    return base;
+  };
   for (const pi of order) {
     yield;
     const p = paths[pi] as Path;
@@ -740,20 +642,36 @@ function* planSteps(
     const V = speedOf(pi);
     const slots = laneSlots(p, new Map());
     const perLane = raw.length / slots.length;
-    const target = Math.max(1, Math.round((perLane * V * CYCLE_S) / p.length));
+    const share = p.lanes ? SHOWN_WIDE : p.arterial ? SHOWN_MAIN : SHOWN_SIDE;
+    const target = Math.max(1, Math.round((perLane * share * V * CYCLE_S) / p.length));
     const flowCap = Math.max(1, Math.round((groundDensity(p) / 1000) * V * CYCLE_S));
     const nWant = Math.min(target, flowCap);
+    const uLane = Math.min(...slots.map((q) => q.lane));
+    const uDir = freeEnd(r, roads, paths);
+    const busOnly =
+      slots.length <= 2 && ([1, -1] as const).some((d) => stopOnRoad(r, stops, d) !== undefined);
+    const u: UTurn | undefined =
+      uDir && !busOnly
+        ? { road: r.id, dir: uDir, lane: uLane, want: 2 * perLane * share }
+        : undefined;
+    const looped = !!u && uTurnFits(r, zones.get(r.id) ?? [], u);
+    if (looped) uturns.push(u);
     for (const dir of [1, -1] as const) {
-      const lanes = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
       const stopS = stopOnRoad(r, stops, dir);
       const spot = stopS === undefined ? undefined : stopSpot(stopS, tz, p.length);
       const dwell: Dwell | undefined = spot === undefined ? undefined : { x: spot, t: DWELL_S };
+      const all = slots.filter((q) => q.dir === dir).map((q) => q.lane);
+      const free = dwell ? undefined : serviceLane(r);
+      const lanes = all.filter((q) => q !== free && !(looped && q === uLane)); // 막다른 끝에서 돌아 나오는 차로는 planTurns가 채운다
+      const covered = new Uint8Array(MOVE_BINS);
       const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다
       // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
       lanes.forEach((lane, li) => {
         const dw = lane === busLane ? dwell : undefined;
         const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
+        const still = (b: Built): number =>
+          movingBins(b).reduce((a, m, i) => a + (m || covered[i] ? 0 : 1), 0);
         const pick = (from: number, stride = 1): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;
@@ -763,7 +681,12 @@ function* planSteps(
               const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride, dw);
               if (!b) continue;
               const near = Math.min(off, 1 - off) * CYCLE_S;
-              const score = b.leader.stops() * 1000 + hiddenStops(b.leader) * 600 + near * 4 + b.P;
+              const score =
+                b.leader.stops() * 1000 +
+                hiddenStops(b.leader) * 600 +
+                near * 4 +
+                b.P +
+                still(b) * STILL_COST;
               if (score < bestScore) {
                 best = b;
                 bestScore = score;
@@ -776,20 +699,20 @@ function* planSteps(
           Math.round(nWant * (0.6 + 0.4 * ((li * 0.618 + (dir < 0 ? 0.31 : 0)) % 1))),
         );
         let best = pick(nLane);
-        const want = perLane * SHOWN_SHARE;
+        const want = perLane * share;
         const shown = (b: Built): number =>
           (b.n * (b.leader.tin(p.length) - b.leader.tin(0))) / (CYCLE_S * b.stride); // 길 위에 보이는 차 수(평균)
         if (best && best.n > 1 && shown(best) > want * 1.1)
           best = pick(Math.max(1, Math.floor((best.n * want) / shown(best)))) ?? best; // 신호에 선 차가 오래 보이는 만큼 줄인다
         if (best && best.n === 1 && shown(best) > want * 1.5)
-          best = pick(1, Math.min(4, Math.floor(shown(best) / want))) ?? best;
+          best = pick(1, Math.min(STRIDE_MAX, Math.floor(shown(best) / want))) ?? best;
         if (!best || best.leader.segs.length > MAX_SEGS) return;
         const b = best;
-        const base = texels.length / 4;
+        movingBins(b).forEach((m, i) => (covered[i] = (covered[i] as number) | m));
+        const base = pack(b);
         const Lm = p.length;
-        texels.push(b.P, b.lam / Lm, b.leader.segs.length, b.B / Lm);
-        for (const q of b.leader.segs)
-          texels.push(q.t - b.phase, (q.x + b.B) / Lm, q.v / Lm, q.a / Lm);
+        const cars: Vehicle[] = [];
+        laneCars.push({ path: pi, dir, lane, built: b, cars });
         rows.push({ path: pi, dir, base, built: b, ...(dw ? { dwell: dw } : {}) });
         const lag = ((li * 0.618) % 1) * LANE_LAG_S;
         for (let c = 0; c < Math.round(b.P / CYCLE_S / b.stride); c++) {
@@ -800,7 +723,7 @@ function* planSteps(
             const len = modelLen(seedV);
             if (j > 0) backM += (prevLen + len) / 2 + STAND_GAP_M;
             prevLen = len;
-            out.push({
+            cars.push({
               path: pi,
               u0: 0,
               speed: 0,
@@ -819,9 +742,46 @@ function* planSteps(
       });
     }
   }
+  for (const q of laneCars) out.push(...q.cars);
+  yield;
+  const all = [...paths];
+  const straight = laneCars.reduce(
+    (a, q) =>
+      a +
+      (q.built.n * (q.built.leader.tin(q.built.L) - q.built.leader.tin(0))) /
+        (CYCLE_S * q.built.stride),
+    0,
+  );
+  const live = new Map<number, TurnRoad>();
+  for (const [pi, r] of roadOfPath) live.set(r.id, { road: r, path: pi, V: speedOf(pi) });
+  const turns = yield* planTurns(
+    findMeets([...roadOfPath.values()]),
+    live,
+    paths,
+    zones,
+    junctions,
+    laneCars,
+    straight * TURN_SHARE,
+    uturns,
+  );
+  for (const q of turns) {
+    const base = pack(q.built);
+    for (let c = 0; c < q.built.P / CYCLE_S; c += q.built.stride)
+      out.push({
+        path: all.length,
+        u0: 0,
+        speed: (q.side * q.mid) / q.path.length,
+        dir: 1,
+        lane: 0,
+        lift: 0,
+        seed: q.seed,
+        sched: { base, phase: q.built.phase + c * CYCLE_S, back: 0 },
+      });
+    all.push(q.path);
+  }
   const sched = new Float32Array(Math.max(1, Math.ceil(texels.length / 4 / SCHED_W)) * SCHED_W * 4);
   sched.set(texels);
-  return { junctions, zones, vehicles: out, sched, rows };
+  return { junctions, zones, vehicles: out, sched, rows, paths: all, turns };
 }
 
 function busyWindow(busy: [number, number][], period: number): CrossingWindow {
@@ -855,14 +815,20 @@ export function crossingWindows(
   }
   return (roadId, s) => {
     const pi = pathIndex.get(`road-${roadId}`);
-    const rows = pi === undefined ? undefined : rowsOf.get(pi);
-    if (pi === undefined || !rows) return { period: 0, open: [0, 0] };
+    const p = pi === undefined ? undefined : paths[pi];
+    const rows = pi === undefined ? [] : (rowsOf.get(pi) ?? []);
+    const turning = plan.turns.filter((q) => q.legs.some((l) => l.road === roadId));
+    if (!p || (!rows.length && !turning.length)) return { period: 0, open: [0, 0] };
     const inner = ZONE_PAD_M - 3.5; // 교차로 횡단보도 바깥으로 3.5 m까지만 신호를 따른다. 구역 끝의 다른 횡단보도는 정지선에 선 차와 붙는다
     const z = plan.zones.get(roadId)?.find((q) => s >= q.s0 + inner && s <= q.s1 - inner);
     if (z) {
       const J = plan.junctions[z.j] as Junction;
       const [g0, g1] = J.green[z.c] as readonly [number, number];
-      return { period: CYCLE_S, open: [J.offset + g1 + ALL_RED_S, J.offset + g0 + CYCLE_S] };
+      const cut = plan.turns
+        .flatMap((q) => q.busy ?? [])
+        .filter((q) => q.road === roadId && s >= q.s0 && s <= q.s1); // 도는 차는 들어가는 길의 빨간불에 이 횡단보도를 가로지른다
+      const open = longestGap(J.offset + g1 + ALL_RED_S, CYCLE_S - (g1 - g0) - ALL_RED_S, cut);
+      return { period: CYCLE_S, open };
     }
     const busy: [number, number][] = [];
     for (const row of rows) {
@@ -881,6 +847,17 @@ export function crossingWindows(
         else busy.push([a, a + len]);
       }
     }
+    for (const q of turning)
+      for (const leg of q.legs) {
+        if (leg.road !== roadId) continue;
+        const x = (leg.dir > 0 ? s : p.length - s) - leg.shift;
+        if (x < leg.x0 || x > leg.x1) continue;
+        const t0 = q.built.leader.tin(x - CROSS_CLEAR_M);
+        const len = q.built.leader.tin(x + CROSS_CLEAR_M) - t0;
+        const a = mod(t0, CYCLE_S);
+        if (a + len > CYCLE_S) busy.push([a, CYCLE_S], [0, a + len - CYCLE_S]);
+        else busy.push([a, a + len]);
+      }
     return busyWindow(busy, CYCLE_S);
   };
 }

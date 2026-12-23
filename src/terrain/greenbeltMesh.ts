@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GREENBELT_COLORS } from '../core/palette';
-import { PYLON_STRIDE, TREE_STRIDE, treeKindOf, type GreenbeltData } from './greenbelt';
+import type { GreenbeltData } from './greenbelt';
+import { PYLON_STRIDE, TREE_STRIDE, treeKindOf } from './greenbeltFormat';
 
 const PYLON_H = 46; // m
 const ARMS = [
@@ -32,6 +33,18 @@ function pylonGeometry(): THREE.BufferGeometry {
   const merged = mergeGeometries(parts.map((g) => g.toNonIndexed()));
   for (const g of parts) g.dispose();
   return merged;
+}
+
+// 같은 재질을 나눠 쓰므로 모든 지오메트리에 색 속성이 있어야 한다. 높이 0..1에 따라 low..high
+function shadeByHeight(g: THREE.BufferGeometry, low: number, high: number): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const v = low + (high - low) * Math.min(1, Math.max(0, p.getY(i)));
+    col.fill(v, i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
 }
 
 function towersOf(pylons: Float32Array): Tower[][] {
@@ -102,10 +115,13 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
     name: 'Greenbelt',
     roughness: 0.92,
     metalness: 0,
+    vertexColors: true,
   });
   const geos: THREE.BufferGeometry[] = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const lean = new THREE.Quaternion();
+  const n = new THREE.Vector3();
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
   const color = new THREE.Color();
@@ -122,6 +138,7 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
     const v = new THREE.Vector3(top ? 0 : x, top ? 1 : 0.9, top ? 0 : z).normalize(); // 둥근 수관처럼 보이게 법선을 위로 모은다
     tn.setXYZ(i, v.x, v.y, v.z);
   }
+  shadeByHeight(tree, 0.5, 1.2); // 밑동이 어두워야 위에서 봐도 납작한 다각형이 아니라 수관으로 읽힌다
   geos.push(tree);
   const tint = {
     broadleaf: new THREE.Color().setHex(GREENBELT_COLORS.tree),
@@ -143,9 +160,15 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
       const r = t[k + 3] ?? 10;
       const h = t[k + 4] ?? 10;
       const kind = treeKindOf(r, h);
+      // 넓은 수관은 비탈을 따라 눕히고, 침엽수는 곧게 세운 채 아래쪽 밑면이 뜨지 않을 만큼 묻는다
+      const gx = t[k + 6] ?? 0;
+      const gz = t[k + 7] ?? 0;
       q.setFromAxisAngle(up, shade * Math.PI);
+      if (kind !== 'conifer')
+        q.premultiply(lean.setFromUnitVectors(up, n.set(-gx, 1, -gz).normalize()));
+      const sink = kind === 'conifer' ? Math.min(h * 0.4, r * Math.hypot(gx, gz)) : 0;
       s.set(r, h, r * (kind === 'conifer' ? 0.95 : 0.85));
-      p.set(t[k] ?? 0, (t[k + 1] ?? 0) - (kind === 'shrub' ? 0.6 : 1.5), t[k + 2] ?? 0);
+      p.set(t[k] ?? 0, (t[k + 1] ?? 0) - (kind === 'shrub' ? 0.6 : 1.5) - sink, t[k + 2] ?? 0);
       mesh.setMatrixAt(i, m.compose(p, q, s));
       mesh.setColorAt(i, color.copy(tint[kind]).multiplyScalar(0.7 + 0.6 * shade));
     });
@@ -156,7 +179,7 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   const lines = towersOf(data.pylons);
   const towers = lines.flat();
   if (towers.length > 0) {
-    const pylon = pylonGeometry();
+    const pylon = shadeByHeight(pylonGeometry(), 1, 1);
     geos.push(pylon);
     const mesh = new THREE.InstancedMesh(pylon, material, towers.length);
     mesh.name = 'greenbelt-pylons';
@@ -171,6 +194,7 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
     group.add(mesh);
     const wires = wireGeometry(lines);
     if (wires) {
+      shadeByHeight(wires, 1, 1);
       geos.push(wires);
       const w = new THREE.InstancedMesh(wires, material, 1);
       w.name = 'greenbelt-wires';
