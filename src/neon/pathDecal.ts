@@ -23,7 +23,7 @@ const VERTEX = /* glsl */ `
     vehicleFrame(P, F, R, fade);
     vec3 world;
     if (uWake > 0.5) {
-      float halfW = iDim.x * (0.95 + 2.6 * pow(position.x, 0.8));
+      float halfW = iDim.x * (0.95 + 2.6 * pow(max(position.x, 0.0), 0.8));
       world = P + R * position.y * halfW + vec3(0.0, ${WAKE_Y.toFixed(2)}, 0.0);
       vMark = vec3(position.xy, position.x * position.z);
       vHalf = vec2(halfW);
