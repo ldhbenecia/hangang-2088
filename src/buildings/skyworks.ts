@@ -9,6 +9,13 @@ import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
 import { emitYardFar, emitYardNear, planAptYards } from './aptYards';
 import { groundPieces, planAptGrounds } from './aptGrounds';
 import { addLateDetail } from './lateDetail';
+import {
+  emitLink,
+  emitPost,
+  emitYardNear as emitWorksNear,
+  emitYardWorks,
+  planZoneWorks,
+} from './zoneWorks';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -276,6 +283,11 @@ export function createSkyworks(
     if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
   }
   if (near) addLateDetail(L, near);
+  const works = planZoneWorks(L);
+  for (const y of works.yards) put(y.x, y.z, (g) => emitYardWorks(g, y));
+  for (const k of works.links) put(k.ax, k.az, (g) => emitLink(g, k));
+  for (const y of works.yards) near?.(y.x, y.z, (g) => emitWorksNear(g, y));
+  for (const p of works.posts) near?.(p.x, p.z, (g) => emitPost(g, p));
   const plazas = planPlazas(L);
   for (const p of plazas) {
     const b = L.blocks[p.block];
