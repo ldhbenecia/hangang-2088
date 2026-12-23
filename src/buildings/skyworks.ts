@@ -16,6 +16,7 @@ import {
   emitYardWorks,
   planZoneWorks,
 } from './zoneWorks';
+import { emitPavilion, emitPylon, emitTrail, emitWires, planTrails } from './trails';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -288,6 +289,17 @@ export function createSkyworks(
   for (const k of works.links) put(k.ax, k.az, (g) => emitLink(g, k));
   for (const y of works.yards) near?.(y.x, y.z, (g) => emitWorksNear(g, y));
   for (const p of works.posts) near?.(p.x, p.z, (g) => emitPost(g, p));
+  const hills = planTrails(L);
+  for (const t of hills.trails) {
+    const c = t.points[t.points.length >> 1];
+    if (c) put(c.x, c.z, (g) => emitTrail(g, t));
+  }
+  for (const p of hills.pavilions) put(p.x, p.z, (g) => emitPavilion(g, p));
+  hills.pylons.forEach((p, i) => {
+    put(p.x, p.z, (g) => emitPylon(g, p));
+    const q = hills.pylons[i + 1];
+    if (q && q.mountain === p.mountain) put(p.x, p.z, (g) => emitWires(g, p, q));
+  });
   const plazas = planPlazas(L);
   for (const p of plazas) {
     const b = L.blocks[p.block];
