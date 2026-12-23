@@ -9,13 +9,15 @@ import {
   vehicleStreams,
   type Path,
 } from '../src/neon/lanes';
-import { NEAR_MAX, PED_MAX } from '../src/neon/pedestrians';
+import { DOT_MAX, NEAR_MAX, PED_MAX, PED_REACH, keepAt } from '../src/neon/pedestrians';
 import {
+  DOT_TRIS,
   LEG,
   NEAR_TRIS_MAX,
   PED_TRIS,
   STANCE,
   STRIDE,
+  dotPedestrianGeometry,
   footAt,
   nearPedestrianGeometry,
   pedestrianGeometry,
@@ -77,6 +79,14 @@ describe('보행자', () => {
     const near = index.near(w.a[0], w.a[2], 170, PED_MAX);
     expect(near.length).toBeGreaterThan(0);
     expect(near.length).toBeLessThanOrEqual(PED_MAX);
+  });
+
+  it('먼 사람은 삼각형 6개라 상한까지 그려도 4만 안쪽이고, 멀수록 솎는다', () => {
+    expect(dotPedestrianGeometry().getAttribute('position').count / 3).toBe(DOT_TRIS);
+    expect(DOT_MAX * DOT_TRIS).toBeLessThanOrEqual(40000);
+    expect(keepAt(0)).toBeGreaterThan(1);
+    for (let d = 0; d < PED_REACH; d += 10) expect(keepAt(d + 10)).toBeLessThanOrEqual(keepAt(d));
+    expect(keepAt(PED_REACH)).toBeGreaterThan(0.3);
   });
 
   it('가까운 몸은 바깥을 보는 면으로 되어 있고 모두 합쳐 4만 삼각형 안쪽이다', () => {
@@ -167,7 +177,7 @@ describe('보행자 횡단', () => {
   });
 
   it('주기마다 한 번 건너고 다음 주기에 되돌아온다', () => {
-    const w = waits[0];
+    const w = waits.find((q) => Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]) < 30); // 아래 주기 40초 안에 건너는 길
     if (!w) throw new Error('대기 보행자 없음');
     const plan = { period: 40, t0: 5, start: 2, speed: 1 };
     const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);

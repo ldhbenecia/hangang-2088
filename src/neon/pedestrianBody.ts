@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Builder, SIDES } from './robotBuilder';
 
 export const PED_TRIS = 68; // 먼 몸 한 사람: 1000명이 6.8만
+export const DOT_TRIS = 6; // 멀리 있는 한 사람
 export const NEAR_TRIS_MAX = 760; // 가까운 몸 한 사람
 
 export const Part = {
@@ -22,6 +23,9 @@ export const Part = {
   tote: 15,
   eye: 16,
   shaft: 17,
+  dotLegs: 18, // 18~20은 멀리서 카메라를 보는 판
+  dotTop: 19,
+  dotHead: 20,
 } as const;
 
 // 가까운 몸의 aPivot.w. 소수부는 걸음 위상(0 또는 0.5)
@@ -336,3 +340,12 @@ void pedLimb(inout vec3 v, inout vec3 n, vec4 pv, float cycle, float moving, flo
   n.y = m.y;
 }
 `;
+
+export function dotPedestrianGeometry(): THREE.BufferGeometry {
+  const B = new Builder();
+  B.piv = [0, 0, 0, -1];
+  B.box(-0.13, 0.13, 0, 0.86, 0, 0, Part.dotLegs, ['pz']);
+  B.box(-0.24, 0.24, 0.84, 1.46, 0, 0, Part.dotTop, ['pz']);
+  B.box(-0.1, 0.1, 1.46, 1.72, 0, 0, Part.dotHead, ['pz']);
+  return toGeometry(B);
+}

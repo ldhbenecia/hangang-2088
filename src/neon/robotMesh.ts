@@ -32,7 +32,7 @@ export interface RobotPick {
 export const STREET_PICK: RobotPick = { max: 170, low: 80, radius: 170 };
 export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 260 };
 export const BIG_PICK: RobotPick = { max: 70, low: 40, radius: 450, near: 60, grow: 1.6 };
-export const SKY_PICK: RobotPick = { max: 210, low: 80, radius: 1900, near: 90, grow: 2.2 };
+export const SKY_PICK: RobotPick = { max: 210, low: 80, radius: 1900, near: 90, grow: 3.6 };
 export const FAR_PICK: RobotPick = { max: 200, low: 60, radius: 600, grow: 3 };
 export const FAR_BIG: RobotPick = { max: 150, low: 60, radius: 800, grow: 2.4 };
 
