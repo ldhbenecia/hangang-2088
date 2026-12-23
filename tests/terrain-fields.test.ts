@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { buildBeltField, clumpRadius, treeSpots } from '../src/terrain/greenbelt';
-import { bankTrees, fieldAt, fromField, planFields, toField } from '../src/terrain/fieldPlan';
+import { fieldAt, fromField, planFields, toField } from '../src/terrain/fieldPlan';
 import { FIELD, FIELD_SIZE } from '../src/terrain/greenbeltFormat';
 import { rimWeight } from '../src/terrain/rim';
 import {
