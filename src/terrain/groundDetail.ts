@@ -24,7 +24,6 @@ const BELT_GLSL = /* glsl */ `
 {
   vec2 gw = fwidth( vGroundXZ );
   float px = max( gw.x, gw.y );
-  vec4 belt = texture2D( uBelt, vGroundXZ / ( 2.0 * uBeltExtent ) + 0.5 );
   if ( belt.r + belt.g > 0.004 ) {
     vec2 p = mat2( ${flt(FIELD_AXIS[0])}, ${flt(FIELD_AXIS[1])}, -${flt(FIELD_AXIS[1])}, ${flt(FIELD_AXIS[0])} ) * vGroundXZ;
     vec2 size = vec2( ${flt(FIELD_SIZE[0])}, ${flt(FIELD_SIZE[1])} );
@@ -36,8 +35,10 @@ const BELT_GLSL = /* glsl */ `
     float clump = groundNoise( vGroundXZ / 21.0 ) * 0.6 + groundNoise( vGroundXZ / 6.0 ) * 0.4;
     vec3 grass = ${lin(GB.scrub)} * ( 0.75 + 0.6 * clump );
     float blade = 1.0 - smoothstep( 0.2, 0.7, px ); // 가까이서는 풀포기와 마른 풀 얼룩
-    float tuft = groundNoise( vGroundXZ / 1.3 ) * 0.6 + groundNoise( vGroundXZ / 0.45 ) * 0.4;
-    grass *= mix( 1.0, 0.55 + 0.9 * tuft, blade );
+    if ( blade > 0.0 ) {
+      float tuft = groundNoise( vGroundXZ / 1.3 ) * 0.6 + groundNoise( vGroundXZ / 0.45 ) * 0.4;
+      grass *= mix( 1.0, 0.55 + 0.9 * tuft, blade );
+    }
     grass = mix( grass, ${lin(GB.ripe)} * 0.8, 0.45 * smoothstep( 0.58, 0.8, groundNoise( vGroundXZ / 13.0 + 40.0 ) ) );
     vec3 land = grass;
     float glow = 0.0;
@@ -86,9 +87,11 @@ const BELT_GLSL = /* glsl */ `
       land = mix( land, grass * 1.35, bank );
       wet *= 1.0 - bank;
       float lane = 1.0 - smoothstep( 1.5 - px * 0.5, 1.7 + px * 0.5, abs( m.y - 1.9 ) );
-      vec3 laneC = ${lin(GB.lane)} * ( 0.85 + 0.3 * groundNoise( p / 1.7 ) );
-      laneC *= 1.0 - 0.25 * near * ( 1.0 - smoothstep( 0.03, 0.08, abs( fract( m.x / 6.0 ) - 0.5 ) * 6.0 ) ); // 줄눈
-      land = mix( land, laneC, lane );
+      if ( lane > 0.0 ) {
+        vec3 laneC = ${lin(GB.lane)} * ( 0.85 + 0.3 * groundNoise( p / 1.7 ) );
+        laneC *= 1.0 - 0.25 * near * ( 1.0 - smoothstep( 0.03, 0.08, abs( fract( m.x / 6.0 ) - 0.5 ) * 6.0 ) ); // 줄눈
+        land = mix( land, laneC, lane );
+      }
       wet *= 1.0 - lane;
       float gap = abs( m.x - 1.1 );
       float wall = ( 1.0 - smoothstep( 0.7 - px * 0.5, 0.8 + px * 0.5, gap ) ) * ( 1.0 - lane ) / ( 1.0 + px * 0.4 );
@@ -175,7 +178,8 @@ float groundNoise( vec2 p ) {
 `;
   const grain = /* glsl */ `
 #include <color_fragment>
-{
+vec4 belt = texture2D( uBelt, vGroundXZ / ( 2.0 * uBeltExtent ) + 0.5 );
+if ( max( belt.r, belt.g ) < 0.999 ) { // 그린벨트 안은 아래에서 색을 통째로 덮는다
   // 해시는 원점에서 멀수록 정밀도가 떨어지나 지도는 수 km 안이다.
   float gn = 0.55 * groundNoise( vGroundXZ / 37.0 ) + 0.3 * groundNoise( vGroundXZ / 9.0 )
     + 0.15 * groundNoise( vGroundXZ / 2.3 );
