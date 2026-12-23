@@ -7,6 +7,7 @@ import {
   TREE_STRIDE,
   type TreeFill,
 } from './greenbeltFormat';
+import type { Rim } from './rim';
 import type { TreeAtlas } from './treeForms';
 
 const SECTORS = 8; // 방위 부채꼴마다 따로 그려 거리 시점에서 등 뒤 나무를 컬링한다
@@ -131,7 +132,12 @@ totalEmissiveRadiance += diffuseColor.rgb * uTreeFill;
 totalEmissiveRadiance += uTreeNight * ( vBlob > 0.5 ? 0.7 : canopyNight( normal, card.b ) );
 `;
 
-export function createTreeCards(trees: Float32Array, atlas: TreeAtlas, fill: TreeFill): TreeCards {
+export function createTreeCards(
+  trees: Float32Array,
+  atlas: TreeAtlas,
+  fill: TreeFill,
+  rim?: Pick<Rim, 'patchShader'>,
+): TreeCards {
   const group = new THREE.Group();
   group.name = 'greenbelt-trees';
   const tex = new THREE.DataTexture(atlas.data, atlas.width, atlas.height, THREE.RGBAFormat);
@@ -147,6 +153,7 @@ export function createTreeCards(trees: Float32Array, atlas: TreeAtlas, fill: Tre
     side: THREE.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
+    rim?.patchShader(shader); // 아래 치환보다 먼저 걸어야 카드의 세계 좌표를 읽는다
     shader.uniforms.uTrees = { value: tex };
     shader.uniforms.uNear = uNear;
     shader.uniforms.uTreeFill = { value: fill.sky };
@@ -160,7 +167,7 @@ export function createTreeCards(trees: Float32Array, atlas: TreeAtlas, fill: Tre
       .replace('#include <normal_fragment_begin>', FRAGMENT_NORMAL)
       .replace('#include <emissivemap_fragment>', TREE_FILL);
   };
-  material.customProgramCacheKey = () => 'hangang-tree-cards-v2';
+  material.customProgramCacheKey = () => 'hangang-tree-cards-v3';
 
   const quad = new THREE.PlaneGeometry(1, 1);
   const geos: THREE.BufferGeometry[] = [quad];

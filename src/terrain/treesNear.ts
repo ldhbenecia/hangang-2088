@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
 import { TREE_STRIDE, type TreeFill } from './greenbeltFormat';
+import type { Rim } from './rim';
 import { BLOB_KIND, createTreeCards, type TreeCards } from './treeCards';
 import {
   CLUMP_PARTS,
@@ -192,8 +193,9 @@ export function createGreenbeltTrees(
   atlas: TreeAtlas,
   material: THREE.Material,
   fill: TreeFill,
+  rim?: Pick<Rim, 'patchShader'>,
 ): GreenbeltTrees {
-  const cards = createTreeCards(trees, atlas, fill);
+  const cards = createTreeCards(trees, atlas, fill, rim);
   const near = createNearTrees(trees, material, cards);
   const group = new THREE.Group();
   group.add(cards.group, near.group);
