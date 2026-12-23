@@ -139,6 +139,17 @@ function pitchLift(
   }
 }
 
+// 다음 차례까지 기다린다. setTimeout(0)은 이어지면 브라우저가 매번 4 ms를 쉬게 한다
+const turn = (): Promise<void> =>
+  new Promise((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      done();
+    };
+    port2.postMessage(0);
+  });
+
 // 생성기를 한 번에 sliceMs씩 돌려 프레임을 막지 않는다
 export async function later<T>(steps: Generator<void, T>, sliceMs = 6): Promise<T> {
   for (;;) {
@@ -146,7 +157,7 @@ export async function later<T>(steps: Generator<void, T>, sliceMs = 6): Promise<
     let r = steps.next();
     while (!r.done && performance.now() - t0 < sliceMs) r = steps.next();
     if (r.done) return r.value;
-    await new Promise((done) => setTimeout(done, 0));
+    await turn();
   }
 }
 
