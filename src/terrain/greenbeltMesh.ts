@@ -197,9 +197,10 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
   let trees: GreenbeltTrees | null = null;
   let disposed = false;
   import('./treesNear')
-    .then((m) => {
+    .then(async (m) => {
+      const atlas = await m.loadTreeAtlas();
       if (disposed) return;
-      trees = m.createGreenbeltTrees(data, material, fill);
+      trees = m.createGreenbeltTrees(data.trees, atlas, material, fill);
       group.add(trees.group);
     })
     .catch(() => undefined); // 없어도 숲 바닥은 그대로

@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
 import { TREE_STRIDE, type TreeFill } from './greenbeltFormat';
-import type { GreenbeltData } from './greenbelt';
 import { BLOB_KIND, createTreeCards, type TreeCards } from './treeCards';
-import { CLUMP_PARTS, FORM, buildTreeForms, type TreeForm } from './treeForms';
+import {
+  CLUMP_PARTS,
+  FORM,
+  bakeTreeAtlas,
+  buildTreeForms,
+  type TreeAtlas,
+  type TreeForm,
+} from './treeForms';
 
 const NEAR_R = 90; // m, 이 안의 무리는 카드 대신 줄기와 수관이 있는 나무로 그린다
 const REFRESH = 14; // m, 카메라가 이만큼 움직이면 다시 고른다
@@ -149,14 +155,30 @@ export function createNearTrees(
   };
 }
 
+// 굽는 데 수십 ms가 걸려 워커에서 한다. 워커를 못 쓰면 여기서 굽는다
+export function loadTreeAtlas(): Promise<TreeAtlas> {
+  return new Promise((resolve) => {
+    const w = new Worker(new URL('./treeAtlas.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<TreeAtlas>) => {
+      w.terminate();
+      resolve(e.data);
+    };
+    w.onerror = () => {
+      w.terminate();
+      resolve(bakeTreeAtlas());
+    };
+  });
+}
+
 // 먼 카드와 가까운 나무를 함께 늦게 불러온다. material은 송전탑과 나눠 쓰는 재질이다
 export function createGreenbeltTrees(
-  data: Pick<GreenbeltData, 'trees' | 'atlas'>,
+  trees: Float32Array,
+  atlas: TreeAtlas,
   material: THREE.Material,
   fill: TreeFill,
 ): GreenbeltTrees {
-  const cards = createTreeCards(data, fill);
-  const near = createNearTrees(data.trees, material, cards);
+  const cards = createTreeCards(trees, atlas, fill);
+  const near = createNearTrees(trees, material, cards);
   const group = new THREE.Group();
   group.add(cards.group, near.group);
   return {

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
-import type { GreenbeltData } from './greenbelt';
 import {
   ATLAS_PITCH,
   CANOPY_NIGHT,
@@ -8,6 +7,7 @@ import {
   TREE_STRIDE,
   type TreeFill,
 } from './greenbeltFormat';
+import type { TreeAtlas } from './treeForms';
 
 const SECTORS = 8; // 방위 부채꼴마다 따로 그려 거리 시점에서 등 뒤 나무를 컬링한다
 const BLOB = CLUMP_BOXES.length; // 이 번호는 카드가 아니라 땅에 눕힌 발밑 그림자다
@@ -131,13 +131,9 @@ totalEmissiveRadiance += diffuseColor.rgb * uTreeFill;
 totalEmissiveRadiance += uTreeNight * ( vBlob > 0.5 ? 0.7 : canopyNight( normal, card.b ) );
 `;
 
-export function createTreeCards(
-  data: Pick<GreenbeltData, 'trees' | 'atlas'>,
-  fill: TreeFill,
-): TreeCards {
+export function createTreeCards(trees: Float32Array, atlas: TreeAtlas, fill: TreeFill): TreeCards {
   const group = new THREE.Group();
   group.name = 'greenbelt-trees';
-  const { atlas, trees } = data;
   const tex = new THREE.DataTexture(atlas.data, atlas.width, atlas.height, THREE.RGBAFormat);
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

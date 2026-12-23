@@ -116,7 +116,9 @@ export function planTrails(L: Layout): TrailWorks {
   return out;
 }
 
-// 산길, 정자, 송전탑까지의 거리(m). 숲이 이 둘레를 비운다
+const TRAIL_NEAR = 20; // m, 가장 큰 나무 무리 반경보다 넓다
+
+// 산길, 정자, 송전탑까지의 거리(m), TRAIL_NEAR 밖은 Infinity. 숲이 이 둘레를 비운다
 export function trailDistance(w: TrailWorks): (x: number, z: number) => number {
   const spots = [
     ...w.trails.flatMap((t) => t.points.map((p) => ({ ...p, r: 1.2 }))),
@@ -129,6 +131,18 @@ export function trailDistance(w: TrailWorks): (x: number, z: number) => number {
     ...w.pavilions.map((p) => ({ x: p.x, z: p.z, r: 5 })),
     ...w.pylons.map((p) => ({ x: p.x, z: p.z, r: 4 })),
   ];
-  return (x, z) =>
-    spots.reduce((d, p) => Math.min(d, Math.hypot(p.x - x, p.z - z) - p.r), Infinity);
+  const n = spots.length;
+  const at = new Float64Array(n * 3);
+  spots.forEach((p, i) => at.set([p.x, p.z, p.r], i * 3));
+  return (x, z) => {
+    let best = Infinity;
+    for (let k = 0; k < n * 3; k += 3) {
+      const dx = (at[k] ?? 0) - x;
+      if (dx > TRAIL_NEAR || dx < -TRAIL_NEAR) continue;
+      const dz = (at[k + 1] ?? 0) - z;
+      if (dz > TRAIL_NEAR || dz < -TRAIL_NEAR) continue;
+      best = Math.min(best, Math.sqrt(dx * dx + dz * dz) - (at[k + 2] ?? 0));
+    }
+    return best;
+  };
 }

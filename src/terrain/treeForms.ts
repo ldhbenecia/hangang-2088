@@ -227,8 +227,14 @@ function noise(x: number, y: number): number {
   return top + (low - top) * v;
 }
 
+export interface TreeAtlas {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
 // 무리마다 옆과 위에서 본 그림을 굽는다. RG = 카드 기준 법선, B = 밝기(0.1 아래는 줄기), A = 있음
-export function bakeTreeAtlas(): { data: Uint8Array; width: number; height: number } {
+export function bakeTreeAtlas(): TreeAtlas {
   const C = ATLAS_CELL;
   const width = C * CLUMP_PARTS.length;
   const height = C * ATLAS_PITCH.length;

@@ -18,7 +18,6 @@ import {
   outsideMap,
 } from './shape';
 import { lakeDistance, lakeParks, type LakePark } from './lake';
-import { bakeTreeAtlas } from './treeForms';
 import { planTrails, trailDistance } from './trailPlan';
 
 export const BELT = {
@@ -189,10 +188,10 @@ export function treeSpots(
       const belt = sampleBelt(f, px, pz, 0);
       const wood = sampleBelt(f, px, pz, 2);
       if (belt < 0.35 || wood < 0.5) continue;
-      if (terrainHeight(px, pz) > 0) continue; // 산은 slopeTreeSpots가 심는다
       if (outsideMap(px, pz) > FAR_BELT && thin < FAR_THIN) continue;
       const c = cover(px, pz) + (wood - 0.7) * 0.5;
       if (c < 0.4) continue;
+      if (terrainHeight(px, pz) > 0) continue; // 산은 slopeTreeSpots가 심는다
       const kind = pickKind(px, pz, roll, c < 0.47 || belt < 0.6 || wood < 0.66);
       const r = clumpRadius(kind, s);
       if (builtDistance(px, pz) < r + TREE_GAP) continue; // 지도 끝 진입로 위로 수관이 나오지 않게
@@ -219,15 +218,15 @@ export function slopeTreeSpots(seed = 8803): TreeSpot[] {
         const roll = rng.next();
         const s = rng.range(0.78, 1.12);
         const shade = rng.next();
-        if (terrainHeight(px, pz) < FOREST_LOW) continue;
         const c = cover(px, pz);
         if (c < 0.27) continue;
+        if (terrainHeight(px, pz) < FOREST_LOW) continue;
         const clear = trail(px, pz);
         let kind = pickKind(px, pz, roll, c < 0.32);
         if (clear < clumpRadius(kind, s)) kind = roll < 0.5 ? CLUMP.shrub : CLUMP.single; // 길가는 작은 것으로
         const r = clumpRadius(kind, s);
         if (clear < r) continue;
-        if (!isForest(px, pz) || builtDistance(px, pz) < r + TREE_GAP) continue;
+        if (builtDistance(px, pz) < r + TREE_GAP || !isForest(px, pz)) continue; // isForest가 비싸 뒤에 둔다
         if (mast && Math.hypot(px - mast.x, pz - mast.z) < MAST_CLEAR) continue;
         out.push({ x: px, z: pz, kind, s, shade });
       }
@@ -304,7 +303,6 @@ export function groundHeightAt(): (x: number, z: number) => number {
 export interface GreenbeltData {
   field: BeltField;
   trees: Float32Array;
-  atlas: { data: Uint8Array; width: number; height: number }; // 멀리 있는 나무 무리 그림
   pylons: Float32Array;
 }
 
@@ -327,8 +325,9 @@ export function buildGreenbeltData(
     const slope = i >= belt.length;
     const y = slope ? groundVertex(t.x, t.z).y : height(t.x, t.z);
     const at = slope ? terrainHeight : height;
-    const gx = (at(t.x + E, t.z) - at(t.x - E, t.z)) / (2 * E);
-    const gz = (at(t.x, t.z + E) - at(t.x, t.z - E)) / (2 * E);
+    const y0 = slope ? at(t.x, t.z) : y;
+    const gx = (at(t.x + E, t.z) - y0) / E;
+    const gz = (at(t.x, t.z + E) - y0) / E;
     trees.set([t.x, y, t.z, t.kind, t.s, t.shade, gx, gz], i * TREE_STRIDE);
   });
   const lines = pylonLines(radius);
@@ -337,5 +336,5 @@ export function buildGreenbeltData(
   lines.forEach((line, li) => {
     for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
   });
-  return { field, trees, atlas: bakeTreeAtlas(), pylons };
+  return { field, trees, pylons };
 }
