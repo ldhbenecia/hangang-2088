@@ -14,7 +14,7 @@ import {
 const NEAR_R = 90; // m, 이 안의 무리는 카드 대신 줄기와 수관이 있는 나무로 그린다
 const REFRESH = 14; // m, 카메라가 이만큼 움직이면 다시 고른다
 const CELL = 120; // m
-const MAX_TREES = 420; // 형태마다
+export const MAX_TREES = 420; // 형태마다
 const BLOB_R = [3.6, 4.4, 3.2, 1.9]; // m, 형태마다 발밑 그림자 반경
 
 export interface GreenbeltTrees {
@@ -62,7 +62,7 @@ export function createNearTrees(
     group.add(m);
     return m;
   });
-  const blobs = cards.addBlobs(MAX_TREES * 3);
+  const blobs = cards.addBlobs(MAX_TREES * 4);
 
   const cells = new Map<string, number[]>();
   for (let k = 0; k < trees.length; k += TREE_STRIDE) {
@@ -116,13 +116,22 @@ export function createNearTrees(
     return n;
   };
 
+  const reserve = (k: number): boolean => {
+    for (const part of CLUMP_PARTS[trees[k + 3] ?? 0] ?? []) {
+      const c = (count[part.form] ?? 0) + 1;
+      if (c > MAX_TREES) return false;
+      count[part.form] = c;
+    }
+    return true;
+  };
+
   return {
     group,
     update(camera) {
       if (camera.distanceTo(at) < REFRESH) return;
       at.copy(camera);
       count.fill(0);
-      let n = 0;
+      const close: { k: number; d: number }[] = [];
       const i0 = Math.floor((at.x - NEAR_R) / CELL);
       const i1 = Math.floor((at.x + NEAR_R) / CELL);
       const j0 = Math.floor((at.z - NEAR_R) / CELL);
@@ -130,12 +139,19 @@ export function createNearTrees(
       for (let j = j0; j <= j1; j++) {
         for (let i = i0; i <= i1; i++) {
           for (const k of cells.get(`${i},${j}`) ?? []) {
-            p.set(trees[k] ?? 0, trees[k + 1] ?? 0, trees[k + 2] ?? 0);
-            if (p.distanceTo(at) < NEAR_R) n = plant(k, n);
+            const d = p.set(trees[k] ?? 0, trees[k + 1] ?? 0, trees[k + 2] ?? 0).distanceTo(at);
+            if (d < NEAR_R) close.push({ k, d });
           }
         }
       }
-      cards.setNear(at, NEAR_R);
+      close.sort((a, b) => a.d - b.d);
+      const full = close.findIndex(({ k }) => !reserve(k)); // 한도에 닿으면 그보다 먼 무리는 카드로 남긴다
+      const shown = full < 0 ? close : close.slice(0, full);
+      count.fill(0);
+      let n = 0;
+      for (const { k } of shown) n = plant(k, n);
+      const edge = full < 0 ? NEAR_R : (close[full]?.d ?? 0);
+      cards.setNear(at, Math.max(0, edge - 0.05)); // 반올림으로 경계의 나무가 비지 않게 조금 겹친다
       blobs.commit(n);
       meshes.forEach((m, i) => {
         m.count = count[i] ?? 0;

@@ -13,10 +13,10 @@ import {
   clumpRadius,
 } from '../src/terrain/greenbelt';
 import { ATLAS_CELL, CLUMP, CLUMP_BOXES, TREE_STRIDE } from '../src/terrain/greenbeltFormat';
-import { CLUMP_PARTS, bakeTreeAtlas, buildTreeForms } from '../src/terrain/treeForms';
+import { CLUMP_PARTS, FORM, bakeTreeAtlas, buildTreeForms } from '../src/terrain/treeForms';
 import { isForest, terrainHeight } from '../src/city/mountains';
 import { createGreenbeltMesh } from '../src/terrain/greenbeltMesh';
-import { createNearTrees } from '../src/terrain/treesNear';
+import { MAX_TREES, createNearTrees } from '../src/terrain/treesNear';
 import {
   BELT_HILL,
   beltHill,
@@ -212,7 +212,7 @@ describe('greenbelt mesh', () => {
 
   it('swaps cards for whole trees only around the camera', () => {
     const d = buildGreenbeltData(LAYOUT);
-    const blobs = { data: new Float32Array(420 * 3 * TREE_STRIDE), n: 0 };
+    const blobs = { data: new Float32Array(MAX_TREES * 4 * TREE_STRIDE), n: 0 };
     const near = createNearTrees(d.trees, new THREE.MeshBasicMaterial(), {
       setNear: () => {},
       addBlobs: () => ({ data: blobs.data, commit: (n) => (blobs.n = n) }),
@@ -231,6 +231,56 @@ describe('greenbelt mesh', () => {
     expect(tris()).toBeLessThan(45000);
     near.update(new THREE.Vector3(0, 900, 0));
     expect(tris()).toBe(0);
+    near.dispose();
+  });
+
+  it('leaves no gap between whole trees and cards in the densest stands', () => {
+    const { trees } = buildGreenbeltData(LAYOUT);
+    let radius = 0;
+    let planted = 0;
+    const near = createNearTrees(trees, new THREE.MeshBasicMaterial(), {
+      setNear: (_c, r) => (radius = r),
+      addBlobs: () => ({
+        data: new Float32Array(MAX_TREES * 4 * TREE_STRIDE),
+        commit: (n) => (planted = n),
+      }),
+    });
+    const cells = new Map<string, number>();
+    const cellOf = (k: number): string =>
+      `${Math.floor(trees[k]! / 90)},${Math.floor(trees[k + 2]! / 90)}`;
+    for (let k = 0; k < trees.length; k += TREE_STRIDE) {
+      const pines = CLUMP_PARTS[trees[k + 3]!]!.filter((p) => p.form === FORM.conifer).length;
+      cells.set(cellOf(k), (cells.get(cellOf(k)) ?? 0) + pines);
+    }
+    const dense = [...cells].sort((a, b) => b[1] - a[1]).slice(0, 12);
+    const spots = [[-996.7, 26.5, -702.3]];
+    for (let k = 0; k < trees.length; k += TREE_STRIDE * 5) {
+      if (dense.some(([key]) => key === cellOf(k)))
+        spots.push([trees[k]!, trees[k + 1]! + 2, trees[k + 2]!]);
+    }
+    let capped = 0;
+    let most = 0;
+    for (const [x, y, z] of spots as [number, number, number][]) {
+      near.update(new THREE.Vector3(0, 5000, 0));
+      near.update(new THREE.Vector3(x, y, z));
+      let hidden = 0;
+      for (let k = 0; k < trees.length; k += TREE_STRIDE) {
+        const d = Math.hypot(trees[k]! - x, trees[k + 1]! - y, trees[k + 2]! - z);
+        if (d < radius) hidden += CLUMP_PARTS[trees[k + 3]!]!.length;
+      }
+      expect(planted).toBeGreaterThanOrEqual(hidden); // 카드를 숨긴 나무는 모두 입체로 서 있다
+      expect(planted - hidden).toBeLessThan(12);
+      expect(radius).toBeGreaterThan(60);
+      if (radius < 89) capped++;
+      let tris = 0;
+      for (const o of near.group.children)
+        if (o instanceof THREE.InstancedMesh && o.visible)
+          tris +=
+            ((o.geometry as THREE.BufferGeometry).getAttribute('position').count / 3) * o.count;
+      most = Math.max(most, tris);
+    }
+    expect(capped).toBeGreaterThan(0);
+    expect(most).toBeLessThan(60000);
     near.dispose();
   });
 });
