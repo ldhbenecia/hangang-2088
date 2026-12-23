@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MATERIAL, NEON, NIGHT_FILL_AMBIENT } from '../core/palette';
-import { VERT_PARS, FRAG_PARS, FRAG_MAIN } from './facadeGlsl';
+import { VERT_PARS, FRAG_PARS, FRAG_MAIN, ROOF_GLSL } from './facadeGlsl';
 import { neutralDetail } from './facadeDetail';
 
 export interface FacadeUniforms {
@@ -97,7 +97,7 @@ export function createFacadeMaterial(
         '#include <color_vertex>\nvColor.rgb = srgbToLinear(vColor.rgb);',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
+      .replace('#include <common>', `#include <common>\n${FRAG_PARS}${ROOF_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_MAIN}`)
       .replace(
         '#include <roughnessmap_fragment>',
@@ -113,7 +113,7 @@ export function createFacadeMaterial(
       );
   };
   material.customProgramCacheKey = () =>
-    interior ? 'hangang-facade-near-v12' : 'hangang-facade-v11';
+    interior ? 'hangang-facade-near-v13' : 'hangang-facade-v12';
   material.userData.uLitRatio = uniforms.uLitRatio;
   return material;
 }
