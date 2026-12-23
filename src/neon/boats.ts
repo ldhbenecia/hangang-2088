@@ -227,7 +227,7 @@ export function boatParts(kind: BoatKind): Part[] {
           slab(14.4, 15, 0.5, 5.4, 1.3),
           lamp(14.3, 15.1, 1.8, 0.3, 6.7, LITE.sensor),
           lamp(-21.8, -21.2, 0.6, 0.3, 4.6, LITE.beacon),
-          ...both((z) => lamp(-20, 13, 0.08, 0.12, 1.36, LITE.sensor, z), 4.2),
+          ...both((z) => lamp(-23, 11, 0.1, 0.16, 1.5, LITE.head, z), 4.2),
           lamp(-22.8, -22.6, 4, 0.16, 2.4, LITE.tail),
         ],
       },
