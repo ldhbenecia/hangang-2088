@@ -592,12 +592,16 @@ function stopSpot(s: number, tz: readonly TravelZone[], length: number): number 
     .sort((a, b) => Math.abs(a - s) - Math.abs(b - s));
   return cands[0];
 }
-const BUS_SEED = ((): ((q: number) => number) => {
-  const i = CAR_MODELS.findIndex((m) => m.name === 'bus');
+const seedOf = (name: CarModel['name']): ((q: number) => number) => {
+  const i = CAR_MODELS.findIndex((m) => m.name === name);
   const start = CAR_MODELS.slice(0, i).reduce((a, m) => a + m.share, 0);
   const share = (CAR_MODELS[i] as CarModel).share;
   return (q) => q * 100 + start + (q % share); // carModel은 seed % 1000 % 100을 몫에 나눠 읽는다
-})();
+};
+const BUS_SEED = seedOf('bus');
+const SERVICE_SEEDS = [seedOf('shuttle'), seedOf('van')] as const; // 정류장 차로에서 버스를 뒤따르는 차
+const SERVICE_HEADS_S = [16, 12, 8, 5] as const; // 버스와 뒤따르는 차 사이
+const SERVICE_PACE = 0.75; // 정류장 차로는 다른 차로보다 천천히 달린다
 
 // 정류장 슬롯은 차도 가장자리 보도에 있다: dir 방향으로 달리는 차의 오른쪽 보도면 그 방향 진행 거리
 function stopOnRoad(r: Road, stops: readonly BusStopAt[], dir: 1 | -1): number | undefined {
@@ -786,7 +790,8 @@ function* planSteps(
               let b = built.get(key);
               if (b === undefined) {
                 const phase = (spread + off) * CYCLE_S;
-                b = build(tz, phase, n, V, p.length, stride, dw, undefined, head);
+                const pace = lane === service ? V * SERVICE_PACE : V;
+                b = build(tz, phase, n, pace, p.length, stride, dw, undefined, head);
                 built.set(key, b);
               }
               if (!b) continue;
@@ -805,12 +810,20 @@ function* planSteps(
             }
           return best;
         };
+        const pair = (head: number): Built | null => {
+          const b = pick(2, 1, head);
+          return b?.n === 2 ? b : null;
+        };
         const nLane = Math.max(
           1,
           Math.round(nWant * (0.6 + 0.4 * ((li * 0.618 + (dir < 0 ? 0.31 : 0)) % 1))),
         );
-        const alone = lane === service; // 정류장 차로에는 버스만 다닌다
-        let best = alone ? pick(1) : null;
+        const alone = lane === service; // 정류장 차로에는 버스와 셔틀, 배송 밴만 다닌다
+        let best: Built | null = null;
+        if (alone) {
+          for (const head of SERVICE_HEADS_S) best ??= pair(head);
+          best ??= pick(1);
+        }
         if (cover && !alone)
           for (const n of WAVE_CARS)
             for (const head of HEADS_S) {
@@ -850,7 +863,12 @@ function* planSteps(
           let backM = 0;
           let prevLen = 0;
           for (let j = 0; j < b.n; j++) {
-            const seedV = dw && j === 0 ? BUS_SEED(rng.int(0, 9999)) : rng.int(0, 1e6);
+            const seedV =
+              dw && j === 0
+                ? BUS_SEED(rng.int(0, 9999))
+                : lane === service
+                  ? (SERVICE_SEEDS[r.id % 2] as (q: number) => number)(rng.int(0, 9999))
+                  : rng.int(0, 1e6);
             const len = modelLen(seedV);
             if (j > 0) backM += (prevLen + len) / 2 + STAND_GAP_M;
             prevLen = len;
