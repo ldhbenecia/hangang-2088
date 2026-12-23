@@ -15,7 +15,9 @@ describe('거리 소품', () => {
   const props = planStreetProps(LAYOUT);
 
   it('같은 layout은 같은 소품을 내고 여섯 종류가 모두 나온다', () => {
-    expect(planStreetProps(LAYOUT)).toEqual(props);
+    const again = planStreetProps({ ...LAYOUT }); // 결과가 레이아웃마다 저장돼 있어 새 객체로 다시 구한다
+    expect(again).not.toBe(props);
+    expect(again).toEqual(props);
     const kinds = new Set<PropKind>(props.map((p) => p.kind));
     expect([...kinds].sort()).toEqual([
       'bench',

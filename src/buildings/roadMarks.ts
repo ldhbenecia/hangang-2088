@@ -47,37 +47,56 @@ export function cellDistance(c: MarkCell, x: number, y: number, z: number): numb
   return Math.hypot(dx, y, dz);
 }
 
+// near를 제자리에서 고치고 처음 바뀐 칸 번호를 돌려준다(없으면 -1)
 export function pickNear(
   plan: MarkPlan,
   x: number,
   y: number,
   z: number,
-  prev: readonly boolean[],
-  near = MARK_NEAR,
-): boolean[] {
-  return plan.cells.map(
-    (c, i) => cellDistance(c, x, y, z) < (prev[i] ? near * MARK_HYSTERESIS : near),
-  );
+  near: boolean[],
+  reach = MARK_NEAR,
+): number {
+  let first = -1;
+  for (let i = 0; i < plan.cells.length; i++) {
+    const was = near[i] ?? false;
+    const now =
+      cellDistance(plan.cells[i] as MarkCell, x, y, z) < (was ? reach * MARK_HYSTERESIS : reach);
+    if (now === was) continue;
+    near[i] = now;
+    if (first < 0) first = i;
+  }
+  return first;
 }
 
+// first번째 칸부터 다시 채운다. 앞쪽 칸은 그대로라 자리가 밀리지 않는다
 export function fillIndex(
   plan: MarkPlan,
   src: ArrayLike<number>,
   out: { [i: number]: number },
   near: readonly boolean[],
-): number {
+  first = 0,
+): { from: number; end: number } {
   let n = 0;
   const copy = ([start, count]: [number, number]): void => {
     for (let i = 0; i < count; i++) out[n++] = src[start + i] ?? 0;
   };
-  copy(plan.base);
-  plan.cells.forEach((c, i) => copy(near[i] ? c.near : c.far));
-  return n;
+  if (first === 0) copy(plan.base);
+  else n = plan.base[1];
+  const part = (i: number): [number, number] => {
+    const c = plan.cells[i] as MarkCell;
+    return near[i] ? c.near : c.far;
+  };
+  for (let i = 0; i < first; i++) n += part(i)[1];
+  const from = first === 0 ? 0 : n;
+  for (let i = first; i < plan.cells.length; i++) copy(part(i));
+  return { from, end: n };
 }
 
 export interface RoadMarks {
   update(camera: THREE.Camera & { zoom: number }): void;
 }
+
+const MOVE = 2; // m, 카메라가 이만큼 움직이거나 줌이 바뀌어야 칸을 다시 고른다
 
 // 도로 메시 하나, 드로콜 하나를 유지한 채 가까운 칸이 바뀔 때만 인덱스를 다시 채운다.
 export function createRoadMarks(geo: THREE.BufferGeometry): RoadMarks {
@@ -86,24 +105,26 @@ export function createRoadMarks(geo: THREE.BufferGeometry): RoadMarks {
   geo.clearGroups();
   if (!index || plan.cells.length === 0) return { update() {} };
   const src = (index.array as Uint32Array | Uint16Array).slice();
-  let near: boolean[] = plan.cells.map(() => false);
-  const apply = (): void => {
-    const n = fillIndex(plan, src, index.array, near);
-    geo.setDrawRange(0, n);
-    index.clearUpdateRanges();
-    index.addUpdateRange(0, n);
+  const near: boolean[] = plan.cells.map(() => false);
+  const apply = (first: number): void => {
+    const { from, end } = fillIndex(plan, src, index.array, near, first);
+    geo.setDrawRange(0, end);
+    index.addUpdateRange(from, end - from); // three가 올린 뒤 비운다. 여기서 비우면 아직 못 올린 앞 구간을 잃는다
     index.needsUpdate = true;
   };
-  apply();
+  apply(0);
   const cam = new THREE.Vector3();
+  const at = new THREE.Vector3(Infinity, 0, 0);
+  let zoom = 0;
   return {
     update(camera) {
       camera.getWorldPosition(cam);
       const z = Math.max(camera.zoom, 1e-3); // 청크 LOD와 같은 기준
-      const next = pickNear(plan, cam.x, cam.y, cam.z, near, MARK_NEAR * z);
-      if (next.every((v, i) => v === near[i])) return;
-      near = next;
-      apply();
+      if (z === zoom && at.distanceToSquared(cam) < MOVE * MOVE) return;
+      at.copy(cam);
+      zoom = z;
+      const first = pickNear(plan, cam.x, cam.y, cam.z, near, MARK_NEAR * z);
+      if (first >= 0) apply(first);
     },
   };
 }

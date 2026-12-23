@@ -3,6 +3,7 @@ import type { Road } from '../city/types';
 import { createRng } from '../core/random';
 import {
   groundDensity,
+  later,
   laneSlots,
   serviceLane,
   WIDE_ROAD_M,
@@ -17,6 +18,7 @@ import {
   type LaneCars,
   type UTurn,
   type TurnRoad,
+  type TurnBusy,
   type TurnRow,
 } from './turns';
 import {
@@ -631,14 +633,7 @@ export async function planTrafficLater(
   stops: readonly BusStopAt[] = [],
   sliceMs = 6,
 ): Promise<TrafficPlan> {
-  const steps = planSteps(roads, paths, vehicles, stops);
-  for (;;) {
-    const t0 = performance.now();
-    let r = steps.next();
-    while (!r.done && performance.now() - t0 < sliceMs) r = steps.next();
-    if (r.done) return r.value;
-    await new Promise((done) => setTimeout(done, 0));
-  }
+  return later(planSteps(roads, paths, vehicles, stops), sliceMs);
 }
 
 // 지상 경로마다 방향별로 선두 차 궤적 하나를 계산하고, 차는 무리(주기마다 하나)와 자리 번호에 따라 시간과 거리를 밀어 읽는다
@@ -950,20 +945,25 @@ export function crossingWindows(
     if (g) g.push(v);
     else carsOf.set(v.sched.base, [v]);
   }
+  const turningOf = new Map<number, TurnRow[]>();
+  const cutsOf = new Map<number, TurnBusy[]>();
+  for (const q of plan.turns) {
+    for (const road of new Set(q.legs.map((l) => l.road)))
+      turningOf.set(road, [...(turningOf.get(road) ?? []), q]);
+    if (q.busy) cutsOf.set(q.busy.road, [...(cutsOf.get(q.busy.road) ?? []), q.busy]);
+  }
   return (roadId, s) => {
     const pi = pathIndex.get(`road-${roadId}`);
     const p = pi === undefined ? undefined : paths[pi];
     const rows = pi === undefined ? [] : (rowsOf.get(pi) ?? []);
-    const turning = plan.turns.filter((q) => q.legs.some((l) => l.road === roadId));
+    const turning = turningOf.get(roadId) ?? [];
     if (!p || (!rows.length && !turning.length)) return { period: 0, open: [0, 0] };
     const inner = ZONE_PAD_M - 3.5; // 교차로 횡단보도 바깥으로 3.5 m까지만 신호를 따른다. 구역 끝의 다른 횡단보도는 정지선에 선 차와 붙는다
     const z = plan.zones.get(roadId)?.find((q) => s >= q.s0 + inner && s <= q.s1 - inner);
     if (z) {
       const J = plan.junctions[z.j] as Junction;
       const [g0, g1] = J.green[z.c] as readonly [number, number];
-      const cut = plan.turns
-        .flatMap((q) => q.busy ?? [])
-        .filter((q) => q.road === roadId && s >= q.s0 && s <= q.s1); // 도는 차는 들어가는 길의 빨간불에 이 횡단보도를 가로지른다
+      const cut = (cutsOf.get(roadId) ?? []).filter((q) => s >= q.s0 && s <= q.s1); // 도는 차는 들어가는 길의 빨간불에 이 횡단보도를 가로지른다
       const open = longestGap(J.offset + g1 + ALL_RED_S, CYCLE_S - (g1 - g0) - ALL_RED_S, cut);
       return { period: CYCLE_S, open };
     }
