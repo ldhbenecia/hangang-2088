@@ -203,7 +203,10 @@ export const CAR_MODELS: readonly CarModel[] = [
       box(-2.45, 0.95, 1.7, 0.06, 2.4),
       box(-1.25, -0.25, 1.1, 0.02, 2.46, { lite: LITE.pad }),
     ],
-    panels: [{ face: 'back', at: 2.71, c: 0, w: 1.3, y0: 1, y1: 2.2, kind: LITE.seam }],
+    panels: [
+      { face: 'back', at: 2.71, c: 0, w: 1.3, y0: 1, y1: 2.2, kind: LITE.seam },
+      ...both({ at: 1.01, c: -0.55, w: 1.7, y0: 0.72, y1: 1.34, kind: LITE.seam }),
+    ],
   },
   {
     name: 'shuttle', // 무인 셔틀: 높은 상자, 넓은 유리
@@ -421,7 +424,7 @@ export function carModel(seed: number): number {
   return CAR_MODELS.length - 1;
 }
 
-// 면마다 법선이 따로인 평면 음영 선체. aGlass 1은 유리
+// 면마다 법선이 따로인 평면 음영 선체. aGlass 1은 유리, LITE.pane에서는 유리 높이(m)
 export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -475,15 +478,17 @@ export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
         const p3 = (r0[k1] as THREE.Vector3).clone();
         const rib = s.ribs?.includes(k);
         liteNow = g && s.pane ? LITE.pane : rib ? LITE.rib : (s.lite ?? 0);
-        const low = (section[k] as readonly [number, number])[1];
-        const rising = (section[k1] as readonly [number, number])[1] > low;
+        const rise =
+          (section[k1] as readonly [number, number])[1] -
+          (section[k] as readonly [number, number])[1];
+        const gv = liteNow === LITE.pane ? Math.abs(rise) * s.hgt : g;
         const uv = (v: THREE.Vector3): readonly [number, number] => [
           v.x / (rib ? 1 : (s.pane ?? 1)),
-          (v === p2 || v === p3) === rising ? 1 : 0,
+          (v === p2 || v === p3) === rise > 0 ? 1 : 0,
         ];
         const mapped = liteNow >= LITE.pane ? uv : undefined;
-        tri(a.clone(), b.clone(), p2, g, mapped);
-        tri(a.clone(), p2, p3, g, mapped);
+        tri(a.clone(), b.clone(), p2, gv, mapped);
+        tri(a.clone(), p2, p3, gv, mapped);
       }
     }
     liteNow = s.lite ?? 0;

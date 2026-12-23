@@ -346,7 +346,9 @@ float seg7(vec2 p, int d, float w) {
   return min(a, 1.0);
 }
 float cellHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-vec3 cabinGlow(float y) { return uCabin * uNight * (1.6 + 3.0 * smoothstep(0.55, 1.0, y)); }
+vec3 cabinGlow(float y, float tall) { // 승용차 실내는 버스보다 어둡다
+  return uCabin * uNight * (1.0 + 3.0 * smoothstep(0.55, 1.0, y)) * mix(0.35, 1.0, smoothstep(0.7, 0.9, tall));
+}
 void carDetail(int k, inout vec3 base, inout float glass, inout vec3 glow) {
   vec2 q = vMark.xy;
   vec2 w = max(fwidth(q), vec2(1e-4));
@@ -356,17 +358,18 @@ void carDetail(int k, inout vec3 base, inout float glass, inout vec3 glow) {
     float open = (1.0 - smoothstep(0.465 - w.x, 0.465 + w.x, post)) * segBar(q, vec2(q.x, 0.5), vec2(1.0, 0.45), w.y);
     float seat = floor(q.x * 2.0);
     float rider = step(0.45, cellHash(seat + seed * 7.0));
-    vec2 s = vec2((fract(q.x * 2.0) - 0.5) * 0.7, q.y);
-    float body = max(1.0 - smoothstep(0.1, 0.12, length((s - vec2(0.0, 0.42)) * vec2(1.0, 0.8))), segBar(s, vec2(0.0, 0.12), vec2(0.17, 0.16), 0.02));
+    float head = min(0.44, vGlass * 0.5);
+    vec2 s = vec2((fract(q.x * 2.0) - 0.5) * 0.7, q.y * vGlass - head); // m, 머리 가운데가 원점
+    float body = 1.0 - smoothstep(0.0, 0.03, min(length(s * vec2(1.0, 0.85)) - 0.1, length((s + vec2(0.0, 0.46)) * vec2(1.0, 0.65)) - 0.21));
     glass = open;
     base = mix(vec3(0.015), uGlass, open);
-    glow = cabinGlow(q.y) * open * (1.0 - 0.85 * body * rider);
+    glow = cabinGlow(q.y, vGlass) * open * (1.0 - 0.85 * body * rider);
   } else if (k == ${LITE.door}) {
     float leaf = abs(abs(q.x) - 0.5);
     float open = (1.0 - smoothstep(0.42 - w.x, 0.42 + w.x, leaf)) * segBar(q, vec2(q.x, 0.52), vec2(1.0, 0.43), w.y);
     glass = open;
     base = mix(vec3(0.03), uGlass, open);
-    glow = cabinGlow(q.y) * open;
+    glow = cabinGlow(q.y, 1.0) * open;
   } else if (k == ${LITE.sign}) {
     float route = 100.0 + floor(cellHash(seed) * (cellHash(seed + 3.0) > 0.5 ? 899.0 : 7899.0));
     float n = route > 999.5 ? 4.0 : 3.0;
@@ -448,7 +451,7 @@ export function bodyMaterial(
         `float paneK = vGlass;
         vec3 panelGlow = vec3(0.0);
         diffuseColor.rgb = mix(vPaint, uGlass, vGlass);
-        if (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.2) : liteK == ${LITE.shadow} ? vec3(0.0) : vec3(0.04);
+        if (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.13) : liteK == ${LITE.shadow} ? vec3(0.0) : vec3(0.04);
         if (liteK > ${LITE.shadow}) carDetail(liteK, diffuseColor.rgb, paneK, panelGlow);`,
       )
       .replace(
