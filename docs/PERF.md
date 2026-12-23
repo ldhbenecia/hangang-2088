@@ -477,16 +477,30 @@ never changes). Modules apply their knobs in `ctx.onQuality`, never by polling.
 
 **Selection.** At boot `tierFromRenderer` (`src/ux/quality.ts`) maps the WebGL renderer string:
 Apple M* / NVIDIA / RTX / Radeon RX / Radeon Pro → high; Intel / Iris / UHD / other Radeon →
-medium; SwiftShader, llvmpipe, Mali, Adreno, PowerVR → low; Safari's masked "Apple GPU" → medium on
-a Mac, low on touch devices; unreadable → medium. A pick in the panel (자동 / 상 / 중 / 하) or
+medium; SwiftShader, llvmpipe, Mali, Adreno, PowerVR → low; Safari's masked "Apple GPU" → high on
+a Mac (same start as Chrome on the same machine), low on touch devices; unreadable → medium. A pick in the panel (자동 / 상 / 중 / 하) or
 `?quality=` overrides it; the pick is stored under `hangang.quality` ('auto' clears it).
 
 **Controller** (`QualityController`, automatic mode only). Median frame time over 2 s (a median:
 a few long frames must not move the tier); the first 60 frames are skipped; a 2 s boot probe
 steps down at once above 25 ms. Down: DPR first in 0.25 steps (caps below), then the next tier,
 after 2 s above 20 ms. Up: after 8 s below 18.2 ms (55 fps: a 60 Hz display never reports less
-than 16.7 ms), up to high; a step up that makes the median slow within 6 s is undone once and
-climbing stops for the session. At most one step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+than 16.7 ms), up to high; a step up that makes the median slow within 6 s is undone and the next
+try waits 30 s, doubling after every failure. At most one step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
+
+**MSAA** (`msaaSamplesFor`). Only when drawing at the screen's own ratio (4 samples at DPR ≤ 1, 2
+below 1.5, 0 above). Drawing below it uses none: with MSAA every step down used to cost more than
+it saved. An FXAA-style blend in the final pass was tried instead and dropped, because it smeared
+small sign text at DPR 1. M4, 1728×1117 CSS px, DPR 2, back-to-back frames, ms (592eb21):
+
+| DPR / samples | night | Hongdae noon | Teheran-ro night | topdown night |
+| ------------- | ----- | ------------ | ---------------- | ------------- |
+| 1.5 / 0       | 10.2  | 11.2         | 10.6             | 17.1          |
+| 1.25 / 2      | 10.5  | 12.7         | 14.1             | 21.7          |
+| 1 / 4         | 10.0  | 12.3         | 13.2             | 24.0          |
+| 1.25 / 0      | 7.4   | 8.4          | 7.4              | 12.6          |
+| 1 / 0         | 5.4   | 5.7          | 5.4              | 9.8           |
+| 0.75 / 0      | 3.7   | 4.1          | 3.7              | 6.8           |
 
 **DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
 anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
@@ -697,7 +711,7 @@ level (before the first frame) is caught in review, not by the script.
   attribute lookups; re-measure on an integrated GPU.
 
 - **MSAA on the canvas while post-processing is on (fixed).** The scene renders into
-  atmosphere's HDR target (4 / 2 / 0 MSAA samples at DPR ≤ 1 / < 1.5 / ≥ 1.5, `msaaSamplesFor`)
+  atmosphere's HDR target (MSAA by `msaaSamplesFor`)
   and only the final full-screen pass reaches the canvas, so canvas MSAA never touched scene edges
   and cost 74 MB and a resolve per frame. Main now creates the renderer without canvas MSAA and
   recreates it with MSAA only if that context cannot run post (`postEnabled` in `src/core/gl.ts`,
