@@ -27,6 +27,7 @@ const WALK_W = 3.4; // m, 뒤에 판이 없을 때 띠의 폭. 가로등·가로
 const REACH = 8; // m, 이 안에 판이 있으면 판까지 넓힌다
 const CURB = 0.05; // m, 보도 판과 차도 사이 틈(roads.ts의 PAVE_GAP)
 const BEHIND_BAY = 1.5; // m, 판이 없을 때 승강장 뒤에 두는 보도
+const END_GAP = 0.002; // m, 띠 끝이 이웃 도로 시작선에 겹치지 않게 두는 틈
 const MIN_W = 0.3;
 const MIN_LEN = 0.5;
 const GROUND_STEP = 12; // m
@@ -90,10 +91,10 @@ export function planVerges(L: Layout): Verge[] {
     shapeOf.set(r, shapes.length);
     add(
       trapezoid(r, [
-        [0, -h],
-        [n, -h],
-        [n, h],
-        [0, h],
+        [-END_GAP, -h],
+        [n + END_GAP, -h],
+        [n + END_GAP, h],
+        [-END_GAP, h],
       ]),
       false,
     );
@@ -231,7 +232,7 @@ export function planVerges(L: Layout): Verge[] {
           }
           return slab
             ? { w, slab }
-            : { w: Math.min(w, Math.max(WALK_W, inner(s) + BEHIND_BAY)), slab };
+            : { w: Math.min(w - CURB, Math.max(WALK_W, inner(s) + BEHIND_BAY)), slab };
         };
         const a = at(s0 + e);
         const b = at(s1 - e);
@@ -265,7 +266,10 @@ export function planVerges(L: Layout): Verge[] {
             capB: true,
           });
       }
-      const kept = runs.flatMap((v) => groundRuns(v, open)).filter((v) => v.s1 - v.s0 >= MIN_LEN);
+      const kept = runs
+        .map(trimTips)
+        .flatMap((v) => groundRuns(v, open))
+        .filter((v) => v.s1 - v.s0 >= MIN_LEN);
       kept.forEach((v, k) => {
         const p = kept[k - 1];
         if (p && Math.abs(p.s1 - v.s0) < 2e-3) p.capB = v.capA = false;
@@ -308,6 +312,15 @@ function clip(poly: [number, number][], f: (p: [number, number]) => number): [nu
   return out;
 }
 
+// 비스듬한 차도에 닿아 뾰족해진 끝은 폭이 CURB인 곳까지만 남긴다. 더 가면 그 차도를 덮는다
+function trimTips(v: Verge): Verge {
+  if (v.i0 > 0 || v.i1 > 0) return v;
+  const at = (w: number): number => v.s0 + ((v.s1 - v.s0) * (w - v.w0)) / (v.w1 - v.w0);
+  if (v.w0 < CURB) return { ...v, s0: at(CURB), w0: CURB };
+  if (v.w1 < CURB) return { ...v, s1: at(CURB), w1: CURB };
+  return v;
+}
+
 // 물, 비탈, 공원, 고가·대교 진입로에 걸치는 토막을 뺀다
 function groundRuns(v: Verge, open: (x: number, z: number) => boolean): Verge[] {
   const n = Math.max(1, Math.ceil((v.s1 - v.s0) / GROUND_STEP));
@@ -317,8 +330,10 @@ function groundRuns(v: Verge, open: (x: number, z: number) => boolean): Verge[] 
   const ok = Array.from({ length: n + 1 }, (_, i) => {
     const t = i / n;
     const s = v.s0 + (v.s1 - v.s0) * t;
-    const [p] = trapezoid(v.road, [[s, (h + w(t)) * v.side]]) as [Vec2];
-    return open(p.x, p.z);
+    return trapezoid(v.road, [
+      [s, (h + w(t)) * v.side],
+      [s, (h + inn(t)) * v.side],
+    ]).every((p) => open(p.x, p.z));
   });
   if (ok.every(Boolean)) return [v];
   const out: Verge[] = [];
