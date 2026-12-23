@@ -411,6 +411,24 @@ export interface StreetSlot {
   seed: number;
 }
 
+export interface TaxiStand {
+  id: number;
+  roadId: number;
+  dir: 1 | -1; // 이 방향(1이면 a에서 b)으로 달리는 차의 오른쪽 가장자리
+  s: number; // m, 줄 가운데까지 도로 a에서 잰 거리
+  length: number; // m, bays × 칸 길이(테이퍼를 뺀 길이)
+  taper: number; // m, 줄 앞뒤로 차도 가장자리까지 비스듬히 드나드는 길이(각각)
+  depth: number; // m, 차도 가장자리에서 보도 쪽으로 파낸 깊이
+  bays: number;
+  x: number; // 줄 가운데
+  y: number;
+  z: number;
+  rotY: number; // 도로 방향
+  seed: number;
+  reason: 'office' | 'station' | 'landmark';
+  name: string; // 앞 건물이나 시설 이름
+}
+
 export interface Lake {
   id: 'seokchon-west' | 'seokchon-east';
   name: string;
@@ -448,6 +466,7 @@ export interface Layout {
   blocks: Block[];
   buildings: BuildingSpec[]; // 인덱스 = id
   slots: StreetSlot[];
+  taxiStands: TaxiStand[]; // 로보택시 승강장. 인덱스 = id
   islands: Island[];
   mountains: Mountain[];
   namedRoads: NamedRoad[];

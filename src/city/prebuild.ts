@@ -1,5 +1,6 @@
 import { packGeometry } from '../core/packedGeometry';
-import { PUDDLE_SIZE, buildRoads, buildSidewalks, puddleData } from '../buildings/roads';
+import { buildRoads, buildSidewalks } from '../buildings/roadGeo';
+import { PUDDLE_SIZE, puddleData } from '../buildings/puddle';
 import { buildChannel, buildGround } from '../terrain/ground';
 import { buildGreenbeltData } from '../terrain/greenbelt';
 import type { BuildingsPrebuilt, TerrainPrebuilt } from './loadLayout';
