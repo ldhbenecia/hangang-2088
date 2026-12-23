@@ -46,6 +46,7 @@ import {
 } from './leader';
 import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
 
+export { standCars } from './stands';
 export {
   ALL_RED_S,
   CYCLE_S,
