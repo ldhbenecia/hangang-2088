@@ -427,6 +427,8 @@ export const GREENBELT_COLORS = {
 export const TERRAIN_COLORS = {
   groundUrban: 0x1d1c14, // 도로도 건물도 없는 맨땅: 다진 흙과 마른 풀. 아스팔트(0x16181a)와 색조로 구별되고 밤 휘도는 비슷하다
   /** 별계단동 slopes: dark soil with scrub. */
+  groundCement: 0x2b2a26, // 맨땅 사이의 시멘트 바닥. 보도 판석보다 어둡게
+  groundWeed: 0x1c2a14,
   groundHill: 0x111a17,
   /** Wooded patches on the slopes and everything past the map edge. */
   groundWood: 0x0d1a14,

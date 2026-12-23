@@ -34,7 +34,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     polygonOffsetUnits: 4, // 같은 높이의 도로·보도가 지면을 이기게 한다
   });
   rim.patch(groundMat);
-  detail.patch(groundMat);
+  detail.patch(groundMat, true);
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.name = 'ground';
   ground.receiveShadow = true;
