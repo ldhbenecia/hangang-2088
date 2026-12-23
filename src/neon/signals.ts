@@ -365,6 +365,7 @@ function waveOffsets(
           const w = (junctions[z.j] as Junction).offset + g0;
           cost += overflow(a, T, w, gl) + overflow(b, T, w, gl);
         } else cost += Math.max(0, cover(a, b, T)[1] - gl);
+        if (cost >= best.cost) break;
       }
       if (cost < best.cost - 1e-9) best = { c1, c2, cost };
     }
@@ -463,24 +464,37 @@ function* spreadOffsets(
 ): Generator<void, void> {
   const cost = list.map(stillCost);
   const ids = [...new Set(list.flatMap((q) => q.js))];
+  const moved = list.map(() => 0);
+  const seen = new Map<number, { step: readonly number[]; clock: number }>();
+  let clock = 0;
   for (const step of FLOW_STEPS_S) {
     for (const j of ids) {
       const J = junctions[j] as Junction;
       const on = list.flatMap((q, i) => (q.js.includes(j) ? [i] : []));
+      const was = seen.get(j);
+      if (was?.step.length === step.length && on.every((i) => (moved[i] as number) <= was.clock))
+        continue; // 그 뒤로 이 대로들이 그대로면 답도 같다
       const from = J.offset;
       let pick = from;
       let best = on.reduce((a, i) => a + (cost[i] as number), 0);
       for (const d of step) {
         yield;
         J.offset = mod(from + d, CYCLE_S);
-        const c = on.map((i) => stillCost(list[i] as Avenue));
-        const sum = c.reduce((a, q) => a + q, 0);
+        const c: number[] = [];
+        let sum = 0;
+        for (const i of on) {
+          if (sum >= best) break;
+          c.push(stillCost(list[i] as Avenue));
+          sum += c[c.length - 1] as number;
+        }
         if (sum >= best - 1e-9) continue;
         best = sum;
         pick = J.offset;
         on.forEach((i, k) => (cost[i] = c[k] as number));
       }
       J.offset = pick;
+      if (pick !== from) for (const i of on) moved[i] = ++clock;
+      seen.set(j, { step, clock });
     }
   }
 }
@@ -735,6 +749,7 @@ function* planSteps(
       const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다
       // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
       const chosen: (Built | null)[] = lanes.map(() => null);
+      const built = new Map<string, Built | null>(); // 두 번째로 고를 때 다시 만들지 않는다
       const choose = (lane: number, li: number): Built | null => {
         const dw = lane === busLane ? dwell : undefined;
         const covered = new Uint8Array(MOVE_BINS);
@@ -756,25 +771,22 @@ function* planSteps(
           for (let n = from; n >= 1 && !best; n = n > 4 ? Math.floor(n * 0.75) : n - 1)
             for (let k = 0; k < PHASE_TRIES; k++) {
               const off = k / PHASE_TRIES;
-              const b = build(
-                tz,
-                (spread + off) * CYCLE_S,
-                n,
-                V,
-                p.length,
-                stride,
-                dw,
-                undefined,
-                head,
-              );
+              const key = `${li},${n},${stride},${head},${k}`;
+              let b = built.get(key);
+              if (b === undefined) {
+                const phase = (spread + off) * CYCLE_S;
+                b = build(tz, phase, n, V, p.length, stride, dw, undefined, head);
+                built.set(key, b);
+              }
               if (!b) continue;
               const near = Math.min(off, 1 - off) * CYCLE_S;
-              const score =
+              const base =
                 b.leader.stops() * (cover ? 200 : 1000) +
                 hiddenStops(b.leader) * 600 +
                 near * 4 +
-                b.P +
-                worth(b);
+                b.P;
+              if (base >= bestScore) continue;
+              const score = base + worth(b);
               if (score < bestScore) {
                 best = b;
                 bestScore = score;
