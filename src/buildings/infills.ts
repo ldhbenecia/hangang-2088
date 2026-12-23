@@ -51,14 +51,10 @@ const mix = (p: Vec2, q: Vec2, t: number): Vec2 => ({
   z: p.z + (q.z - p.z) * t,
 });
 
-function half(poly: readonly Vec2[], a: Vec2, b: Vec2, sign: 1 | -1): Vec2[] {
+// 선 a-b에서 떨어진 거리(안쪽이 +)
+function offsets(poly: readonly Vec2[], a: Vec2, b: Vec2): number[] {
   const len = Math.hypot(b.x - a.x, b.z - a.z);
-  return clipBy(
-    poly,
-    poly.map((p) => (sign * cross(a, b, p)) / len),
-    mix,
-    EPS,
-  );
+  return poly.map((p) => cross(a, b, p) / len);
 }
 
 const size = (p: readonly Vec2[]): number => (p.length < 3 ? 0 : signedArea(p));
@@ -67,21 +63,29 @@ function intersect(a: readonly Vec2[], b: readonly Vec2[]): Vec2[] {
   let p = [...a];
   for (const e of sides(b)) {
     if (p.length < 3) break;
-    if (lengthOf([e]) > 1e-4) p = half(p, e.a, e.b, 1); // 뾰족한 보도 띠에는 길이 0인 변이 있다
+    if (lengthOf([e]) > 1e-4) p = clipBy(p, offsets(p, e.a, e.b), mix, EPS);
   }
   return p;
 }
 
 // 볼록 a에서 볼록 b를 뺀 나머지(볼록 조각들). 둘 다 시계 방향
 export function subtract(a: Vec2[], b: readonly Vec2[]): Vec2[][] {
+  const E = sides(b).filter((e) => lengthOf([e]) > 1e-4); // 뾰족한 보도 띠에는 길이 0인 변이 있다
+  // 대부분은 둘레 사각형만 겹친다: 갈라놓는 변이 있으면 자르지 않는다
+  for (const e of E) if (a.every((p) => cross(e.a, e.b, p) <= 0)) return [a];
   const out: Vec2[][] = [];
   let rest = a;
-  for (let i = 0; i < b.length; i++) {
-    const [p, q] = [b[i] as Vec2, b[(i + 1) % b.length] as Vec2];
-    if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-4) continue;
-    const cut = half(rest, p, q, -1);
+  for (const e of E) {
+    const d = offsets(rest, e.a, e.b);
+    if (d.every((v) => v >= -EPS)) continue;
+    const cut = clipBy(
+      rest,
+      d.map((v) => -v),
+      mix,
+      EPS,
+    );
     if (size(cut) > MIN_PIECE) out.push(cut);
-    rest = half(rest, p, q, 1);
+    rest = clipBy(rest, d, mix, EPS);
     if (size(rest) < 1e-3) return [a]; // 만나지 않는다
   }
   return out;

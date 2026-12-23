@@ -31,6 +31,12 @@ export class GridHash {
 
   query(b: Bounds): number[] {
     const c = this.cell;
+    const x0 = Math.floor(b.minX / c);
+    const z0 = Math.floor(b.minZ / c);
+    if (x0 === Math.floor(b.maxX / c) && z0 === Math.floor(b.maxZ / c)) {
+      const list = this.cells.get(this.key(x0, z0)) ?? [];
+      if (list.every((id, i) => i === 0 || (list[i - 1] as number) < id)) return [...list];
+    }
     const out = new Set<number>();
     for (let ix = Math.floor(b.minX / c); ix <= Math.floor(b.maxX / c); ix++) {
       for (let iz = Math.floor(b.minZ / c); iz <= Math.floor(b.maxZ / c); iz++) {

@@ -159,6 +159,22 @@ export function riverNearest(x: number, z: number): { d: number; cx: number } {
   return nearestScan(x, z, riverDistanceUpperBound(x, z));
 }
 
+// 표본 10개 묶음의 둘레 원: 이 원까지도 지금 최솟값보다 멀면 묶음을 통째로 건너뛴다(결과는 같다)
+const RUN = 10;
+const RUNS = Array.from({ length: Math.floor((SAMPLES.length - 1) / RUN) }, (_, k) => {
+  const list = SAMPLES.slice(k * RUN, (k + 1) * RUN + 1);
+  const [a, b] = [list[0] as Vec2, list[RUN] as Vec2];
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  return { ...c, r: Math.max(...list.map((p) => Math.hypot(p.x - c.x, p.z - c.z))) + 1e-3 };
+});
+
+const runBeyond = (i: number, x: number, z: number, best: number): boolean => {
+  const c = RUNS[Math.floor(i / RUN)];
+  if (!c || best < -c.r) return false;
+  const reach = best + c.r;
+  return (x - c.x) ** 2 + (z - c.z) ** 2 > reach * reach;
+};
+
 function nearestScan(x: number, z: number, cutoff: number): { d: number; cx: number } {
   const p = { x, z };
   const n = SAMPLES.length - 1;
@@ -178,11 +194,13 @@ function nearestScan(x: number, z: number, cutoff: number): { d: number; cx: num
   };
   for (let i = i0; i < n; i++) {
     if ((SAMPLES[i] as Vec2).x - x > best) break;
-    visit(i);
+    if (i % RUN === 0 && runBeyond(i, x, z, best)) i += RUN - 1;
+    else visit(i);
   }
   for (let i = i0 - 1; i >= 0; i--) {
     if (x - (SAMPLES[i + 1] as Vec2).x > best) break;
-    visit(i);
+    if (i % RUN === RUN - 1 && runBeyond(i, x, z, best)) i -= RUN - 1;
+    else visit(i);
   }
   return { d: best, cx };
 }
@@ -312,11 +330,13 @@ function bankScan(x: number, z: number): { f: number; cx: number } {
   };
   for (let i = i0; i < n; i++) {
     if ((SAMPLES[i] as Vec2).x - x - MAX_HALF > best) break;
-    visit(i);
+    if (i % RUN === 0 && runBeyond(i, x, z, best + MAX_HALF)) i += RUN - 1;
+    else visit(i);
   }
   for (let i = i0 - 1; i >= 0; i--) {
     if (x - (SAMPLES[i + 1] as Vec2).x - MAX_HALF > best) break;
-    visit(i);
+    if (i % RUN === RUN - 1 && runBeyond(i, x, z, best + MAX_HALF)) i -= RUN - 1;
+    else visit(i);
   }
   return { f: best, cx };
 }
