@@ -98,6 +98,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let skyworks: { dispose(): void } | null = null;
   let skyworksPending = !ci; // SKYWORKS_FRAME에 불러와 근처 청크 LOD0을 다시 만든다. 캡처가 기다린다
   let nearDetail: import('./streetNear').NearDetail | null = null;
+  let signalItems: import('./streetNear').NearItem[] = []; // nearDetail보다 먼저 올 수도, 늦게 올 수도 있다
   let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
@@ -125,6 +126,7 @@ export function init(ctx: Ctx): CityModuleInstance {
         if (disposed) return;
         furniture.addStreetFurniture(LAYOUT, lods.addLod0);
         nearDetail = near.createNearDetail(furniture.nearDetails(LAYOUT), group, facadeNear);
+        nearDetail.add(signalItems);
         skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
         ctx.requestShadowUpdate();
       })
@@ -162,6 +164,14 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
+    addSignals: (heads, dims) => {
+      if (ci) return;
+      void import('./streetSignals').then((m) => {
+        if (disposed) return;
+        signalItems = m.signalDetails(heads, dims);
+        nearDetail?.add(signalItems);
+      });
+    },
     lod0Pending: () => lods.pending() + sitesPending + (skyworksPending ? 1 : 0),
   };
   ctx.buildings = api;
