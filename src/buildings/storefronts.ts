@@ -410,7 +410,7 @@ export function storefront(g: GeoBuilder, bld: Bld, side: Side, onStreet: Street
   }
 }
 
-const NO_DOOR = 1; // 로비 유리의 seed에 더하면 셰이더가 문을 그리지 않는다(facadeGlsl.ts)
+const NO_DOOR = 0.4; // 로비 종류에 더하면 셰이더가 문을 그리지 않는다(facadeGlsl.ts)
 
 function pane(g: GeoBuilder, f: Front, k: Shop, door = true): void {
   const y0 = f.y0 + FOOT;
@@ -418,11 +418,11 @@ function pane(g: GeoBuilder, f: Front, k: Shop, door = true): void {
   const cool = k.kind === SHOP.kiosk || (k.kind === SHOP.glass && k.seed < 0.35);
   const warm = k.seed < 0.7 ? NEON.windowWarm.hex : NEON.windowAmber.hex;
   const s = glow(cool ? NEON.windowCool.hex : warm, 0.6, true);
-  s.seed = k.seed + (door ? 0 : NO_DOOR);
+  s.seed = k.seed;
   s.windowY = y0;
   s.cellW = k.u1 - k.u0;
   s.cellH = y1 - y0;
-  s.winW = k.kind;
+  s.winW = k.kind + (door ? 0 : NO_DOOR);
   const a = f.at(k.u0, y0, 0);
   const b = f.at(k.u1, y0, 0);
   g.wall(a[0], a[2], b[0], b[2], y0, y1, 0, s);

@@ -374,14 +374,14 @@ export const FRAG_MAIN = /* glsl */ `
         fAlbedo = mix(${vec3(FACADE_DAY.glassDay)}, ${vec3(FACADE_DAY.glassNight)}, uNight);
         float px = fwidth(f.x);
         float py = fwidth(f.y);
-        float hs = hash12(vec2(fSeed * 61.0, kind));
+        float hs = hash12(vec2(fSeed * 61.0, floor(kind + 0.1)));
         float lobby = step(4.5, kind) * step(kind, 5.5);
 #ifdef INTERIOR
         vec3 rd = faceView(normalize(vNormal), normalize(-vViewPosition));
         fEmit = diffuseColor.rgb * shopRoom(f, rd, vec3(vWin.xy, lobby > 0.5 ? 9.0 : 4.5), fSeed, lobby, px) * fParam * dayDim;
 #endif
         float dw = lobby > 0.5 ? 1.8 : 1.0;
-        float dx = lobby > 0.5 ? 0.5 * (vWin.x - dw) - 99.0 * step(1.0, fSeed) : hs < 0.5 ? 0.3 : vWin.x - dw - 0.3;
+        float dx = lobby > 0.5 ? 0.5 * (vWin.x - dw) - 99.0 * step(5.2, kind) : hs < 0.5 ? 0.3 : vWin.x - dw - 0.3;
         float door = slot(f.x, dx, dx + dw, px);
         float old = step(3.5, kind) * step(kind, 4.5);
         float knee = mix(0.3, 0.75, old) * (1.0 - 0.8 * lobby);
