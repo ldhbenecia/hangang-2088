@@ -11,9 +11,15 @@ export const RobotKind = {
   quad: 4, // 사족 보행
   biped: 5, // 이족 서비스
   dock: 6, // 바닥 충전 고리
+  porter: 15, // 무한궤도 선반 짐꾼(7~14는 YardKind)
+  ballbot: 16, // 공 하나로 서는 접객
+  hover: 17, // 머리 위 저공 드론
+  hexa: 18, // 여섯 다리 짐판
+  strider: 19, // 바퀴 다리 화물
+  recycler: 20, // 분리수거 통
 } as const;
 export type RobotKind = (typeof RobotKind)[keyof typeof RobotKind];
-export const ROBOT_KINDS = 7;
+export const ROBOT_KINDS = 13;
 
 // 구역 로봇: 따로 지오메트리(robotsDistrict.ts)로 두 번째 메시에 그린다. 번호는 RobotKind 뒤를 잇는다
 export const YardKind = {
@@ -46,9 +52,24 @@ export interface Robot {
   seed: number; // 0..1
   shell: number;
   accent: number;
+  size?: number; // 몸 배율, 없으면 1
 }
 
-export const ROBOT_LEN: Record<RobotKind, number> = [0.78, 0.9, 0.7, 0.6, 0.95, 0.45, 1.2]; // m, 진행 방향 길이
+export const ROBOT_LEN: Record<RobotKind, number> = {
+  [RobotKind.delivery]: 1.0,
+  [RobotKind.cleaner]: 1.35,
+  [RobotKind.patrol]: 0.7,
+  [RobotKind.guide]: 0.9,
+  [RobotKind.quad]: 1.4,
+  [RobotKind.biped]: 0.6,
+  [RobotKind.dock]: 1.45,
+  [RobotKind.porter]: 1.05,
+  [RobotKind.ballbot]: 0.8,
+  [RobotKind.hover]: 1.15,
+  [RobotKind.hexa]: 1.2,
+  [RobotKind.strider]: 0.85,
+  [RobotKind.recycler]: 0.7,
+}; // m, 진행 방향 길이
 
 // 트랙 위 보행자 하나를 로봇으로 바꿀 확률(이족 5~10%가 사람 무리에 섞인다)
 export interface RobotMix {
@@ -158,12 +179,36 @@ export function robotAccent(d: DistrictKind, roll: number): number {
 }
 
 const LIGHT = MATERIAL.dongNumber;
-export const ROBOT_SHELL: Record<RobotKind, number> = [
-  mixHex(LIGHT, MATERIAL.laneWhite, 0.5),
-  mixHex(MATERIAL.laneYellow, LIGHT, 0.35),
-  mixHex(MATERIAL.archSteel, LIGHT, 0.25),
-  LIGHT,
-  mixHex(MATERIAL.concrete, LIGHT, 0.3),
-  mixHex(LIGHT, MATERIAL.archSteel, 0.2),
-  MATERIAL.archSteel,
-];
+export const ROBOT_SHELL: Record<RobotKind, number> = {
+  [RobotKind.delivery]: mixHex(LIGHT, MATERIAL.laneWhite, 0.5),
+  [RobotKind.cleaner]: mixHex(MATERIAL.laneYellow, LIGHT, 0.35),
+  [RobotKind.patrol]: mixHex(MATERIAL.archSteel, LIGHT, 0.25),
+  [RobotKind.guide]: LIGHT,
+  [RobotKind.quad]: mixHex(MATERIAL.concrete, LIGHT, 0.3),
+  [RobotKind.biped]: mixHex(LIGHT, MATERIAL.archSteel, 0.2),
+  [RobotKind.dock]: MATERIAL.archSteel,
+  [RobotKind.porter]: mixHex(MATERIAL.laneYellow, NEON.neonOrange.hex, 0.4),
+  [RobotKind.ballbot]: mixHex(LIGHT, MATERIAL.laneWhite, 0.7),
+  [RobotKind.hover]: mixHex(MATERIAL.archSteel, LIGHT, 0.5),
+  [RobotKind.hexa]: mixHex(MATERIAL.concrete, NEON.neonTeal.hex, 0.25),
+  [RobotKind.strider]: mixHex(LIGHT, MATERIAL.concrete, 0.4),
+  [RobotKind.recycler]: mixHex(LIGHT, NEON.neonTeal.hex, 0.2),
+};
+// 비율(biped, quad, delivery)로 뽑은 자리를 같은 쓰임의 다른 종류로 나눈다. roll은 0..1
+export function robotVariant(kind: RobotKind, roll: number): RobotKind {
+  const pick = (list: readonly RobotKind[]): RobotKind =>
+    list[Math.min(list.length - 1, Math.floor(roll * list.length))] as RobotKind;
+  if (kind === RobotKind.delivery)
+    return pick([
+      kind,
+      kind,
+      kind,
+      RobotKind.porter,
+      RobotKind.strider,
+      RobotKind.hover,
+      RobotKind.recycler,
+    ]);
+  if (kind === RobotKind.quad) return pick([kind, RobotKind.hexa]);
+  if (kind === RobotKind.biped) return pick([kind, kind, kind, RobotKind.ballbot]);
+  return kind;
+}

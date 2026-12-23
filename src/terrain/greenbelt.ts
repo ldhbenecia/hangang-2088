@@ -1,6 +1,10 @@
 import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
+import { MOUNTAIN_RANGES, isForest, terrainHeight } from '../city/mountains';
 import type { BuildingSpec, Lake, Layout, Vec2 } from '../city/types';
+import { builtDistance } from './beltClear';
+import { mastAt } from './forest';
+import { PYLON_STRIDE, TREE_STRIDE, type TreeKind } from './greenbeltFormat';
 import {
   MAP_HALF_X,
   MAP_HALF_Z,
@@ -128,8 +132,6 @@ export function sampleBelt(f: BeltField, x: number, z: number, channel: 0 | 1 | 
   return top + (bottom - top) * fv;
 }
 
-export type TreeKind = 'conifer' | 'broadleaf' | 'shrub';
-
 // 같은 6삼각형 원뿔을 비율로 나눈다: 좁고 높은 침엽수, 넓고 낮은 활엽수 덩이, 땅에 붙은 덤불
 export const TREE_FORMS: Record<
   TreeKind,
@@ -140,11 +142,18 @@ export const TREE_FORMS: Record<
   shrub: [7, 12, 2.5, 4.5],
 };
 
-// 메시는 데이터에 종류를 따로 싣지 않고 높이/반경 비로 되읽는다
-export function treeKindOf(r: number, h: number): TreeKind {
-  const k = h / r;
-  return k > 1 ? 'conifer' : r < 13 ? 'shrub' : 'broadleaf';
-}
+// 산비탈 나무는 작고 도톰하다. 그린벨트의 넓은 덩이는 비탈에 묻혀 위쪽 가장자리만 다각형으로 비친다
+const SLOPE_FORMS: Record<'conifer' | 'broadleaf', (typeof TREE_FORMS)[TreeKind]> = {
+  conifer: [5, 7.5, 12, 17],
+  broadleaf: [9, 12, 7.5, 9],
+};
+const SLOPE_STEP = 20; // m
+const MAST_CLEAR = 55; // m, 남산 송신탑 광장
+const FOREST_LOW = 6; // m, 이보다 낮은 비탈 끝자락은 비운다
+
+const TREE_GAP = 6; // m, 수관 끝에서 도로·건물까지. builtDistance가 16 m 격자라 여유를 둔다
+const FAR_BELT = 550; // m, 지도 밖 이 거리부터 나무를 솎아 산에 심은 만큼 삼각형을 던다
+const FAR_THIN = 0.6;
 
 export interface TreeSpot {
   x: number;
@@ -177,6 +186,8 @@ export function treeSpots(
       const belt = sampleBelt(f, px, pz, 0);
       const wood = sampleBelt(f, px, pz, 2);
       if (belt < 0.35 || wood < 0.55) continue;
+      if (terrainHeight(px, pz) > 0) continue; // 산은 slopeTreeSpots가 심는다
+      if (outsideMap(px, pz) > FAR_BELT && shade < FAR_THIN) continue;
       const edge = belt < 0.6 || wood < 0.72; // 숲 가장자리는 덤불이 많고 줄이 흐트러진다
       const kind: TreeKind =
         roll < (edge ? 0.5 : 0.12) ? 'shrub' : roll < (edge ? 0.75 : 0.5) ? 'conifer' : 'broadleaf';
@@ -187,10 +198,36 @@ export function treeSpots(
       const [r0, r1, h0, h1] = TREE_FORMS[kind];
       const r = r0 + (r1 - r0) * a;
       const h = h0 + (h1 - h0) * b;
+      if (builtDistance(px, pz) < r + TREE_GAP) continue; // 지도 끝 진입로 위로 수관이 나오지 않게
       if (lakes.some((l) => lakeDistance([l], px, pz) < l.shoreW + r)) continue; // 수관이 물과 산책로에 걸리지 않게
       if (parks.some((p) => px > p.x0 - r && px < p.x1 + r && pz > p.z0 - r && pz < p.z1 + r))
         continue; // 호수 공원에는 lakeside가 작은 나무를 심는다
       out.push({ x: px, z: pz, r, h, shade });
+    }
+  }
+  return out;
+}
+
+// 도시 안 산의 숲. isForest는 배치 생성기가 건물을 막는 선과 같다
+export function slopeTreeSpots(seed = 8803): TreeSpot[] {
+  const rng = createRng(seed);
+  const mast = mastAt();
+  const out: TreeSpot[] = [];
+  for (const m of MOUNTAIN_RANGES) {
+    for (let z = m.z0; z <= m.z1; z += SLOPE_STEP) {
+      for (let x = m.x0; x <= m.x1; x += SLOPE_STEP) {
+        const px = x + rng.range(-0.45, 0.45) * SLOPE_STEP;
+        const pz = z + rng.range(-0.45, 0.45) * SLOPE_STEP;
+        const kind = rng.next() < 0.4 ? 'conifer' : 'broadleaf';
+        const [r0, r1, h0, h1] = SLOPE_FORMS[kind];
+        const r = rng.range(r0, r1);
+        const h = rng.range(h0, h1);
+        const shade = rng.next();
+        if (terrainHeight(px, pz) < FOREST_LOW || !isForest(px, pz)) continue;
+        if (builtDistance(px, pz) < r + TREE_GAP) continue;
+        if (mast && Math.hypot(px - mast.x, pz - mast.z) < MAST_CLEAR) continue;
+        out.push({ x: px, z: pz, r, h, shade });
+      }
     }
   }
   return out;
@@ -261,9 +298,6 @@ export function groundHeightAt(): (x: number, z: number) => number {
   };
 }
 
-export const TREE_STRIDE = 6; // x, y, z, r, h, shade
-export const PYLON_STRIDE = 4; // 줄 번호, x, y, z
-
 export interface GreenbeltData {
   field: BeltField;
   trees: Float32Array;
@@ -281,11 +315,18 @@ export function buildGreenbeltData(
   const height = groundHeightAt();
   const lakes = layout.lakes ?? [];
   const lakeParkRects = lakeParks(lakes, layout.roads ?? [], layout.blocks ?? []);
-  const spots = treeSpots(field, radius, undefined, lakes, lakeParkRects);
+  const belt = treeSpots(field, radius, undefined, lakes, lakeParkRects);
+  const spots = [...belt, ...slopeTreeSpots()];
   const trees = new Float32Array(spots.length * TREE_STRIDE);
-  spots.forEach((t, i) =>
-    trees.set([t.x, height(t.x, t.z), t.z, t.r, t.h, t.shade], i * TREE_STRIDE),
-  );
+  const E = 6; // m, 기울기를 재는 폭
+  spots.forEach((t, i) => {
+    const slope = i >= belt.length;
+    const y = slope ? groundVertex(t.x, t.z).y : height(t.x, t.z);
+    const at = slope ? terrainHeight : height;
+    const gx = (at(t.x + E, t.z) - at(t.x - E, t.z)) / (2 * E);
+    const gz = (at(t.x, t.z + E) - at(t.x, t.z - E)) / (2 * E);
+    trees.set([t.x, y, t.z, t.r, t.h, t.shade, gx, gz], i * TREE_STRIDE);
+  });
   const lines = pylonLines(radius);
   const pylons = new Float32Array(lines.reduce((n, l) => n + l.length, 0) * PYLON_STRIDE);
   let k = 0;
