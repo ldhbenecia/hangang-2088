@@ -50,8 +50,8 @@ export function planFields(
       const zone = noise2(x / 420 + 11, z / 420 + 47);
       const farm = noise2(x / 260 + 83, z / 260 + 5);
       let kind: number = zone < 0.52 && drop < FLAT_PADDY ? FIELD.paddy : FIELD.dry;
-      if (roll < 0.025 && drop < FLAT_POND) kind = FIELD.pond;
-      else if (roll < (farm > 0.55 ? 0.3 : 0.06)) kind = FIELD.greenhouse;
+      if (roll < 0.06 && drop < FLAT_POND) kind = FIELD.pond;
+      else if (roll < (farm > 0.55 ? 0.32 : 0.1)) kind = FIELD.greenhouse;
       else if (roll > 0.92) kind = FIELD.meadow;
       data[k] = kind;
     }
