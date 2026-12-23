@@ -26,6 +26,7 @@ import { SANGGA_ALLEY } from './generator/lotGrid';
 import { buildLots } from './generator/lots';
 import { buildSpecs } from './generator/specs';
 import { buildSlots } from './generator/slots';
+import { makeTaxiStands } from './generator/taxiStands';
 import { seamBlocks } from './generator/seam';
 import { makeSkyLanes, buildingHash } from './generator/skyLanes';
 import { makeLandmarks, landmarkSites } from './generator/landmarks';
@@ -167,15 +168,23 @@ export function generateLayout(seed = 2077): Layout {
     b.id = i;
   });
   const seam = seamBlocks(buildings, highways, usedBlocks.length + openBlocks.length, roads);
-  const slots = buildSlots(seed, roads, buildings, bridges, alleys, keepout, seam);
-
   const landmarks = makeLandmarks(buildings, sites);
+  const allBlocks = [...usedBlocks, ...openBlocks, ...seam];
+  const taxiStands = makeTaxiStands(seed, {
+    roads,
+    buildings,
+    blocks: allBlocks,
+    highways,
+    landmarks,
+    keepout: roadKeepout,
+  });
+  const slots = buildSlots(seed, roads, buildings, bridges, alleys, keepout, seam, taxiStands);
 
   return {
     seed,
     extentX: EXTENT_X,
     extentZ: EXTENT_Z,
-    bounds: contentBounds(buildings, roads, [...usedBlocks, ...openBlocks, ...seam]),
+    bounds: contentBounds(buildings, roads, allBlocks),
     districts: [...ZONES],
     river: {
       ...RIVER,
@@ -192,9 +201,10 @@ export function generateLayout(seed = 2077): Layout {
     highways,
     ridges: makeRidges(seed),
     roads,
-    blocks: [...usedBlocks, ...openBlocks, ...seam],
+    blocks: allBlocks,
     buildings,
     slots,
+    taxiStands,
     islands: ISLANDS.map((i) => ({ ...i, polygon: i.polygon.map((p) => ({ ...p })) })),
     mountains: MOUNTAINS.map((m) => ({ ...m, peak: { ...m.peak } })),
     namedRoads,

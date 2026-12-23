@@ -18,6 +18,7 @@ import {
   type RoadMesh,
   type TJunction,
 } from '../buildings/roads';
+import { laneSplit } from '../buildings/laneSplit';
 import { createRng } from '../core/random';
 import { isDivided, laneOffsets } from '../infra/profile';
 
@@ -59,8 +60,8 @@ const GROUND_DENSITY = 2.2;
 
 // 한쪽 차로가 셋 이상인 간선의 맨 바깥 차로는 차를 비우고 청소·수거 로봇이 쓴다. 버스 정류장이 있는 쪽은 버스가 쓴다(signals.ts). 가운데선에서 m
 export function serviceLane(r: Pick<Road, 'width' | 'kind'>): number | undefined {
-  const lanes = roadLanes(r.width, r.kind === 'arterial');
-  return r.kind === 'arterial' && lanes.length >= 3 ? lanes[lanes.length - 1] : undefined;
+  const arterial = r.kind === 'arterial';
+  return laneSplit(roadLanes(r.width, arterial), arterial).service;
 }
 
 export const groundDensity = (p: Pick<Path, 'lanes'>): number =>
@@ -425,7 +426,13 @@ export function laneSlots(
   if (p.kind === 'flying') return both([0]);
   if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
   if (p.kind === 'ground' && p.oneWay) return [{ dir: p.oneWay, lane: 0 }]; // 도는 차의 경로는 차로 가운데를 바로 지난다
-  if (p.kind === 'ground') return both(roadLanes(p.width ?? 2 * LANE_W, !!p.arterial)); // 칠한 차선 가운데
+  if (p.kind === 'ground') {
+    const { cars, service } = laneSplit(
+      roadLanes(p.width ?? 2 * LANE_W, !!p.arterial),
+      !!p.arterial,
+    );
+    return both(service === undefined ? cars : [...cars, service]); // 칠한 차선 가운데
+  }
   if (p.kind === 'bridge') return both([...(p.laneOffs ?? [LANE_W * 0.5, LANE_W * 1.5])]);
   const h = hw.get(p.id);
   if (!h) return both([LANE_W * 0.5]);
@@ -471,8 +478,8 @@ export function vehicleStreams(
   const hw = new Map(highways.map((h) => [h.id, h]));
   const density = {
     ground: GROUND_DENSITY,
-    bridge: 17,
-    highway: 22,
+    bridge: 15,
+    highway: 19,
     flying: 3,
     rail: 1.2,
     ...opts.density,

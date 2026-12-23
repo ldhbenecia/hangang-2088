@@ -64,8 +64,8 @@ export function signalHeads(
 
 export const NEAR_POLES = 300; // 기둥을 그리는 가까운 등 수(등 4천여 개를 다 그리면 삼각형 20만 개)
 export const POLE_R = 450; // m, 이보다 먼 등의 기둥은 한두 픽셀이라 그리지 않는다
-const POLE_OUT = HEAD_IN + 0.6; // m, 등에서 보도 위 기둥까지
-const ARM_UP = 0.55; // m, 팔은 등 바로 위
+export const POLE_OUT = HEAD_IN + 0.6; // m, 등에서 보도 위 기둥까지
+export const ARM_UP = 0.55; // m, 팔은 등 바로 위
 const POLE_W = 0.85; // 표지 기둥 원기둥(지름 약 0.2 m)에 곱하는 굵기
 const ARM_W = 0.55;
 
