@@ -410,7 +410,7 @@ export const RIDGE_COLORS = {
  */
 // 지도 밖 그린벨트(src/terrain/greenbelt.ts). 지면 반사율이라 도시 지면처럼 어둡게 둔다
 export const GREENBELT_COLORS = {
-  forest: 0x15281a, // 숲 지면(수관 아래 그늘)
+  forest: 0x17351f, // 숲 지면(수관 아래 그늘)
   tree: 0x243a1e, // 활엽수
   conifer: 0x17382a, // 침엽수: 조금 더 어둡고 푸르게
   shrub: 0x2c4220, // 관목: 옅은 풀빛
@@ -437,7 +437,7 @@ export const TERRAIN_COLORS = {
   /** Wooded patches on the slopes and everything past the map edge. */
   groundWood: 0x0d1a14,
   /** Mountain forest canopy: deep green by day, a near-black mass under the night light. */
-  groundForest: 0x12241a,
+  groundForest: 0x16301f,
   /** Bare rock on steep mountain crests and cliffs. */
   groundRock: 0x1e2121,
   /** 둔치 park lawns. */

@@ -326,18 +326,30 @@ export function groundHeightAt(): (x: number, z: number) => number {
 
 export interface GreenbeltData {
   field: BeltField;
-  trees: Float32Array;
   pylons: Float32Array;
 }
 
 // 레이아웃 워커에서 구워 넘긴다(메인 스레드 부팅 약 0.2 s 절약). 없으면 terrain이 직접 부른다
-export function buildGreenbeltData(
-  layout: Pick<Layout, 'buildings' | 'districts'> &
-    Partial<Pick<Layout, 'lakes' | 'roads' | 'blocks'>>,
-): GreenbeltData {
+type BeltLayout = Pick<Layout, 'buildings' | 'districts'> &
+  Partial<Pick<Layout, 'lakes' | 'roads' | 'blocks'>>;
+
+export function buildGreenbeltData(layout: BeltLayout): GreenbeltData {
   const radius = groundRadius();
   const parks = layout.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
   const field = buildBeltField(layout.buildings, parks, radius);
+  const height = groundHeightAt();
+  const lines = pylonLines(radius);
+  const pylons = new Float32Array(lines.reduce((n, l) => n + l.length, 0) * PYLON_STRIDE);
+  let k = 0;
+  lines.forEach((line, li) => {
+    for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
+  });
+  return { field, pylons };
+}
+
+// 첫 프레임에 필요 없고 오래 걸려서 워커가 맨 뒤에 만든다. TREE_STRIDE 배열
+export function buildTrees(layout: BeltLayout, field: BeltField): Float32Array {
+  const radius = groundRadius();
   const height = groundHeightAt();
   const lakes = layout.lakes ?? [];
   const lakeParkRects = lakeParks(lakes, layout.roads ?? [], layout.blocks ?? []);
@@ -354,11 +366,5 @@ export function buildGreenbeltData(
     const gz = (at(t.x, t.z + E) - y0) / E;
     trees.set([t.x, y, t.z, t.kind, t.s, t.shade, gx, gz], i * TREE_STRIDE);
   });
-  const lines = pylonLines(radius);
-  const pylons = new Float32Array(lines.reduce((n, l) => n + l.length, 0) * PYLON_STRIDE);
-  let k = 0;
-  lines.forEach((line, li) => {
-    for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
-  });
-  return { field, trees, pylons };
+  return trees;
 }

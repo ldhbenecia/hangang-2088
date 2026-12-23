@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
-import { takePrebuilt } from '../core/prebuilt';
+import { awaitPrebuilt, takePrebuilt } from '../core/prebuilt';
 import { tileMesh } from '../core/tileMesh';
 import { fillColorOrNight } from '../core/color';
 import type { Ctx, CityModuleInstance } from '../core/types';
@@ -63,7 +63,13 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(water.mesh);
 
   const greenbelt: GreenbeltMesh | null =
-    env.quality === 'ci' ? null : createGreenbeltMesh(greenbeltData, rim);
+    env.quality === 'ci'
+      ? null
+      : createGreenbeltMesh(
+          greenbeltData,
+          () => awaitPrebuilt('trees', LAYOUT).then(() => takePrebuilt('trees', LAYOUT)),
+          rim,
+        );
   if (greenbelt) group.add(greenbelt.group);
 
   const ridges = createRidges(LAYOUT.ridges);
