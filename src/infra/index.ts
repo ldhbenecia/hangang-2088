@@ -9,7 +9,7 @@ import {
   applyEmissiveFog,
 } from '../core/shaders/emissiveFog';
 import type { CityModuleInstance, Ctx, InfraApi, Quality } from '../core/types';
-import { fountainNozzles, railTracks } from './bridges';
+import { fountainNozzles, railTracks, trackStops } from './bridges';
 import { buildInfra } from './build';
 import { infraColors } from './colors';
 import { hwPath, visiblePoints } from './highways';
@@ -375,14 +375,14 @@ export function init(ctx: Ctx): CityModuleInstance {
     }
   }
   const v3 = (p: V3): Vec3 => ({ x: p[0], y: p[1], z: p[2] });
-  const tracks = new Map<string, { points: Vec3[] }[]>();
+  const tracks = new Map<string, { points: Vec3[]; stops: number[] }[]>();
   const nozzles = new Map<string, { a: Vec3; b: Vec3; outward: Vec2 }[]>();
   for (const b of L.bridges) {
     const t = railTracks(b);
     if (t.length > 0)
       tracks.set(
         b.id,
-        t.map((pts) => ({ points: pts.map(v3) })),
+        t.map((pts) => ({ points: pts.map(v3), stops: trackStops(b, pts) })),
       );
     const n = fountainNozzles(b);
     if (n.length > 0) {

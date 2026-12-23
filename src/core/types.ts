@@ -75,7 +75,10 @@ export interface InfraApi {
   curves: ReadonlyMap<string, THREE.CatmullRomCurve3>; // 고가 id별 중심선, y = 상판 면, 그린 구간만
   deckThickness: number; // m
   deckHeightAt(x: number, z: number): number | null;
-  railTracks?: ReadonlyMap<string, readonly { points: readonly Vec3[] }[]>; // 철교 id별 선로(레일 윗면)
+  railTracks?: ReadonlyMap<
+    string,
+    readonly { points: readonly Vec3[]; stops?: readonly number[] }[]
+  >; // 철교 id별 선로(레일 윗면). stops는 선로를 따라 첫 점에서 역 가운데까지 m
   fountainNozzles?: ReadonlyMap<string, readonly { a: Vec3; b: Vec3; outward: Vec2 }[]>; // 분수교 상판 바깥 가장자리
 }
 

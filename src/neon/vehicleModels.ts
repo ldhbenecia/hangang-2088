@@ -79,7 +79,7 @@ const SECTION: Section = [
 const SIDE_GLASS = [2, 4];
 
 // 옆면이 곧은 차체. levels는 벽을 나누는 높이 비율이고, 변 k의 맞은편은 2 * levels.length + 2 - k다
-const upright = (...levels: number[]): Section => {
+export const upright = (...levels: number[]): Section => {
   const right: [number, number][] = [
     [0.46, 0],
     ...levels.map((y): [number, number] => [0.5, y]),
@@ -95,7 +95,7 @@ const CARGO_WALL = upright(0.08, 0.94);
 const CARGO_RIBS = [1, 5];
 
 // 자리 순서는 Panel과 같다
-const panel = (
+export const panel = (
   face: Panel['face'],
   at: number,
   c: number,
@@ -113,7 +113,7 @@ const ends = (half: number, cap: number, w: number, h: number, lift: number): St
 ];
 
 // 모서리를 깎은 상자 부품(28 삼각형)
-const box = (
+export const box = (
   x0: number,
   x1: number,
   wid: number,
