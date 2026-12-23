@@ -1,7 +1,14 @@
 import { crossingHalf } from '../buildings/roads';
 import type { Road } from '../city/types';
 import { createRng } from '../core/random';
-import { groundDensity, laneSlots, WIDE_ROAD_M, type Path, type Vehicle } from './lanes';
+import {
+  groundDensity,
+  laneSlots,
+  serviceLane,
+  WIDE_ROAD_M,
+  type Path,
+  type Vehicle,
+} from './lanes';
 import { SCHED_W } from './glsl';
 import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
 
@@ -13,18 +20,24 @@ export interface CrossingWindow {
 export const CYCLE_S = 80; // 모든 교차로가 같은 주기라 경로의 궤적이 주기의 정수배로 돌아온다
 export const ALL_RED_S = 3;
 export const ZONE_PAD_M = 10; // 횡단보도 바깥에 선 보행자(최대 3 m)에서 차 중심까지: 버스 반 길이 5.5 + 여유
-export const HEADWAY_S = 1.1; // 뒤차는 앞차가 지난 자리를 이만큼 늦게 지난다(Newell 추종)
+export const HEADWAY_S = 0.6; // 뒤차는 앞차가 지난 자리를 이만큼 늦게 지난다(Newell 추종)
 export const LANE_LAG_S = 0.8; // 차로마다 무리 전체를 늦추는 최대 시간
 export const STAND_GAP_M = 2.5; // 멈춘 차 사이
 export const CROSS_CLEAR_M = 7.5; // 신호 없는 횡단보도에서 보행자와 차 중심 사이(보행자는 건너며 0.6 m 비껴간다)
 const EXIT_MARGIN_S = 0.5;
-const MERGE_GAP_M = 30; // 두 교차로 구역 사이가 이보다 좁으면 신호 하나로 묶는다
+const MERGE_GAP_M = 6; // 두 교차로 구역 사이가 이보다 좁으면 신호 하나로 묶는다
 const ACC = 1.8; // m/s²
 const DEC = 3;
 const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
-const SHOWN_SHARE = 0.68; // 신호 전 무리 배치에서 지상 차가 길 위에 보이던 몫(밤 불빛 양을 맞춘다)
+const SHOWN_WIDE = 0.34; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
+const SHOWN_MAIN = 0.32;
+const SHOWN_SIDE = 0.2;
+const STRIDE_MAX = 6; // 드문 길은 이 주기마다 차 하나까지 비운다
+const MOVE_BIN_S = 0.5;
+const MOVE_BINS = CYCLE_S / MOVE_BIN_S;
+const STILL_COST = 120; // 움직이는 차가 없는 칸 하나. 8칸(4 s)쯤이 정지 한 번과 같다
 const LEN_MAX = Math.max(...CAR_MODELS.map((m) => modelSize(m).len));
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
 
@@ -581,6 +594,85 @@ function cover(a: number, b: number, T: number): [start: number, len: number] {
   return fromA <= fromB ? [a, fromA] : [b, fromB];
 }
 
+// 주기의 칸마다 이 무리의 차가 길 위에서 움직이는가
+function movingBins(b: Built): Uint8Array {
+  const out = new Uint8Array(MOVE_BINS);
+  if (b.stride > 1) return out; // 거르는 주기가 있어 늘 메우지 못한다
+  const segs = b.leader.segs;
+  segs.forEach((q, i) => {
+    if (q.v === 0 && q.a === 0) return;
+    const end = segs[i + 1]?.t ?? b.leader.t;
+    const t0 = Math.max(q.t, b.leader.tin(0));
+    const t1 = Math.min(end, b.leader.tin(b.L));
+    for (let j = 0; j < b.n; j++)
+      for (let k = Math.ceil((t0 + j * HEADWAY_S) / MOVE_BIN_S); k * MOVE_BIN_S < t1; k++)
+        out[mod(k, MOVE_BINS)] = 1;
+  });
+  return out;
+}
+
+const LONG_M = 300; // m, 이보다 긴 대로는 늘 어딘가에서 차가 움직이게 오프셋을 고친다
+const FLOW_PHASES = 10;
+const FLOW_STEP_S = 10;
+const FLOW_SWEEPS = 2;
+const FLOW_OK = 0.04; // 한 방향이 멎는 몫이 이 아래면 더 찾지 않는다
+
+// 길 하나의 두 방향에서, 어느 위상으로 떠나도 움직이는 차로 메울 수 없는 칸 수(정지 횟수로 동점을 가른다)
+function stillCost(
+  tzs: readonly (readonly TravelZone[])[],
+  V: number,
+  length: number,
+): { cost: number; worst: number } {
+  let cost = 0;
+  let worst = 0;
+  for (const tz of tzs) {
+    const seen = new Uint8Array(MOVE_BINS);
+    let stops = 0;
+    for (let k = 0; k < FLOW_PHASES; k++) {
+      const b = build(tz, (k * CYCLE_S) / FLOW_PHASES, 1, V, length);
+      if (!b || hiddenStops(b.leader)) continue;
+      stops += b.leader.stops();
+      movingBins(b).forEach((m, i) => (seen[i] = (seen[i] as number) | m));
+    }
+    const still = seen.reduce((a, m) => a + (m ? 0 : 1), 0);
+    cost += still + still * still * 0.05 + stops * 0.25;
+    worst = Math.max(worst, still / MOVE_BINS);
+  }
+  return { cost, worst };
+}
+
+// 초록 물결만 맞추면 교차로가 한꺼번에 빨강이 되어 길 전체가 선다: 교차로를 하나씩 밀어 보며 멎는 때를 줄인다
+function* spreadOffsets(
+  zs: readonly Zone[],
+  length: number,
+  V: number,
+  junctions: readonly Junction[],
+  done: Set<number>,
+): Generator<void, void> {
+  const tzs = ([1, -1] as const).map((dir) => travelZones(zs, dir, length, junctions));
+  const ids = [...new Set(zs.map((z) => z.j))].filter((j) => !done.has(j));
+  let best = stillCost(tzs, V, length);
+  if (best.worst <= FLOW_OK) ids.length = 0;
+  for (let sweep = 0; sweep < FLOW_SWEEPS; sweep++)
+    for (const j of ids) {
+      const J = junctions[j] as Junction;
+      const from = J.offset;
+      let pick = from;
+      for (let d = FLOW_STEP_S; d < CYCLE_S; d += FLOW_STEP_S) {
+        yield;
+        J.offset = mod(from + d, CYCLE_S);
+        const c = stillCost(tzs, V, length);
+        if (c.cost < best.cost - 1e-9) {
+          best = c;
+          pick = J.offset;
+        }
+      }
+      J.offset = pick;
+      if (best.worst <= FLOW_OK) sweep = FLOW_SWEEPS;
+    }
+  for (const z of zs) done.add(z.j);
+}
+
 export interface Row {
   path: number;
   dir: 1 | -1;
@@ -724,10 +816,15 @@ function* planSteps(
     (a, b) => (byPath.get(b)?.length ?? 0) - (byPath.get(a)?.length ?? 0) || a - b,
   );
   const timed = new Set<number>();
-  for (const pi of order) {
+  const spread = new Set<number>();
+  const isLong = (pi: number): boolean =>
+    !!(paths[pi] as Path).lanes && (paths[pi] as Path).length >= LONG_M;
+  for (const pi of [...order.filter(isLong), ...order.filter((q) => !isLong(q))]) {
     yield;
-    const r = roadOfPath.get(pi) as Road;
-    waveOffsets(zones.get(r.id) ?? [], (paths[pi] as Path).length, speedOf(pi), junctions, timed); // 차가 많은 길부터 초록 물결
+    const zs = zones.get((roadOfPath.get(pi) as Road).id) ?? [];
+    const len = (paths[pi] as Path).length;
+    waveOffsets(zs, len, speedOf(pi), junctions, timed); // 긴 대로와 차가 많은 길부터 초록 물결
+    if (isLong(pi)) yield* spreadOffsets(zs, len, speedOf(pi), junctions, spread);
   }
   const texels: number[] = [];
   const rows: Row[] = [];
@@ -740,20 +837,26 @@ function* planSteps(
     const V = speedOf(pi);
     const slots = laneSlots(p, new Map());
     const perLane = raw.length / slots.length;
-    const target = Math.max(1, Math.round((perLane * V * CYCLE_S) / p.length));
+    const share = p.lanes ? SHOWN_WIDE : p.arterial ? SHOWN_MAIN : SHOWN_SIDE;
+    const target = Math.max(1, Math.round((perLane * share * V * CYCLE_S) / p.length));
     const flowCap = Math.max(1, Math.round((groundDensity(p) / 1000) * V * CYCLE_S));
     const nWant = Math.min(target, flowCap);
     for (const dir of [1, -1] as const) {
-      const lanes = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
       const stopS = stopOnRoad(r, stops, dir);
       const spot = stopS === undefined ? undefined : stopSpot(stopS, tz, p.length);
       const dwell: Dwell | undefined = spot === undefined ? undefined : { x: spot, t: DWELL_S };
+      const all = slots.filter((q) => q.dir === dir).map((q) => q.lane);
+      const free = dwell ? undefined : serviceLane(r);
+      const lanes = all.filter((q) => q !== free);
+      const covered = new Uint8Array(MOVE_BINS);
       const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다
       // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
       lanes.forEach((lane, li) => {
         const dw = lane === busLane ? dwell : undefined;
         const spread = ((li + (dir < 0 ? 0.5 : 0)) / lanes.length) * LANE_SPREAD;
+        const still = (b: Built): number =>
+          movingBins(b).reduce((a, m, i) => a + (m || covered[i] ? 0 : 1), 0);
         const pick = (from: number, stride = 1): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;
@@ -763,7 +866,12 @@ function* planSteps(
               const b = build(tz, (spread + off) * CYCLE_S, n, V, p.length, stride, dw);
               if (!b) continue;
               const near = Math.min(off, 1 - off) * CYCLE_S;
-              const score = b.leader.stops() * 1000 + hiddenStops(b.leader) * 600 + near * 4 + b.P;
+              const score =
+                b.leader.stops() * 1000 +
+                hiddenStops(b.leader) * 600 +
+                near * 4 +
+                b.P +
+                still(b) * STILL_COST;
               if (score < bestScore) {
                 best = b;
                 bestScore = score;
@@ -776,15 +884,16 @@ function* planSteps(
           Math.round(nWant * (0.6 + 0.4 * ((li * 0.618 + (dir < 0 ? 0.31 : 0)) % 1))),
         );
         let best = pick(nLane);
-        const want = perLane * SHOWN_SHARE;
+        const want = perLane * share;
         const shown = (b: Built): number =>
           (b.n * (b.leader.tin(p.length) - b.leader.tin(0))) / (CYCLE_S * b.stride); // 길 위에 보이는 차 수(평균)
         if (best && best.n > 1 && shown(best) > want * 1.1)
           best = pick(Math.max(1, Math.floor((best.n * want) / shown(best)))) ?? best; // 신호에 선 차가 오래 보이는 만큼 줄인다
         if (best && best.n === 1 && shown(best) > want * 1.5)
-          best = pick(1, Math.min(4, Math.floor(shown(best) / want))) ?? best;
+          best = pick(1, Math.min(STRIDE_MAX, Math.floor(shown(best) / want))) ?? best;
         if (!best || best.leader.segs.length > MAX_SEGS) return;
         const b = best;
+        movingBins(b).forEach((m, i) => (covered[i] = (covered[i] as number) | m));
         const base = texels.length / 4;
         const Lm = p.length;
         texels.push(b.P, b.lam / Lm, b.leader.segs.length, b.B / Lm);
