@@ -67,6 +67,21 @@ const SEOUL_PRESETS: readonly [string, CameraPreset][] = [
   ['북악에서', 'bugak'],
 ];
 
+// 구역과 랜드마크 시점은 레이캐스트가 많아 모두 구하면 부팅 중 90 ms쯤 걸린다. 버튼에는 이름만 필요하니 자세는 처음 읽을 때 구한다(하나에 12 ms 이하)
+function lazyPose<T extends object>(info: T, make: () => Pose): T & Pose {
+  let pose: Pose | undefined;
+  const get = (): Pose => (pose ??= make());
+  return {
+    ...info,
+    get position() {
+      return get().position;
+    },
+    get target() {
+      return get().target;
+    },
+  };
+}
+
 function build(L: Layout): RigPreset[] {
   return SEOUL_PRESETS.map(([name, cam], i) => ({
     key: i + 1,
@@ -81,9 +96,10 @@ export interface DistrictView extends Pose {
   name: string;
   kind: string;
   north: boolean;
+  at: { x: number; z: number }; // 구역 중심. 라벨 구역에서는 target과 같은 자리다
 }
 
-export function districtView(L: Layout, zone: DistrictZone): DistrictView {
+function districtCenter(L: Layout, zone: DistrictZone): { x: number; z: number } {
   // 다각형 중심은 고립 지역(종로 안 궁궐)에 떨어질 수 있어 구역 건물의 중심을 쓴다.
   const own = L.buildings.filter((b) => b.zoneId === zone.id);
   const pts = own.length >= 3 ? own : zone.polygon;
@@ -107,6 +123,18 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
       }
     }
   }
+  return { x: cx, z: cz };
+}
+
+export function districtView(L: Layout, zone: DistrictZone): DistrictView {
+  const at = districtCenter(L, zone);
+  const north = isNorthOfRiver(at.x, at.z);
+  return lazyPose({ id: zone.id, name: zone.name, kind: zone.kind, north, at }, () =>
+    districtPose(L, zone, at.x, at.z, north),
+  );
+}
+
+function districtPose(L: Layout, zone: DistrictZone, cx: number, cz: number, north: boolean): Pose {
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;
@@ -120,7 +148,6 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
   let tallest = 0;
   for (const b of L.buildings)
     if (b.zoneId === zone.id) tallest = Math.max(tallest, b.h + b.spireH);
-  const north = isNorthOfRiver(cx, cz);
   const size = Math.hypot(maxX - minX, maxZ - minZ);
   const back = clamp(size * 0.55, 260, 1100);
   const ty = surfaceHeight(cx, cz) + tallest / 3;
@@ -147,13 +174,13 @@ export function districtView(L: Layout, zone: DistrictZone): DistrictView {
     }
     if (best && best.blocked <= DISTRICT_BLOCK_LIMIT) break;
   }
-  const pose =
+  return (
     best?.pose ??
     safePose(L, {
       position: { x: cx, y: ty + back, z: cz + back },
       target: { x: cx, y: ty, z: cz },
-    });
-  return { id: zone.id, name: zone.name, kind: zone.kind, north, ...pose };
+    })
+  );
 }
 
 export { viewBlocked };
@@ -185,7 +212,7 @@ export function districtViews(): readonly DistrictView[] {
   districtCache ??= LAYOUT.districts
     .filter((z) => z.kind !== 'riverside' && !z.id.startsWith('fill'))
     .map((z) => districtView(LAYOUT, z))
-    .sort((a, b) => a.target.x - b.target.x);
+    .sort((a, b) => a.at.x - b.at.x);
   return districtCache;
 }
 
@@ -213,12 +240,16 @@ export function landmarkView(L: Layout, lm: Landmark): LandmarkView {
   const front = LANDMARK_FRONT[lm.id];
   const bearing = front !== undefined ? lm.rotY + front : north ? 0 : Math.PI;
   const b = lm.buildingId !== null ? L.buildings[lm.buildingId] : undefined;
-  const pose = b
-    ? buildingLandmarkPose(L, b, bearing)
-    : lm.id === 'gwanghwamun-plaza'
-      ? plazaPose(lm)
-      : openLandmarkPose(L, lm, bearing);
-  return { id: lm.id, name: lm.name, north, buildingId: lm.buildingId, ...safePose(L, pose) };
+  return lazyPose({ id: lm.id, name: lm.name, north, buildingId: lm.buildingId }, () =>
+    safePose(
+      L,
+      b
+        ? buildingLandmarkPose(L, b, bearing)
+        : lm.id === 'gwanghwamun-plaza'
+          ? plazaPose(lm)
+          : openLandmarkPose(L, lm, bearing),
+    ),
+  );
 }
 
 function buildingLandmarkPose(L: Layout, b: BuildingSpec, bearing: number): Pose {
@@ -332,8 +363,12 @@ let landmarkCache: LandmarkView[] | null = null;
 
 export function landmarkViews(): readonly LandmarkView[] {
   landmarkCache ??= LAYOUT.landmarks
-    .map((l) => landmarkView(LAYOUT, l))
-    .sort((a, b) => a.target.x - b.target.x);
+    .map((l) => {
+      const b = l.buildingId !== null ? LAYOUT.buildings[l.buildingId] : undefined;
+      return { x: (b ?? openExtent(LAYOUT, l)).x, view: landmarkView(LAYOUT, l) };
+    })
+    .sort((a, b) => a.x - b.x)
+    .map((l) => l.view);
   return landmarkCache;
 }
 
