@@ -183,7 +183,7 @@ export function goTime(v: number, D: number, V: number): number {
   return (V - v) / ACC + (D - da) / V;
 }
 
-export const mod = (x: number, m: number): number => ((x % m) + m) % m;
+export const mod = (x: number, m: number): number => x - m * Math.floor(x / m);
 
 export function greenAt(J: Junction, c: number, t: number): [number, number] | null {
   const [g0, g1] = J.green[c] as readonly [number, number];
