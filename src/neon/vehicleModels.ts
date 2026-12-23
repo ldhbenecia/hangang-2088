@@ -94,12 +94,16 @@ const DOUBLE_GLASS = [2, 4, 8, 10];
 const CARGO_WALL = upright(0.08, 0.94);
 const CARGO_RIBS = [1, 5];
 
-const doors = (at: number, w: number, y0: number, y1: number, ...xs: number[]): Panel[] =>
-  xs.map((c) => ({ face: 'right', at, c, w, y0, y1, kind: LITE.door }));
-const both = (p: Omit<Panel, 'face'>): Panel[] => [
-  { ...p, face: 'left' },
-  { ...p, face: 'right' },
-];
+// 자리 순서는 Panel과 같다
+const panel = (
+  face: Panel['face'],
+  at: number,
+  c: number,
+  w: number,
+  y0: number,
+  y1: number,
+  kind: number = LITE.none,
+): Panel => ({ face, at, c, w, y0, y1, kind });
 
 const ends = (half: number, cap: number, w: number, h: number, lift: number): Station[] => [
   { x: -half, w, h, lift },
@@ -204,8 +208,9 @@ export const CAR_MODELS: readonly CarModel[] = [
       box(-1.25, -0.25, 1.1, 0.02, 2.46, { lite: LITE.pad }),
     ],
     panels: [
-      { face: 'back', at: 2.71, c: 0, w: 1.3, y0: 1, y1: 2.2, kind: LITE.seam },
-      ...both({ at: 1.01, c: -0.55, w: 1.7, y0: 0.72, y1: 1.34, kind: LITE.seam }),
+      panel('back', 2.71, 0, 1.3, 1, 2.2, LITE.seam),
+      panel('left', 1.01, -0.55, 1.7, 0.72, 1.34, LITE.seam),
+      panel('right', 1.01, -0.55, 1.7, 0.72, 1.34, LITE.seam),
     ],
   },
   {
@@ -227,10 +232,10 @@ export const CAR_MODELS: readonly CarModel[] = [
       ...strips(2.5, -2.5, 1.6, 0.9),
     ],
     panels: [
-      ...doors(1.06, 1.3, 0.36, 2.3, 0),
-      { face: 'front', at: 2.51, c: 0, w: 1.7, y0: 1.08, y1: 1.98, kind: LITE.none },
-      { face: 'back', at: 2.51, c: 0, w: 1.7, y0: 1.08, y1: 1.98, kind: LITE.none },
-      { face: 'front', at: 2.52, c: 0, w: 1.1, y0: 2.02, y1: 2.22, kind: LITE.sign },
+      panel('right', 1.06, 0, 1.3, 0.36, 2.3, LITE.door),
+      panel('front', 2.51, 0, 1.7, 1.08, 1.98),
+      panel('back', 2.51, 0, 1.7, 1.08, 1.98),
+      panel('front', 2.52, 0, 1.1, 2.02, 2.22, LITE.sign),
     ],
   },
   {
@@ -252,12 +257,13 @@ export const CAR_MODELS: readonly CarModel[] = [
       ...strips(5.5, -5.5, 2, 1),
     ],
     panels: [
-      ...doors(1.26, 1.25, 0.42, 2.8, 4.6, 0.2),
-      { face: 'front', at: 5.51, c: 0, w: 2, y0: 1.25, y1: 2.6, kind: LITE.none },
-      { face: 'front', at: 5.51, c: 0, w: 1.7, y0: 2.66, y1: 2.96, kind: LITE.sign },
-      { face: 'back', at: 5.51, c: 0, w: 1.8, y0: 1.7, y1: 2.55, kind: LITE.none },
-      { face: 'back', at: 5.51, c: 0, w: 1.4, y0: 2.64, y1: 2.9, kind: LITE.sign },
-      { face: 'right', at: 1.265, c: 3, w: 1.3, y0: 2.5, y1: 2.76, kind: LITE.sign },
+      panel('right', 1.26, 4.6, 1.25, 0.42, 2.8, LITE.door),
+      panel('right', 1.26, 0.2, 1.25, 0.42, 2.8, LITE.door),
+      panel('front', 5.51, 0, 2, 1.25, 2.6),
+      panel('front', 5.51, 0, 1.7, 2.66, 2.96, LITE.sign),
+      panel('back', 5.51, 0, 1.8, 1.7, 2.55),
+      panel('back', 5.51, 0, 1.4, 2.64, 2.9, LITE.sign),
+      panel('right', 1.265, 3, 1.3, 2.5, 2.76, LITE.sign),
     ],
   },
   {
@@ -281,12 +287,13 @@ export const CAR_MODELS: readonly CarModel[] = [
       box(-5.1, 5.1, 0.04, 0.06, 2.3, { z: -1.29, lite: LITE.sensor }),
     ],
     panels: [
-      ...doors(1.285, 1.25, 0.42, 2.2, 4.6, 0.2),
-      { face: 'front', at: 5.51, c: 0, w: 2, y0: 1.2, y1: 2.2, kind: LITE.none },
-      { face: 'front', at: 5.51, c: 0, w: 1.7, y0: 2.3, y1: 2.6, kind: LITE.sign },
-      { face: 'front', at: 5.51, c: 0, w: 2, y0: 2.7, y1: 3.85, kind: LITE.none },
-      { face: 'back', at: 5.51, c: 0, w: 1.4, y0: 2.3, y1: 2.56, kind: LITE.sign },
-      { face: 'back', at: 5.51, c: 0, w: 1.9, y0: 2.75, y1: 3.75, kind: LITE.none },
+      panel('right', 1.285, 4.6, 1.25, 0.42, 2.2, LITE.door),
+      panel('right', 1.285, 0.2, 1.25, 0.42, 2.2, LITE.door),
+      panel('front', 5.51, 0, 2, 1.2, 2.2),
+      panel('front', 5.51, 0, 1.7, 2.3, 2.6, LITE.sign),
+      panel('front', 5.51, 0, 2, 2.7, 3.85),
+      panel('back', 5.51, 0, 1.4, 2.3, 2.56, LITE.sign),
+      panel('back', 5.51, 0, 1.9, 2.75, 3.75),
     ],
   },
   {
@@ -316,8 +323,8 @@ export const CAR_MODELS: readonly CarModel[] = [
       ...strips(5, -5, 1.3, 0.75),
     ],
     panels: [
-      { face: 'back', at: 5.01, c: 0, w: 1.6, y0: 0.9, y1: 1.68, kind: LITE.seam },
-      { face: 'back', at: 5.01, c: 0, w: 1.6, y0: 0.42, y1: 0.6, kind: LITE.hazard },
+      panel('back', 5.01, 0, 1.6, 0.9, 1.68, LITE.seam),
+      panel('back', 5.01, 0, 1.6, 0.42, 0.6, LITE.hazard),
     ],
   },
   {
@@ -373,9 +380,10 @@ export const CAR_MODELS: readonly CarModel[] = [
       box(-0.22, 0.22, 0.44, 0.18, 2.5, { lite: LITE.beacon }),
     ],
     panels: [
-      ...both({ at: 1.06, c: -0.25, w: 3.2, y0: 0.95, y1: 1.2, kind: LITE.hazard }),
-      { face: 'back', at: 2.71, c: 0, w: 1.7, y0: 0.62, y1: 0.87, kind: LITE.hazard },
-      { face: 'back', at: 2.71, c: 0, w: 1.3, y0: 1.15, y1: 2.2, kind: LITE.seam },
+      panel('left', 1.06, -0.25, 3.2, 0.95, 1.2, LITE.hazard),
+      panel('right', 1.06, -0.25, 3.2, 0.95, 1.2, LITE.hazard),
+      panel('back', 2.71, 0, 1.7, 0.62, 0.87, LITE.hazard),
+      panel('back', 2.71, 0, 1.3, 1.15, 2.2, LITE.seam),
     ],
   },
 ];
