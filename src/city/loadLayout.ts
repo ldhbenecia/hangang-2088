@@ -37,8 +37,7 @@ export interface CityLoad {
   buildings: Promise<BuildingsPrebuilt | null>;
 }
 
-const WORKER_TIMEOUT_MS = 8000; // 레이아웃 뒤 지오메트리 기한: 오류 없이 죽은 워커가 로더를 붙잡지 않게
-const BUILDINGS_AFTER_TERRAIN_MS = 1500; // buildings의 메인 스레드 대체는 약 90 ms
+const WORKER_TIMEOUT_MS = 8000; // 메시지 사이 기한: 오류 없이 죽은 워커가 로더를 붙잡지 않게. 짧으면 바쁜 기기에서 메인 스레드가 1 s 넘게 다시 만든다
 const LAYOUT_TIMEOUT_MS = 20000; // 레이아웃도 안 오면 메인 스레드에서 만든다
 
 function inWorker(
@@ -88,12 +87,9 @@ function inWorker(
     } else if (m.kind === 'terrain') {
       gotTerrain(m.terrain);
       clearTimeout(timer);
-      timer = setTimeout(
-        () => {
-          giveUp('buildings');
-        },
-        Math.min(timeoutMs, BUILDINGS_AFTER_TERRAIN_MS),
-      );
+      timer = setTimeout(() => {
+        giveUp('buildings');
+      }, timeoutMs);
     } else {
       clearTimeout(timer);
       gotBuildings(m.buildings);
