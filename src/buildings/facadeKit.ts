@@ -11,6 +11,7 @@ import { band, glow, plain, rectOutline, style, toWorldP } from './shapes';
 
 const GREEN_BACK = 0x2c3a2c;
 const LEAVES = [0x16281a, 0x1c3018, 0x24301a, 0x142418];
+const VINE_TOP = 35; // m, 이 위는 덤불 하나로 줄인다
 const NEAR_TOP = 80; // m, 거리에서 덤불이 읽히는 높이
 const SOLAR_BLUE = 0x141c2c;
 
@@ -228,20 +229,27 @@ export function emitKitNear(g: GeoBuilder, raw: BuildingSpec, k: Kit): void {
       ) {
         const c = toWorldP(t.x, t.z, s.rotY, lx, out * (t.d / 2 + 0.75));
         g.box(c.x, y, c.z, w, 0.3, 0.7, s.rotY, tray);
-        const q = seeded01(s.seed + 643 + i * 13 + out);
-        const b = toWorldP(t.x, t.z, s.rotY, lx + (q - 0.5) * w * 0.3, out * (t.d / 2 + 0.8));
-        const leaf = plain(LEAVES[Math.floor(q * LEAVES.length)] ?? GREEN_BACK, 0.95);
-        g.place(
-          UNIT_ICO,
-          b.x,
-          y + 0.75,
-          b.z,
-          w * (0.42 + q * 0.1),
-          0.8 + q * 0.6,
-          0.65,
-          s.rotY,
-          leaf,
-        );
+        const q = (n: number): number => seeded01(s.seed + 643 + i * 13 + out + n * 97);
+        const at = (u: number, v: number) =>
+          toWorldP(t.x, t.z, s.rotY, lx + u * w, out * (t.d / 2 + v));
+        const leaf = (n: number) =>
+          plain(LEAVES[Math.floor(q(n) * LEAVES.length)] ?? GREEN_BACK, 0.95);
+        if (y > s.baseY + VINE_TOP) {
+          const b = at((q(0) - 0.5) * 0.3, 0.8);
+          g.place(UNIT_ICO, b.x, y + 0.75, b.z, w * 0.45, 0.8 + q(6) * 0.6, 0.65, s.rotY, leaf(0));
+          continue;
+        }
+        for (const [n, u] of [-0.3, 0.02, 0.32].entries()) {
+          const b = at(u + (q(n) - 0.5) * 0.12, 0.8);
+          const r = w * (0.17 + q(n + 3) * 0.09);
+          g.place(UNIT_ICO, b.x, y + 0.55, b.z, r, 0.5 + q(n + 6) * 0.8, 0.6, s.rotY, leaf(n));
+        }
+        // 화분 밖으로 늘어진 덩굴. 거리에서 올려다보면 이것이 먼저 보인다
+        for (const [n, u] of [-0.4, -0.12, 0.16, 0.42].entries()) {
+          const len = 0.8 + q(n + 9) * 2.2;
+          const v = at(u + (q(n + 13) - 0.5) * 0.1, 1.14);
+          g.box(v.x, y + 0.35 - len, v.z, w * 0.13, len, 0.12, s.rotY, leaf(n + 4), true);
+        }
       }
     }
   }
