@@ -350,7 +350,7 @@ const WAKE_VERTEX = /* glsl */ `
   void main() {
     vec3 P; vec3 F; vec3 R; float fade;
     vehicleFrame(P, F, R, fade);
-    float halfW = aWake.z * (0.95 + 2.6 * pow(aWake.x, 0.8));
+    float halfW = aWake.z * (0.95 + 2.6 * pow(max(aWake.x, 0.0), 0.8));
     vec3 world = P + R * aWake.y * halfW + vec3(0.0, ${WAKE_RISE.toFixed(2)}, 0.0);
     vWake = vec3(aWake.xy, aWake.x * aWake.w);
     vHalf = halfW;
