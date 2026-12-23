@@ -49,6 +49,43 @@ export function carPosition(
   return { x: q.x, y: q.y + v.lift, z: q.z };
 }
 
+interface Box {
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+}
+
+const boxes = new WeakMap<Path, Box>();
+
+function boxOf(p: Path): Box {
+  const hit = boxes.get(p);
+  if (hit) return hit;
+  const b: Box = {
+    x0: Infinity,
+    y0: Infinity,
+    z0: Infinity,
+    x1: -Infinity,
+    y1: -Infinity,
+    z1: -Infinity,
+  };
+  for (const q of p.points) {
+    b.x0 = Math.min(b.x0, q.x);
+    b.y0 = Math.min(b.y0, q.y);
+    b.z0 = Math.min(b.z0, q.z);
+    b.x1 = Math.max(b.x1, q.x);
+    b.y1 = Math.max(b.y1, q.y);
+    b.z1 = Math.max(b.z1, q.z);
+  }
+  boxes.set(p, b);
+  return b;
+}
+
+const outside = (v: number, lo: number, hi: number): number =>
+  v < lo ? lo - v : v > hi ? v - hi : 0;
+
 // list 앞 limit대 가운데 카메라에서 r 안인 차의 번호, 가까운 순으로 max대까지
 export function nearCars(
   list: readonly Vehicle[],
@@ -67,6 +104,11 @@ export function nearCars(
     const v = list[i] as Vehicle;
     const p = paths[v.path];
     if (!p) continue;
+    const b = boxOf(p); // 경로 전체가 먼 차는 위치를 풀지 않는다: 도시의 차 대부분이다
+    const bx = outside(cam.x, b.x0, b.x1);
+    const by = outside(cam.y - v.lift, b.y0, b.y1);
+    const bz = outside(cam.z, b.z0, b.z1);
+    if (bx * bx + by * by + bz * bz > r2 + 1) continue; // 1: 반올림 여유
     const q = carPosition(v, p, time, sched);
     if (!q) continue;
     const d = (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2;

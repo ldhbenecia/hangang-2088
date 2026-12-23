@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
+import { createRng } from '../core/random';
 import type { BeltField } from './greenbelt';
 import { FIELD, FIELD_AXIS, FIELD_SIZE } from './greenbeltFormat';
 
 export const GROUND_GRAIN = { min: 0.72, max: 1.3 } as const; // 지면 잡음이 반사율에 곱하는 범위
+
+const NOISE_CELLS = 256; // 이 칸 수마다 잡음이 되풀이된다
+
+function noiseTexture(): THREE.DataTexture {
+  const rng = createRng(2088);
+  const data = Uint8Array.from({ length: NOISE_CELLS ** 2 }, () => Math.floor(rng.next() * 256));
+  const tex = new THREE.DataTexture(data, NOISE_CELLS, NOISE_CELLS, THREE.RedFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export interface GroundDetail {
   patch(material: THREE.Material): void; // 재질의 기존 onBeforeCompile(rim 패치) 다음에 돈다
@@ -160,6 +175,7 @@ export function createGroundDetail(belt?: BeltField): GroundDetail {
   );
   cells.needsUpdate = true;
   const uBelt = { value: tex };
+  const uGroundNoise = { value: noiseTexture() };
   const uBeltExtent = { value: belt ? belt.extent : 1 };
   const lo = GROUND_GRAIN.min.toFixed(3);
   const span = (GROUND_GRAIN.max - GROUND_GRAIN.min).toFixed(3);
@@ -167,6 +183,7 @@ export function createGroundDetail(belt?: BeltField): GroundDetail {
 uniform vec3 uGroundSkyFill;
 uniform sampler2D uBelt;
 uniform sampler2D uFields;
+uniform sampler2D uGroundNoise;
 uniform float uBeltExtent;
 uniform float uGroundNight;
 varying vec2 vGroundXZ;
@@ -179,15 +196,13 @@ float groundNoise( vec2 p ) {
   vec2 i = floor( p );
   vec2 f = fract( p );
   vec2 u = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( groundHash( i ), groundHash( i + vec2( 1.0, 0.0 ) ), u.x ),
-    mix( groundHash( i + vec2( 0.0, 1.0 ) ), groundHash( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
+  return textureLod( uGroundNoise, ( i + u + 0.5 ) / ${NOISE_CELLS.toFixed(1)}, 0.0 ).r;
 }
 `;
   const grain = /* glsl */ `
 #include <color_fragment>
 vec4 belt = texture2D( uBelt, vGroundXZ / ( 2.0 * uBeltExtent ) + 0.5 );
 if ( max( belt.r, belt.g ) < 0.999 ) { // 그린벨트 안은 아래에서 색을 통째로 덮는다
-  // 해시는 원점에서 멀수록 정밀도가 떨어지나 지도는 수 km 안이다.
   float gn = 0.55 * groundNoise( vGroundXZ / 37.0 ) + 0.3 * groundNoise( vGroundXZ / 9.0 )
     + 0.15 * groundNoise( vGroundXZ / 2.3 );
   diffuseColor.rgb *= ${lo} + ${span} * smoothstep( 0.25, 0.75, gn );
@@ -207,6 +222,7 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
     shader.uniforms.uGroundSkyFill = uSkyFill;
     shader.uniforms.uBelt = uBelt;
     shader.uniforms.uFields = { value: cells };
+    shader.uniforms.uGroundNoise = uGroundNoise;
     shader.uniforms.uBeltExtent = uBeltExtent;
     shader.uniforms.uGroundNight = uNight;
     shader.vertexShader = shader.vertexShader
@@ -243,6 +259,7 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
     dispose() {
       tex.dispose();
       cells.dispose();
+      uGroundNoise.value.dispose();
     },
   };
 }
