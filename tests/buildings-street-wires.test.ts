@@ -12,7 +12,9 @@ describe('전봇대와 전선', () => {
   const poles = planUtility(LAYOUT);
 
   it('오래된 구역에만 서고 절반쯤은 스마트 폴이다', () => {
-    expect(planUtility(LAYOUT)).toEqual(poles);
+    const again = planUtility({ ...LAYOUT }); // 결과가 레이아웃마다 저장돼 있어 새 객체로 다시 구한다
+    expect(again).not.toBe(poles);
+    expect(again).toEqual(poles);
     expect(poles.length).toBeGreaterThan(60);
     const smart = poles.filter((p) => p.smart).length / poles.length;
     expect(smart).toBeGreaterThan(0.35);

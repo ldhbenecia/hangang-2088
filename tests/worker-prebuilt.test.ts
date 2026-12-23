@@ -87,15 +87,11 @@ describe('geometry from the city worker', () => {
     const w = {
       layout: await import('../src/city/layout'),
       roads: await import('../src/buildings/roadGeo'),
-      puddle: await import('../src/buildings/puddle'),
+      prebuild: await import('../src/city/prebuild'),
       pack: await import('../src/core/packedGeometry'),
     };
     w.layout.setLayout(layout);
-    const packed = {
-      roads: w.pack.packGeometry(w.roads.buildRoads(layout)),
-      walks: w.pack.packGeometry(w.roads.buildSidewalks(layout)),
-      puddle: w.puddle.puddleData(layout.seed, w.puddle.PUDDLE_SIZE),
-    };
+    const packed = w.prebuild.buildingsPrebuilt(layout);
     const cloned = structuredClone(packed, {
       transfer: [
         ...w.pack.packedBuffers(packed.roads),
@@ -111,12 +107,18 @@ describe('geometry from the city worker', () => {
       roads: await import('../src/buildings/roadGeo'),
       puddle: await import('../src/buildings/puddle'),
       wet: await import('../src/buildings/wetSurface'),
+      lanes: await import('../src/buildings/groundLanes'),
       pack: await import('../src/core/packedGeometry'),
     };
     m.layout.setLayout(layout);
+    const roads = m.roads.buildRoads(layout);
+    const walks = m.roads.buildSidewalks(layout);
+    m.lanes.addLanes(roads, true);
+    m.lanes.addLanes(walks, false);
+    expect(roads.getAttribute('aLane').array).toBeInstanceOf(Int16Array);
     for (const [key, direct] of [
-      ['roads', m.roads.buildRoads(layout)],
-      ['walks', m.roads.buildSidewalks(layout)],
+      ['roads', roads],
+      ['walks', walks],
     ] as const) {
       const got = m.pack.unpackGeometry(cloned[key]);
       expect(Object.keys(got.attributes).sort()).toEqual(Object.keys(direct.attributes).sort());

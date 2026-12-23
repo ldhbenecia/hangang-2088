@@ -1,6 +1,6 @@
 // 중심선은 x에 대해 단조 증가한다: riverZ(x)가 함수이고, 여러 스캔이 x 정렬에 기댄다
 import { CALLS } from './calls';
-import { clamp, closestSegmentT, pointInPolygon, pointSegmentDistance } from './math';
+import { clamp, pointInPolygon, pointSegmentDistance } from './math';
 import { spline } from './spline';
 import type { Island, River, SideChannel, Vec2 } from './types';
 import { HALF_X, HALF_Z } from './constants';
@@ -156,35 +156,66 @@ export function riverOffset(x: number, k: number): Vec2 {
 }
 
 export function riverNearest(x: number, z: number): { d: number; cx: number } {
-  return nearestScan(x, z, riverDistanceUpperBound(x, z));
+  const { f, cx } = scan(x, z, riverDistanceUpperBound(x, z), false);
+  return { d: f, cx };
 }
 
-function nearestScan(x: number, z: number, cutoff: number): { d: number; cx: number } {
-  const p = { x, z };
+const SAMPLE_HALF = SAMPLES.map((p) => riverWidthAt(p.x) / 2);
+const MAX_HALF = Math.max(...SAMPLE_HALF);
+const MIN_HALF = Math.min(...SAMPLE_HALF);
+
+// 표본 10개 묶음의 둘레 원: 이 원까지도 지금 최솟값보다 멀면 묶음을 통째로 건너뛴다(결과는 같다)
+const RUN = 10;
+const RUNS = Array.from({ length: Math.floor((SAMPLES.length - 1) / RUN) }, (_, k) => {
+  const list = SAMPLES.slice(k * RUN, (k + 1) * RUN + 1);
+  const [a, b] = [list[0] as Vec2, list[RUN] as Vec2];
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  return { ...c, r: Math.max(...list.map((p) => Math.hypot(p.x - c.x, p.z - c.z))) + 1e-3 };
+});
+
+const scanned = { f: 0, cx: 0 }; // 다음 호출이 덮어쓴다. 부팅과 매 프레임에 아주 많이 불려 결과 객체를 새로 만들지 않는다
+
+// 중심선까지의 거리(bank면 강폭 절반을 뺀 강둑까지의 거리)의 최솟값과 그 자리의 x
+function scan(x: number, z: number, cutoff: number, bank: boolean): Readonly<typeof scanned> {
   const n = SAMPLES.length - 1;
   const i0 = sampleIndex(x);
+  const wide = bank ? MAX_HALF : 0;
   let best = cutoff;
   let cx = x;
-  const visit = (i: number): void => {
-    const a = SAMPLES[i] as Vec2;
-    const b = SAMPLES[i + 1] as Vec2;
-    const t = closestSegmentT(p, a, b);
-    const qx = a.x + (b.x - a.x) * t;
-    const d = Math.hypot(x - qx, z - (a.z + (b.z - a.z) * t));
-    if (d <= best) {
-      best = d;
-      cx = qx;
+  for (let step = 1; step >= -1; step -= 2) {
+    for (let i = step > 0 ? i0 : i0 - 1; i >= 0 && i < n; i += step) {
+      const a = SAMPLES[i] as Vec2;
+      const b = SAMPLES[i + 1] as Vec2;
+      if ((step > 0 ? a.x - x : x - b.x) - wide > best) break;
+      if (i % RUN === (step > 0 ? 0 : RUN - 1)) {
+        const c = RUNS[Math.floor(i / RUN)];
+        const far = c ? best + wide + c.r : -1;
+        if (c && far >= 0 && (x - c.x) ** 2 + (z - c.z) ** 2 > far * far) {
+          i += step * (RUN - 1);
+          continue;
+        }
+      }
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const len2 = ex * ex + ez * ez;
+      const t = len2 > 0 ? clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0, 1) : 0;
+      const qx = a.x + ex * t;
+      const dx = x - qx;
+      const dz = z - (a.z + ez * t);
+      const ha = SAMPLE_HALF[i] as number;
+      const half = bank ? ha + ((SAMPLE_HALF[i + 1] as number) - ha) * t : 0;
+      const reach = best + half;
+      if (reach < 0 || dx * dx + dz * dz > reach * reach * (1 + 1e-9)) continue; // 느린 hypot 없이 거른다
+      const f = Math.hypot(dx, dz) - half;
+      if (f <= best) {
+        best = f;
+        cx = qx;
+      }
     }
-  };
-  for (let i = i0; i < n; i++) {
-    if ((SAMPLES[i] as Vec2).x - x > best) break;
-    visit(i);
   }
-  for (let i = i0 - 1; i >= 0; i--) {
-    if (x - (SAMPLES[i + 1] as Vec2).x > best) break;
-    visit(i);
-  }
-  return { d: best, cx };
+  scanned.f = best;
+  scanned.cx = cx;
+  return scanned;
 }
 
 // 중심선 거리는 1-립시츠라 d(p) ≥ d(모서리) - |p - 모서리|: 20 m 격자의 하한으로 정확한 스캔을 건너뛴다
@@ -287,38 +318,8 @@ export function riverSignedDistance(x: number, z: number): number {
   return bankScan(x, z).f;
 }
 
-const SAMPLE_HALF = SAMPLES.map((p) => riverWidthAt(p.x) / 2);
-const MAX_HALF = Math.max(...SAMPLE_HALF);
-const MIN_HALF = Math.min(...SAMPLE_HALF);
-
-function bankScan(x: number, z: number): { f: number; cx: number } {
-  const p = { x, z };
-  const n = SAMPLES.length - 1;
-  const i0 = sampleIndex(x);
-  let best = riverDistanceUpperBound(x, z) - MIN_HALF;
-  let cx = x;
-  const visit = (i: number): void => {
-    const a = SAMPLES[i] as Vec2;
-    const b = SAMPLES[i + 1] as Vec2;
-    const t = closestSegmentT(p, a, b);
-    const qx = a.x + (b.x - a.x) * t;
-    const d = Math.hypot(x - qx, z - (a.z + (b.z - a.z) * t));
-    const ha = SAMPLE_HALF[i] as number;
-    const f = d - (ha + ((SAMPLE_HALF[i + 1] as number) - ha) * t);
-    if (f <= best) {
-      best = f;
-      cx = qx;
-    }
-  };
-  for (let i = i0; i < n; i++) {
-    if ((SAMPLES[i] as Vec2).x - x - MAX_HALF > best) break;
-    visit(i);
-  }
-  for (let i = i0 - 1; i >= 0; i--) {
-    if (x - (SAMPLES[i + 1] as Vec2).x - MAX_HALF > best) break;
-    visit(i);
-  }
-  return { f: best, cx };
+function bankScan(x: number, z: number): Readonly<typeof scanned> {
+  return scan(x, z, riverDistanceUpperBound(x, z) - MIN_HALF, true);
 }
 
 export function isNorthOfRiver(x: number, z: number): boolean {
