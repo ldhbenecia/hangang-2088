@@ -7,6 +7,8 @@ export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환�
 export const PUDDLE_DAY = { reflection: 2.2, roughness: 0.08, albedo: 0.8, grain: 0.1 } as const;
 const DAY_WET_GATE = [0.62, 0.95] as const; // 맑은 날도 wetness가 0.55(WETNESS.dry)라 낮 웅덩이는 실제 비에서만
 
+const DAY_DRY_ROUGH = 0.92;
+
 // data는 도시 워커가 미리 만든 puddleData를 넘겨받는 자리
 export function puddleTexture(
   seed = 2077,
@@ -200,7 +202,8 @@ export function createWetMaterial(
         `#include <roughnessmap_fragment>
         float dryR = ${dryRough.toFixed(2)} + wRough + 0.15 * (wGrain - 0.5);
         float wetR = mix(dryR * 0.75, mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
-        roughnessFactor = mix(dryR, wetR, uWet);`,
+        float soak = mix(uWet * smoothstep(${DAY_WET_GATE[0].toFixed(2)}, ${DAY_WET_GATE[1].toFixed(2)}, uWet), uWet, uNight);
+        roughnessFactor = mix(mix(${DAY_DRY_ROUGH.toFixed(2)} + wRough, dryR, uNight), wetR, soak); // 마른 낮 노면이 매끈하면 해를 마주 볼 때 길 전체가 하얗게 뜬다`,
       )
       .replace(
         '#include <lights_fragment_maps>',
@@ -211,6 +214,6 @@ export function createWetMaterial(
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v6-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v7-${name}`;
   return m;
 }
