@@ -3,7 +3,14 @@ import { LAYOUT } from '../src/city/layout';
 import { buildBeltField, clumpRadius, treeSpots } from '../src/terrain/greenbelt';
 import { bankTrees, fieldAt, fromField, planFields, toField } from '../src/terrain/fieldPlan';
 import { FIELD, FIELD_SIZE } from '../src/terrain/greenbeltFormat';
-import { groundRadius, groundWaterDistance } from '../src/terrain/shape';
+import { rimWeight } from '../src/terrain/rim';
+import {
+  groundRadius,
+  groundWaterDistance,
+  nearRidge,
+  outsideMap,
+  rimBand,
+} from '../src/terrain/shape';
 
 const parks = LAYOUT.districts.filter((d) => d.kind === 'park').map((d) => d.polygon);
 const field = buildBeltField(LAYOUT.buildings, parks, groundRadius(), 256);
@@ -26,6 +33,23 @@ describe('field plan', () => {
     const n = kinds();
     for (const k of Object.values(FIELD)) expect(n[k]).toBeGreaterThan(0);
     expect(n[FIELD.paddy]! + n[FIELD.dry]!).toBeGreaterThan(n[FIELD.greenhouse]! * 2);
+  });
+
+  it('lies in clear air next to the city, not only in the far haze', () => {
+    let near = 0;
+    let all = 0;
+    for (let j = 0; j < cells.h; j++)
+      for (let i = 0; i < cells.w; i++) {
+        if (cells.data[(j * cells.w + i) * 4] === FIELD.none) continue;
+        const [x, z] = fromField(
+          (i - cells.w / 2 + 0.5) * FIELD_SIZE[0],
+          (j - cells.h / 2 + 0.5) * FIELD_SIZE[1],
+        );
+        all++;
+        if (outsideMap(x, z) < 700) near++;
+        expect(rimWeight(Math.hypot(x, z), rimBand(nearRidge()))).toBeLessThan(0.4);
+      }
+    expect(near).toBeGreaterThan(all * 0.3);
   });
 
   it('keeps plots off the river', () => {

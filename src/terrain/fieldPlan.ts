@@ -3,12 +3,13 @@ import { terrainHeight } from '../city/mountains';
 import { createRng } from '../core/random';
 import { builtDistance } from './beltClear';
 import { FIELD, FIELD_AXIS, FIELD_SIZE, type FieldCells } from './greenbeltFormat';
-import { beltHill, noise2 } from './shape';
+import { beltHill, nearRidge, noise2, rimBand } from './shape';
 
 const [CO, SI] = FIELD_AXIS;
 const NORM = CO * CO + SI * SI;
 const FLAT_POND = 1.5; // m, 필지 네 모서리의 높이 차
 const FLAT_PADDY = 4;
+const FOOT = 1.5; // m, 산자락이 이만큼 올라온 곳부터는 농지가 아니다
 
 export const toField = (x: number, z: number): [number, number] => [
   CO * x - SI * z,
@@ -32,6 +33,8 @@ export function planFields(
   const h = halfH * 2;
   const data = new Uint8Array(w * h * 4);
   const rng = createRng(seed);
+  const band = rimBand(nearRidge());
+  const far = band.start + (band.end - band.start) * 0.35; // 이 밖은 땅이 안개색에 묻힌다
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const roll = rng.next();
@@ -42,10 +45,10 @@ export function planFields(
       const at = (a: number, b: number): [number, number] =>
         fromField((i - halfW + a) * FIELD_SIZE[0], (j - halfH + b) * FIELD_SIZE[1]);
       const [x, z] = at(0.5, 0.5);
-      if (land(x, z) < 0.5 || builtDistance(x, z) < 70) continue;
+      if (Math.hypot(x, z) > far || land(x, z) < 0.35 || builtDistance(x, z) < 70) continue;
       const corners = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
-      if (corners.some(([a, b]) => land(a, b) < 0.3 || terrainHeight(a, b) > 0)) continue;
-      const ys = corners.map(([a, b]) => beltHill(a, b));
+      if (corners.some(([a, b]) => land(a, b) < 0.12 || terrainHeight(a, b) > FOOT)) continue;
+      const ys = corners.map(([a, b]) => beltHill(a, b) + terrainHeight(a, b));
       const drop = Math.max(...ys) - Math.min(...ys);
       const zone = noise2(x / 420 + 11, z / 420 + 47);
       const farm = noise2(x / 260 + 83, z / 260 + 5);
