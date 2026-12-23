@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EDGE_UNIT, QUIET } from './edgeSpan';
 import { PUDDLE_SIZE, puddleData } from './puddle';
 
 export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
@@ -28,17 +29,54 @@ export function puddleTexture(
 }
 
 // 바닥 무늬용 정점 속성. 도로와 보도는 네 점짜리 사각형(첫 변이 진행 방향)만 쌓은 메시라 사각형에서 방향과 폭을 되찾는다.
-// aLane = 방향 x, z(×32767), 가운데에서 옆으로 cm(도로만), 반폭 cm. 법선을 Int8로 줄여 정점 크기는 그대로다
-export function addLanes(geo: THREE.BufferGeometry, centered: boolean): void {
+// 도로의 aLane = 방향 x, z(×32767), 가운데에서 옆으로 cm, 반폭 cm. 보도의 aLane = 판의 네 변까지 거리(edgeSpan.ts). 법선을 Int8로 줄여 정점 크기는 그대로다
+const WRAP = 24; // m, 판석(0.6 × 0.3)과 짙은 줄(3)의 공배수
+
+// 변 거리가 없는 보도 조각은 첫 변을 판석 방향으로 삼고, 세계 좌표에서 이어지는 무늬만 준다
+function walkSpan(
+  at: (i: number) => number,
+  edge: ArrayLike<number>,
+  lane: Int16Array,
+  v: number,
+  top: boolean,
+): void {
+  const o = v * 3;
+  const unit = (m: number): number => Math.min(32767, Math.round(m / EDGE_UNIT));
+  if (!top || (edge[v * 4] as number) >= 0) {
+    for (let k = 0; k < 16; k++) lane[v * 4 + k] = unit(edge[v * 4 + k] as number);
+    return;
+  }
+  const len = Math.hypot(at(o + 3) - at(o), at(o + 5) - at(o + 2)) || 1;
+  const ux = (at(o + 3) - at(o)) / len;
+  const uz = (at(o + 5) - at(o + 2)) / len;
+  const s = [0, 3, 6, 9].map((k) => at(o + k) * ux + at(o + k + 2) * uz);
+  const l = [0, 3, 6, 9].map((k) => at(o + k + 2) * ux - at(o + k) * uz);
+  const s0 = Math.floor(Math.min(...s) / WRAP) * WRAP;
+  const l0 = Math.floor(Math.min(...l) / WRAP) * WRAP;
+  for (let k = 0; k < 4; k++) {
+    const q = (v + k) * 4;
+    lane[q] = unit(QUIET + 10 + (s[k] as number) - s0);
+    lane[q + 1] = unit(QUIET + 100);
+    lane[q + 2] = unit(QUIET + 10 + (l[k] as number) - l0);
+    lane[q + 3] = unit(QUIET + 100);
+  }
+}
+
+export function addLanes(geo: THREE.BufferGeometry, road: boolean): void {
   const p = geo.getAttribute('position').array;
   const n = geo.getAttribute('normal').array;
   const count = p.length / 3;
   const lane = new Int16Array(count * 4);
   const nrm = new Int8Array(count * 4);
   const at = (i: number): number => p[i] as number;
+  const edge = road ? null : geo.getAttribute('edge').array;
   for (let v = 0; v < count; v++)
     for (let k = 0; k < 3; k++) nrm[v * 4 + k] = Math.round((n[v * 3 + k] as number) * 127);
   for (let v = 0; v + 3 < count; v += 4) {
+    if (edge) {
+      walkSpan(at, edge, lane, v, (n[v * 3 + 1] as number) > 0.5);
+      continue;
+    }
     const o = v * 3;
     const dx = at(o + 3) - at(o);
     const dz = at(o + 5) - at(o + 2);
@@ -51,10 +89,11 @@ export function addLanes(geo: THREE.BufferGeometry, centered: boolean): void {
       const q = (v + k) * 4;
       lane[q] = Math.round(ux * 32767);
       lane[q + 1] = Math.round(uz * 32767);
-      if (centered) lane[q + 2] = Math.round((k < 2 ? -half : half) * 100);
+      lane[q + 2] = Math.round((k < 2 ? -half : half) * 100);
       lane[q + 3] = Math.min(32767, Math.round(Math.abs(half) * 100));
     }
   }
+  geo.deleteAttribute('edge');
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
   geo.setAttribute('aLane', new THREE.BufferAttribute(lane, 4));
 }
@@ -70,19 +109,38 @@ float wLine(float x, float w, float a) {
 `;
 
 const WALK = /* glsl */ `
-vec2 g = vLane.xy / vec2(0.6, 0.3); // 0.6 × 0.3 m 판석, 한 줄씩 반 칸 어긋난다
-vec2 gw = fwidth(g); // 분기 안에서는 미분이 정의되지 않는다
-if (vLane.z > 0.5) {
+vec2 gw = fwidth(vEdge.xz); // 분기 안에서는 미분이 정의되지 않는다
+if (vEdge.x > -0.5) {
+  vec4 quiet = step(QUIET, vEdge);
+  vec4 ed = vEdge - QUIET * quiet;
+  float near = min(min(ed.x, ed.y), min(ed.z, ed.w));
+  vec2 g = ed.xz / vec2(0.6, 0.3); // 0.6 × 0.3 m 판석, 한 줄씩 반 칸 어긋난다
+  vec2 pw = gw / vec2(0.6, 0.3);
   float row = floor(g.y);
   g.x += 0.5 * mod(row, 2.0);
-  float joint = max(wLine(g.x, gw.x, 0.02), wLine(g.y, gw.y, 0.04));
+  float joint = max(wLine(g.x, pw.x, 0.02), wLine(g.y, pw.y, 0.04));
   float tone = wHash(vec2(floor(g.x), row)) - 0.5;
-  float seen = 1.0 - smoothstep(0.4, 1.4, max(gw.x, gw.y));
-  float course = wLine(vLane.y / 3.0, gw.y * 0.1, 0.1); // 3 m마다 짙은 줄
-  diffuseColor.rgb *= (1.0 + 0.3 * tone * seen) * (1.0 - 0.5 * joint) * (1.0 - 0.28 * course);
-  diffuseColor.rgb *= 0.8 + 0.4 * wWide;
-  wRough += 0.12 * tone * seen + 0.1 * joint;
-}`;
+  float seen = 1.0 - smoothstep(0.4, 1.4, max(pw.x, pw.y));
+  float course = wLine(ed.z / 3.0, gw.y / 3.0, 0.1); // 3 m마다 짙은 줄
+  float e = max(gw.x, gw.y) + 0.003;
+  bool sideX = min(ed.x, ed.y) < min(ed.z, ed.w);
+  float run = sideX ? ed.z : ed.x; // 가까운 변을 따라간 거리
+  float runW = sideX ? gw.y : gw.x;
+  float curb = 1.0 - smoothstep(0.2 - e, 0.2 + e, near);
+  vec3 paver = diffuseColor.rgb * (1.0 + 0.3 * tone * seen) * (1.0 - 0.5 * joint) * (1.0 - 0.28 * course) * (0.8 + 0.4 * wWide);
+  vec3 stone = vec3(0.085, 0.087, 0.084) * (0.8 + 0.4 * wGrain) * (1.0 - 0.6 * wLine(run, runW, 0.02)); // 1 m 화강석
+  diffuseColor.rgb = mix(paver, stone, curb);
+  vec4 busy = ed + 1000.0 * quiet;
+  float t = min(min(busy.x, busy.y), min(busy.z, busy.w)) - 1.0;
+  float strip = smoothstep(-e, e, t) * (1.0 - smoothstep(0.3 - e, 0.3 + e, t)) * step(1.0, near + e); // 연석에서 1 m, 폭 0.3 m 점자블록
+  if (strip > 0.0) {
+    float bars = wLine(t / 0.075, e / 0.075, 0.45);
+    float gap = wLine(run / 0.3, runW / 0.3, 0.05);
+    vec3 yellow = vec3(0.21, 0.14, 0.03) * (0.72 + 0.4 * bars) * (1.0 - 0.45 * gap) * (0.7 + 0.5 * wGrain);
+    diffuseColor.rgb = mix(diffuseColor.rgb, yellow, strip * min(1.0, 0.3 / e));
+  }
+  wRough += (0.12 * tone * seen + 0.1 * joint) * (1.0 - curb);
+}`.replace(/QUIET/g, QUIET.toFixed(1));
 
 const ROADWAY = /* glsl */ `
 float paint = smoothstep(0.1, 0.18, diffuseColor.r);
@@ -143,6 +201,20 @@ if (pave > 0.5) {
   }
 }`;
 
+// 겹친 면이 같은 높이면 무늬가 깜박인다: 넓은 면을 몇 mm 띄운다
+const ROAD_VERTEX = /* glsl */ `
+vec2 laneDir = aLane.xy / 32767.0;
+vLane = aLane.xzw * 0.01;
+if (vLane.z > 1.0) transformed.y += 0.0004 * min(vLane.z, 10.0) + 0.002 * abs(laneDir.x);
+transformed.y += 0.01 * step(0.022, color.g) * step(color.g, 0.08); // 차도와 같은 면에 깐 색 바닥(ROAD.band, service)`;
+
+const WALK_VERTEX = /* glsl */ `
+vEdge = aLane * ${EDGE_UNIT};
+if (vEdge.x > -0.5) {
+  vec4 size = vEdge - QUIET * step(QUIET, vEdge);
+  transformed.y += 0.0002 * min(min(size.x + size.y, size.z + size.w), 20.0);
+}`.replace(/QUIET/g, QUIET.toFixed(1));
+
 export interface WetUniforms {
   uWet: { value: number };
   uNight: { value: number };
@@ -170,25 +242,21 @@ export function createWetMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 aLane;\nvarying vec2 vWXZ;\nvarying vec3 vLane;',
+        '#include <common>\nattribute vec4 aLane;\nvarying vec2 vWXZ;\nvarying vec3 vLane;\nvarying vec4 vEdge;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vec2 laneDir = aLane.xy / 32767.0;
-        vLane = aLane.xzw * 0.01;
-        if (vLane.z > 1.0) transformed.y += 0.0004 * min(vLane.z, 10.0) + 0.002 * abs(laneDir.x); // 교차로에서 겹친 두 차도가 같은 높이면 무늬가 깜박인다
-        ${road ? 'transformed.y += 0.01 * step(0.022, color.g) * step(color.g, 0.08);' : ''} // 차도와 같은 면에 깐 색 바닥(ROAD.band, service)
+${road ? ROAD_VERTEX : WALK_VERTEX}
         vWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
-        vLane.x = dot(vWXZ, laneDir);
-        ${road ? '' : 'vLane.y = dot(vWXZ, vec2(-laneDir.y, laneDir.x));'}`,
+        ${road ? 'vLane.x = dot(vWXZ, laneDir);' : ''}`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying vec2 vWXZ;
-        varying vec3 vLane;
+        varying ${road ? 'vec3 vLane' : 'vec4 vEdge'};
         uniform float uWet;
         uniform float uNight;
         uniform sampler2D uPuddle;
@@ -231,6 +299,6 @@ export function createWetMaterial(
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v10-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v11-${name}`;
   return m;
 }

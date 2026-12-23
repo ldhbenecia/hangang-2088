@@ -139,32 +139,102 @@ function pitchLift(
   }
 }
 
+// 생성기를 한 번에 sliceMs씩 돌려 프레임을 막지 않는다
+export async function later<T>(steps: Generator<void, T>, sliceMs = 6): Promise<T> {
+  for (;;) {
+    const t0 = performance.now();
+    let r = steps.next();
+    while (!r.done && performance.now() - t0 < sliceMs) r = steps.next();
+    if (r.done) return r.value;
+    await new Promise((done) => setTimeout(done, 0));
+  }
+}
+
 export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
+  const steps = groundPathSteps(roads, roadY);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+interface RoadFace {
+  len: number;
+  ux: number;
+  uz: number;
+  mesh: RoadMesh; // buildRoads가 그린 차도 면(roadY로 잰 꼭짓점)
+  level: number | undefined; // 면 전체가 한 높이면 그 높이
+}
+
+export function* groundPathSteps(roads: readonly Road[], roadY: RoadY): Generator<void, Path[]> {
   const out: Path[] = [];
   const drawn = roads.filter(
     (r) => r.kind !== 'stair' && Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) >= 0.5,
   );
   const grid = new GridHash();
   drawn.forEach((r, i) => grid.insert(i, segmentBounds(r.a, r.b, r.width / 2)));
-  const meshes = new Map<Road, RoadMesh>(); // buildRoads가 그린 차도 면(roadY로 잰 꼭짓점)
+  const faces = new Map<Road, RoadFace>();
+  const faceOf = (o: Road): RoadFace => {
+    let f = faces.get(o);
+    if (!f) {
+      const len = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z);
+      const mesh = roadMeshOf(o, roadY);
+      const level = mesh.y(0, 0);
+      const even = mesh.s.every((s) =>
+        [-o.width / 2, o.width / 2].every((l) => mesh.y(s, l) === level),
+      );
+      f = {
+        len,
+        ux: (o.b.x - o.a.x) / len,
+        uz: (o.b.z - o.a.z) / len,
+        mesh,
+        level: even ? level : undefined,
+      };
+      faces.set(o, f);
+    }
+    return f;
+  };
   const roadMeshY = (o: Road, s: number, l: number): number => {
-    let m = meshes.get(o);
-    if (!m) meshes.set(o, (m = roadMeshOf(o, roadY)));
-    return m.y(s, l);
+    const f = faceOf(o);
+    return f.level ?? f.mesh.y(s, l);
   };
   const meshY = (o: Road, x: number, z: number): number | null => {
-    const len = Math.hypot(o.b.x - o.a.x, o.b.z - o.a.z);
-    const ux = (o.b.x - o.a.x) / len;
-    const uz = (o.b.z - o.a.z) / len;
+    const { len, ux, uz, mesh, level } = faceOf(o);
     const s = (x - o.a.x) * ux + (z - o.a.z) * uz;
     const l = -(x - o.a.x) * uz + (z - o.a.z) * ux;
     if (s < 0 || s > len || Math.abs(l) > o.width / 2) return null;
-    return roadMeshY(o, s, l);
+    return level ?? mesh.y(s, l);
   };
   for (const r of roads) {
     if (r.kind !== 'arterial' && r.kind !== 'street') continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 40) continue;
+    yield;
+    const add = (points: Vec3[], bank?: number[]): void => {
+      out.push({
+        id: `road-${r.id}`,
+        points,
+        ...(bank ? { bank } : {}),
+        length: len,
+        closed: false,
+        kind: 'ground',
+        fade: 10,
+        arterial: r.kind === 'arterial',
+        width: r.width,
+        ...(r.width >= WIDE_ROAD_M
+          ? { lanes: roadLanes(r.width, r.kind === 'arterial').length }
+          : {}),
+      });
+    };
+    const around = grid
+      .query(segmentBounds(r.a, r.b, r.width))
+      .map((q) => drawn[q] as Road)
+      .filter((o) => o !== r);
+    const { level } = faceOf(r);
+    if (level !== undefined && around.every((o) => faceOf(o).level === level)) {
+      add([r.a, r.b].map((e) => ({ x: e.x, y: level, z: e.z }))); // 이 길도 닿는 길도 평평하면 잴 것이 없다
+      continue;
+    }
     const n = Math.max(1, Math.ceil(len / ROAD_SAMPLE_M));
     const hw = r.width / 2;
     const ux = (r.b.x - r.a.x) / len;
@@ -257,20 +327,7 @@ export function groundPaths(roads: readonly Road[], roadY: RoadY): Path[] {
         Math.abs((bank[i] as number) - (b0 + ((b1 - b0) * i) / n)) * hw < ROAD_FLAT_TOL,
     );
     const flat = bank.every((b) => b === 0);
-    out.push({
-      id: `road-${r.id}`,
-      points: straight ? [first, last] : pts,
-      ...(flat ? {} : { bank: straight ? [b0, b1] : bank }),
-      length: len,
-      closed: false,
-      kind: 'ground',
-      fade: 10,
-      arterial: r.kind === 'arterial',
-      width: r.width,
-      ...(r.width >= WIDE_ROAD_M
-        ? { lanes: roadLanes(r.width, r.kind === 'arterial').length }
-        : {}),
-    });
+    add(straight ? [first, last] : pts, flat ? undefined : straight ? [b0, b1] : bank);
   }
   return out;
 }
