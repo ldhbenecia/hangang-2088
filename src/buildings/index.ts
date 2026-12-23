@@ -46,8 +46,9 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const puddle = puddleTexture(LAYOUT.seed, pre.puddle);
   const wet = { value: 0.55 };
   const puddleNight = { value: 1 };
-  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
-  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
+  const rain = { uRain: { value: 0 }, uTime: { value: 0 } };
+  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6, rain);
+  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7, rain);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
   const roads = new THREE.Mesh(roadGeo, roadMat);
@@ -71,6 +72,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
     walkMat,
     wet,
     puddleNight,
+    rain,
     dispose(): void {
       walkTiles.dispose();
       roadGeo.dispose();
@@ -230,6 +232,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
+      street.rain.uRain.value = env.rain;
+      street.rain.uTime.value = elapsed;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
       vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       nearDetail?.update(ctx.camera.position, lodDistancesFor(env.quality)[1] > 0);

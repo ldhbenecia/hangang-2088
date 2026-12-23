@@ -5,7 +5,7 @@ import { PUDDLE_SIZE, puddleData } from './puddle';
 export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
 
 // 낮 웅덩이는 하늘을 비춰 아스팔트보다 은은히 밝게: 알베도를 깎으면 위에서 볼 때 프레넬이 작아 검은 반점이 된다
-export const PUDDLE_DAY = { reflection: 2.2, roughness: 0.08, albedo: 0.8, grain: 0.1 } as const;
+export const PUDDLE_DAY = { reflection: 1.35, roughness: 0.12, albedo: 0.8, grain: 0.1 } as const;
 const DAY_WET_GATE = [0.62, 0.95] as const; // 맑은 날도 wetness가 0.55(WETNESS.dry)라 낮 웅덩이는 실제 비에서만
 
 const DAY_DRY_ROUGH = 0.92;
@@ -35,6 +35,21 @@ float wInt(float x, float a) { return floor(x) * a + min(fract(x), a); }
 float wLine(float x, float w, float a) {
   w = max(w, 1e-4);
   return (wInt(x + 0.5 * w, a) - wInt(x - 0.5 * w, a)) / w;
+}
+`;
+
+// 칸마다 빗방울 하나가 떨어져 퍼지는 동심원의 기울기
+const RIPPLE = /* glsl */ `
+vec2 wRing(vec2 p, float phase) {
+  vec2 id = floor(p);
+  float h = wHash(id);
+  float beat = uTime * (0.9 + 0.5 * h) + h * 7.0 + phase;
+  float t = fract(beat);
+  float turn = fract(floor(beat) * 0.618);
+  vec2 d = fract(p) - 0.5 - 0.3 * (vec2(fract(h * 17.0 + turn), fract(h * 31.0 + turn * 3.0)) - 0.5);
+  float r = max(length(d), 1e-3);
+  float w = (r - 0.34 * t) / 0.05;
+  return d / r * sin(w * 2.5) * exp(-w * w) * (1.0 - t);
 }
 `;
 
@@ -156,6 +171,8 @@ export interface WetUniforms {
   uWet: { value: number };
   uNight: { value: number };
   uPuddle: { value: THREE.Texture };
+  uRain: { value: number };
+  uTime: { value: number };
 }
 
 export function createWetMaterial(
@@ -164,6 +181,7 @@ export function createWetMaterial(
   wet: WetUniforms['uWet'],
   night: WetUniforms['uNight'],
   dryRough: number,
+  rain: Pick<WetUniforms, 'uRain' | 'uTime'>,
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -176,6 +194,8 @@ export function createWetMaterial(
     shader.uniforms.uWet = wet;
     shader.uniforms.uNight = night;
     shader.uniforms.uPuddle = { value: puddle };
+    shader.uniforms.uRain = rain.uRain;
+    shader.uniforms.uTime = rain.uTime;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -198,21 +218,21 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
         uniform float uNight;
         uniform sampler2D uPuddle;
         float wPud;
+        uniform float uRain;
+        uniform float uTime;
+        float wFilm;
         float wGrain;
         float wRough = 0.0;
-        ${PATTERN}`,
+        ${PATTERN}
+        ${RIPPLE}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        vec2 toCam = cameraPosition.xz - vWXZ;
-        vec2 vdir = toCam / max(length(toCam), 1e-3);
         float gate = mix(smoothstep(${DAY_WET_GATE[0].toFixed(2)}, ${DAY_WET_GATE[1].toFixed(2)}, uWet), smoothstep(0.15, 0.6, uWet), uNight);
         wPud = 0.0;
         if (gate > 0.0) { // uniform만 보는 분기라 안에서 텍스처를 읽어도 미분이 정의된다
-          float pm = 0.0;
-          for (int k = -2; k <= 2; k++) pm += texture2D(uPuddle, (vWXZ + vdir * float(k) * 0.9) / 32.0).r;
-          wPud = smoothstep(0.2, 0.85, pm / 5.0) * gate;
+          wPud = smoothstep(0.08, 0.95, texture2D(uPuddle, vWXZ / 32.0, 3.0).r) * gate; // 시선 방향으로 여러 번 읽으면 같은 웅덩이가 줄무늬로 겹쳐 찍힌다
           if (uNight < 1.0) {
             vec2 rw = mat2(0.8, -0.6, 0.6, 0.8) * vWXZ / 61.0;
             float patchy = smoothstep(0.02, 0.15, texture2D(uPuddle, rw, 4.0).r); // 32 m 반복을 깨는 낮 전용 덩이
@@ -223,15 +243,27 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
         float wWide = texture2D(uPuddle, vWXZ / 19.0).g;
         ${road ? ROADWAY : WALK}
         float gAmp = mix(${PUDDLE_DAY.grain.toFixed(2)}, 0.3, uNight);
-        diffuseColor.rgb *= (1.0 - 0.5 * gAmp + gAmp * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.45, uNight), wPud);`,
+        wFilm = smoothstep(${DAY_WET_GATE[0].toFixed(2)}, ${DAY_WET_GATE[1].toFixed(2)}, uWet) * (1.0 - uNight);
+        diffuseColor.rgb *= 1.0 - 0.38 * wFilm; // 비 오는 낮에는 웅덩이가 아닌 곳도 물을 먹어 짙다
+        diffuseColor.rgb *= (1.0 - 0.5 * gAmp + gAmp * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.65, uNight), wPud);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float dryR = ${dryRough.toFixed(2)} + wRough + 0.15 * (wGrain - 0.5);
-        float wetR = mix(dryR * 0.75, mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
+        float wetR = mix(dryR * mix(0.75, 0.52, wFilm), mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
         float soak = mix(uWet * smoothstep(${DAY_WET_GATE[0].toFixed(2)}, ${DAY_WET_GATE[1].toFixed(2)}, uWet), uWet, uNight);
         roughnessFactor = mix(mix(${DAY_DRY_ROUGH.toFixed(2)} + wRough, dryR, uNight), wetR, soak); // 마른 낮 노면이 매끈하면 해를 마주 볼 때 길 전체가 하얗게 뜬다`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        float rDist = length(vViewPosition);
+        if (uRain > 0.05 && wPud > 0.05 && rDist < 45.0) {
+          vec2 slope = wRing(vWXZ / 0.55, 0.0) + wRing(vWXZ / 0.8 + 7.3, 0.5);
+          slope *= 0.14 * uRain * wPud * (1.0 - smoothstep(15.0, 45.0, rDist));
+          normal = normalize(normal + (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
+        }`,
       )
       .replace(
         '#include <lights_fragment_maps>',
@@ -242,6 +274,6 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v12-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v13-${name}`;
   return m;
 }
