@@ -22,7 +22,7 @@ const FLAT = new Set([
   'sangga',
   'serverBlock',
 ]);
-const GREEN = [0x3e6e58, 0x4a7a5e, 0x356452]; // 녹색 우레탄 방수
+const GREEN = [0x2c4a3a, 0x34503e, 0x28443a]; // 녹색 우레탄 방수
 const MIX = [
   [ROOF.plant, ROOF.solar],
   [ROOF.garden, ROOF.plant],
@@ -72,7 +72,7 @@ export function roofCap(g: GeoBuilder, b: Bld, t: Tier, pts: readonly P2[]): voi
   const plan = roofPlan(b, t);
   if (!plan) return g.cap(pts, t.y1, plain(b.roof, 0.92));
   const { spec } = b;
-  const green = spec.archetype === 'sangga' && seeded01(spec.seed + 617) < 0.6;
+  const green = spec.archetype === 'sangga' && seeded01(spec.seed + 617) < 0.45;
   const hex = green ? (GREEN[spec.seed % 3] ?? b.roof) : b.roof;
   const s = style(FACADE.roof, hex, {
     cellW: t.w,

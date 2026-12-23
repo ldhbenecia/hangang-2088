@@ -243,6 +243,7 @@ void roofPaint(vec2 p, vec4 win, float seed, float house, float round_, inout ve
   vec2 sz = hi - lo;
   float zone = boxAt(p - 0.5 * (lo + hi), max(0.5 * sz, vec2(0.0)), w) * smoothstep(1.6 - w, 1.6 + w, edge);
   vec3 base = col;
+  vec3 wall = vec3(0.62, 0.6, 0.56) * max(max(base.r, base.g), base.b); // 난간과 기계실은 방수 색이 아니라 콘크리트
   float patch_ = hash12(floor(p / 4.0) + seed * 91.0);
   col *= 0.86 + 0.2 * patch_ * (1.0 - smoothstep(1.0, 4.0, w));
   vec3 c = col;
@@ -293,10 +294,10 @@ void roofPaint(vec2 p, vec4 win, float seed, float house, float round_, inout ve
   vec2 ph = p - vec2(win.w, win.y * 0.18);
   vec2 ps = win.xy * vec2(0.15, 0.16);
   col = mix(col, base * 0.3, house * boxAt(ph - vec2(1.4, 1.6), ps, w));
-  col = mix(col, base * 1.15, house * boxAt(ph, ps, w));
+  col = mix(col, wall * 1.2, house * boxAt(ph, ps, w));
 #endif
   col = mix(col, base * 0.4, smoothstep(1.0 + w, 1.0 - w, edge)); // 난간벽 안쪽 그늘
-  col = mix(col, base * 1.5 + 0.02, smoothstep(0.35 + w, 0.35 - w, edge)); // 두겁돌
+  col = mix(col, wall * 1.6 + 0.015, smoothstep(0.35 + w, 0.35 - w, edge)); // 두겁돌
 }
 `;
 
