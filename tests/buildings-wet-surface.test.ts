@@ -4,7 +4,7 @@ import { LAYOUT } from '../src/city/layout';
 import { EDGE_UNIT, QUIET } from '../src/buildings/edgeSpan';
 import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
 import { pavedBlocks } from '../src/buildings/roads';
-import { addLanes } from '../src/buildings/wetSurface';
+import { addLanes } from '../src/buildings/groundLanes';
 
 describe('바닥 무늬 속성', () => {
   it('도로 사각형에서 진행 방향, 옆 거리, 반폭을 되찾는다', () => {

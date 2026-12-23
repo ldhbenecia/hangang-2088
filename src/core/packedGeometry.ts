@@ -1,8 +1,10 @@
 // 워커가 만든 지오메트리를 복사 없이 주고받는다(transferable 배열을 그대로 다시 감싼다)
 import { BufferAttribute, BufferGeometry, type TypedArray } from 'three';
 
+type PackedArray = Float32Array | Int16Array | Int8Array;
+
 export interface PackedGeometry {
-  attributes: Record<string, { array: Float32Array; itemSize: number; normalized: boolean }>;
+  attributes: Record<string, { array: PackedArray; itemSize: number; normalized: boolean }>;
   index: Uint16Array | Uint32Array | null;
   groups: { start: number; count: number; materialIndex?: number }[];
 }
@@ -18,8 +20,14 @@ export function packGeometry(g: BufferGeometry): PackedGeometry {
   for (const [name, a] of Object.entries(g.attributes)) {
     if ('isInterleavedBufferAttribute' in a)
       throw new Error(`packGeometry: ${name} is interleaved`); // stride와 offset을 싣지 않는다
-    if (!(a.array instanceof Float32Array)) throw new Error(`packGeometry: ${name} is not Float32`);
-    attributes[name] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized };
+    const array = a.array;
+    if (!(
+      array instanceof Float32Array ||
+      array instanceof Int16Array ||
+      array instanceof Int8Array
+    ))
+      throw new Error(`packGeometry: ${name} is not Float32, Int16 or Int8`);
+    attributes[name] = { array, itemSize: a.itemSize, normalized: a.normalized };
   }
   const idx: TypedArray | null = g.index?.array ?? null;
   if (idx && !(idx instanceof Uint16Array || idx instanceof Uint32Array)) {

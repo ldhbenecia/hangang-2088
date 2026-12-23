@@ -33,7 +33,9 @@ describe('대로 띠', () => {
 
   it('화단은 띠 안쪽 0.4 m에 들고 삼각형이 적다', () => {
     const planters = planPlanters(LAYOUT);
-    expect(planPlanters(LAYOUT)).toEqual(planters);
+    const again = planPlanters({ ...LAYOUT }); // 결과가 레이아웃마다 저장돼 있어 새 객체로 다시 구한다
+    expect(again).not.toBe(planters);
+    expect(again).toEqual(planters);
     const narrow = Math.min(...bands.map((b) => b.l1 - b.l0));
     for (const p of planters) if (!p.wide) expect(p.w).toBeLessThanOrEqual(narrow - 0.8 + 1e-6);
     let body = 0;
