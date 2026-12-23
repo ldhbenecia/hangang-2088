@@ -8,7 +8,12 @@ import { plain } from './shapes';
 import { wallKit } from './wallProps';
 
 // 낡은 상가의 옥상과 골목 쪽 벽. 상가 전면처럼 첫 프레임 뒤에 붙는다
-export function sanggaProps(g: GeoBuilder, b: Bld, isOpen: (side: Side) => boolean): void {
+export function sanggaProps(
+  g: GeoBuilder,
+  b: Bld,
+  isOpen: (side: Side) => boolean,
+  hasSigns: (side: Side) => boolean,
+): void {
   const { spec, rng } = b;
   const t = spec.tiers[0];
   if (!t) return;
@@ -43,5 +48,7 @@ export function sanggaProps(g: GeoBuilder, b: Bld, isOpen: (side: Side) => boole
     g.beam([pb[0], y + h * 0.35, pb[2]], [pa[0], y + h, pa[2]], 0.12, 0.12, n3, metal);
   }
   const back = ALL_SIDES.filter((side) => side !== spec.front && isOpen(side));
-  back.forEach((side, i) => wallKit(g, b, t, side, i, i === spec.seed % back.length));
+  const bare = back.filter((side) => !hasSigns(side));
+  const main = bare[spec.seed % Math.max(1, bare.length)];
+  back.forEach((side, i) => wallKit(g, b, t, side, i, side === main));
 }
