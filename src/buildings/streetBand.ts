@@ -21,7 +21,18 @@ const BED = 8.4; // m, 화단 길이
 const MARGIN = 0.4; // m, 띠 가장자리에서 안쪽으로(옆 차로의 버스와 닿지 않게)
 const DECK = 12; // m, 고가 아래에는 나무를 심지 않는다
 
+const planCache = new WeakMap<Layout, Planter[]>();
+
 export function planPlanters(L: Layout): Planter[] {
+  let out = planCache.get(L);
+  if (!out) {
+    out = computePlanters(L);
+    planCache.set(L, out);
+  }
+  return out;
+}
+
+function computePlanters(L: Layout): Planter[] {
   const decks = new GridHash(32);
   let n = 0;
   for (const h of L.highways)
