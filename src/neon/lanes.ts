@@ -57,6 +57,12 @@ export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
 const WIDE_DENSITY = 10; // 대/km/차로
 const GROUND_DENSITY = 2.2;
 
+// 한쪽 차로가 셋 이상인 간선의 맨 바깥 차로는 차를 비우고 청소·수거 로봇이 쓴다. 버스 정류장이 있는 쪽은 버스가 쓴다(signals.ts). 가운데선에서 m
+export function serviceLane(r: Pick<Road, 'width' | 'kind'>): number | undefined {
+  const lanes = roadLanes(r.width, r.kind === 'arterial');
+  return r.kind === 'arterial' && lanes.length >= 3 ? lanes[lanes.length - 1] : undefined;
+}
+
 export const groundDensity = (p: Pick<Path, 'lanes'>): number =>
   p.lanes ? WIDE_DENSITY : GROUND_DENSITY;
 
@@ -464,8 +470,8 @@ export function vehicleStreams(
   const hw = new Map(highways.map((h) => [h.id, h]));
   const density = {
     ground: GROUND_DENSITY,
-    bridge: 26,
-    highway: 34,
+    bridge: 17,
+    highway: 22,
     flying: 3,
     rail: 1.2,
     ...opts.density,
