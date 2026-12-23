@@ -7,7 +7,7 @@ import { lampDetails } from '../src/buildings/streetLamps';
 import { SIDEWALK_H } from '../src/buildings/roads';
 import { buildCatalog } from '../src/neon/catalog';
 import { planStreet } from '../src/neon/streetPlan';
-import { nearItems, type NearItem } from '../src/buildings/streetNear';
+import { NearBuffer, createNearBaker, nearItems, type NearItem } from '../src/buildings/streetNear';
 import { planStreetProps } from '../src/buildings/streetProps';
 
 const tris = (g: GeoBuilder): number => (g.build()?.index?.count ?? 0) / 3;
@@ -30,6 +30,43 @@ describe('가까운 거리 소품 디테일', () => {
       );
     expect(worst).toBeGreaterThan(0);
     expect(worst).toBeLessThan(8000);
+  });
+
+  it('구워 둔 소품을 이은 버퍼가 한 번에 새로 그린 형상과 같다', () => {
+    const parts = createNearBaker();
+    const buffer = new NearBuffer();
+    const from = items[0]!;
+    for (const step of [0, 20, 40, 60, 40, 0, 400, 0]) {
+      const cam = { x: from.x + step, y: from.y + 5, z: from.z };
+      const near = nearItems(items, cam);
+      buffer.fill(parts(near), cam.x, cam.z);
+      const g = new GeoBuilder(cam.x, cam.z);
+      for (const i of near) i.emit(g);
+      const want = g.build();
+      const n = want?.index?.count ?? 0;
+      expect(buffer.geo.drawRange.count).toBe(n);
+      if (!want || n === 0) continue;
+      expect(Array.from(buffer.geo.index!.array.subarray(0, n))).toEqual(
+        Array.from(want.index!.array),
+      );
+      let worst = 0;
+      const radius = buffer.geo.boundingSphere!.radius;
+      const c = buffer.geo.boundingSphere!.center;
+      for (const [name, a] of Object.entries(want.attributes)) {
+        const got = buffer.geo.getAttribute(name);
+        expect(got.itemSize).toBe(a.itemSize);
+        expect(got.normalized).toBe(a.normalized);
+        expect(got.array.constructor).toBe(a.array.constructor);
+        for (let k = 0; k < a.array.length; k++)
+          worst = Math.max(worst, Math.abs(got.array[k]! - a.array[k]!));
+      }
+      expect(worst).toBeLessThan(1e-3);
+      const P = want.getAttribute('position');
+      for (let k = 0; k < P.count; k++)
+        expect(Math.hypot(P.getX(k) - c.x, P.getY(k) - c.y, P.getZ(k) - c.z)).toBeLessThan(
+          radius + 1e-3,
+        );
+    }
   });
 
   it('가로등 장식은 neon이 세운 기둥 자리에 서고 팔과 같은 쪽을 본다', () => {
