@@ -365,7 +365,7 @@ export function bodyMaterial(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nuniform vec3 uLites[${lites.length}];\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;`,
+        `#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nuniform vec3 uLites[${lites.length}];\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -392,12 +392,12 @@ export function bodyMaterial(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등
-        if (liteK > 0) totalEmissiveRadiance += uLites[liteK - 1] * vFlash * mix(0.35, 1.0, uNight); // 낮에는 낮춰 블룸을 넘지 않게`,
+        if (liteK > 0) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight); // 낮에는 낮춰 블룸을 넘지 않게`,
       );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute float aModel;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}\n${MODEL_OF_GLSL}`,
+        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute float aModel;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}\n${MODEL_OF_GLSL}`,
       )
       .replace(
         '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
@@ -407,16 +407,19 @@ export function bodyMaterial(
           vehicleFrame(vP, vF, vR, vFade);
         vKeep = 1.0;
         vLite = aLite;
+        vBlink = vehBlink * position.z;
         float flash = step(0.5, fract(uTime * 1.2 + iExtra.y * 0.37));
         vFlash = aLite > ${(LITE.patrolRed - 0.5).toFixed(1)} && aLite < ${(LITE.patrolRed + 0.5).toFixed(1)} ? flash
           : aLite > ${(LITE.patrolBlue - 0.5).toFixed(1)} && aLite < ${(LITE.patrolBlue + 0.5).toFixed(1)} ? 1.0 - flash
           : aLite > ${(LITE.beacon - 0.5).toFixed(1)} && aLite < ${(LITE.beacon + 0.5).toFixed(1)} ? 0.35 + 0.65 * pow(max(0.5 + 0.5 * sin(uTime * 5.0 + iExtra.y), 0.0), 4.0)
+          : abs(aLite - ${LITE.tail.toFixed(1)}) < 0.5 ? 0.8 + 1.1 * vehBrake
           : 1.0;
         if (uLod.x > 0.5) {
           float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
           vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
-          vFade *= step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
         }
+        vKeep *= vFade; // 길 끝에서는 줄어들지 않고 디더로 옅어진다
+        vFade = step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
         vPaint = iPaint;
         vGlass = aGlass;
         vec3 objectNormal = vF * normal.x + vec3(0.0, normal.y, 0.0) + vR * normal.z;

@@ -7,6 +7,8 @@ export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환�
 export const PUDDLE_DAY = { reflection: 2.2, roughness: 0.08, albedo: 0.8, grain: 0.1 } as const;
 const DAY_WET_GATE = [0.62, 0.95] as const; // 맑은 날도 wetness가 0.55(WETNESS.dry)라 낮 웅덩이는 실제 비에서만
 
+const DAY_DRY_ROUGH = 0.92;
+
 // data는 도시 워커가 미리 만든 puddleData를 넘겨받는 자리
 export function puddleTexture(
   seed = 2077,
@@ -24,6 +26,106 @@ export function puddleTexture(
   tex.needsUpdate = true;
   return tex;
 }
+
+// 바닥 무늬용 정점 속성. 도로와 보도는 네 점짜리 사각형(첫 변이 진행 방향)만 쌓은 메시라 사각형에서 방향과 폭을 되찾는다.
+// aLane = 방향 x, z(×32767), 가운데에서 옆으로 cm(도로만), 반폭 cm. 법선을 Int8로 줄여 정점 크기는 그대로다
+export function addLanes(geo: THREE.BufferGeometry, centered: boolean): void {
+  const p = geo.getAttribute('position').array;
+  const n = geo.getAttribute('normal').array;
+  const count = p.length / 3;
+  const lane = new Int16Array(count * 4);
+  const nrm = new Int8Array(count * 4);
+  const at = (i: number): number => p[i] as number;
+  for (let v = 0; v < count; v++)
+    for (let k = 0; k < 3; k++) nrm[v * 4 + k] = Math.round((n[v * 3 + k] as number) * 127);
+  for (let v = 0; v + 3 < count; v += 4) {
+    const o = v * 3;
+    const dx = at(o + 3) - at(o);
+    const dz = at(o + 5) - at(o + 2);
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-3) continue; // 접힌 삼각형은 무늬 없이 둔다
+    const ux = dx / len;
+    const uz = dz / len;
+    const half = ((at(o + 9) - at(o)) * -uz + (at(o + 11) - at(o + 2)) * ux) / 2;
+    for (let k = 0; k < 4; k++) {
+      const q = (v + k) * 4;
+      lane[q] = Math.round(ux * 32767);
+      lane[q + 1] = Math.round(uz * 32767);
+      if (centered) lane[q + 2] = Math.round((k < 2 ? -half : half) * 100);
+      lane[q + 3] = Math.min(32767, Math.round(Math.abs(half) * 100));
+    }
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+  geo.setAttribute('aLane', new THREE.BufferAttribute(lane, 4));
+}
+
+// 무늬는 모두 픽셀 폭으로 적분해(wLine) 멀리서 자글거리지 않는다
+const PATTERN = /* glsl */ `
+float wHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float wInt(float x, float a) { return floor(x) * a + min(fract(x), a); }
+float wLine(float x, float w, float a) {
+  w = max(w, 1e-4);
+  return (wInt(x + 0.5 * w, a) - wInt(x - 0.5 * w, a)) / w;
+}
+`;
+
+const WALK = /* glsl */ `
+vec2 g = vLane.xy / vec2(0.6, 0.3); // 0.6 × 0.3 m 판석, 한 줄씩 반 칸 어긋난다
+vec2 gw = fwidth(g); // 분기 안에서는 미분이 정의되지 않는다
+if (vLane.z > 0.5) {
+  float row = floor(g.y);
+  g.x += 0.5 * mod(row, 2.0);
+  float joint = max(wLine(g.x, gw.x, 0.02), wLine(g.y, gw.y, 0.04));
+  float tone = wHash(vec2(floor(g.x), row)) - 0.5;
+  float seen = 1.0 - smoothstep(0.4, 1.4, max(gw.x, gw.y));
+  float course = wLine(vLane.y / 3.0, gw.y * 0.1, 0.1); // 3 m마다 짙은 줄
+  diffuseColor.rgb *= (1.0 + 0.3 * tone * seen) * (1.0 - 0.5 * joint) * (1.0 - 0.28 * course);
+  diffuseColor.rgb *= 0.8 + 0.4 * wWide;
+  wRough += 0.12 * tone * seen + 0.1 * joint;
+}`;
+
+const ROADWAY = /* glsl */ `
+float paint = smoothstep(0.1, 0.18, diffuseColor.r);
+float worn = smoothstep(0.42, 0.66, 0.5 * wGrain + 0.5 * wWide);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), paint * (0.1 + 0.6 * worn)); // 닳은 페인트
+vec2 q = vLane.xy;
+vec2 qw = fwidth(q);
+if (vLane.z > 1.2 && paint < 0.5) {
+  float hw = vLane.z;
+  float e = max(qw.x, qw.y) + 0.004;
+  float n = max(1.0, floor((hw - 0.7) / 3.2));
+  float lw = (hw - 0.7) / n;
+  float lane = clamp(floor((abs(q.y) - 0.2) / lw), 0.0, n - 1.0);
+  float mid = sign(q.y) * (0.2 + (lane + 0.5) * lw);
+  if (hw > 2.7) {
+    float t = (abs(q.y - mid) - 0.85) / 0.32;
+    float track = exp(-t * t) * smoothstep(0.38, 0.62, wWide); // 바퀴 자국: 매끈하고 조금 어둡다
+    diffuseColor.rgb *= 1.0 - 0.13 * track;
+    wRough -= 0.1 * track;
+  } else {
+    diffuseColor.rgb *= 1.0 - 0.45 * wLine(q.x / 4.0, qw.x / 4.0, 0.006); // 골목 콘크리트 줄눈
+  }
+  vec2 c = vec2(floor(q.x / 17.0), sign(q.y) * (lane + 1.0) + hw);
+  float h = wHash(c);
+  float h2 = wHash(c + 3.7);
+  vec2 d = abs(vec2((fract(q.x / 17.0) - 0.5) * 17.0, q.y - mid - (h2 - 0.5) * 0.8)) - vec2(1.0 + 3.5 * h2, 0.5 + 0.9 * wHash(c + 9.1));
+  float box = max(d.x, d.y);
+  float has = step(h, 0.3);
+  float patchy = has * (1.0 - smoothstep(-e, e, box));
+  float seam = has * (1.0 - smoothstep(0.03, 0.03 + e, abs(box))) * min(1.0, 0.06 / e);
+  diffuseColor.rgb *= mix(1.0, h2 > 0.5 ? 0.68 : 1.35, patchy) * (1.0 - 0.45 * seam); // 보수 자국과 이음 타르
+  vec2 mc = vec2(floor(q.x / 29.0), hw);
+  vec2 m = vec2((fract(q.x / 29.0) - 0.2 - 0.6 * wHash(mc)) * 29.0, q.y - (wHash(mc + 5.3) - 0.5) * hw);
+  float r = length(m);
+  if (r < 0.6) {
+    float lid = 1.0 - smoothstep(0.33, 0.33 + e, r);
+    float rim = lid * smoothstep(0.29 - e, 0.29, r);
+    float grip = wLine(m.x / 0.07, qw.x / 0.07, 0.5) * wLine(m.y / 0.07, qw.y / 0.07, 0.5);
+    float collar = 1.0 - smoothstep(0.42, 0.42 + e, r);
+    diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.35 * collar), vec3(0.05) * (0.7 + 0.8 * grip - 0.5 * rim), lid);
+    wRough -= 0.2 * lid;
+  }
+}`;
 
 export interface WetUniforms {
   uWet: { value: number };
@@ -44,20 +146,39 @@ export function createWetMaterial(
     metalness: 0,
   });
   m.name = name;
+  const road = name === 'road';
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uWet = wet;
     shader.uniforms.uNight = night;
     shader.uniforms.uPuddle = { value: puddle };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec4 aLane;\nvarying vec2 vWXZ;\nvarying vec3 vLane;',
+      )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
+        `#include <begin_vertex>
+        vec2 laneDir = aLane.xy / 32767.0;
+        vLane = aLane.xzw * 0.01;
+        if (vLane.z > 1.0) transformed.y += 0.0004 * min(vLane.z, 10.0) + 0.002 * abs(laneDir.x); // 교차로에서 겹친 두 차도가 같은 높이면 무늬가 깜박인다
+        vWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
+        vLane.x = dot(vWXZ, laneDir);
+        ${road ? '' : 'vLane.y = dot(vWXZ, vec2(-laneDir.y, laneDir.x));'}`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec2 vWXZ;\nuniform float uWet;\nuniform float uNight;\nuniform sampler2D uPuddle;\nfloat wPud; float wGrain;',
+        `#include <common>
+        varying vec2 vWXZ;
+        varying vec3 vLane;
+        uniform float uWet;
+        uniform float uNight;
+        uniform sampler2D uPuddle;
+        float wPud;
+        float wGrain;
+        float wRough = 0.0;
+        ${PATTERN}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -71,15 +192,18 @@ export function createWetMaterial(
         float patchy = smoothstep(0.02, 0.15, texture2D(uPuddle, rw, 4.0).r); // 32 m 반복을 깨는 낮 전용 덩이
         wPud = smoothstep(0.2, 0.85, pm / 5.0) * gate * mix(patchy, 1.0, uNight);
         wGrain = texture2D(uPuddle, vWXZ / 3.0).g;
+        float wWide = texture2D(uPuddle, vWXZ / 19.0).g;
+        ${road ? ROADWAY : WALK}
         float gAmp = mix(${PUDDLE_DAY.grain.toFixed(2)}, 0.3, uNight);
         diffuseColor.rgb *= (1.0 - 0.5 * gAmp + gAmp * wGrain) * mix(1.0, mix(${PUDDLE_DAY.albedo.toFixed(2)}, 0.45, uNight), wPud);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float dryR = ${dryRough.toFixed(2)} + 0.15 * (wGrain - 0.5);
+        float dryR = ${dryRough.toFixed(2)} + wRough + 0.15 * (wGrain - 0.5);
         float wetR = mix(dryR * 0.75, mix(${PUDDLE_DAY.roughness.toFixed(2)}, 0.1, uNight), wPud);
-        roughnessFactor = mix(dryR, wetR, uWet);`,
+        float soak = mix(uWet * smoothstep(${DAY_WET_GATE[0].toFixed(2)}, ${DAY_WET_GATE[1].toFixed(2)}, uWet), uWet, uNight);
+        roughnessFactor = mix(mix(${DAY_DRY_ROUGH.toFixed(2)} + wRough, dryR, uNight), wetR, soak); // 마른 낮 노면이 매끈하면 해를 마주 볼 때 길 전체가 하얗게 뜬다`,
       )
       .replace(
         '#include <lights_fragment_maps>',
@@ -90,6 +214,6 @@ export function createWetMaterial(
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v5-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v7-${name}`;
   return m;
 }

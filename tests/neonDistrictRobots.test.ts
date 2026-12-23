@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, districtAt } from '../src/city/layout';
 import { waterSignedDistance } from '../src/city/river';
 import { roadGapIndex } from '../src/neon/roadIndex';
-import { YARD_MAX, yardGeometry } from '../src/neon/robotsDistrict';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { FAR_PICK, FAR_VIEW_Y, lookPoint } from '../src/neon/robotMesh';
+import { districtViewById } from '../src/ux/presets';
 import { RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt } from '../src/neon/sidewalks';
 import { planStreetLife } from '../src/neon/walkers';
@@ -91,9 +93,18 @@ describe('구역 로봇', () => {
     expect(lobby.length).toBeGreaterThan(30);
   });
 
-  it('지오메트리는 480삼각형 안쪽이고 한 장면 구역 로봇 삼각형은 4.5만 안쪽이다', () => {
-    const tris = yardGeometry().getAttribute('position').count / 3;
-    expect(tris).toBeLessThanOrEqual(480);
-    expect(tris * YARD_MAX).toBeLessThanOrEqual(45000);
+  it('영등포와 구로 구역 화면은 가운데 지면 둘레에 구역 로봇이 있다', () => {
+    for (const id of ['yeongdeungpo', 'guro']) {
+      const v = districtViewById(id);
+      if (!v) throw new Error(id);
+      expect(v.position.y).toBeGreaterThan(FAR_VIEW_Y);
+      const cam = new PerspectiveCamera();
+      cam.position.copy(v.position);
+      cam.lookAt(v.target.x, v.target.y, v.target.z);
+      cam.updateMatrixWorld();
+      const p = lookPoint(cam, new Vector3());
+      const n = yard.filter((r) => Math.hypot(r.a[0] - p.x, r.a[2] - p.z) < FAR_PICK.radius).length;
+      expect(n).toBeGreaterThan(80);
+    }
   });
 });

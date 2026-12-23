@@ -21,6 +21,7 @@ import {
   extraRobot,
   robotAccent,
   robotMix,
+  robotVariant,
   type Robot,
   type RobotMix,
 } from './robots';
@@ -170,6 +171,12 @@ const GROUP_GAP = 0.2; // m, 둘셋이 같이 걷는 무리
 const BUS_SEAT_DROP = 0.29; // m, street.ts 쉘터 의자 윗면 0.54
 const BENCH_DROP = 0.35; // m, streetProps.ts 벤치 윗면 0.48
 const SHOP_FRONT = 0.35; // m, 가게 앞에 선 사람과 건물 사이
+
+// 자리로만 정하는 0..1: 종류를 나눠도 난수 줄기가 밀리지 않는다
+function look1(x: number, z: number): number {
+  const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
 
 const cache = new WeakMap<Layout, StreetLife>();
 
@@ -511,7 +518,10 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             const face = crowd.chance(0.6) ? side : -side; // 진열창을 보거나 거리를 본다
             const yaw = Math.atan2(-dz * face, dx * face) + crowd.range(-0.6, 0.6);
             if (bot.chance(shopMix.shop)) {
-              const kind = bot.chance(0.55) ? RobotKind.biped : RobotKind.delivery;
+              const kind = robotVariant(
+                bot.chance(0.55) ? RobotKind.biped : RobotKind.delivery,
+                look1(a[0], a[2]),
+              );
               robot(kind, RobotMode.stay, district, { a, yaw: Math.atan2(dz * side, -dx * side) }); // 거리를 본다
             } else still(a[0], a[2], a[1], yaw, 0);
           }
@@ -631,7 +641,10 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
         const b = P(s, -start * (hw + 0.7));
         if (!clear({ a }) || !clear({ a: b }) || !paved(a) || !paved(b)) continue;
         if (nearCam(a) || nearCam(b) || !bodyFree(a, ROBOT_R) || !bodyFree(b, ROBOT_R)) continue;
-        const kind = bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped;
+        const kind = robotVariant(
+          bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped,
+          look1(a[0], a[2]),
+        );
         robot(kind, RobotMode.cross, district, { a, b, speed: 1.2, road: r.id, s });
       }
     }
@@ -685,6 +698,12 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       if ((items[at]?.gap ?? AGENT_GAP) < AGENT_GAP) continue; // 무리나 행렬 사이에 끼우지 않는다
       items.splice(at, 0, { kind: extraRobot(mix, bot.next()), gap: AGENT_GAP });
     }
+    items.forEach((it, i) => {
+      if (it.kind < 0) return;
+      const convoy = it.gap < AGENT_GAP || (items[i + 1]?.gap ?? AGENT_GAP) < AGENT_GAP;
+      if (!convoy)
+        it.kind = robotVariant(it.kind as RobotKind, look1(loop.a[0] + i * 3.7, loop.a[2]));
+    });
     const total = loopLength(loop);
     const size = (k: RobotKind | -1): number => (k < 0 ? PED_LEN : ROBOT_LEN[k as RobotKind]);
     let used = 0;

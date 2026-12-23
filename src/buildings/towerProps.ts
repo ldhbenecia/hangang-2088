@@ -1,21 +1,9 @@
-import type { Rng } from '../core/random';
 import { MATERIAL, NEON } from '../core/palette';
-import { baseKindOf } from '../city/layout';
 import type { Side, Tier } from '../city/types';
-import { UNIT_CYL12, UNIT_SPIRE, type GeoBuilder, type V3 } from './builder';
+import { UNIT_SPIRE, type GeoBuilder, type V3 } from './builder';
 import { braceLevels, columnOffsets, finOffsets, seeded01, scaleHex } from './params';
-import {
-  band,
-  glow,
-  offsetOutline,
-  plain,
-  rectOutline,
-  tierOutline,
-  toWorldP,
-  walls,
-} from './shapes';
-import { PROP } from './colors';
-import { type Bld, tierStacks } from './bld';
+import { glow, offsetOutline, plain, rectOutline, toWorldP, walls } from './shapes';
+import { type Bld } from './bld';
 import { shell } from './facade';
 
 export function spire(g: GeoBuilder, b: Bld): void {
@@ -175,81 +163,4 @@ export function fins(g: GeoBuilder, b: Bld): void {
       );
     }
   }
-}
-
-export function roofMechanical(g: GeoBuilder, b: Bld): void {
-  const { spec, rng } = b;
-  const stacks = tierStacks(spec);
-  const dark = plain(scaleHex(b.roof, 0.8), 0.7);
-  const metal = plain(PROP.roofPlant, 0.5);
-  for (const tiers of stacks) {
-    const t = tiers[tiers.length - 1];
-    if (!t) continue;
-    const y = t.y1;
-    const r = Math.min(t.w, t.d);
-    if (t.shape === 'cylinder') continue;
-    const pw = t.w * rng.range(0.35, 0.6);
-    const pd = t.d * rng.range(0.35, 0.6);
-    g.box(t.x, y, t.z, pw, rng.range(3, 6), pd, spec.rotY, dark);
-    const n = rng.int(2, 6);
-    for (let i = 0; i < n; i++) {
-      const p = toWorldP(
-        t.x,
-        t.z,
-        spec.rotY,
-        rng.range(-0.4, 0.4) * t.w,
-        rng.range(-0.4, 0.4) * t.d,
-      );
-      g.box(p.x, y, p.z, 2.2, 1.4, 1.6, spec.rotY, metal);
-    }
-    if (spec.spireH === 0 && rng.chance(0.6)) {
-      const k = rng.int(1, 3);
-      for (let i = 0; i < k; i++) {
-        const p = toWorldP(
-          t.x,
-          t.z,
-          spec.rotY,
-          rng.range(-0.3, 0.3) * t.w,
-          rng.range(-0.3, 0.3) * t.d,
-        );
-        const h = rng.range(4, 20);
-        g.beam([p.x, y, p.z], [p.x, y + h, p.z], 0.25, 0.25, [1, 0, 0], metal);
-      }
-    }
-    if (
-      r > 20 &&
-      (rng.chance(0.005) ||
-        (baseKindOf(spec.district) === 'core' && seeded01(spec.seed + 99) < 0.04))
-    ) {
-      crane(g, t, spec.rotY, rng);
-    }
-  }
-}
-
-function crane(g: GeoBuilder, t: Tier, rotY: number, rng: Rng): void {
-  const steel = plain(PROP.craneSteel, 0.6);
-  const p = toWorldP(t.x, t.z, rotY, t.w * 0.25, -t.d * 0.2);
-  const h = rng.range(18, 30);
-  g.beam([p.x, t.y1, p.z], [p.x, t.y1 + h, p.z], 1.6, 1.6, [1, 0, 0], steel);
-  const yaw = rng.range(0, Math.PI * 2);
-  const dx = Math.cos(yaw);
-  const dz = Math.sin(yaw);
-  g.beam(
-    [p.x - dx * 10, t.y1 + h, p.z - dz * 10],
-    [p.x + dx * 40, t.y1 + h, p.z + dz * 40],
-    1.2,
-    1.2,
-    [0, 1, 0],
-    steel,
-  );
-  g.box(p.x - dx * 9, t.y1 + h - 3, p.z - dz * 9, 3, 3, 3, yaw, plain(PROP.craneWeight));
-}
-
-export function helipad(g: GeoBuilder, b: Bld): void {
-  const t = b.spec.tiers[b.spec.tiers.length - 1];
-  if (!t) return;
-  const r = t.w / 2 - 1.5;
-  g.place(UNIT_CYL12, t.x, t.y1, t.z, r, 0.6, r, 0, plain(PROP.helipad, 0.6));
-  const o = tierOutline({ ...t, w: 2 * r, d: 2 * r }, 0, 24);
-  band(g, o, t.y1 + 0.6, 0.15, 0.05, glow(NEON.neonTeal.hex, 1.2));
 }

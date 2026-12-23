@@ -7,6 +7,9 @@ import { GridHash, segmentBounds } from '../city/spatial';
 import type { GeoBuilder, Style } from './builder';
 import { PROP_STREET as C } from './colors';
 import { FACADE } from './params';
+import { glyphRects, type Rect4 } from './streetKit';
+
+export { glyphRects };
 
 // 첫 프레임 뒤에 불러오는 번화가 손수레 노점 줄.
 // streetProps, shapes, roads, builder는 main 청크에만 있어서 여기서 부르면 초기 청크가 갈라져 커진다:
@@ -264,21 +267,6 @@ export const GLYPH: Readonly<Record<string, readonly string[]>> = {
   밥: ['#..#.#.', '####.##', '#..#.#.', '####.#.', '.#...#.', '.#####.', '.#...#.', '.#####.'],
 };
 export const MENUS = ['어묵', '순대', '김밥'] as const;
-type Rect4 = readonly [col: number, row: number, w: number, h: number];
-
-export function glyphRects(rows: readonly string[]): Rect4[] {
-  const out: [number, number, number, number][] = [];
-  rows.forEach((line, r) => {
-    for (const m of line.matchAll(/#+/g)) {
-      const c = m.index;
-      const w = m[0].length;
-      const up = out.find((q) => q[0] === c && q[2] === w && q[1] + q[3] === r);
-      if (up) up[3]++;
-      else out.push([c, r, w, 1]);
-    }
-  });
-  return out;
-}
 const MENU_RECTS = MENUS.map((word) =>
   Array.from(word).flatMap((ch, i) =>
     glyphRects(GLYPH[ch] ?? []).map(([c, r, w, h]): Rect4 => [c + i * 9, r, w, h]),

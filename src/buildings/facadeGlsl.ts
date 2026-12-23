@@ -13,6 +13,7 @@ attribute vec2 aFace;
 attribute vec4 aWin;
 attribute vec4 aInfo;
 varying vec2 vFace;
+varying vec2 vDet; // 질감 좌표. 수평면은 높이가 같아 xz를 쓴다
 varying vec4 vWin;
 varying vec4 vInfo;
 vec3 srgbToLinear(vec3 c) {
@@ -22,6 +23,7 @@ vec3 srgbToLinear(vec3 c) {
 
 export const FRAG_PARS = /* glsl */ `
 varying vec2 vFace;
+varying vec2 vDet;
 varying vec4 vWin;
 varying vec4 vInfo;
 uniform float uLitRatio;
@@ -54,6 +56,10 @@ vec3 farDots(vec2 c, float s, float ratio, float density, float seed) {
   float dotM = fpulse(q.x, 0.3, 0.7, w.x) * fpulse(q.y, 0.3, 0.7, w.y);
   vec3 col = mix(uWinColors[0], uWinColors[1], hash12(b + seed * 7.0 + 3.1));
   return col * (lit * dotM * 2.0);
+}
+
+float slot(float x, float a, float b, float w) {
+  return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0);
 }
 
 vec4 roomLight(vec2 key, float office) {
@@ -105,6 +111,69 @@ float boxHit(vec3 o, vec3 d, vec3 bmin, vec3 bmax) {
   return (b > max(a, 0.0)) ? a : 1e9;
 }
 
+// 뷰 공간 방향을 면 좌표(가로, 위, 바깥)로. vViewPosition은 카메라 쪽이라 시선은 그 반대다
+vec3 faceView(vec3 nV, vec3 dv) {
+  vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  // 수평면은 normalize(0) = NaN이 되고 블룸이 검은 사각형으로 번지므로 다른 축으로 대체
+  vec3 cr = cross(upV, nV);
+  vec3 tV = dot(cr, cr) > 1e-8 ? normalize(cr) : normalize(cross(vec3(1.0, 0.0, 0.0), nV) + vec3(0.0, 0.0, 1e-4));
+  return vec3(dot(dv, tV), dot(dv, upV), dot(dv, nV));
+}
+
+// 가게 안: 진열 선반이 선 벽, 타일 바닥, 천장 조명, 계산대
+vec3 shopRoom(vec2 p, vec3 d, vec3 R, float seed, float lobby, float px) {
+  d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
+  d.y = abs(d.y) < 1e-4 ? 1e-4 : d.y;
+  d.z = min(d.z, -0.02);
+  float tx = ((d.x > 0.0 ? R.x : 0.0) - p.x) / d.x;
+  float ty = ((d.y > 0.0 ? R.y : 0.0) - p.y) / d.y;
+  float tz = -R.z / d.z;
+  float t = min(min(tx, ty), tz);
+  vec3 h = vec3(p, 0.0) + d * t;
+  float hw = hash12(vec2(seed * 71.0, 2.0));
+  vec3 col = 0.46 + 0.16 * cos(6.2832 * (hw * 3.0 + vec3(0.0, 0.33, 0.67)));
+  if (t == ty) {
+    vec2 q = fract(h.xz / (d.y > 0.0 ? vec2(1.8, 1.4) : vec2(0.6)));
+    col = d.y > 0.0
+      ? vec3(0.4) + 0.9 * step(abs(q.x - 0.5), 0.1) * step(abs(q.y - 0.5), 0.38)
+      : mix(vec3(0.3, 0.26, 0.22), vec3(0.2), hw) * (step(0.04, q.x) * step(0.04, q.y) * 0.3 + 0.7);
+  } else if (lobby < 0.5) {
+    float u = t == tz ? h.x : h.z;
+    float kind = floor(hash12(vec2(seed * 29.0, 6.0)) * 4.0); // 0 진열대, 1 카페, 2 옷가게, 3 벽 선반
+    vec3 hue = 0.3 + 0.2 * cos(6.2832 * (hash12(vec2(seed * 47.0, 8.0)) + vec3(0.0, 0.3, 0.6)));
+    vec2 q = kind > 1.5 && kind < 2.5 ? vec2(u / 0.09, h.y - 0.6) : vec2(u / 0.2, h.y / 0.4);
+    float hq = hash12(floor(q) + seed * 83.0);
+    float item = step(0.1, fract(q.x)) * step(0.12, hq);
+    vec3 goods = mix(hue, mix(vec3(0.5, 0.45, 0.36), vec3(0.16, 0.15, 0.14), step(0.7, hq)), step(0.4, hq));
+    float on = 0.0;
+    if (kind < 0.5) {
+      on = step(h.y, 2.0);
+      goods = mix(vec3(0.1), goods, item * step(fract(q.y), 0.45 + 0.4 * hq));
+    } else if (kind < 1.5) { // 허리 벽널과 액자
+      vec2 pic = vec2(abs(fract(u / 1.7) - 0.5) * 1.7, abs(h.y - 1.65));
+      on = max(step(h.y, 0.95), step(pic.x, 0.36) * step(pic.y, 0.28));
+      goods = h.y < 0.95
+        ? vec3(0.2, 0.12, 0.07) * (0.8 + 0.2 * step(0.08, fract(u / 0.25)))
+        : mix(vec3(0.08), hue * 1.3, step(pic.x, 0.31) * step(pic.y, 0.23));
+    } else if (kind < 2.5) { // 봉에 걸린 옷
+      on = step(0.25 * hq, q.y) * step(q.y, 1.0) * item * step(0.25, fract(u / 2.1));
+    } else {
+      float row = fract((h.y - 0.9) / 0.5);
+      on = step(0.9, h.y) * step(h.y, 2.4) * max(step(0.93, row), step(row, 0.3 + 0.4 * hq) * item);
+      goods = row > 0.93 ? vec3(0.22, 0.14, 0.08) : goods;
+    }
+    col = mix(col, mix(goods, vec3(0.24, 0.21, 0.17), smoothstep(0.03, 0.12, px)), on);
+  }
+  float cx = R.x * (0.25 + 0.3 * hw);
+  float tb = boxHit(vec3(p, 0.0), d, vec3(cx, 0.0, -2.6), vec3(cx + min(2.4, R.x * 0.35), 1.02, -1.9));
+  if (tb < t) {
+    t = tb;
+    h = vec3(p, 0.0) + d * t;
+    col = h.y > 0.98 ? vec3(0.5, 0.46, 0.4) : mix(vec3(0.2, 0.12, 0.07), vec3(0.3), step(0.5, hw));
+  }
+  return col * mix(1.4, 0.6, clamp(-h.z / R.z, 0.0, 1.0));
+}
+
 // 방 공간: x 0..R.x 면 방향, y 0..R.y 위, z -R.z..0 건물 안쪽, p0은 유리면 위
 vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
   d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
@@ -149,7 +218,7 @@ vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
   }
   float deep = clamp(-h.z / R.z, 0.0, 1.0);
   vec3 on = (col * shade * 2.2 * mix(1.0, 0.5, deep) + fixture * 1.1) * light;
-  vec3 off = col * (0.012 + 0.01 * shade);
+  vec3 off = col * (0.012 + 0.01 * shade + uSkyFill * 0.55 * exp(h.z * 0.45)); // 낮에는 창가부터 하늘빛이 든다
   return mix(off, on, lit);
 }
 #endif
@@ -175,11 +244,13 @@ export const FRAG_MAIN = /* glsl */ `
   } else if (fType > 4.5 && fType < 5.5) {
     float g = fParam;
     if (fShop > 0.5) {
-      float bay = floor(f.x / 3.2);
+      float kind = vWin.z; // storefronts.ts SHOP, 0은 종류 없는 진열장
+      float bw = kind < 0.5 ? 3.2 : kind > 4.5 ? 2.6 : vWin.x / max(floor(vWin.x / (kind > 3.5 ? 0.95 : 1.7) + 0.5), 1.0);
+      float bay = floor(f.x / bw);
       float hb = hash12(vec2(bay, fSeed * 97.0));
-      float bx = fract(f.x / 3.2);
-      float mull = fpulse(f.x / 3.2, 0.03, 0.97, fwidth(f.x / 3.2));
-      if (hb < 0.14) {
+      float bx = fract(f.x / bw);
+      float mull = fpulse(f.x / bw, 0.03, 0.97, fwidth(f.x / bw));
+      if (hb < 0.14 && kind < 0.5) {
         fAlbedo = vec3(0.09) * (0.75 + 0.25 * fpulse(f.y * 6.0, 0.0, 0.5, fwidth(f.y * 6.0)));
         g = 0.0;
       } else {
@@ -208,6 +279,67 @@ export const FRAG_MAIN = /* glsl */ `
       fRough = 0.15;
       vec3 tint = vec3(1.0, 0.86 + 0.14 * hb, 0.68 + 0.3 * hb);
       fEmit = diffuseColor.rgb * tint * g * dayDim;
+      if (kind > 0.5) {
+        fAlbedo = mix(${vec3(FACADE_DAY.glassDay)}, ${vec3(FACADE_DAY.glassNight)}, uNight);
+        float px = fwidth(f.x);
+        float py = fwidth(f.y);
+        float hs = hash12(vec2(fSeed * 61.0, kind));
+        float lobby = step(4.5, kind) * step(kind, 5.5);
+#ifdef INTERIOR
+        vec3 rd = faceView(normalize(vNormal), normalize(-vViewPosition));
+        fEmit = diffuseColor.rgb * shopRoom(f, rd, vec3(vWin.xy, lobby > 0.5 ? 9.0 : 4.5), fSeed, lobby, px) * fParam * dayDim;
+#endif
+        float dw = lobby > 0.5 ? 1.8 : 1.0;
+        float dx = lobby > 0.5 ? 0.5 * (vWin.x - dw) : hs < 0.5 ? 0.3 : vWin.x - dw - 0.3;
+        float door = slot(f.x, dx, dx + dw, px);
+        float old = step(3.5, kind) * step(kind, 4.5);
+        float knee = mix(0.3, 0.75, old) * (1.0 - 0.8 * lobby);
+        float fr = 1.0 - slot(f.y, mix(knee, 0.06, door), vWin.y - 0.08, py);
+        fr = max(fr, (1.0 - door) * (1.0 - fpulse(bx, 0.03, 0.97, px / bw)));
+        fr = max(fr, slot(f.y, 2.12, 2.2, py));
+        fr = max(fr, slot(abs(f.x - dx - 0.5 * dw), 0.5 * dw - 0.06, 0.5 * dw + 0.02, px) * step(f.y, 2.2));
+        vec3 fc = hs < 0.35 ? vec3(0.04) : hs < 0.7 ? vec3(0.3) : vec3(0.13, 0.07, 0.035);
+        vec2 tq = f / 0.15;
+        vec3 tileC = mix(vec3(0.28, 0.22, 0.16), vec3(0.08, 0.17, 0.16), step(0.5, hash12(vec2(fSeed, 5.0))));
+        tileC *= 0.7 + 0.3 * fpulse(tq.x, 0.06, 0.94, px / 0.15) * fpulse(tq.y, 0.06, 0.94, py / 0.15);
+        float hx = hs < 0.5 ? dx + dw - 0.14 : dx + 0.14;
+        float grip = slot(f.x, hx - 0.02, hx + 0.02, px) * slot(f.y, 0.85, 1.35, py);
+        fr = max(fr, grip);
+        fc = mix(fc, vec3(0.5), grip); // 문 손잡이
+        fc = mix(fc, tileC, old * step(f.y, knee) * (1.0 - door));
+        if (kind > 5.5) { // 시장: 문 없이 열린 앞면과 백열등 줄
+          fr = 1.0 - step(0.04, bx) * step(f.y, vWin.y - 0.1);
+          fc = vec3(0.12);
+          fEmit = fEmit * 0.7 + diffuseColor.rgb * 1.5 * slot(f.y, 2.2, 2.32, py) * fpulse(f.x / 1.2, 0.45, 0.55, px / 1.2) * uNight;
+        } else if (kind > 2.5 && kind < 3.5) { // 무인 매장: 밝은 기계 벽과 화면
+          vec2 q = vec2(f.x / 1.1, f.y);
+          float hq = hash12(vec2(floor(q.x), fSeed * 23.0));
+          float unit = fpulse(q.x, 0.05, 0.95, px / 1.1) * slot(f.y, 0.1, 2.0, py) * (1.0 - door);
+          float scr = fpulse(q.x, 0.2, 0.8, px / 1.1) * slot(f.y, 1.05, 1.75, py) * (1.0 - door);
+          vec3 sc = 0.25 + 0.75 * abs(fract(hq + vec3(0.0, 0.66, 0.33)) * 2.0 - 1.0);
+          fEmit = mix(fEmit, diffuseColor.rgb * 0.12 * dayDim, unit);
+          fEmit = mix(fEmit, sc * 0.6 * dayDim, scr);
+          fAlbedo = mix(fAlbedo, vec3(0.34) * (0.6 + 0.4 * hq), unit * (1.0 - scr));
+        } else if (lobby < 0.5) { // 유리에 붙인 전단
+          vec2 q = vec2(f.x / 0.7, (f.y - knee) / 0.55);
+          float hq = hash12(floor(q) + fSeed * 37.0);
+          float bill = step(hq, 0.07 + 0.09 * old) * fpulse(q.x, 0.15, 0.85, px / 0.7) * fpulse(q.y, 0.1, 0.9, py / 0.55);
+          fAlbedo = mix(fAlbedo, mix(vec3(0.42, 0.4, 0.34), hq < 0.05 ? vec3(0.35, 0.06, 0.04) : vec3(0.4, 0.28, 0.06), step(hq, 0.09)), bill);
+          fEmit *= 1.0 - 0.7 * bill;
+        }
+        fAlbedo = mix(fAlbedo, fc, fr);
+        fEmit *= 1.0 - fr;
+        fRough = mix(0.06, 0.6, fr);
+        fMetal = kind > 5.5 ? 0.0 : 0.55 * (1.0 - uNight) * (1.0 - fr);
+        if (kind > 1.5 && kind < 2.5) {
+          float shut = smoothstep(vWin.y * (1.0 - smoothstep(0.3, 0.8, uNight)), vWin.y * (1.0 - smoothstep(0.3, 0.8, uNight)) + 0.02, f.y);
+          vec3 slat = mix(vec3(0.2, 0.21, 0.21), mix(vec3(0.07, 0.13, 0.2), vec3(0.22, 0.1, 0.06), step(0.7, hs)), step(0.45, hs));
+          fAlbedo = mix(fAlbedo, slat * (0.6 + 0.4 * fpulse(f.y / 0.11, 0.0, 0.6, py / 0.11)), shut);
+          fEmit *= 1.0 - shut;
+          fRough = mix(fRough, 0.5, shut);
+        }
+        fEmit += fAlbedo * (uSkyFill + uFillColor * 4.0) * max(fr, 0.3);
+      }
     } else if (g < 0.0) { // 문화재 워시: 벽 색은 그대로, 바닥 조명이 위로 옅어지며 비춘다. vWin.y = 닿는 높이
       float reach = max(vWin.y, 0.5);
       float fade = exp(-max(f.y, 0.0) / reach);
@@ -261,6 +393,14 @@ export const FRAG_MAIN = /* glsl */ `
     float corridor = 0.0;
     vec4 rect = vec4(0.0, 1.0, 0.0, 1.0);
     float roomCells = 1.0;
+    float bar = 0.0; // 창살
+    float open = 0.0;
+    vec2 cg = c; // 벽보다 들어간 유리면 위의 좌표
+#ifdef INTERIOR
+    vec3 dl = faceView(normalize(vNormal), normalize(-vViewPosition));
+    float recess = (office > 0.5 ? 0.07 : 0.22) * (1.0 - far);
+    cg += dl.xy * recess / max(-dl.z, 0.15) / vec2(cw, chh);
+#endif
 
     if (fType < 1.5) {
       float ax = 0.5 * (1.0 - vWin.z / cw);
@@ -288,9 +428,11 @@ export const FRAG_MAIN = /* glsl */ `
         cover *= fParam;
       }
       float mw = 0.035 / cw;
-      float mull = fpulse(c.x, 0.5 - mw, 0.5 + mw, fw.x);
-      float tr = fpulse(c.y, ay + (by - ay) * 0.72, ay + (by - ay) * 0.72 + 0.05 / chh, fw.y);
-      mask *= 1.0 - 0.85 * max(mull, tr) * (1.0 - far);
+      float mull = fpulse(cg.x, 0.5 - mw, 0.5 + mw, fw.x);
+      float tr = fpulse(cg.y, ay + (by - ay) * 0.72, ay + (by - ay) * 0.72 + 0.05 / chh, fw.y);
+      open = mask;
+      bar = max(mull, tr) * (1.0 - far);
+      mask *= 1.0 - 0.85 * bar;
       if (corr > 0.5) {
         float rib = fpulse(f.x / 0.3, 0.0, 0.5, fwidth(f.x / 0.3));
         fAlbedo *= 0.8 + 0.25 * rib;
@@ -335,31 +477,53 @@ export const FRAG_MAIN = /* glsl */ `
 
     vec4 light = roomLight(key, office);
     vec3 lightC = light.rgb * light.a;
-    float wy = clamp((fr.y - rect.z) / max(rect.w - rect.z, 1e-3), 0.0, 1.0);
-    float edgeM = min(min(fr.x - rect.x, rect.y - fr.x) * cw, min(fr.y - rect.z, rect.w - fr.y) * chh);
+    vec2 frg = fr + cg - c;
+    float wy = clamp((frg.y - rect.z) / max(rect.w - rect.z, 1e-3), 0.0, 1.0);
+    float edgeM = min(min(frg.x - rect.x, rect.y - frg.x) * cw, min(frg.y - rect.z, rect.w - frg.y) * chh);
+    float jamb = 0.0;
+    float shade = 1.0;
+#ifdef INTERIOR
+    open = max(open, mask);
+    jamb = (1.0 - smoothstep(-0.01, 0.005, edgeM)) * (1.0 - far) * step(0.001, open);
+    mask *= 1.0 - jamb;
+    open *= 1.0 - jamb;
+    float jl = frg.y < rect.z ? 1.3 : frg.y > rect.w ? 0.4 : 0.65; // 턱, 상인방 밑, 옆면
+    fAlbedo *= mix(1.0, jl, jamb);
+    if (fType > 1.5) { // 창턱 돌과 그 아래 그림자
+      float sx = slot(fr.x * cw, rect.x * cw - 0.08, rect.y * cw + 0.08, fw.x * cw);
+      float sy = (rect.z - fr.y) * chh;
+      float sw = fw.y * chh;
+      fAlbedo *= 1.0 + present * sx * (1.0 - far) * (0.45 * slot(sy, 0.0, 0.08, sw) - 0.4 * slot(sy, 0.08, 0.17, sw));
+    }
+  #if NUM_DIR_LIGHTS > 0
+    vec3 ls = faceView(normalize(vNormal), directionalLights[0].direction);
+    if (ls.z > 0.02) {
+      vec2 sp = frg + ls.xy * recess / ls.z / vec2(cw, chh);
+      float inS = min(min(sp.x - rect.x, rect.y - sp.x) * cw, min(sp.y - rect.z, rect.w - sp.y) * chh);
+      shade = mix(1.0, 0.35, (1.0 - smoothstep(-0.03, 0.02, inS)) * (1.0 - far)); // 창틀 안에 드리운 벽 그림자
+    }
+  #endif
+#endif
     float frame = 1.0 - smoothstep(0.03, 0.07, edgeM);
     float inner = mix(0.5, 1.0, smoothstep(0.05, 0.45, edgeM));
     vec3 nearE;
 #ifdef INTERIOR
     if (far < 0.99 && mask > 0.001) {
-      vec3 nV = normalize(vNormal);
-      vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-      // 수평면은 normalize(0) = NaN이 되고 블룸이 검은 사각형으로 번지므로 다른 축으로 대체
-      vec3 cr = cross(upV, nV);
-      vec3 tV = dot(cr, cr) > 1e-8 ? normalize(cr) : normalize(cross(vec3(1.0, 0.0, 0.0), nV) + vec3(0.0, 0.0, 1e-4));
-      vec3 dv = normalize(-vViewPosition);
-      vec3 dl = vec3(dot(dv, tV), dot(dv, upV), dot(dv, nV));
       float roomW = roomCells * cw;
-      float rx = roomCells > 1.5 ? fract(c.x / roomCells) * roomW : fr.x * cw;
+      float rx = roomCells > 1.5 ? fract(cg.x / roomCells) * roomW : frg.x * cw;
       vec3 R = vec3(roomW, chh, 3.5 + 4.0 * hash12(key + 23.1));
-      vec3 room = roomInterior(vec3(rx, fr.y * chh, 0.0), -dl, R, key, lightC, lit); // dv는 카메라 쪽
+      vec3 room = roomInterior(vec3(rx, frg.y * chh, 0.0), dl, R, key, lightC, lit);
       float hCur = hash12(key + 9.1);
       if (hCur < 0.2) {
         float level = 1.0 - (0.25 + 0.5 * hash12(key + 3.3));
         float curtain = smoothstep(level - 0.02, level + 0.02, wy);
         float folds = 0.8 + 0.2 * sin(rx * 9.0 + hCur * 40.0);
         vec3 cloth = mix(vec3(0.75, 0.68, 0.55), vec3(0.55, 0.6, 0.62), hash12(key + 71.0));
-        room = mix(room, cloth * folds * mix(vec3(0.006), lightC * 0.4, lit), curtain);
+        room = mix(room, cloth * folds * mix(vec3(0.006) + uSkyFill * 0.5 * shade, lightC * 0.4, lit), curtain);
+      } else if (hCur < 0.34) { // 블라인드
+        float level = 1.0 - (0.35 + 0.6 * hash12(key + 3.3));
+        float sl = 0.55 + 0.45 * fpulse(frg.y * chh / 0.07, 0.0, 0.65, fw.y * chh / 0.07);
+        room = mix(room, vec3(0.6, 0.58, 0.54) * sl * mix(vec3(0.006) + uSkyFill * 0.45 * shade, lightC * 0.45, lit), step(level, wy));
       }
       float mx = max(max(room.r, room.g), room.b);
       room *= mx > 1.1 ? 1.1 / mx : 1.0;
@@ -383,6 +547,9 @@ export const FRAG_MAIN = /* glsl */ `
     if (f.y < 0.0) {
       fEmit = vec3(0.0);
       mask = 0.0;
+#ifdef INTERIOR
+      fShop *= step(fType, 1.5); // 가까이서는 storefronts.ts의 전면이 대신한다
+#endif
       if (fShop > 0.5) {
         float b = hash12(vec2(floor(f.x / 3.2), fSeed * 7.0));
         fEmit = uShop * (0.3 + 0.35 * b) * step(0.15, b) * dayDim * (1.0 - smoothstep(-1.2, -0.6, f.y));
@@ -394,10 +561,10 @@ export const FRAG_MAIN = /* glsl */ `
     float wallRough = mix(0.8, 0.35, metal * day);
     fAlbedo *= 1.0 + day * (${glslFloat(FACADE_DAY.concreteGain)} * concrete + ${glslFloat(FACADE_DAY.metalGain)} * metal);
     float gm = clamp(mask, 0.0, 1.0) * (1.0 - 0.5 * far);
-    float fm = frame * gm * (1.0 - far);
+    float fm = max(frame * gm * (1.0 - far), bar * open);
     vec3 glass = mix(${vec3(FACADE_DAY.glassNight)}, ${vec3(FACADE_DAY.glassDay)}, day);
-    fAlbedo = mix(fAlbedo, glass, gm);
-    fAlbedo = mix(fAlbedo, mix(vec3(0.03), vec3(${glslFloat(FACADE_DAY.frame)}), day), fm); // 낮에는 밝은 창틀이 유리와 벽을 가른다
+    fAlbedo = mix(fAlbedo, glass * shade, gm);
+    fAlbedo = mix(fAlbedo, mix(vec3(0.03), vec3(${glslFloat(FACADE_DAY.frame)}), day) * shade, fm); // 낮에는 밝은 창틀이 유리와 벽을 가른다
     float slab = fpulse(c.y, 0.0, 0.24 / chh, fw.y) * (1.0 - gm) * (1.0 - far);
     fAlbedo *= 1.0 + day * ${glslFloat(FACADE_DAY.slabBand)} * slab; // 층 띠
     fRough = mix(wallRough, 0.05, gm);
@@ -408,9 +575,10 @@ export const FRAG_MAIN = /* glsl */ `
   }
 #ifdef INTERIOR
   if (uDetailMix > 0.0 && (fType < 4.5 || fType > 6.5) && !(fType > 7.5 && fType < 8.5)) {
-    float px = max(fwidth(f.x), fwidth(f.y));
+    float px = max(fwidth(vDet.x), fwidth(vDet.y));
     float dm = uDetailMix * (1.0 - smoothstep(0.25, 0.9, px)); // 한 픽셀이 수십 cm면 밉맵 평균뿐이라 끈다
-    vec2 dt = facadeDetail(f, fType, matPick, fGlass, fSeed) * dm;
+    bool sleek = fType < 0.5 && fRough < 0.55; // 광택 있는 소품은 콘크리트 얼룩 대신 옅은 금속 결
+    vec2 dt = facadeDetail(vDet, fType, sleek ? 0.5 : matPick, fGlass, fSeed) * dm * (sleek ? 0.4 : 1.0);
     fAlbedo *= max(1.0 + 0.55 * dt.x, 0.2);
     fRough = clamp(fRough + 0.12 * dt.x * (1.0 - fGlass) + 0.6 * max(dt.y, 0.0), 0.04, 1.0);
   }

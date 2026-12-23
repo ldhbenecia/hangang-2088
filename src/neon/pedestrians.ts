@@ -4,8 +4,8 @@ import type { Env } from '../core/types';
 import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { Builder, SIDES, buildRobots, type Robots } from './robotMesh';
-import { YARD_LOW, YARD_MAX, yardGeometry } from './robotsDistrict';
+import { Builder, SIDES } from './robotBuilder';
+import { buildRobots, type Robots } from './robotMesh';
 import { TRACK_GLSL } from './sidewalks';
 import {
   STAND,
@@ -153,7 +153,7 @@ export interface Pedestrians {
   mesh: THREE.Object3D; // 보행자와 인도 로봇
   people: THREE.Mesh;
   count: number;
-  update(camera: THREE.Vector3, env: Env): void;
+  update(camera: THREE.Camera, env: Env): void;
   dispose(): void;
 }
 
@@ -167,7 +167,6 @@ export function buildPedestrians(
   let index: WalkerIndex | null = null;
   let plans: (CrossPlan | null)[] = [];
   let robots: Robots | null = null;
-  let yard: Robots | null = null;
   let disposed = false;
   const group = new THREE.Group();
   group.name = 'neon-street-life';
@@ -263,16 +262,8 @@ export function buildPedestrians(
         ? null
         : crossingPlan(w, windowAt(w.road, w.s), w.delay / 6.28),
     );
-    robots = buildRobots(shared, life.robots, windowAt);
+    robots = buildRobots(shared, life.robots, life.yard, windowAt);
     group.add(robots.mesh);
-    yard = buildRobots(shared, life.yard, windowAt, {
-      name: 'neon-yard-robots',
-      geometry: yardGeometry,
-      max: YARD_MAX,
-      low: YARD_LOW,
-      radius: 180,
-    });
-    group.add(yard.mesh);
     cellX = Number.NaN;
   });
 
@@ -282,9 +273,9 @@ export function buildPedestrians(
     get count() {
       return walkers.length;
     },
-    update(camera, env) {
-      robots?.update(camera, env);
-      yard?.update(camera, env);
+    update(view, env) {
+      robots?.update(view, env);
+      const camera = view.position;
       mesh.visible = camera.y < MAX_CAM_Y;
       if (!mesh.visible) return;
       uRain.value = env.rain;
@@ -304,7 +295,6 @@ export function buildPedestrians(
       base.dispose();
       mat.dispose();
       robots?.dispose();
-      yard?.dispose();
     },
   };
 }

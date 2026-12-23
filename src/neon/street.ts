@@ -41,13 +41,14 @@ export function lampBodyGeometry(): THREE.BufferGeometry {
   return merge([pole, arm]);
 }
 
+// 뒷벽은 비운다. 창살, 벤치 널, 안내 화면은 buildings/streetFurniture.ts의 busStopNear가 가까이서만 붙인다
 function shelterGeometry(): THREE.BufferGeometry {
   return merge([
-    new THREE.BoxGeometry(4.2, 0.12, 1.7).translate(0, 2.55, 0.1),
-    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(-1.9, 1.25, 0.75),
-    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(1.9, 1.25, 0.75),
-    new THREE.BoxGeometry(4.0, 2.2, 0.05).translate(0, 1.35, 0.85),
-    new THREE.BoxGeometry(2.6, 0.08, 0.45).translate(0, 0.5, 0.55),
+    new THREE.BoxGeometry(4.2, 0.1, 1.7).translate(0, 2.56, 0.1),
+    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(-1.9, 1.25, 0.85),
+    new THREE.BoxGeometry(0.08, 2.5, 0.08).translate(1.9, 1.25, 0.85),
+    new THREE.BoxGeometry(3.8, 0.62, 0.04).translate(0, 0.67, 0.87),
+    new THREE.BoxGeometry(2.6, 0.06, 0.45).translate(0, 0.5, 0.55),
     new THREE.BoxGeometry(0.15, 2.2, 1.3).translate(2.1, 1.25, 0.2),
   ]);
 }

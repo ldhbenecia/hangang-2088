@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { mixHex } from '../core/color';
 import { MATERIAL, NEON } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
@@ -15,101 +14,9 @@ import {
 import { pointSegmentDistance } from '../city/math';
 import { parkWidthAt, waterClear } from '../city/river';
 import { planRiverPark } from '../infra/riverPark';
-import { Builder, Part, SIDES } from './robotMesh';
 import { RobotKind, RobotMode, YardKind, robotAccent, type Robot } from './robots';
 import { roadGapIndex } from './roadIndex';
 import type { V3 } from './sidewalks';
-
-export const YARD_MAX = 90;
-export const YARD_LOW = 40;
-
-// 구역 로봇 종류마다 몸을 한 지오메트리에 모은다(robotGeometry와 같은 접기)
-export function yardGeometry(): THREE.BufferGeometry {
-  const B = new Builder();
-  const { shell, dark, accent, beacon, screen, ring } = Part;
-
-  B.k = YardKind.arm;
-  B.prism(6, 0.75, 0.6, 0, 0.45, dark);
-  B.prism(6, 0.42, 0.38, 0.45, 1.0, shell, shell);
-  B.box(-0.43, 0.43, 0.7, 0.78, -0.43, 0.43, accent, SIDES);
-  B.piv = [0, 0.95, 0, 2];
-  B.box(-0.2, 0.2, 0.85, 2.7, -0.2, 0.2, shell, SIDES);
-  B.box(-0.16, 0.16, 2.5, 2.82, -0.16, 1.7, shell);
-  B.box(-0.22, 0.22, 2.2, 2.6, 1.55, 1.85, dark);
-  B.box(-0.12, 0.12, 2.05, 2.2, 1.6, 1.8, accent, ['px', 'nx', 'pz', 'nz', 'ny']);
-  B.piv = [0, 0, 0, -1];
-  B.box(-0.08, 0.08, 1.0, 1.16, -0.08, 0.08, beacon);
-
-  B.k = YardKind.agv;
-  B.box(-0.5, 0.5, 0.1, 0.36, -0.75, 0.75, shell);
-  B.box(-0.505, 0.505, 0.26, 0.31, -0.755, 0.755, accent, SIDES);
-  B.box(-0.42, 0.42, 0.36, 0.95, -0.62, 0.55, dark);
-  B.box(-0.3, 0.3, 0.16, 0.26, 0.756, 0.756, screen, ['pz']);
-  B.box(-0.46, 0.46, 0, 0.1, -0.7, 0.7, dark, SIDES);
-
-  B.k = YardKind.cargo;
-  B.box(-0.38, 0.38, 0.85, 1.25, -0.8, 0.8, shell);
-  B.box(-0.385, 0.385, 1.0, 1.06, -0.7, 0.7, accent, ['px', 'nx']);
-  B.box(-0.34, 0.34, 1.25, 1.75, -0.65, 0.45, dark);
-  B.box(-0.16, 0.16, 0.95, 1.2, 0.8, 1.0, dark);
-  B.box(-0.12, 0.12, 1.02, 1.12, 1.001, 1.001, screen, ['pz']);
-  for (const [x, z, ph] of [
-    [-0.3, 0.6, 0],
-    [0.3, 0.6, 1],
-    [-0.3, -0.6, 1],
-    [0.3, -0.6, 0],
-  ] as const) {
-    B.piv = [x, 0.9, z, ph];
-    B.box(x - 0.06, x + 0.06, 0, 0.9, z - 0.06, z + 0.06, dark, SIDES);
-  }
-  B.piv = [0, 0, 0, -1];
-
-  B.k = YardKind.mower;
-  B.prism(6, 0.48, 0.42, 0.06, 0.26, shell, shell, 1, 1.3);
-  B.prism(6, 0.49, 0.49, 0.17, 0.21, accent, -1, 1, 1.3);
-  B.box(-0.06, 0.06, 0.26, 0.42, -0.06, 0.06, beacon);
-
-  B.k = YardKind.loader;
-  B.box(-0.55, 0.55, 0.15, 0.95, -0.85, 0.45, shell);
-  B.box(-0.555, 0.555, 0.62, 0.68, -0.855, 0.455, accent, SIDES);
-  for (const x of [-0.4, 0.4]) B.box(x - 0.06, x + 0.06, 0.05, 2.3, 0.45, 0.6, dark, SIDES);
-  B.box(-0.45, 0.45, 2.2, 2.3, 0.45, 0.6, dark);
-  B.box(-0.45, 0.45, 0.15, 0.22, 0.6, 1.45, dark);
-  B.box(-0.45, 0.45, 0.22, 0.85, 0.65, 1.4, shell);
-  B.box(-0.3, 0.3, 0.7, 0.85, 0.451, 0.451, screen, ['pz']);
-  B.box(-0.09, 0.09, 0.95, 1.12, -0.6, -0.42, beacon);
-
-  B.k = YardKind.skimmer;
-  B.prism(6, 0.95, 0.85, -0.08, 0.16, shell, -1, 1, 1.4);
-  B.ring(6, 0.9, 1.05, 0.17, ring);
-  B.prism(6, 0.4, 0.18, 0.16, 0.5, dark, dark);
-  B.box(-0.06, 0.06, 0.5, 0.62, -0.06, 0.06, beacon);
-
-  B.k = YardKind.inspector;
-  B.box(-0.22, 0.22, -0.12, 0.12, -0.22, 0.22, shell);
-  B.box(-0.8, 0.8, -0.02, 0.04, -0.05, 0.05, dark);
-  B.box(-0.05, 0.05, -0.02, 0.04, -0.8, 0.8, dark);
-  for (const x of [-0.8, 0.8])
-    for (const z of [-0.8, 0.8])
-      B.box(x - 0.3, x + 0.3, 0.05, 0.08, z - 0.3, z + 0.3, ring, ['py']);
-  B.box(-0.1, 0.1, -0.22, -0.12, 0.1, 0.2, screen);
-  B.box(-0.23, 0.23, -0.02, 0.02, -0.23, 0.23, accent, SIDES);
-
-  B.k = YardKind.tank;
-  B.box(-0.45, 0.45, 0.12, 0.3, -0.7, 0.7, dark);
-  B.box(-0.4, 0.4, 0.3, 1.0, -0.62, 0.62, screen);
-  B.box(-0.42, 0.42, 1.0, 1.06, -0.64, 0.64, shell);
-  B.box(-0.1, 0.1, 0.3, 1.25, -0.82, -0.7, shell);
-  B.box(-0.4, 0.4, 0, 0.12, -0.6, 0.6, dark, SIDES);
-
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nrm, 3));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(B.kind, 1));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(B.part, 1));
-  g.setAttribute('aPivot', new THREE.Float32BufferAttribute(B.pivot, 4));
-  return g;
-}
 
 const SHELL: Record<YardKind, number> = {
   [YardKind.arm]: mixHex(MATERIAL.laneYellow, NEON.neonOrange.hex, 0.35),
@@ -121,6 +28,10 @@ const SHELL: Record<YardKind, number> = {
   [YardKind.inspector]: mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.3),
   [YardKind.tank]: mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.6),
 };
+
+// 데이터센터 외벽 띠와 같은 청록이면 위에서 묻힌다
+const accentOf = (kind: Robot['kind'], base: number): number =>
+  kind === YardKind.inspector || kind === YardKind.agv ? NEON.neonAmber.hex : base;
 
 export interface YardRobots {
   yard: Robot[]; // 두 번째 메시(yardGeometry)
@@ -218,7 +129,7 @@ export function* yardSteps(
       ...rest,
       seed: rng.next(),
       shell: kind >= YardKind.arm ? SHELL[kind as YardKind] : MATERIAL.dongNumber,
-      accent: robotAccent(district, rng.next()),
+      accent: accentOf(kind, robotAccent(district, rng.next())),
     });
   };
   const ground = (x: number, z: number): number => surfaceHeight(x, z);

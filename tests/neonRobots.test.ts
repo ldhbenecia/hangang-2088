@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, districtAt, terrainHeight } from '../src/city/layout';
 import { SIZE, planStreetProps } from '../src/buildings/streetProps';
-import { ROBOT_MAX, robotGeometry } from '../src/neon/robotMesh';
-import { ROBOT_KINDS, RobotKind, RobotMode } from '../src/neon/robots';
+import { BODY_KINDS, robotBody, robotTemplates } from '../src/neon/robotBodies';
+import { Joint, VERT_SPAN } from '../src/neon/robotBuilder';
+import { FAR_PICK, SLOTS, STREET_PICK, YARD_PICK } from '../src/neon/robotMesh';
+import { ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
 
@@ -37,7 +39,7 @@ function roadGap(x: number, z: number): number {
 }
 
 describe('인도 로봇', () => {
-  it('같은 layout은 같은 로봇을 내고 일곱 종류가 모두 있다', () => {
+  it('같은 layout은 같은 로봇을 내고 열세 종류가 모두 있다', () => {
     const again = planStreetLife({ ...LAYOUT });
     expect(again.robots).toEqual(robots);
     const kinds = new Set(robots.map((r) => r.kind));
@@ -49,7 +51,9 @@ describe('인도 로봇', () => {
   it('번화가 트랙의 셋에 하나 이상이 로봇이고 이족은 10~18%, 궁궐에는 안내 로봇만 있다', () => {
     const hot = new Set(['nightlife', 'megacore', 'corridor']);
     const busy = agents.filter((a) => hot.has(districtAt(a.a[0], a.a[2])));
-    const biped = busy.filter((a) => a.tag === `robot${RobotKind.biped}`).length;
+    const biped = busy.filter((a) =>
+      [RobotKind.biped, RobotKind.ballbot].some((k) => a.tag === `robot${k}`),
+    ).length;
     const bots = busy.filter((a) => a.tag !== 'ped').length;
     expect(bots / busy.length).toBeGreaterThan(0.3);
     expect(bots / busy.length).toBeLessThan(0.55);
@@ -60,10 +64,67 @@ describe('인도 로봇', () => {
       expect([RobotKind.guide, RobotKind.dock, RobotKind.delivery]).toContain(r.kind);
   });
 
-  it('지오메트리는 400삼각형 안쪽이고 한 장면 로봇 삼각형은 7만 안쪽이다', () => {
-    const tris = robotGeometry().getAttribute('position').count / 3;
-    expect(tris).toBeLessThanOrEqual(400);
-    expect(tris * ROBOT_MAX).toBeLessThanOrEqual(70000);
+  it('몸은 종류마다 다듬은 것과 먼 것이 있고, 먼 몸은 가볍다', () => {
+    const T = robotTemplates();
+    expect(new Set(BODY_KINDS)).toEqual(
+      new Set([...Object.values(RobotKind), ...Object.values(YardKind)]),
+    );
+    expect(T.data.length / 12).toBeLessThanOrEqual(VERT_SPAN);
+    expect(SLOTS * VERT_SPAN).toBeLessThanOrEqual(2 ** 24); // float32가 정수를 정확히 담는 한계
+    expect(STREET_PICK.max + YARD_PICK.max).toBeLessThanOrEqual(SLOTS);
+    expect(FAR_PICK.max).toBeLessThanOrEqual(SLOTS);
+    for (const k of BODY_KINDS) {
+      const near = (T.near.get(k)?.[1] ?? 0) / 3;
+      const far = (T.far.get(k)?.[1] ?? 0) / 3;
+      expect(near, `near ${k}`).toBeGreaterThan(0);
+      expect(near, `near ${k}`).toBeLessThanOrEqual(620);
+      expect(far, `far ${k}`).toBeGreaterThan(0);
+      expect(far, `far ${k}`).toBeLessThanOrEqual(190);
+    }
+  });
+
+  it('몸의 좌표와 법선은 유한하고, 땅 로봇의 발과 바퀴는 바닥에 닿는다', () => {
+    const FLOAT: readonly number[] = [
+      RobotKind.hover,
+      RobotKind.dock,
+      YardKind.skimmer,
+      YardKind.inspector,
+      YardKind.mower,
+    ];
+    for (const k of BODY_KINDS) {
+      const B = robotBody(k, true);
+      expect([...B.pos, ...B.nrm, ...B.pivot, ...B.len].every(Number.isFinite), `${k}`).toBe(true);
+      if (FLOAT.includes(k)) continue;
+      let low = Infinity;
+      for (let i = 0; i < B.part.length; i++) {
+        const code = B.pivot[i * 4 + 3] as number;
+        if (code >= Joint.reach) continue; // 일하는 팔은 셰이더가 자세를 잡는다
+        const sag = code >= 0 && code < Joint.swing ? Math.abs(B.len[i] as number) * 0.04 : 0; // 두 마디를 곧게 편 자세는 골반 높이보다 4% 길다
+        low = Math.min(low, (B.pos[i * 3 + 1] as number) + sag);
+      }
+      expect(Math.abs(low), `kind ${k}`).toBeLessThan(0.07);
+    }
+  });
+
+  it('인도 로봇은 두 차선 사이(0.65 m)에 맞는 폭이고, 사람보다 큰 종류가 있다', () => {
+    const size = (k: number): { w: number; h: number } => {
+      const B = robotBody(k, true);
+      let w = 0;
+      let h = 0;
+      for (let i = 0; i < B.pos.length; i += 3) {
+        w = Math.max(w, Math.abs(B.pos[i] as number) * 2);
+        h = Math.max(h, B.pos[i + 1] as number);
+      }
+      return { w, h };
+    };
+    for (const k of Object.values(RobotKind)) {
+      if (k === RobotKind.hover || k === RobotKind.dock || k === RobotKind.guide) continue; // 드론은 머리 위, 나머지는 서 있기만 한다
+      expect(size(k).w, `kind ${k}`).toBeLessThanOrEqual(0.76);
+    }
+    for (const k of [RobotKind.patrol, RobotKind.guide, RobotKind.biped]) {
+      expect(size(k).h).toBeGreaterThanOrEqual(2);
+      expect(size(k).h).toBeLessThanOrEqual(2.4);
+    }
   });
 
   it('트랙 위 사람과 로봇, 서 있는 사람은 차로, 건물, 거리 소품을 뚫지 않는다', () => {

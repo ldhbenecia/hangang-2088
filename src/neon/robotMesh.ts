@@ -1,184 +1,33 @@
 import * as THREE from 'three';
-import { NEON } from '../core/palette';
+import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { RobotKind, RobotMode, type Robot } from './robots';
+import { Joint, Part, TPL_ROW, VERT_SPAN } from './robotBuilder';
+import { robotTemplates } from './robotBodies';
+import { RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
 import { WAIT, WalkerIndex, crossingPlan } from './walkers';
 
-export const ROBOT_MAX = 180;
-const ROBOT_LOW = 70;
-const RADIUS = 140; // m
-const CELL = 40; // m
-const MAX_CAM_Y = 160; // m
+const CELL = 20; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
+export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 지면 둘레에서 큰 로봇만 고른다
+const MAX_CAM_Y = 900; // m
+const LOOK_MAX = 900; // m, 높은 카메라가 보는 지면까지 수평 거리 상한
+const GROW_FROM = 200; // m, 높은 화면에서 이 거리부터 거리에 비례해 키운다
+const GROW_MAX = 3;
+export const NEAR_LOD = 60; // m, 이 안은 다듬은 몸, 밖은 먼 몸
 
-export const Part = { shell: 0, dark: 1, accent: 2, beacon: 3, screen: 4, ring: 5 } as const;
+export const SLOTS = 400;
+const BOT_TEXELS = 7;
 
-export type Face = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
-export const SIDES: readonly Face[] = ['px', 'nx', 'pz', 'nz'];
-const NO_BOTTOM: readonly Face[] = ['px', 'nx', 'py', 'pz', 'nz'];
-
-export type P3 = readonly [number, number, number];
-
-export class Builder {
-  pos: number[] = [];
-  nrm: number[] = [];
-  kind: number[] = [];
-  part: number[] = [];
-  pivot: number[] = [];
-  k = 0;
-  piv: readonly [number, number, number, number] = [0, 0, 0, -1];
-
-  private vert(q: P3, n: P3, p: number): void {
-    this.pos.push(...q);
-    this.nrm.push(...n);
-    this.kind.push(this.k);
-    this.part.push(p);
-    this.pivot.push(...this.piv);
-  }
-
-  quad(a: P3, b: P3, c: P3, d: P3, p: number): void {
-    const u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const v = new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
-    const n = u.cross(v).normalize();
-    const nn: P3 = [n.x, n.y, n.z];
-    for (const q of [a, b, c, a, c, d]) this.vert(q, nn, p);
-  }
-
-  box(
-    x0: number,
-    x1: number,
-    y0: number,
-    y1: number,
-    z0: number,
-    z1: number,
-    p: number,
-    faces: readonly Face[] = NO_BOTTOM,
-  ): void {
-    const has = (f: Face): boolean => faces.includes(f);
-    if (has('px')) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], p);
-    if (has('nx')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], p);
-    if (has('py')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], p);
-    if (has('ny')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], p);
-    if (has('pz')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], p);
-    if (has('nz')) this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], p);
-  }
-
-  prism(
-    n: number,
-    r0: number,
-    r1: number,
-    y0: number,
-    y1: number,
-    p: number,
-    cap = -1,
-    sx = 1,
-    sz = 1,
-  ): void {
-    const at = (i: number, r: number, y: number): P3 => {
-      const a = (i / n) * Math.PI * 2 + Math.PI / n;
-      return [Math.sin(a) * r * sx, y, Math.cos(a) * r * sz];
-    };
-    for (let i = 0; i < n; i++) {
-      this.quad(at(i, r0, y0), at(i + 1, r0, y0), at(i + 1, r1, y1), at(i, r1, y1), p);
-    }
-    if (cap < 0) return;
-    for (let i = 0; i < n; i++) {
-      const a = at(i, r1, y1);
-      const b = at(i + 1, r1, y1);
-      for (const q of [[0, y1, 0] as const, a, b]) this.vert(q, [0, 1, 0], cap);
-    }
-  }
-
-  ring(n: number, r0: number, r1: number, y: number, p: number): void {
-    const at = (i: number, r: number): P3 => {
-      const a = (i / n) * Math.PI * 2;
-      return [Math.sin(a) * r, y, Math.cos(a) * r];
-    };
-    for (let i = 0; i < n; i++) this.quad(at(i, r1), at(i + 1, r1), at(i + 1, r0), at(i, r0), p);
-  }
+export interface RobotPick {
+  max: number;
+  low: number; // low 품질의 상한
+  radius: number; // m
 }
-
-// 종류마다 몸을 한 지오메트리에 모은다. 셰이더가 인스턴스 종류가 아닌 부분을 접어서 드로콜 하나로 그린다
-export function robotGeometry(): THREE.BufferGeometry {
-  const B = new Builder();
-  const { shell, dark, accent, beacon, screen, ring } = Part;
-
-  B.k = RobotKind.delivery;
-  B.box(-0.27, 0.27, 0.16, 0.6, -0.36, 0.36, shell);
-  B.box(-0.275, 0.275, 0.54, 0.6, -0.365, 0.365, accent, SIDES);
-  for (const sx of [-1, 1]) {
-    for (const z of [-0.26, 0, 0.26]) {
-      const [x0, x1] = sx > 0 ? [0.27, 0.32] : [-0.32, -0.27];
-      B.box(x0, x1, 0, 0.19, z - 0.09, z + 0.09, dark, [sx > 0 ? 'px' : 'nx', 'py', 'pz', 'nz']);
-    }
-  }
-  B.box(0.19, 0.22, 0.6, 1.05, -0.33, -0.3, accent, SIDES);
-
-  B.k = RobotKind.cleaner;
-  B.box(-0.28, 0.28, 0.07, 0.34, -0.42, 0.42, shell);
-  B.box(-0.3, 0.3, 0, 0.08, -0.44, 0.44, dark, SIDES);
-  B.box(-0.18, 0.18, 0.34, 0.35, -0.3, 0.3, accent, ['py']);
-  B.box(-0.06, 0.06, 0.34, 0.45, -0.38, -0.26, beacon);
-
-  B.k = RobotKind.patrol;
-  B.box(-0.3, 0.3, 0.04, 0.3, -0.34, 0.34, dark);
-  B.prism(6, 0.27, 0.2, 0.3, 1.15, shell);
-  B.prism(6, 0.2, 0.16, 1.15, 1.4, shell, shell);
-  B.prism(6, 0.205, 0.195, 1.22, 1.3, screen);
-  B.prism(6, 0.09, 0.08, 1.4, 1.52, beacon, beacon);
-
-  B.k = RobotKind.guide;
-  B.prism(8, 0.32, 0.3, 0, 0.06, accent);
-  B.prism(6, 0.24, 0.14, 0.06, 1.0, shell);
-  B.box(-0.24, 0.24, 1.0, 1.36, -0.08, 0.08, shell);
-  B.box(-0.21, 0.21, 1.04, 1.32, 0.081, 0.081, screen, ['pz']);
-
-  B.k = RobotKind.quad;
-  B.box(-0.17, 0.17, 0.42, 0.62, -0.4, 0.4, shell);
-  B.box(-0.1, 0.1, 0.5, 0.65, 0.4, 0.56, dark);
-  B.box(-0.08, 0.08, 0.55, 0.6, 0.561, 0.561, screen, ['pz']);
-  B.box(-0.171, 0.171, 0.5, 0.54, -0.3, 0.3, accent, ['px', 'nx']);
-  for (const [x, z, ph] of [
-    [-0.13, 0.3, 0],
-    [0.13, 0.3, 1],
-    [-0.13, -0.3, 1],
-    [0.13, -0.3, 0],
-  ] as const) {
-    B.piv = [x, 0.44, z, ph];
-    B.box(x - 0.04, x + 0.04, 0, 0.44, z - 0.04, z + 0.04, dark, SIDES);
-  }
-  B.piv = [0, 0, 0, -1];
-
-  B.k = RobotKind.biped;
-  for (const [sx, ph] of [
-    [-1, 0],
-    [1, 1],
-  ] as const) {
-    B.piv = [sx * 0.085, 0.82, 0, ph];
-    B.box(sx * 0.085 - 0.045, sx * 0.085 + 0.045, 0, 0.82, -0.06, 0.06, dark, SIDES);
-    B.piv = [sx * 0.235, 1.34, 0, 1 - ph];
-    B.box(sx * 0.235 - 0.035, sx * 0.235 + 0.035, 0.92, 1.36, -0.05, 0.05, dark, SIDES);
-  }
-  B.piv = [0, 0, 0, -1];
-  B.box(-0.15, 0.15, 0.78, 0.9, -0.09, 0.09, dark, SIDES);
-  B.box(-0.19, 0.19, 0.9, 1.38, -0.11, 0.11, shell);
-  B.box(-0.195, 0.195, 1.12, 1.17, -0.115, 0.115, accent, SIDES);
-  B.box(-0.11, 0.11, 1.42, 1.66, -0.12, 0.12, shell);
-  B.box(-0.09, 0.09, 1.5, 1.56, 0.121, 0.121, screen, ['pz']);
-
-  B.k = RobotKind.dock;
-  B.ring(10, 0.45, 0.6, 0.03, ring);
-
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nrm, 3));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(B.kind, 1));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(B.part, 1));
-  g.setAttribute('aPivot', new THREE.Float32BufferAttribute(B.pivot, 4));
-  return g;
-}
+export const STREET_PICK: RobotPick = { max: 230, low: 80, radius: 170 };
+export const YARD_PICK: RobotPick = { max: 90, low: 40, radius: 260 };
+export const FAR_PICK: RobotPick = { max: 220, low: 60, radius: 600 };
 
 const VERT_PARS = /* glsl */ `
 uniform float uTime;
@@ -188,20 +37,13 @@ uniform float uNight;
 uniform vec3 uBeaconA;
 uniform vec3 uBeaconB;
 uniform vec3 uBeaconC;
-attribute float aKind;
-attribute float aPart;
-attribute vec4 aPivot;
-attribute vec4 iA;
-attribute vec4 iB;
-attribute vec4 iT;
-attribute vec4 iX;
-attribute vec2 iK;
-attribute vec3 iShell;
-attribute vec3 iAccent;
+uniform vec3 uLamp;
+uniform highp sampler2D uTpl;
+uniform highp sampler2D uBot;
 varying vec3 vCol;
 varying vec3 vGlow;
 ${TRACK_GLSL}
-void robotFrame(out vec3 P, out vec2 F, out float moving) {
+void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec2 F, out float moving) {
   vec3 a = iA.xyz;
   vec3 b = iB.xyz;
   moving = 0.0;
@@ -227,81 +69,193 @@ void robotFrame(out vec3 P, out vec2 F, out float moving) {
     F = (b.xz - a.xz) / len * fwd;
   } else {
     float yaw = iK.y;
-    if (iK.x == 3.0) yaw += uTime * 0.25 * (iT.w > 0.5 ? 1.0 : -1.0); // 안내 로봇은 천천히 돈다
-    if (iK.x == 2.0) yaw += sin(uTime * 0.35 + iT.w * 6.28) * 0.9; // 순찰 로봇은 좌우를 훑는다
-    if (iK.x == 7.0) yaw += sin(uTime * 0.22 + iT.w * 6.28) * 1.3; // 로봇 팔은 천천히 좌우로 옮긴다
+    float ph = iT.w * 6.28;
+    if (iK.x == 3.0) yaw += sin(uTime * 0.25 + ph) * 0.8; // 안내 로봇은 거리를 둘러본다
+    if (iK.x == 2.0) yaw += sin(uTime * 0.35 + ph) * 0.5;
+    if (iK.x == 7.0) yaw += sin(uTime * 0.45 + ph) * 1.3; // 공장 팔은 집은 것을 옆으로 옮긴다
     if (iK.x == 12.0 || iK.x == 13.0) yaw += uTime * (iK.x == 12.0 ? 0.08 : 0.3);
     P = a;
-    if (iK.x == 12.0) P.y += sin(uTime * 1.1 + iT.w * 6.28) * 0.05; // 물결에 뜬다
-    if (iK.x == 13.0) P.y += sin(uTime * 0.7 + iT.w * 6.28) * 0.5;
+    if (iK.x == 12.0) P.y += sin(uTime * 1.1 + ph) * 0.05; // 물결에 뜬다
+    if (iK.x == 13.0) {
+      P.y += sin(uTime * 0.7 + ph) * 0.5;
+      P.xz += 2.5 * vec2(sin(uTime * 0.31 + ph), cos(uTime * 0.23 + iT.w * 17.0)); // 설비 위를 훑는다
+    }
     F = vec2(sin(yaw), cos(yaw));
   }
 }
+vec3 tiltX(vec3 v, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(v.x, v.y * c + v.z * s, v.z * c - v.y * s);
+}
+vec3 turnY(vec3 v, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s);
+}
+// 두 마디 관절: 끝점(z, y)을 정하고 무릎 각을 푼다. seg 0 위 마디, 1 아래 마디, 2 끝(돌지 않는다)
+void twoLink(inout vec3 v, inout vec3 n, vec3 hip, float l, vec2 to, float bend, float seg) {
+  float d = clamp(length(to), 0.05 * l, 1.99 * l);
+  float a = atan(to.x, -to.y);
+  float k = acos(d / (2.0 * l)) * bend;
+  vec3 r = v - hip;
+  if (seg < 0.5) {
+    v = hip + tiltX(r, a + k);
+    n = tiltX(n, a + k);
+  } else if (seg < 1.5) {
+    vec3 knee = hip + l * vec3(0.0, -cos(a + k), sin(a + k));
+    v = knee + tiltX(r + vec3(0.0, l, 0.0), a - k);
+    n = tiltX(n, a - k);
+  } else {
+    v = hip + vec3(0.0, to.y, to.x) + r + vec3(0.0, 2.0 * l, 0.0);
+  }
+}
+// travel: 몸 크기로 나눈 이동 거리(m). 디딘 발은 몸이 나아간 만큼 뒤로 가서 땅에 붙어 있다
+void robotJoint(inout vec3 v, inout vec3 n, vec4 pv, float len, float travel, float moving, float seed) {
+  float w = pv.w;
+  float ph = seed * 6.28;
+  if (w < ${Joint.swing.toFixed(1)} - 0.5) {
+    float seg = floor(w / 10.0);
+    float L = abs(len);
+    float C = L * 1.15;
+    float q = fract(travel / C + fract(w) + seed);
+    float reach = C * 0.3; // 디딤 60% 동안 C * 0.6을 지난다
+    float z = q < 0.6 ? mix(reach, -reach, q / 0.6) : mix(-reach, reach, smoothstep(0.6, 1.0, q));
+    float lift = q < 0.6 ? 0.0 : sin((q - 0.6) / 0.4 * 3.14159) * 0.16 * L;
+    twoLink(v, n, pv.xyz, L * 0.52, vec2(z * moving, lift * moving - L), sign(len), seg);
+  } else if (w < ${Joint.turn.toFixed(1)} - 0.5) {
+    float a = 0.38 * moving * sin((travel / (len * 1.15) + fract(w) + seed) * 6.28318);
+    v = pv.xyz + tiltX(v - pv.xyz, a);
+    n = tiltX(n, a);
+  } else if (w < ${Joint.turn.toFixed(1)} + 0.5) {
+    float a = 0.7 * sin(uTime * 0.4 + ph) * smoothstep(-0.2, 0.2, sin(uTime * 0.13 + ph * 3.0));
+    v = pv.xyz + turnY(v - pv.xyz, a);
+    n = turnY(n, a);
+  } else if (w < ${Joint.wheel.toFixed(1)} + 0.5) {
+    float a = -mod(travel * moving / len, 6.28318);
+    v = pv.xyz + tiltX(v - pv.xyz, a);
+    n = tiltX(n, a);
+  } else if (w < ${Joint.spin.toFixed(1)} + 0.5) {
+    float a = mod(uTime * len, 6.28318);
+    v = pv.xyz + turnY(v - pv.xyz, a);
+    n = turnY(n, a);
+  } else {
+    float t = uTime * 0.9 + ph;
+    vec2 to = len * vec2(1.3 + 0.35 * sin(t), -0.35 + 0.5 * sin(t * 2.0 + 0.8)); // 집고, 옮기고, 내려놓는다
+    twoLink(v, n, pv.xyz, len, to, 1.0, w - ${Joint.reach.toFixed(1)});
+  }
+}
+`;
+
+const VERT_BODY = /* glsl */ `
+int rVert = int(position.x + 0.5);
+int rSlot = rVert / ${VERT_SPAN};
+rVert -= rSlot * ${VERT_SPAN};
+ivec2 rAt = ivec2((rVert % ${TPL_ROW}) * 3, rVert / ${TPL_ROW});
+vec4 rT0 = texelFetch(uTpl, rAt, 0);
+vec4 rT1 = texelFetch(uTpl, rAt + ivec2(1, 0), 0);
+vec4 rT2 = texelFetch(uTpl, rAt + ivec2(2, 0), 0);
+vec4 iA = texelFetch(uBot, ivec2(0, rSlot), 0);
+vec4 iB = texelFetch(uBot, ivec2(1, rSlot), 0);
+vec4 iT = texelFetch(uBot, ivec2(2, rSlot), 0);
+vec4 iX = texelFetch(uBot, ivec2(3, rSlot), 0);
+vec4 iK = texelFetch(uBot, ivec2(4, rSlot), 0);
+vec3 iShell = texelFetch(uBot, ivec2(5, rSlot), 0).rgb;
+vec3 iAccent = texelFetch(uBot, ivec2(6, rSlot), 0).rgb;
+float aPart = rT0.w;
+vec3 rP; vec2 rF2; float rMove;
+robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove);
+vec3 rF = vec3(rF2.x, 0.0, rF2.y);
+vec3 rR = vec3(rF2.y, 0.0, -rF2.x);
+float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}, 1.0, iK.w);
+vec3 local = rT0.xyz;
+vec3 lNormal = rT1.xyz;
+float rSpeed = iA.w > 0.5 && iX.w > 0.0 ? iX.w : iB.w;
+if (rT2.w > -0.5) robotJoint(local, lNormal, rT2, rT1.w, uTime * rSpeed / iK.z, rMove, iT.w);
+float lit = uGain * uPower;
+float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
+vCol = iShell;
+vGlow = iShell * 0.07 * uNight * uPower; // 밤에 흰 몸체가 사람 실루엣과 갈리게
+if (aPart > ${Part.dark}.5 - 1.0 && aPart < ${Part.dark}.5) { vCol = iShell * 0.12 + 0.012; vGlow = vec3(0.0); }
+if (aPart > ${Part.accent}.5 - 1.0 && aPart < ${Part.accent}.5) { vCol = iAccent * 0.3; vGlow = iAccent * 1.6 * pulse * lit; }
+if (aPart > ${Part.beacon}.5 - 1.0 && aPart < ${Part.beacon}.5) {
+  float blink = step(0.5, fract(uTime * 1.1 + iT.w));
+  vCol = iShell * 0.16;
+  vGlow = (iK.x == 2.0 ? mix(uBeaconA, uBeaconB, blink) : uBeaconC * (0.4 + 0.6 * blink)) * 1.5 * lit;
+}
+if (aPart > ${Part.screen}.5 - 1.0 && aPart < ${Part.screen}.5) { vCol = iAccent * 0.3; vGlow = iAccent * 2.2 * lit; }
+if (aPart > ${Part.ring}.5 - 1.0 && aPart < ${Part.ring}.5) {
+  vCol = iAccent * 0.3;
+  vGlow = iAccent * (0.5 + 0.4 * sin(uTime * 1.3 + iT.w * 9.0)) * lit;
+}
+if (aPart > ${Part.metal}.5 - 1.0 && aPart < ${Part.metal}.5) { vCol = iShell * 0.42 + 0.03; vGlow *= 0.4; }
+if (aPart > ${Part.trim}.5 - 1.0 && aPart < ${Part.trim}.5) { vCol = mix(iShell, iAccent, 0.75) * 0.55; vGlow = vCol * 0.09 * uNight * uPower; }
+if (aPart > ${Part.lamp}.5 - 1.0) { vCol = uLamp * 0.6; vGlow = uLamp * mix(0.25, 1.5, uNight) * uPower; }
+vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
+#ifdef USE_TANGENT
+  vec3 objectTangent = vec3(tangent.xyz);
+#endif
 `;
 
 export interface Robots {
   mesh: THREE.Mesh;
   count: number;
-  update(camera: THREE.Vector3, env: Env): void;
+  update(camera: THREE.Camera, env: Env): void;
   dispose(): void;
 }
 
-export interface RobotSet {
-  name: string;
-  geometry: () => THREE.BufferGeometry;
-  max: number;
-  low: number;
-  radius: number; // m
+const dir = new THREE.Vector3();
+// 화면 가운데가 닿는 지면. 수평선을 보면 LOOK_MAX 앞
+export function lookPoint(camera: THREE.Camera, out: THREE.Vector3): THREE.Vector3 {
+  camera.getWorldDirection(dir);
+  const flat = Math.hypot(dir.x, dir.z);
+  const down = Math.max(-dir.y, 1e-3);
+  const reach = Math.min((camera.position.y / down) * flat, LOOK_MAX);
+  const k = flat > 1e-6 ? reach / flat : 0;
+  return out.set(camera.position.x + dir.x * k, 0, camera.position.z + dir.z * k);
 }
 
-const STREET: RobotSet = {
-  name: 'neon-robots',
-  geometry: robotGeometry,
-  max: ROBOT_MAX,
-  low: ROBOT_LOW,
-  radius: RADIUS,
-};
 const FREE: CrossingWindow = { period: 0, open: [0, 0] }; // 도로가 아닌 왕복(road < 0)
 
-// 같은 셰이더라 세트를 더해도 프로그램은 하나다(드로콜만 하나씩)
+// 모든 로봇을 드로콜 하나로 그린다. 정점은 칸과 몸 정점 번호만 들고, 몸과 로봇 상태는 텍스처에서 읽는다.
+// 종류마다 필요한 정점만 넣으므로 종류를 늘려도 삼각형이 접혀 낭비되지 않는다
 export function buildRobots(
   shared: NeonUniforms,
-  robots: readonly Robot[],
+  street: readonly Robot[],
+  yard: readonly Robot[],
   windowAt: (roadId: number, s: number) => CrossingWindow,
-  set: RobotSet = STREET,
 ): Robots {
-  const max = set.max;
-  const index = new WalkerIndex(robots);
-  const plans = robots.map((r) =>
-    r.mode === RobotMode.cross
-      ? crossingPlan(
-          { kind: WAIT, a: r.a, b: r.b, speed: r.speed },
-          r.road < 0 ? FREE : windowAt(r.road, r.s),
-          r.seed,
-        )
-      : null,
-  );
-  const base = set.geometry();
-  const geo = new THREE.InstancedBufferGeometry();
-  for (const [name, attr] of Object.entries(base.attributes)) geo.setAttribute(name, attr);
-  const data = {
-    iA: new Float32Array(max * 4),
-    iB: new Float32Array(max * 4),
-    iT: new Float32Array(max * 4),
-    iX: new Float32Array(max * 4),
-    iK: new Float32Array(max * 2),
-    iShell: new Float32Array(max * 3),
-    iAccent: new Float32Array(max * 3),
-  };
-  const attrs = Object.entries(data).map(([name, arr]) => {
-    const a = new THREE.InstancedBufferAttribute(arr, arr.length / max);
-    a.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute(name, a);
-    return a;
-  });
-  geo.instanceCount = 0;
+  const tpl = robotTemplates();
+  const sets = [street, yard].map((robots) => ({
+    robots,
+    index: new WalkerIndex(robots),
+    plans: robots.map((r) =>
+      r.mode === RobotMode.cross
+        ? crossingPlan(
+            { kind: WAIT, a: r.a, b: r.b, speed: r.speed },
+            r.road < 0 ? FREE : windowAt(r.road, r.s),
+            r.seed,
+          )
+        : null,
+    ),
+  }));
 
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.2 });
+  const tplTex = new THREE.DataTexture(
+    tpl.data,
+    TPL_ROW * 3,
+    tpl.rows,
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  );
+  tplTex.needsUpdate = true;
+  const bots = new Float32Array(SLOTS * BOT_TEXELS * 4);
+  const botTex = new THREE.DataTexture(bots, BOT_TEXELS, SLOTS, THREE.RGBAFormat, THREE.FloatType);
+  botTex.needsUpdate = true;
+
+  const geo = new THREE.BufferGeometry();
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); // position이 좌표가 아니라 three가 계산하면 NaN이다
+  let verts = new Float32Array(0);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.2 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: shared.uTime,
@@ -311,48 +265,16 @@ export function buildRobots(
       uBeaconA: { value: new THREE.Color(NEON.neonRed.hex) },
       uBeaconB: { value: new THREE.Color(NEON.neonCyan.hex) },
       uBeaconC: { value: new THREE.Color(NEON.neonAmber.hex) },
+      uLamp: { value: new THREE.Color(MATERIAL.streetLightCore) },
+      uTpl: { value: tplTex },
+      uBot: { value: botTex },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
-      .replace(
-        '#include <beginnormal_vertex>',
-        `vec3 rP; vec2 rF2; float rMove;
-        robotFrame(rP, rF2, rMove);
-        vec3 rF = vec3(rF2.x, 0.0, rF2.y);
-        vec3 rR = vec3(rF2.y, 0.0, -rF2.x);
-        float rShow = abs(aKind - iK.x) < 0.5 ? 1.0 : 0.0;
-        vec3 local = position;
-        vec3 lNormal = normal;
-        if (aPivot.w >= 0.0) {
-          float rate = iK.x == 5.0 || iK.x == 9.0 ? 7.0 : 10.0;
-          float ang = rMove * 0.45 * sin(uTime * rate * iB.w + aPivot.w * 3.14159 + iT.w * 6.28);
-          if (aPivot.w > 1.5) ang = 0.35 + 0.45 * sin(uTime * 0.5 + iT.w * 6.28); // 서 있어도 늘 움직이는 관절
-          float c = cos(ang);
-          float s = sin(ang);
-          vec3 v = local - aPivot.xyz;
-          local = aPivot.xyz + vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
-          lNormal = vec3(lNormal.x, lNormal.y * c - lNormal.z * s, lNormal.y * s + lNormal.z * c);
-        }
-        if (iK.x == 5.0) rP.y += rMove * abs(sin(uTime * 3.5 * iB.w + iT.w * 6.28)) * 0.03;
-        float lit = uGain * uPower;
-        float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
-        vCol = aPart < 0.5 ? iShell : (aPart < 1.5 || aPart > 2.5 && aPart < 3.5 ? iShell * 0.16 + 0.015 : iAccent * 0.3);
-        vGlow = aPart < 0.5 ? iShell * 0.07 * uNight * uPower : vec3(0.0); // 밤에 흰 몸체가 사람 실루엣과 갈리게
-        if (aPart > 1.5 && aPart < 2.5) vGlow = iAccent * 1.6 * pulse * lit;
-        if (aPart > 3.5 && aPart < 4.5) vGlow = iAccent * 2.2 * lit;
-        if (aPart > 4.5) vGlow = iAccent * (0.5 + 0.4 * sin(uTime * 1.3 + iT.w * 9.0)) * lit;
-        if (aPart > 2.5 && aPart < 3.5) {
-          float blink = step(0.5, fract(uTime * 1.1 + iT.w));
-          vGlow = (iK.x == 2.0 ? mix(uBeaconA, uBeaconB, blink) : uBeaconC * (0.4 + 0.6 * blink)) * 1.5 * lit;
-        }
-        vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
-        #ifdef USE_TANGENT
-          vec3 objectTangent = vec3(tangent.xyz);
-        #endif`,
-      )
+      .replace('#include <beginnormal_vertex>', VERT_BODY)
       .replace(
         '#include <begin_vertex>',
-        'vec3 transformed = rP + (rR * local.x + vec3(0.0, local.y, 0.0) + rF * local.z) * rShow;',
+        'vec3 transformed = rP + (rR * local.x + vec3(0.0, local.y, 0.0) + rF * local.z) * grow;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;')
@@ -365,54 +287,87 @@ export function buildRobots(
   mat.customProgramCacheKey = () => 'neon-robot';
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = set.name;
+  mesh.name = 'neon-robots';
   mesh.frustumCulled = false;
+  mesh.visible = false;
 
   const color = new THREE.Color();
-  let cellX = Number.NaN;
-  let cellZ = Number.NaN;
-  let cap = max;
-  const select = (x: number, z: number): void => {
-    const ids = index.near(x, z, set.radius, cap);
-    ids.forEach((id, i) => {
-      const r = robots[id];
-      if (!r) return;
-      const p = plans[id];
-      data.iA.set([r.a[0], r.a[1], r.a[2], r.mode], i * 4);
-      data.iB.set([r.b[0], r.b[1], r.b[2], r.speed], i * 4);
-      data.iT.set([r.side, r.shift, r.phase, r.seed], i * 4);
-      data.iX.set(p ? [p.period, p.t0, p.start, p.speed] : [0, 0, 0, 0], i * 4);
-      data.iK.set([r.kind, r.yaw], i * 2);
-      color.setHex(r.shell).toArray(data.iShell, i * 3);
-      color.setHex(r.accent).toArray(data.iAccent, i * 3);
+  const focus = new THREE.Vector3();
+  let key = '';
+
+  const select = (eye: THREE.Vector3, high: boolean, low: boolean): void => {
+    const slots: { r: Robot; range: readonly [number, number] }[] = [];
+    sets.forEach(({ robots, index, plans }, k) => {
+      if (high && k === 0) return;
+      const pick = high ? FAR_PICK : k === 0 ? STREET_PICK : YARD_PICK;
+      for (const id of index.near(focus.x, focus.z, pick.radius, low ? pick.low : pick.max)) {
+        const r = robots[id];
+        if (!r || slots.length >= SLOTS) continue;
+        const d = Math.hypot((r.a[0] + r.b[0]) / 2 - eye.x, (r.a[2] + r.b[2]) / 2 - eye.z);
+        const reach = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) / 2;
+        const range = (!high && d - reach < NEAR_LOD ? tpl.near : tpl.far).get(r.kind);
+        if (!range) continue;
+        const p = plans[id];
+        const o = slots.length * BOT_TEXELS * 4;
+        bots.set([r.a[0], r.a[1], r.a[2], r.mode], o);
+        bots.set([r.b[0], r.b[1], r.b[2], r.speed], o + 4);
+        bots.set([r.side, r.shift, r.phase, r.seed], o + 8);
+        bots.set(p ? [p.period, p.t0, p.start, p.speed] : [0, 0, 0, 0], o + 12);
+        bots.set([r.kind, r.yaw, r.size ?? 1, high ? GROW_MAX : 1], o + 16);
+        color.setHex(r.shell).toArray(bots, o + 20);
+        color.setHex(r.accent).toArray(bots, o + 24);
+        slots.push({ r, range });
+      }
     });
-    for (const a of attrs) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, ids.length * a.itemSize);
-      a.needsUpdate = true;
+    const n = slots.reduce((m, s) => m + s.range[1], 0);
+    if (n > verts.length) {
+      verts = new Float32Array(Math.ceil(n * 1.3));
+      const attr = new THREE.BufferAttribute(verts, 1);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      geo.dispose(); // 옛 버퍼를 놓는다
+      geo.setAttribute('position', attr);
     }
-    geo.instanceCount = ids.length;
+    let k = 0;
+    slots.forEach(({ range: [start, count] }, slot) => {
+      const base = slot * VERT_SPAN + start;
+      for (let i = 0; i < count; i++) verts[k++] = base + i;
+    });
+    geo.setDrawRange(0, n);
+    const attr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (attr) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, n);
+      attr.needsUpdate = true;
+    }
+    botTex.needsUpdate = true;
+    mesh.visible = n > 0;
   };
 
   return {
     mesh,
-    count: robots.length,
+    count: street.length + yard.length,
     update(camera, env) {
-      mesh.visible = camera.y < MAX_CAM_Y;
-      if (!mesh.visible) return;
-      const cx = Math.floor(camera.x / CELL);
-      const cz = Math.floor(camera.z / CELL);
-      const want = env.quality === 'low' ? set.low : max;
-      if (cx === cellX && cz === cellZ && want === cap) return;
-      cap = want;
-      cellX = cx;
-      cellZ = cz;
-      select(camera.x, camera.z);
+      const eye = camera.position;
+      if (eye.y >= MAX_CAM_Y) {
+        mesh.visible = false;
+        key = '';
+        return;
+      }
+      const high = eye.y >= FAR_VIEW_Y;
+      if (high) lookPoint(camera, focus);
+      else focus.copy(eye);
+      const low = env.quality === 'low';
+      const cell = high ? CELL * 3 : CELL;
+      const now = `${high}${low}${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
+      if (now === key) return;
+      key = now;
+      select(eye, high, low);
     },
     dispose() {
       geo.dispose();
-      base.dispose();
       mat.dispose();
+      tplTex.dispose();
+      botTex.dispose();
     },
   };
 }

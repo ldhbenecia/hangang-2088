@@ -1,12 +1,8 @@
+import { MAX_HALF_INT } from '../src/buildings/aptProps';
 import { describe, expect, it } from 'vitest';
 import { CITY, LAYOUT, sideNormal, type BuildingSpec, type Road } from '../src/city/layout';
 import { GeoBuilder } from '../src/buildings/builder';
-import {
-  MAX_HALF_INT,
-  emitBuilding,
-  industrialStacks,
-  roofTopKind,
-} from '../src/buildings/archetypes';
+import { emitBuilding, industrialStacks, roofTopKind } from '../src/buildings/archetypes';
 import { targets, windingAgreement } from './buildings-helpers';
 import {
   LOD_DISTANCES,
