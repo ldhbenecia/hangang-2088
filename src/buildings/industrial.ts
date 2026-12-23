@@ -1,9 +1,9 @@
-import { frame } from './seoul';
+import { face, frame } from './seoul';
 import { createRng } from '../core/random';
 import { NEON } from '../core/palette';
-import type { BuildingSpec } from '../city/types';
+import type { BuildingSpec, Tier } from '../city/types';
 import { UNIT_CYL8, type GeoBuilder, type Style, type V3 } from './builder';
-import { scaleHex, baseArchetype } from './params';
+import { scaleHex, baseArchetype, seeded01 } from './params';
 import { edgeNormal, glow, plain, toWorldP } from './shapes';
 import { PROP } from './colors';
 import { type Targets, type Bld, discards } from './bld';
@@ -19,6 +19,8 @@ export function warehouseRoof(g: GeoBuilder, b: Bld): void {
   const hd = t.d / 2;
   const P = frame(t.x, t.z, spec.rotY);
   const roof = plain(scaleHex(b.wall, 0.85), spec.district === 'industrial' ? 0.9 : 0.55);
+  if (spec.district === 'industrial' && seeded01(spec.seed + 71) < 0.45)
+    return sawtooth(g, t, P, roof);
   if (longX) {
     const n1 = toWorldP(0, 0, spec.rotY, 0, 1);
     const n2 = toWorldP(0, 0, spec.rotY, 0, -1);
@@ -65,6 +67,25 @@ export function warehouseRoof(g: GeoBuilder, b: Bld): void {
     );
     gable(g, P(-hw, y, hd), P(hw, y, hd), P(0, y + rise, hd), roof);
     gable(g, P(hw, y, -hd), P(-hw, y, -hd), P(0, y + rise, -hd), roof);
+  }
+}
+
+// 톱날 지붕: 한쪽은 경사면, 다른 쪽은 세로 채광창
+function sawtooth(g: GeoBuilder, t: Tier, P: ReturnType<typeof frame>, roof: Style): void {
+  const n = Math.max(2, Math.round(t.d / 6.5));
+  const step = t.d / n;
+  const hw = t.w / 2;
+  const y = t.y1;
+  const top = y + step * 0.42;
+  const glass = plain(PROP.skylight, 0.15);
+  for (let i = 0; i < n; i++) {
+    const a = -t.d / 2 + i * step;
+    const c = a + step;
+    const inside = P(0, y - 1, a + step * 0.6);
+    face(g, [P(-hw, y, a), P(hw, y, a), P(hw, top, c), P(-hw, top, c)], roof, inside);
+    face(g, [P(-hw, y, c), P(hw, y, c), P(hw, top, c), P(-hw, top, c)], glass, inside);
+    gable(g, P(hw, y, c), P(hw, y, a), P(hw, top, c), roof);
+    gable(g, P(-hw, y, a), P(-hw, y, c), P(-hw, top, c), roof);
   }
 }
 
