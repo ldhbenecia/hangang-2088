@@ -8,6 +8,7 @@ import { helipad, roofMechanical, serverRoof, warehouseProps } from './roofProps
 import { roofTopKind } from './roofs';
 import { sanggaProps } from './sanggaProps';
 import { shopSidesOf, storefront } from './storefronts';
+import { tree } from './trees';
 
 const OFFICES = new Set(['officeSlab', 'mediaSlab']);
 
@@ -33,4 +34,5 @@ export function addLateDetail(
     if (raw.archetype === 'hillHouse') continue;
     near(raw.x, raw.z, (g) => lateDetail(g, bldOf(raw, onStreet), onStreet));
   }
+  for (const s of L.slots) if (s.kind === 'tree') near(s.x, s.z, (g) => tree(g, s));
 }

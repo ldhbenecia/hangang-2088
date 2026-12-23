@@ -301,8 +301,13 @@ function surround(
   const s = plain(wall, 0.8);
   const y = f.top - 1;
   const post = (u0: number, u1: number): void => {
-    const p = f.at((u0 + u1) / 2, f.y0, PIER / 2);
-    g.box(p[0], f.y0, p[2], u1 - u0, y - f.y0, PIER, f.yaw, s);
+    const line = [f.at(u0, 0, 0), f.at(u0, 0, PIER), f.at(u1, 0, PIER), f.at(u1, 0, 0)] as const;
+    for (const [a, b] of [
+      [line[0], line[1]],
+      [line[1], line[2]],
+      [line[2], line[3]],
+    ] as const)
+      g.wall(a[0], a[2], b[0], b[2], f.y0, y, 0, s);
   };
   post(-margin, 0.1);
   post(end - 0.1, end + margin);
