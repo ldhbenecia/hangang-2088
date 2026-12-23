@@ -360,31 +360,30 @@ void carDetail(int k, inout vec3 base, inout float glass, inout vec3 glow) {
     base = mix(vec3(0.02), uGlass, open);
     glow = uCabin * uNight * open * (1.0 - 0.85 * body) * (1.0 + 3.0 * smoothstep(0.55, 1.0, q.y)) * mix(0.35, 1.0, smoothstep(0.7, 0.9, vGlass));
   } else if (k == ${LITE.sign}) {
-    float route = 100.0 + floor(cellHash(seed) * (cellHash(seed + 3.0) > 0.5 ? 899.0 : 7899.0));
-    float n = route > 999.5 ? 4.0 : 3.0;
+    int route = 100 + int(cellHash(seed) * (cellHash(seed + 3.0) > 0.5 ? 899.0 : 7899.0));
+    bool local = route > 999;
     float x = (q.x - 1.5) / 0.6;
-    float at = floor(x);
+    int at = int(floor(x));
+    int left = (local ? 3 : 2) - at;
     float px = max(w.x, w.y);
     float lit = 0.0;
-    if (at >= 0.0 && at < n) {
-      float digit = mod(floor(route / pow(10.0, n - 1.0 - at) + 1e-3), 10.0);
-      lit = seg7(vec2((x - at) * 0.6 - 0.1, q.y - 0.18), int(digit + 0.5), px);
+    if (at >= 0 && left >= 0) {
+      for (int i = 0; i < left; i++) route /= 10;
+      lit = seg7(vec2(fract(x) * 0.6 - 0.1, q.y - 0.18), route % 10, px);
     }
-    float band = segBar(q, vec2(0.75, 0.5), vec2(0.5, 0.3), px);
-    vec3 line = route > 999.5 ? uLites[6] : cellHash(seed + 9.0) > 0.4 ? uLites[3] : uLites[2];
+    vec3 line = (local ? uLites[6] : uLites[3]) * segBar(q, vec2(0.75, 0.5), vec2(0.5, 0.3), px);
     glass = 0.0;
     base = vec3(0.01);
-    glow = (uLites[4] * lit + line * band * 0.5) * mix(0.55, 0.8, uNight);
+    glow = (uLites[4] * lit + line * 0.5) * mix(0.55, 0.8, uNight);
   } else if (k == ${LITE.rib}) {
-    float groove = mix(smoothstep(0.25, 0.4, abs(fract(q.x / 0.32) - 0.5)), 0.35, smoothstep(0.1, 0.3, w.x));
+    float groove = smoothstep(0.25 - w.x, 0.4 + w.x, abs(fract(q.x / 0.32) - 0.5));
     base = vPaint * (1.0 - 0.45 * groove * segBar(q, vec2(q.x, 0.5), vec2(1.0, 0.46), w.y));
   } else if (k == ${LITE.hazard}) {
     float t = abs(fract((q.x + q.y) * 0.5) - 0.5);
     base = mix(vec3(0.02), uLites[4] * 0.35, smoothstep(0.25 - w.x, 0.25 + w.x, t));
   } else {
-    float leaf = min(abs(q.x), 1.0 - abs(q.x));
-    float line = min(leaf * 0.6, min(q.y, 1.0 - q.y));
-    base = vPaint * mix(0.25, 1.0, smoothstep(0.015, 0.015 + w.y, line));
+    vec2 e = min(abs(q), 1.0 - abs(q));
+    base = vPaint * mix(0.25, 1.0, smoothstep(0.015, 0.015 + w.y, min(e.x * 0.6, e.y)));
   }
 }
 `;
