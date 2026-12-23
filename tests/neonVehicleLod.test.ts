@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Path, Vehicle } from '../src/neon/lanes';
 import { carPosition, nearCars } from '../src/neon/vehicleLod';
@@ -40,25 +41,63 @@ describe('vehicle distance levels', () => {
     expect(nearCars(list, [road], 0, cam, 250, list.length, 2)).toEqual([3, 4]);
   });
 
-  it('draws far cars as an 18-triangle hull with outward faces and a glass band', () => {
-    const g = farBoxGeometry();
-    const p = g.getAttribute('position');
+  // traffic.ts 정점 셰이더와 같은 뒤집기. 삼각형마다 [바깥 법선, 무게중심]
+  type Tri = { n: THREE.Vector3; c: THREE.Vector3 };
+  const flipped = (g: THREE.BufferGeometry, sx: number, sz: number): Tri[] => {
+    const p = g.getAttribute(sx * sz < 0 ? 'aAlt' : 'position');
     const n = g.getAttribute('normal');
-    expect(p.count / 3).toBe(18);
-    const glass = g.getAttribute('aGlass');
-    let glassTris = 0;
-    for (let i = 0; i < p.count; i += 3) glassTris += glass.getX(i);
-    expect(glassTris).toBe(4);
+    const out: Tri[] = [];
     for (let i = 0; i < p.count; i += 3) {
-      let cx = 0;
-      let cy = 0;
-      let cz = 0;
-      for (let k = 0; k < 3; k++) {
-        cx += p.getX(i + k) / 3;
-        cy += p.getY(i + k) / 3;
-        cz += p.getZ(i + k) / 3;
+      const v = [0, 1, 2].map((k) =>
+        new THREE.Vector3().fromBufferAttribute(p, i + k).multiply(new THREE.Vector3(sx, 1, sz)),
+      ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const wound = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).normalize();
+      const shaded = new THREE.Vector3(n.getX(i) * sx, n.getY(i), n.getZ(i) * sz);
+      expect(wound.distanceTo(shaded)).toBeLessThan(1e-5); // 감김과 음영 법선이 같은 쪽
+      out.push({ n: wound, c: v[0].clone().add(v[1]).add(v[2]).divideScalar(3) });
+    }
+    return out;
+  };
+
+  it('draws far cars as a 12-triangle hull with outward faces and a glass band', () => {
+    const g = farBoxGeometry();
+    const glass = g.getAttribute('aGlass');
+    expect(glass.count / 3).toBe(12);
+    let glassTris = 0;
+    for (let i = 0; i < glass.count; i += 3) glassTris += glass.getX(i);
+    expect(glassTris).toBe(4);
+    for (const sx of [1, -1]) {
+      for (const sz of [1, -1]) {
+        for (const t of flipped(g, sx, sz)) {
+          const out = t.c.clone().sub(new THREE.Vector3(0, 0.57, 0));
+          expect(out.dot(t.n)).toBeGreaterThan(0);
+        }
       }
-      expect(cx * n.getX(i) + (cy - 0.57) * n.getY(i) + cz * n.getZ(i)).toBeGreaterThan(0);
+    }
+    g.dispose();
+  });
+
+  it('never drops a far-car face the camera can see', () => {
+    const g = farBoxGeometry();
+    const key = (t: Tri): string =>
+      [...t.n.toArray(), t.n.dot(t.c)]
+        .map((v) => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3))
+        .join();
+    const hull = new Map<string, Tri>();
+    for (const sx of [1, -1])
+      for (const sz of [1, -1]) for (const t of flipped(g, sx, sz)) hull.set(key(t), t);
+    expect(hull.size).toBe(7); // 옆면 2, 유리 경사 2, 지붕, 앞, 뒤
+    for (const x of [-9, -0.6, -0.4, 0.4, 0.6, 9]) {
+      for (const y of [-2, 0.3, 0.8, 1.1, 20]) {
+        for (const z of [-9, -0.6, -0.4, 0.4, 0.6, 9]) {
+          const cam = new THREE.Vector3(x, y, z);
+          const drawn = new Set(flipped(g, x < 0 ? -1 : 1, z < 0 ? -1 : 1).map(key));
+          for (const [k, t] of hull) {
+            if (cam.clone().sub(t.c).dot(t.n) > 1e-6)
+              expect(drawn.has(k), `${x},${y},${z}`).toBe(true);
+          }
+        }
+      }
     }
     g.dispose();
   });

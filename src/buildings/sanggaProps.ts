@@ -3,8 +3,9 @@ import { ALL_SIDES, type Bld } from './bld';
 import type { GeoBuilder, V3 } from './builder';
 import { PROP } from './colors';
 import { frontFrame, waterTank } from './lowRise';
-import { OPPOSITE, scaleHex } from './params';
-import { plain, toWorldP } from './shapes';
+import { roofKit } from './roofProps';
+import { OPPOSITE } from './params';
+import { plain } from './shapes';
 
 // 낡은 상가의 옥상과 벽 소품. 상가 전면처럼 첫 프레임 뒤에 붙는다
 export function sanggaProps(g: GeoBuilder, b: Bld): void {
@@ -13,19 +14,17 @@ export function sanggaProps(g: GeoBuilder, b: Bld): void {
   if (!t) return;
   const y = t.y1;
   const metal = plain(PROP.sanggaMetal, 0.5);
-  if (rng.chance(0.65)) {
-    const p = toWorldP(t.x, t.z, spec.rotY, rng.range(-0.25, 0.25) * t.w, -0.2 * t.d);
-    g.box(p.x, y, p.z, 3.4, 2.8, 4.2, spec.rotY, plain(scaleHex(b.wall, 1.1)));
-  }
-  if (rng.chance(0.8)) {
-    const p = toWorldP(t.x, t.z, spec.rotY, rng.range(-0.3, 0.3) * t.w, rng.range(-0.3, 0.1) * t.d);
-    waterTank(g, p.x, y, p.z, rng.range(0.8, 1.2), rng.range(1.4, 2.2), rng.pick(PROP.tanks));
-  }
-  const n = rng.int(2, 5);
-  for (let i = 0; i < n; i++) {
-    const p = toWorldP(t.x, t.z, spec.rotY, rng.range(-0.4, 0.4) * t.w, rng.range(-0.4, 0.4) * t.d);
-    g.box(p.x, y, p.z, 1.0, 0.8, 0.5, spec.rotY + (rng.chance(0.5) ? Math.PI / 2 : 0), metal);
-  }
+  const roof = roofKit(g, b, t);
+  if (roof && rng.chance(0.8))
+    waterTank(
+      g,
+      roof.x,
+      roof.y,
+      roof.z,
+      rng.range(0.7, 1),
+      rng.range(1.2, 1.8),
+      rng.pick(PROP.tanks),
+    ); // 옥탑 위 물탱크
   const f = frontFrame(spec, t, spec.front);
   if (rng.chance(0.45)) {
     const w = f.width * rng.range(0.5, 0.8);
@@ -37,7 +36,7 @@ export function sanggaProps(g: GeoBuilder, b: Bld): void {
     const pa: V3 = [cx - f.along.x * w * 0.5, y, cz - f.along.z * w * 0.5];
     const pb: V3 = [cx + f.along.x * w * 0.5, y, cz + f.along.z * w * 0.5];
     for (const p of [pa, pb]) g.beam(p, [p[0], y + h, p[2]], 0.25, 0.25, n3, metal);
-    for (const k of [0.35, 0.68, 1]) {
+    for (const k of [0.35, 1]) {
       g.beam([pa[0], y + h * k, pa[2]], [pb[0], y + h * k, pb[2]], 0.18, 0.18, n3, metal);
     }
     g.beam([pa[0], y + h * 0.35, pa[2]], [pb[0], y + h, pb[2]], 0.12, 0.12, n3, metal);
