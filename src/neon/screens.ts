@@ -86,6 +86,8 @@ export function buildScreens(
         #include <fog_vertex>
       }
     `,
+    // gFoot(m)는 픽셀과 LED 칸 중 큰 쪽, gUnit(m)은 지금 구역의 p 단위 길이. LED 칸으로 끊은 좌표의 미분은 칸 경계에서 튀어
+    // 글자 둘레에 빗금을 내므로 밉은 이 둘로 직접 고른다. halo의 fade는 흐린 밉이 칸 끝에서 네모로 잘리지 않게 한다
     fragmentShader: /* glsl */ `
       ${COMMON_PARS}
       #define PANEL_ALBEDO ${PANEL_ALBEDO.toFixed(3)}
@@ -105,17 +107,23 @@ export function buildScreens(
       float fill(float d, float px) { return 1.0 - smoothstep(-px, px, d); }
       float ease(float x) { x = clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
 
+      float gFoot;
+      float gUnit;
+      float cellLod(vec4 rect, float w) {
+        return max(0.0, log2(gFoot / gUnit * rect.z * float(textureSize(uAtlas, 0).x) / w));
+      }
+
       // 셀 글자의 밝기. 셀 비율(ca) 그대로 중심 c, 폭 w에 놓는다(누르거나 늘리지 않음). bias는 번짐용 mip
       float textAt(vec4 rect, float ca, vec2 p, vec2 c, float w, float bias) {
         vec2 q = (p - c) / vec2(w, w / ca) + 0.5;
         if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0;
-        vec3 g = texture2D(uAtlas, rect.xy + clamp(q, 0.004, 0.996) * rect.zw, bias).rgb;
+        vec3 g = textureLod(uAtlas, rect.xy + clamp(q, 0.004, 0.996) * rect.zw, cellLod(rect, w) + bias).rgb;
         return max(g.r, max(g.g, g.b));
       }
       vec3 logoAt(vec2 p, vec2 c, float w) {
         vec2 q = (p - c) / w + 0.5;
         if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec3(0.0);
-        return texture2D(uAtlas, vLogo.xy + clamp(q, 0.01, 0.99) * vLogo.zw).rgb;
+        return textureLod(uAtlas, vLogo.xy + clamp(q, 0.01, 0.99) * vLogo.zw, cellLod(vLogo, w)).rgb;
       }
       // 낱말 칸 셋 중 k번째
       vec4 wordRect(float k) { return vec4(vWords.x + vWords.z * k / 3.0, vWords.y, vWords.z / 3.0, vWords.w); }
@@ -130,7 +138,9 @@ export function buildScreens(
           vec4 r = wordRect(k);
           vec2 q = p - vec2(off, 0.0);
           vec2 lc = c + vec2(0.0, (1.0 - k) * lh);
-          float halo = textAt(r, WORD_ASPECT, q, lc, w, 3.5);
+          vec2 e = abs(q - lc) / vec2(w, w / WORD_ASPECT) * 2.0;
+          vec2 fade = 1.0 - smoothstep(vec2(0.55, 0.4), vec2(1.0), e);
+          float halo = textAt(r, WORD_ASPECT, q, lc, w, 3.5) * fade.x * fade.y;
           float m = textAt(r, WORD_ASPECT, q, lc, w, 0.0);
           float lead = k == now ? 1.0 : 0.62;
           col = col * (1.0 - 0.8 * halo) + hue * halo * 0.5 * lead;
@@ -254,6 +264,7 @@ export function buildScreens(
 
       // 칸 하나: which 0 제품(없으면 추상), 1 추상, 2 축제와 응원봉, 3 정보. 넓은 칸은 낱말 왼쪽, 그래픽 오른쪽
       vec3 compose(float which, vec2 tuv, vec2 tSize, vec3 hue, vec3 hue2, float seed, float lt, float per, float t) {
+        gUnit = tSize.y;
         float A = tSize.x / tSize.y;
         vec2 p = vec2((tuv.x - 0.5) * A, tuv.y - 0.5);
         vec3 col = mix(hue2 * 0.02, hue * 0.1, smoothstep(-0.5, 0.6, p.y));
@@ -290,6 +301,9 @@ export function buildScreens(
           float gb = floor(uv.y * 24.0);
           uv.x = fract(uv.x + (nHash(gb + floor(t * 30.0)) - 0.5) * 0.25);
         }
+        vec2 mx = dFdx(vUv * vSize);
+        vec2 my = dFdy(vUv * vSize);
+        gFoot = max(sqrt(max(length(mx) * length(my), 1e-8)), 0.25);
         vec2 cuv = (floor(uv * cells) + 0.5) / cells;
         float A = vSize.x / vSize.y;
         float which = uScene >= 0.0 ? uScene : mod(idx + floor(seed * 4.0), 4.0);
@@ -301,12 +315,14 @@ export function buildScreens(
           float headH = min(vSize.x * 0.45, vSize.y * 0.15);
           float bodyH = vSize.y - footH - headH;
           if (y < footH) {
+            gUnit = footH;
             vec2 fp = vec2((cuv.x - 0.5) * vSize.x, y - footH * 0.5) / footH; // 높이 1
             float fa = vSize.x / footH;
             col = mix(hue * 0.05, hue2 * 0.2, smoothstep(-0.5, 0.5, fp.y));
             col = headline(col, fp, vec2(0.0, 0.1), min(fa * 0.85, 0.17 * WORD_ASPECT), hue, lt, period);
             col = ticker(col, fp, fa, -0.5, 0.2, hue2, t);
           } else if (y > vSize.y - headH) {
+            gUnit = headH;
             float hy = (y - (vSize.y - headH)) / headH;
             vec2 p = vec2((cuv.x - 0.5) * vSize.x / headH, hy - 0.5);
             float ha = vSize.x / headH;
