@@ -379,7 +379,7 @@ export function bodyMaterial(
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>\nroughnessFactor = liteK > ${LITE.hub} ? 1.0 : mix(roughnessFactor, 0.08, vGlass);`,
+        `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, liteK > ${LITE.hub} ? 1.0 : 0.08, liteK > ${LITE.hub} ? 1.0 : vGlass);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
