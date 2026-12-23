@@ -1,6 +1,6 @@
 import { CALLS } from './calls';
 import { noise2, ridged2 } from './noise';
-import { clamp, closestSegmentT, smoothstep, toLocal } from './math';
+import { clamp, smoothstep, toLocal } from './math';
 import type { Mountain, Vec2 } from './types';
 
 interface RangeNode {
@@ -134,16 +134,38 @@ export const MOUNTAIN_RANGES: readonly {
   top: number;
 }[] = RANGES.map((r, k) => ({ ids: r.ids, ...(RANGE_BOX[k] as (typeof RANGE_BOX)[number]) }));
 
-function rangeHeight(r: Range, top: number, x: number, z: number): number {
-  let h = 0;
-  for (let i = 0; i < r.nodes.length - 1; i++) {
+// 지형 조회가 도시 생성에서 가장 많이 불리는 계산이라 능선 선분마다 드는 값을 미리 구해 둔다
+const SEGMENTS = RANGES.map((r) =>
+  r.nodes.slice(1).map((b, i) => {
     const a = r.nodes[i] as RangeNode;
-    const b = r.nodes[i + 1] as RangeNode;
-    const t = closestSegmentT({ x, z }, a, b);
-    const d = Math.hypot(x - (a.x + (b.x - a.x) * t), z - (a.z + (b.z - a.z) * t));
-    const hs = a.h + (b.h - a.h) * t * t * (3 - 2 * t);
     const wa = a.w ?? r.width;
-    const w = (wa + ((b.w ?? r.width) - wa) * t) * (0.6 + (0.4 * hs) / top);
+    const wb = b.w ?? r.width;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const reach = Math.max(wa, wb) + 1e-3; // 아래의 w는 이보다 클 수 없다(hs ≤ top)
+    return {
+      a,
+      dx,
+      dz,
+      len2: dx * dx + dz * dz,
+      dh: b.h - a.h,
+      wa,
+      dw: wb - wa,
+      r2: reach * reach,
+    };
+  }),
+);
+
+function rangeHeight(k: number, top: number, x: number, z: number): number {
+  let h = 0;
+  for (const { a, dx, dz, len2, dh, wa, dw, r2 } of SEGMENTS[k] as (typeof SEGMENTS)[number]) {
+    const t = len2 > 0 ? clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1) : 0;
+    const ex = x - (a.x + dx * t);
+    const ez = z - (a.z + dz * t);
+    if (ex * ex + ez * ez > r2) continue;
+    const d = Math.hypot(ex, ez);
+    const hs = a.h + dh * t * t * (3 - 2 * t);
+    const w = (wa + dw * t) * (0.6 + (0.4 * hs) / top);
     if (d >= w) continue;
     h = Math.max(h, hs * profile(d / w));
   }
@@ -199,7 +221,7 @@ function terrainSample(x: number, z: number): { h: number; top: number } {
   for (let k = 0; k < RANGES.length; k++) {
     const bx = RANGE_BOX[k] as (typeof RANGE_BOX)[number];
     if (x < bx.x0 || x > bx.x1 || z < bx.z0 || z > bx.z1) continue;
-    const rh = rangeHeight(RANGES[k] as Range, bx.top, x, z);
+    const rh = rangeHeight(k, bx.top, x, z);
     if (rh > h) {
       h = rh;
       top = bx.top;
