@@ -234,6 +234,8 @@ describe('neon sign placement: zero penetration (5.1)', () => {
         (s) => s.building === b.id && face(b.id, s.face).side === b.tags.mediaFace,
       );
       expect(full, `media face of ${b.id}`).toBeDefined();
+      const f = face(b.id, full!.face);
+      expect(full!.h / (f.y1 - f.y0), `height on ${b.id}`).toBeGreaterThan(0.9); // 덜 덮으면 꺼진 검은 벽이 남는다
     }
   });
 

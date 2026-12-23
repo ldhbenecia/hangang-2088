@@ -160,7 +160,7 @@ export function placeScreens(
   const cands: { f: BuildingFace; fi: number; h: number; w: number; y0: number; score: number }[] =
     [];
   (c.faces[b.id] ?? []).forEach((f, fi) => {
-    if (f.shape === 'cylinder' || !usable(f)) return;
+    if (f.shape === 'cylinder' || !usable(f) || f.side === b.tags.mediaFace) return; // 미디어 면은 면 전체 화면 자리
     const tierH = f.y1 - f.y0;
     const y0 = Math.max(lo, f.y0 + TIER_MARGIN);
     const y1 = Math.min(hi, f.y1 - TIER_MARGIN);
@@ -291,7 +291,8 @@ export function placeMediaScreen(
     );
   for (const { f, fi } of cands) {
     const tierH = f.y1 - f.y0 - 2 * TIER_MARGIN;
-    const h = media ? Math.min(150, tierH) : Math.min(90, tierH * 0.6);
+    const full = f.side === b.tags.mediaFace; // buildings가 면 전체를 꺼진 화면으로 칠해, 덜 덮으면 검은 벽이 남는다
+    const h = full ? tierH : media ? Math.min(150, tierH) : Math.min(90, tierH * 0.6);
     const w = media
       ? Math.min(70, f.width - 2 * EDGE_IN)
       : Math.min(28, f.width - 2 * EDGE_IN, h / 1.6);
