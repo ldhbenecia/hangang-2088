@@ -411,6 +411,7 @@ export interface Fleet {
   seedOf: (model: 'pod' | 'taxi' | 'cargo', q: number) => number; // 그 차종이 되는 시드, q는 0 이상 정수
 }
 
+const GOLDEN = 0.618;
 const PLATOON_SHARE = 0.3; // 고가·대교 차로 가운데 자율주행 군집이 달리는 몫
 const TRAIN_SHARE = 0.15; // 무인 화물 포드 열차가 달리는 몫
 const PLATOON_GAP_M = 2.2; // 군집 안 앞뒤 차 사이
@@ -478,8 +479,8 @@ export function vehicleStreams(
   const hw = new Map(highways.map((h) => [h.id, h]));
   const density = {
     ground: GROUND_DENSITY,
-    bridge: 15,
-    highway: 19,
+    bridge: 11,
+    highway: 14,
     flying: 3,
     rail: 1.2,
     ...opts.density,
@@ -507,6 +508,7 @@ export function vehicleStreams(
   const carry = { main: 0, side: 0, wide: 0 };
   paths.forEach((p, pi) => {
     let groundSpeed = 0;
+    const flow = new Map<1 | -1, { speed: number; base: number; lanes: number }>();
     const slots = laneSlots(p, hw);
     const deck = p.kind === 'bridge' || p.kind === 'highway';
     for (const slot of slots) {
@@ -525,8 +527,13 @@ export function vehicleStreams(
       }
       const drawn = rng.range(...SPEED_KMH[p.kind]) / 3.6 / p.length;
       if (!groundSpeed) groundSpeed = drawn;
-      const speed = p.kind === 'ground' ? groundSpeed : drawn; // 지상은 경로마다 한 속도: 빈틈이 주기로 돌아온다(crossing.ts)
-      const base = rng.next();
+      const own = rng.next();
+      const f = flow.get(slot.dir) ?? { speed: drawn, base: own, lanes: 0 };
+      flow.set(slot.dir, f);
+      const shift = (f.lanes++ * GOLDEN) % 1; // 차 간격의 몫. 고가와 대교는 한 방향이 한 속도라 차로끼리 엇갈린 채로 흐른다
+      const speed = p.kind === 'ground' ? groundSpeed : deck ? f.speed : drawn; // 지상은 경로마다 한 속도: 빈틈이 주기로 돌아온다(crossing.ts)
+      const base = deck ? f.base : own;
+      const sway = deck ? 0.12 : 0.3;
       const [amin, amax] = p.altitude ?? [80, 260];
       const lift = p.kind === 'flying' ? rng.range(amin, amax) - (p.points[0]?.y ?? 0) : 0;
       const lane = p.kind === 'flying' ? rng.range(-6, 6) : slot.lane;
@@ -549,7 +556,7 @@ export function vehicleStreams(
           left -= k;
         }
         sizes.forEach((k, g) => {
-          let u = (base + (g + rng.range(-0.2, 0.2)) / sizes.length + 1) * loop; // m, 무리 맨 앞 차
+          let u = (base + (g + shift + rng.range(-sway, sway)) / sizes.length + 1) * loop; // m, 무리 맨 앞 차
           let prev = 0;
           for (let m = 0; m < k; m++) {
             const seed = F.seedOf(train ? 'cargo' : 'pod', rng.int(0, 9999));
@@ -572,7 +579,7 @@ export function vehicleStreams(
       for (let k = 0; k < count; k++) {
         out.push({
           path: pi,
-          u0: (base + (k + rng.range(-0.3, 0.3) * jitter) / count + 1) % 1,
+          u0: (base + (k + (deck ? shift : 0) + rng.range(-sway, sway) * jitter) / count + 1) % 1,
           speed,
           dir: slot.dir,
           lane,
