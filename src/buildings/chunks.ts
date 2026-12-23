@@ -9,8 +9,6 @@ import { namsanMast } from './landmarks';
 import { banpoIslands } from './landmarkForms/banpo-floating';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
-import { alleyRetaining, stair } from './street';
-import { planStreetProps, streetProp } from './streetProps';
 import { tree } from './trees';
 
 export function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
@@ -66,14 +64,6 @@ export function collectChunks(
   }
   for (const s of LAYOUT.slots) {
     if (s.kind === 'tree') chunkAt(s.x, s.z).lod0.push((b) => tree(b, s));
-  }
-  for (const p of planStreetProps(LAYOUT)) chunkAt(p.x, p.z).lod0.push((b) => streetProp(b, p));
-  for (const r of LAYOUT.roads) {
-    const mx = (r.a.x + r.b.x) / 2;
-    const mz = (r.a.z + r.b.z) / 2;
-    if (r.kind === 'stair') chunkAt(mx, mz).lod0.push((b) => stair(b, r));
-    else if (r.district === 'hillside' && r.kind === 'alley')
-      chunkAt(mx, mz).lod0.push((b) => alleyRetaining(b, r));
   }
   for (const l of LAYOUT.landmarks) {
     if (l.id === 'banpo-floating') {
