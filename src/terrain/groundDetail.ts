@@ -118,6 +118,16 @@ const BELT_GLSL = /* glsl */ `
 }
 `;
 
+// 환경 맵에는 도시 네온이 담겨 논에 색 띠로 비친다. 물에서는 색을 빼고 밝기만 남긴다
+const WET_ENV = /* glsl */ `
+{
+  vec3 env = reflectedLight.indirectSpecular;
+  float lum = dot( env, vec3( 0.2126, 0.7152, 0.0722 ) );
+  vec3 calm = lum * mix( vec3( 0.95, 0.9, 0.95 ), vec3( 0.32, 0.38, 0.42 ), uGroundNight );
+  reflectedLight.indirectSpecular = mix( env, calm, 0.92 * beltWet );
+}
+`;
+
 export function createGroundDetail(belt?: BeltField): GroundDetail {
   const uSkyFill = { value: new THREE.Color(0, 0, 0) };
   const uNight = { value: 0 };
@@ -202,10 +212,7 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
         '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.14, beltWet );',
       )
       .replace('#include <emissivemap_fragment>', fill)
-      .replace(
-        '#include <lights_fragment_end>',
-        '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.92 * beltWet; // 환경 맵의 도시 네온이 논에 색 띠로 비치지 않게. 하늘은 따로 더한다',
-      );
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${WET_ENV}`);
   };
   return {
     patch(material) {
