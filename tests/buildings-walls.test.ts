@@ -20,7 +20,7 @@ describe('alley walls', () => {
       if (!geo) continue;
       const tris = geo.index!.count / 3;
       sizes.add(tris);
-      expect(tris).toBeLessThan(260);
+      expect(tris).toBeLessThan(1300);
       const c = Math.cos(b.spec.rotY);
       const s = Math.sin(b.spec.rotY);
       const pos = geo.getAttribute('position');
@@ -34,10 +34,12 @@ describe('alley walls', () => {
     expect(sizes.size).toBeGreaterThan(5); // 벽마다 조합이 다르다
   });
 
-  it('only runs a drainpipe on secondary walls', () => {
-    const b = shops[0]!;
-    const g = new GeoBuilder(0, 0);
-    wallKit(g, b, b.spec.tiers[0]!, 'px', 1, false);
-    expect(g.build()!.index!.count / 3).toBe(6);
+  it('keeps secondary walls light', () => {
+    for (const b of shops) {
+      const g = new GeoBuilder(0, 0);
+      wallKit(g, b, b.spec.tiers[0]!, 'px', 1, false);
+      const tris = (g.build()?.index?.count ?? 0) / 3;
+      expect(tris).toBeLessThan(150);
+    }
   });
 });

@@ -13,6 +13,7 @@ type Frame = ReturnType<typeof frontFrame>;
 const GAS = 0x8a6a1c;
 const STEEL = 0x7c8284;
 const AC_REACH = 0.45; // m
+const TREADS = 7;
 
 const at = (f: Frame, a: number, o: number): { x: number; z: number } => ({
   x: f.mid.x + f.along.x * a + f.out.x * o,
@@ -106,7 +107,24 @@ function exhaust(g: GeoBuilder, f: Frame, t: Tier, a: number): void {
   }
 }
 
-// 층마다 참, 난간 두 줄, 어긋나게 걸친 계단
+// 벽 환풍구: 네모 갓, 둥근 대신 깊은 갓, 납작한 살창 세 가지
+function vents(g: GeoBuilder, f: Frame, b: Bld, t: Tier, a: number, salt: number): void {
+  const { spec } = b;
+  const s = plain(STEEL, 0.5);
+  const dark = plain(PROP.serverFan, 0.7);
+  for (let k = 0; k < Math.min(spec.floors, 5); k++) {
+    const p = seeded01(spec.seed + salt * 47 + k * 11);
+    const y = t.y0 + 2.4 + k * spec.floorH;
+    if (p < 0.35 || y + 0.6 > t.y1) continue;
+    const kind = Math.floor(p * 97) % 3;
+    if (kind === 0) shell(g, f, a, 0.5, 0.3, y, y + 0.45, s, 'bottom');
+    else if (kind === 1) shell(g, f, a, 0.36, 0.5, y, y + 0.36, s, 'both');
+    else
+      for (let i = 0; i < 3; i++) shell(g, f, a, 0.7, 0.08, y + i * 0.2, y + 0.12 + i * 0.2, dark);
+  }
+}
+
+// 층마다 참, 난간 두 줄과 난간살, 어긋나게 걸친 계단과 디딤판
 function fireEscape(g: GeoBuilder, b: Bld, t: Tier, f: Frame, a: number): void {
   const { spec } = b;
   const steel = plain(PROP.fireEscape, 0.5);
@@ -118,8 +136,23 @@ function fireEscape(g: GeoBuilder, b: Bld, t: Tier, f: Frame, a: number): void {
     shell(g, f, a, w, d, y - 0.12, y, steel, 'both');
     for (const h of [0.5, 0.95])
       plate(g, f, [a - w / 2, y + h], [a + w / 2, y + h], d, 0.07, steel);
+    for (const u of [-0.5, -0.17, 0.17, 0.5]) shell(g, f, a + u * w, 0.06, d, y, y + 1, steel);
     const dir = k % 2 ? 1 : -1;
-    if (y + spec.floorH < t.y1 - 1)
+    if (y + spec.floorH < t.y1 - 1) {
+      for (let i = 1; i < TREADS; i++) {
+        const v = i / TREADS;
+        const p = at(f, a + dir * w * 0.42 * (2 * v - 1), d * 0.45);
+        g.box(
+          p.x,
+          y + spec.floorH * v,
+          p.z,
+          0.3,
+          0.06,
+          0.7,
+          Math.atan2(-f.along.z, f.along.x),
+          steel,
+        );
+      }
       plate(
         g,
         f,
@@ -129,6 +162,7 @@ function fireEscape(g: GeoBuilder, b: Bld, t: Tier, f: Frame, a: number): void {
         0.3,
         steel,
       );
+    }
   }
 }
 
@@ -139,7 +173,7 @@ export function wallKit(
   t: Tier,
   side: Side,
   salt: number,
-  full: boolean, // 아니면 홈통만
+  full: boolean, // 아니면 큰 설비 없이 홈통, 환풍구, 실외기만
 ): void {
   const { spec } = b;
   const f = frontFrame(spec, t, side);
@@ -157,7 +191,11 @@ export function wallKit(
     t.y1,
     plain(PROP.greyMetal, 0.5),
   ); // 홈통
-  if (!full) return;
+  vents(g, f, b, t, half * 0.75, salt);
+  if (!full) {
+    if (roll(4) < 0.6) acColumn(g, f, b, -half * (0.2 + roll(3) * 0.4), t.y1, salt);
+    return;
+  }
   if (kind === 0 && spec.h < 35 && f.width > 7) fireEscape(g, b, t, f, half * 0.2);
   else if (kind === 1) exhaust(g, f, t, half * 0.45);
   else gasLine(g, f, b, t, half * 0.3);
