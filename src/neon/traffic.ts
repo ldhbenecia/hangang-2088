@@ -650,6 +650,7 @@ export function buildTraffic(
   const last = new THREE.Vector3(Infinity, 0, 0);
   const cam = new THREE.Vector3();
   let since = Infinity;
+  let shown: number[] = [];
   const refreshNear = (limit: number): void => {
     if (!lightsAll || !bodiesAll) return;
     const pick = nearCars(
@@ -662,6 +663,8 @@ export function buildTraffic(
       NEAR_MAX,
       sched,
     );
+    if (pick.length === shown.length && pick.every((i, k) => i === shown[k])) return;
+    shown = pick;
     for (const nm of nearMeshes) {
       let k = 0;
       for (const i of pick) {
@@ -672,13 +675,14 @@ export function buildTraffic(
           k++;
         }
       }
+      nm.geo.instanceCount = k;
+      if (!k) continue; // 길이 0인 범위는 WebGL2에서 버퍼 끝까지 올린다
       for (const name of Object.keys(SIZES)) {
         const a = nm.geo.getAttribute(name) as THREE.InstancedBufferAttribute;
         a.clearUpdateRanges();
         a.addUpdateRange(0, k * a.itemSize);
         a.needsUpdate = true;
       }
-      nm.geo.instanceCount = k;
     }
   };
 
