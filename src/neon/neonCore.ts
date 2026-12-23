@@ -322,6 +322,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     void import('./trafficLights').then((tl) => {
       if (disposed) return;
       const heads = tl.signalHeads(plan, L.roads, roadSurfaceY);
+      ctx.buildings?.addSignals(heads, { head: tl.HEAD_H, out: tl.POLE_OUT, arm: tl.ARM_UP });
       const lamps = tl.buildTrafficLights(shared, heads);
       const all = tl.signalPoles(heads);
       const write = streetMeshes.extraPoles(tl.NEAR_POLES * 2);
