@@ -173,7 +173,7 @@ function dot(
   };
   const f: Frame = { o, ...FLAT };
   G.emit(plate(4, 1.9, 0.75), f, { ...p, color: DARK, dot: true });
-  G.emit(plate(6, 1, 1), f, { ...p, color: DARK, glow, glowGain: 2.4, blink: true, dot: true });
+  G.emit(plate(6, 1, 1), f, { ...p, color: DARK, glow, glowGain: 1.9, blink: true, dot: true });
 }
 
 export interface Climber {
@@ -1065,7 +1065,7 @@ if (sDot) {
   vec3 toCam = cameraPosition - sP;
   float dist = max(length(toCam), 0.01);
   toCam /= dist;
-  float px = max(${DOT_PX.toFixed(1)} * uViewH / 1080.0, 1.2) * mix(1.0, 0.8, smoothstep(700.0, 2800.0, dist));
+  float px = max(${DOT_PX.toFixed(1)} * uViewH / 1080.0, 1.2) * mix(1.0, 0.7, smoothstep(700.0, 2800.0, dist));
   px *= 2.0 * dist / (projectionMatrix[1][1] * uViewH); // px → m
   px *= sShow * smoothstep(25.0, 80.0, dist / normal.z); // 몸이 작아지는 만큼 자라난다
   sP += toCam * normal.z * (lamp ? 0.8 : 0.6); // 몸에 묻히지 않게 앞으로

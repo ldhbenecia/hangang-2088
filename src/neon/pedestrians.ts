@@ -14,7 +14,7 @@ import {
   pedestrianGeometry,
 } from './pedestrianBody';
 import { robotTemplates } from './robotBodies';
-import { BEHIND, BESIDE, TURN, buildRobots, type Robots } from './robotMesh';
+import { BEHIND, BESIDE, LOFT, TURN, buildRobots, type Robots } from './robotMesh';
 import { TRACK_GLSL, loopAt, type V3 } from './sidewalks';
 import { STAND, WAIT, WALK, crossingAt, crossingPlan, crowdAt } from './walkerMotion';
 import { At, FIELDS, FLOATS, loadStreetLife, type People } from './streetLifeData';
@@ -33,7 +33,7 @@ const NEAR_LOW = 12;
 const NEAR_R = 24; // m
 const NEAR_EVERY = 0.25; // s, 걸어 들어오고 나가는 사람을 다시 가르는 간격
 const CLIMB = 20; // m, 카메라 높이가 이만큼 바뀌면 다시 고른다
-const SLACK = CELL * 1.5; // m, 다시 고르기 전까지 카메라가 가는 거리
+const SLACK = 1.5; // 칸 크기에 곱하면 다시 고르기 전까지 카메라가 가는 거리
 const DOT_BESIDE = Math.cos((64 * Math.PI) / 180); // 21:9 화면의 반각 50°에 다시 고르는 각의 반과 여유를 더한 각
 
 const PANTS = [
@@ -367,9 +367,10 @@ export function buildPedestrians(
     return PED_REACH;
   };
 
-  const select = (eye: THREE.Vector3, crowd: number, low: boolean): void => {
+  const select = (eye: THREE.Vector3, crowd: number, low: boolean, cell: number): void => {
     if (!packed) return;
     const { data, spot } = packed;
+    const slack = cell * SLACK;
     const level = Math.hypot(dir.x, dir.z) > 0.5;
     const flat = Math.hypot(dir.x, dir.z) || 1;
     const [dx, dz] = [dir.x / flat, dir.z / flat];
@@ -392,10 +393,10 @@ export function buildPedestrians(
       const d = Math.sqrt(near * near + ey * ey);
       if (d >= PED_REACH) continue;
       const mid = d < MID_R;
-      if (!mid && (data[id * FLOATS + At.hash] ?? 0) > keepAt(d - SLACK)) continue;
-      if (level && near - SLACK > Math.max(BESIDE, ey)) {
+      if (!mid && (data[id * FLOATS + At.hash] ?? 0) > keepAt(d - slack)) continue;
+      if (level && near - slack > Math.max(BESIDE, ey)) {
         const ahead = ex * dx + ez * dz;
-        if (ahead < (mid ? BEHIND : DOT_BESIDE) * away - half - SLACK) continue;
+        if (ahead < (mid ? BEHIND : DOT_BESIDE) * away - half - slack) continue;
       }
       found[id] = d;
       const bin = Math.floor(d / BIN);
@@ -522,15 +523,16 @@ export function buildPedestrians(
       view.getWorldDirection(dir);
       const crowd = Math.ceil(uCrowd.value * CROWD_STEPS) / CROWD_STEPS;
       // 문자열 없이 칸, 높이, 방향, 혼잡도, 화질을 한 수에 담는다(모두 합쳐 53비트 안)
-      let key = Math.floor(camera.x / CELL) + 2048;
-      key = key * 4096 + Math.floor(camera.z / CELL) + 2048;
+      const cell = camera.y > LOFT ? CELL * 2 : CELL; // 높이 칸(CLIMB)이 LOFT에서 갈려 key가 겹치지 않는다
+      let key = Math.floor(camera.x / cell) + 2048;
+      key = key * 4096 + Math.floor(camera.z / cell) + 2048;
       key = key * 64 + Math.max(0, Math.floor(camera.y / CLIMB));
       key = key * 32 + Math.round(Math.atan2(dir.x, dir.z) / TURN) + 16;
       key = key * 64 + Math.ceil(uCrowd.value * CROWD_STEPS) * 2 + (low ? 1 : 0);
       // 로봇을 다시 고른 프레임은 피해 한 프레임에 몰리지 않게 한다
       if (key !== lookKey && !(busy && lookKey >= 0)) {
         lookKey = key;
-        select(camera, crowd, low);
+        select(camera, crowd, low, cell);
       }
       uReach.value += (reach - uReach.value) * (reach < uReach.value ? 1 : 0.05);
       const t = shared.uTime.value;
