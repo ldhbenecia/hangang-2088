@@ -636,6 +636,14 @@ building card text (`cardInfo.ts`) loads on the first selection. First load 382.
 (initial 316.5 → 312.5 KB) on main ebcfb36, 385.5 → 381.3 KB on main b1e7ef8. Next: landmark forms as a lazy mesh group
 (hangang-lm, about −5 KB).
 
+**Update (build-time trim, #449).** The build strips comments and indentation from GLSL strings
+(`scripts/glsl-minify.ts`) and removes three code the city does not use (`scripts/three-trim.ts`):
+first load 372.7 → 351.0 KB. Removed: WebXR, animation tracks (`KeyframeTrack`, `AnimationMixer`,
+`PropertyBinding`), `Loader` statics (so `GLTFLoader` and every other `*Loader`), and the shader chunks
+behind `bumpMap`, `alphaHash`, `MeshPhysicalMaterial` transmission / iridescence and `LightProbeGrid`.
+Using one of these in `src/` stops the build with an error that names the lists to edit. `npm run dev`
+does not trim, so such code works there and fails only in `npm run build`.
+
 ## Asset budget (external files)
 
 External models, textures and fonts are allowed (CLAUDE.md): files under `public/assets/`, each

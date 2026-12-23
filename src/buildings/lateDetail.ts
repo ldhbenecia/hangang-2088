@@ -76,6 +76,14 @@ function wallOpen(L: Layout, b: Bld, side: Side): boolean {
   return free >= 2;
 }
 
+// 간판이 붙는 벽: 정면의 반대쪽과 길에 가까운 면(neon/wallSigns.ts shopFaces와 같은 규칙)
+function signWall(b: Bld, side: Side, onStreet: StreetTest): boolean {
+  const t = b.spec.tiers[0];
+  if (!t || side.slice(1) === b.spec.front.slice(1)) return true;
+  const f = frontFrame(b.spec, t, side);
+  return [2, 4, 6].some((o) => onStreet(f.mid.x + f.out.x * o, f.mid.z + f.out.z * o));
+}
+
 function lateDetail(L: Layout, g: GeoBuilder, b: Bld, onStreet: StreetTest): void {
   const arch = b.spec.archetype;
   if (drawnAsLandmark(b)) return;
@@ -85,7 +93,12 @@ function lateDetail(L: Layout, g: GeoBuilder, b: Bld, onStreet: StreetTest): voi
   else if (arch === 'apartmentSlab') apartment(g, b);
   else if (arch === 'sangga') {
     const shops = shopSidesOf(b);
-    sanggaProps(g, b, (side) => !shops.has(side) && wallOpen(L, b, side));
+    sanggaProps(
+      g,
+      b,
+      (side) => !shops.has(side) && wallOpen(L, b, side),
+      (side) => signWall(b, side, onStreet),
+    );
   } else if (arch === 'warehouse') warehouseProps(g, b);
   else if (arch === 'serverBlock') serverRoof(g, b);
   for (const side of shopSidesOf(b)) storefront(g, b, side, onStreet);

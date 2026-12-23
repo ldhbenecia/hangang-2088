@@ -31,6 +31,27 @@ describe('industrial zone variety', () => {
     }
   });
 
+  it('rests every upper container on one below', () => {
+    for (const y of works.yards.filter((v) => v.kind === 'containers')) {
+      const g = new GeoBuilder(0, 0);
+      emitYardWorks(g, y);
+      const p = g.build()!.getAttribute('position');
+      const low = Math.min(...Array.from({ length: p.count }, (_, i) => p.getY(i)));
+      const boxes = Array.from({ length: p.count / 20 }, (_, b) => {
+        const v = Array.from({ length: 20 }, (_, i) => b * 20 + i);
+        return {
+          y: Math.min(...v.map((i) => p.getY(i))),
+          x: v.reduce((a, i) => a + p.getX(i), 0) / 20,
+          z: v.reduce((a, i) => a + p.getZ(i), 0) / 20,
+        };
+      });
+      for (const top of boxes.filter((b) => b.y > low + 1))
+        expect(boxes.some((b) => b.y < low + 1 && Math.hypot(b.x - top.x, b.z - top.z) < 1)).toBe(
+          true,
+        );
+    }
+  });
+
   it('stays within a small triangle budget', () => {
     const count = (draw: (g: GeoBuilder) => void): number => {
       const g = new GeoBuilder(0, 0);
@@ -47,6 +68,6 @@ describe('industrial zone variety', () => {
       works.posts.forEach((p) => emitPost(g, p));
     });
     expect(near).toBeGreaterThan(0);
-    expect(near).toBeLessThan(12000);
+    expect(near / (works.yards.length + works.posts.length)).toBeLessThan(1500); // 거리 화면에는 몇 곳만 든다
   });
 });

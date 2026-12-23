@@ -31,6 +31,9 @@ const UNUSED_FEATURES =
 
 const STATIC_OWNERS = /^(?:\w*KeyframeTrack|Loader|PropertyBinding)$/;
 const USED_AGAIN = ['THREE.KeyframeTrack: ', 'THREE.PropertyBinding: '];
+const HOW_TO_KEEP =
+  'To keep it, delete it from UNUSED_FEATURES in scripts/three-trim.ts and from the list that removes it: ' +
+  'EMPTY_CHUNKS (materials), STATIC_OWNERS and USED_AGAIN (loaders, animation) or XR_STUB (WebXR).';
 
 interface Node {
   type: string;
@@ -106,14 +109,15 @@ export function threeTrim(): Plugin {
       }
       if (/\/src\/.+\.ts$/.test(id)) {
         const used = usesTrimmed(code.replace(/\/\/.*$/gm, ''));
-        if (used) this.error(`three-trim: ${id} uses ${used}, which scripts/three-trim.ts removes`);
+        if (used)
+          this.error(`three-trim: ${id} uses ${used}, which the build removes. ${HOW_TO_KEEP}`);
       }
       return null;
     },
     generateBundle(_options, bundle) {
       for (const c of Object.values(bundle)) {
         const back = c.type === 'chunk' && USED_AGAIN.find((s) => c.code.includes(s));
-        if (back) this.error(`three-trim: ${c.fileName} still contains '${back}'`);
+        if (back) this.error(`three-trim: ${c.fileName} contains '${back}' again. ${HOW_TO_KEEP}`);
       }
     },
   };
