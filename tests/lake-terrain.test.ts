@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { buildGround } from '../src/terrain/ground';
-import { buildGreenbeltData, TREE_STRIDE } from '../src/terrain/greenbelt';
+import { buildGreenbeltData } from '../src/terrain/greenbelt';
+import { TREE_STRIDE } from '../src/terrain/greenbeltFormat';
 import {
   buildLakeShore,
   lakeDistance,
