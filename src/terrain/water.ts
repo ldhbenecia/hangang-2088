@@ -347,8 +347,11 @@ export function createWater(ripples = true, rim?: Rim): Water {
   let disposed = false;
   const loadMaps = async (): Promise<void> => {
     const m = await import('./riverMap');
-    if (disposed) return;
-    const t = m.riverTextures();
+    const t = await m.riverTextures();
+    if (disposed) {
+      for (const x of [t.map, t.bank, t.waves, t.drops]) x?.dispose();
+      return;
+    }
     const put = (u: { value: THREE.DataTexture }, next: THREE.DataTexture | null): void => {
       if (!next) return;
       u.value.dispose();

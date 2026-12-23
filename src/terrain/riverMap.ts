@@ -251,9 +251,16 @@ export interface RiverTextures {
   drops: THREE.DataTexture;
 }
 
-export function riverTextures(): RiverTextures {
+const nextTask = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
+
+// 한 번에 그리면 화면이 멈칫해 함수 사이에서 프레임을 넘긴다
+export async function riverTextures(): Promise<RiverTextures> {
   const map = paintRiverMap();
-  const waves = texture(waveTile(), WAVE_TILE, WAVE_TILE);
+  await nextTask();
+  const tile = waveTile();
+  await nextTask();
+  const profile = bankProfile();
+  const waves = texture(tile, WAVE_TILE, WAVE_TILE);
   waves.generateMipmaps = true;
   waves.minFilter = THREE.LinearMipmapLinearFilter;
   waves.anisotropy = 4;
@@ -263,7 +270,7 @@ export function riverTextures(): RiverTextures {
   for (const t of [waves, drops]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return {
     map: map && texture(map, RIVER_MAP.w, RIVER_MAP.h),
-    bank: texture(bankProfile(), BANK_COLS, 2),
+    bank: texture(profile, BANK_COLS, 2),
     waves,
     drops,
   };
