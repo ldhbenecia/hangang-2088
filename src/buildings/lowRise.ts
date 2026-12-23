@@ -157,24 +157,48 @@ export function hillHouse(b: Bld, T: Targets): void {
   }
   if (rng.chance(0.45) && spec.floors >= 2 && pilotis === 0) {
     const side: Side = rng.chance(0.5) ? 'px' : 'nx';
-    const f = frontFrame(spec, t, side);
-    const s0 = {
-      x: f.mid.x + f.out.x * 0.7 - f.along.x * t.d * 0.4,
-      z: f.mid.z + f.out.z * 0.7 - f.along.z * t.d * 0.4,
-    };
-    const s1 = {
-      x: f.mid.x + f.out.x * 0.7 + f.along.x * t.d * 0.35,
-      z: f.mid.z + f.out.z * 0.7 + f.along.z * t.d * 0.35,
-    };
-    g.beam(
-      [s0.x, b.windowY, s0.z],
-      [s1.x, b.windowY + spec.floorH, s1.z],
-      1.0,
-      0.25,
-      [f.out.x, 0, f.out.z],
-      plain(PROP.outsideStair),
-    );
+    if (!b.shopSides.has(side)) outsideStair(g, b, t, side);
   }
+}
+
+// 바닥에서 2층 문까지: 옆판, 디딤판, 바깥쪽 난간, 참
+function outsideStair(g: GeoBuilder, b: Bld, t: Tier, side: Side): void {
+  const f = frontFrame(b.spec, t, side);
+  const rise = b.windowY - t.y0;
+  const landing = 1.3;
+  const run = Math.min(rise * 1.45, f.width - landing - 1.2);
+  if (run < rise * 0.9) return; // 벽이 짧아 너무 가파르다
+  const steel = plain(PROP.outsideStair, 0.6);
+  const p = (a: number, o: number, y: number): V3 => [
+    f.mid.x + f.along.x * a + f.out.x * o,
+    y,
+    f.mid.z + f.along.z * a + f.out.z * o,
+  ];
+  const yaw = Math.atan2(-f.along.z, f.along.x);
+  const a0 = -(run + landing) / 2;
+  const a1 = a0 + run;
+  const [near, far, mid] = [0.12, 1.12, 0.62]; // m, 벽에서
+  const up: V3 = [f.out.x, 0, f.out.z];
+  const n = Math.round(rise / 0.26);
+  for (let i = 1; i < n; i++) {
+    const c = p(a0 + (run * (i - 0.5)) / n, mid, t.y0 + (rise * i) / n - 0.05);
+    g.box(c[0], c[1], c[2], run / n + 0.03, 0.05, far - near, yaw, steel);
+  }
+  for (const o of [near, far])
+    g.beam(p(a0, o, t.y0 + 0.02), p(a1, o, b.windowY - 0.12), 0.05, 0.26, up, steel);
+  const deck = p(a1 + landing / 2, mid, b.windowY - 0.1);
+  g.box(deck[0], deck[1], deck[2], landing, 0.1, far - near + 0.05, yaw, steel);
+  const rail = 0.95;
+  const end = a1 + landing;
+  g.beam(p(a0, far, t.y0 + rail), p(a1, far, b.windowY + rail), 0.05, 0.05, up, steel);
+  g.beam(p(a1, far, b.windowY + rail), p(end, far, b.windowY + rail), 0.05, 0.05, up, steel);
+  for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+    const y = t.y0 + rise * k;
+    g.beam(p(a0 + run * k, far, y), p(a0 + run * k, far, y + rail), 0.04, 0.04, up, steel);
+  }
+  g.beam(p(end, far, t.y0), p(end, far, b.windowY + rail), 0.07, 0.07, up, steel); // 참을 받치는 기둥
+  const door = p(a1 + landing / 2, 0.03, b.windowY);
+  g.box(door[0], door[1], door[2], 0.95, 2.05, 0.08, yaw, plain(PROP.rustShade, 0.6));
 }
 
 // 필로티: 1층은 기둥과 뒤쪽 계단실만 남기고 비운다(천장, 바닥). 주차 칸은 lateDetail이 채운다
