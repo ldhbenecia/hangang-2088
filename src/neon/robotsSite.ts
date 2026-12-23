@@ -35,7 +35,7 @@ export const Move = {
 type Move = (typeof Move)[keyof typeof Move];
 
 const CLIMB_MIN_H = 90; // m, 이보다 낮은 건물에는 외벽 로봇을 두지 않는다
-const CLIMB_FACE_W = 14; // m
+const CLIMB_FACE_W = 16; // m
 const CLIMB_SPEED = 0.45; // m/s
 const TOWERS: ReadonlySet<string> = new Set([
   'setbackTower',
@@ -157,7 +157,7 @@ export function planClimbers(L: Pick<Layout, 'buildings'>, seed = 0xc11b): Climb
   const out: Climber[] = [];
   for (const b of L.buildings) {
     if (b.h < CLIMB_MIN_H || !TOWERS.has(b.archetype) || b.tags.landmark) continue;
-    if (!rng.chance(0.6)) continue;
+    if (!rng.chance(0.85)) continue;
     const faces = buildingFaces(b).filter(
       (f) => f.width >= CLIMB_FACE_W && f.y1 - f.y0 >= 40 && f.side !== b.tags.mediaFace,
     );
@@ -165,63 +165,17 @@ export function planClimbers(L: Pick<Layout, 'buildings'>, seed = 0xc11b): Climb
     const face = rng.pick(faces);
     const n = rng.chance(0.35) ? 2 : 1;
     for (let i = 0; i < n; i++) {
-      const lo = face.y0 + rng.range(3, 8);
+      const lo = face.y0 + rng.range(5, 10);
       out.push({
         face,
         u: (n === 1 ? rng.range(-0.25, 0.25) : (i - 0.5) * 0.5) * face.width,
         y0: lo,
-        y1: lo + rng.range(0.4, 0.9) * (face.y1 - 4 - lo),
+        y1: lo + rng.range(0.4, 0.9) * (face.y1 - 6 - lo),
         phase: rng.next(),
       });
     }
   }
   return out;
-}
-
-function climber(G: SiteGeometry, c: Climber): void {
-  const { face } = c;
-  const nx = face.normal.x;
-  const nz = face.normal.z;
-  const f: Frame = {
-    o: [face.center.x + face.tangent.x * c.u, c.y0, face.center.z + face.tangent.z * c.u],
-    ax: [nz, -nx],
-    az: [nx, nz],
-  };
-  const range = c.y1 - c.y0;
-  const speed = CLIMB_SPEED / (2 * range + 30); // 위아래 끝에서 잠깐 멈춘다
-  const climb = { move: Move.climb, range, speed, phase: c.phase } as const;
-  G.emit(
-    piece((B) => {
-      for (const sx of [-1, 1])
-        B.box(sx * 1.0 - 0.05, sx * 1.0 + 0.05, 0, range + 2, 0.03, 0.03, 0, ['pz']);
-    }),
-    f,
-    { move: Move.still, range: 0, speed: 0, phase: 0, color: DARK },
-  );
-  G.emit(
-    piece((B) => {
-      B.box(-1.15, 1.15, 0, 1.8, 0.25, 0.95, 0);
-      for (const sx of [-1, 1])
-        B.box(sx * 0.95 - 0.08, sx * 0.95 + 0.08, 0.15, 1.65, 0.04, 0.25, 0, SIDES);
-    }),
-    f,
-    { ...climb, color: SHELL },
-  );
-  G.emit(
-    piece((B) => B.box(-1.05, 1.05, 1.2, 1.4, 0.952, 0.952, 0, ['pz'])),
-    f,
-    { ...climb, color: SHELL, glow: NEON.neonCyan.hex, glowGain: 1.6 },
-  );
-  G.emit(
-    piece((B) => B.box(-0.9, 0.9, -0.01, -0.01, 0.35, 0.85, 0, ['ny'])),
-    f,
-    { ...climb, color: SHELL, glow: MATERIAL.streetLightCore, glowGain: 1.4 }, // 아래를 비추는 작업등
-  );
-  G.emit(
-    piece((B) => B.box(-0.18, 0.18, 1.8, 2.0, 0.5, 0.8, 0)),
-    f,
-    { ...climb, color: SHELL, glow: MATERIAL.streetLightCore, glowGain: 2, blink: true },
-  );
 }
 
 // industrial.ts skeletonFrame과 같은 난수로 맨 위 슬래브 높이를 낸다
@@ -952,7 +906,6 @@ function flight(G: SiteGeometry, f: Flight): void {
 
 export function siteGeometry(L: Layout): SiteGeometry {
   const G = new SiteGeometry();
-  for (const c of planClimbers(L)) climber(G, c);
   const rng = createRng(0x5173);
   for (const b of L.buildings) {
     if (b.archetype !== 'skeleton') continue;

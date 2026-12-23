@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, districtAt, terrainHeight } from '../src/city/layout';
 import { SIZE, planStreetProps } from '../src/buildings/streetProps';
 import { BODY_KINDS, robotBody, robotTemplates } from '../src/neon/robotBodies';
-import { Joint, VERT_SPAN } from '../src/neon/robotBuilder';
+import { Joint, TPL_ROW } from '../src/neon/robotBuilder';
 import { FAR_PICK, SLOTS, STREET_PICK, YARD_PICK } from '../src/neon/robotMesh';
-import { ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
+import { BigKind, ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
 
@@ -67,19 +67,19 @@ describe('인도 로봇', () => {
   it('몸은 종류마다 다듬은 것과 먼 것이 있고, 먼 몸은 가볍다', () => {
     const T = robotTemplates();
     expect(new Set(BODY_KINDS)).toEqual(
-      new Set([...Object.values(RobotKind), ...Object.values(YardKind)]),
+      new Set([...Object.values(RobotKind), ...Object.values(YardKind), ...Object.values(BigKind)]),
     );
-    expect(T.data.length / 12).toBeLessThanOrEqual(VERT_SPAN);
-    expect(SLOTS * VERT_SPAN).toBeLessThanOrEqual(2 ** 24); // float32가 정수를 정확히 담는 한계
+    expect(T.rows).toBeLessThanOrEqual(2048); // 기기가 보장하는 텍스처 한 변
+    expect(T.data.length).toBe(T.rows * TPL_ROW * 12);
     expect(STREET_PICK.max + YARD_PICK.max).toBeLessThanOrEqual(SLOTS);
     expect(FAR_PICK.max).toBeLessThanOrEqual(SLOTS);
     for (const k of BODY_KINDS) {
       const near = (T.near.get(k)?.[1] ?? 0) / 3;
       const far = (T.far.get(k)?.[1] ?? 0) / 3;
       expect(near, `near ${k}`).toBeGreaterThan(0);
-      expect(near, `near ${k}`).toBeLessThanOrEqual(620);
+      expect(near, `near ${k}`).toBeLessThanOrEqual(k >= BigKind.sweeper ? 900 : 620);
       expect(far, `far ${k}`).toBeGreaterThan(0);
-      expect(far, `far ${k}`).toBeLessThanOrEqual(190);
+      expect(far, `far ${k}`).toBeLessThanOrEqual(k >= BigKind.sweeper ? 230 : 190);
     }
   });
 
@@ -90,6 +90,8 @@ describe('인도 로봇', () => {
       YardKind.skimmer,
       YardKind.inspector,
       YardKind.mower,
+      BigKind.spider,
+      BigKind.cargoDrone,
     ];
     for (const k of BODY_KINDS) {
       const B = robotBody(k, true);
