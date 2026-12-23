@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
-import { buildRoads, buildSidewalks } from '../src/buildings/roads';
+import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
 import { addLanes } from '../src/buildings/wetSurface';
 
 describe('바닥 무늬 속성', () => {

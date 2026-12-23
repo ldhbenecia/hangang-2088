@@ -11,6 +11,7 @@ import { mixHex, scaleHex, seeded01 } from './params';
 import { bench, flat, lamp, plant, playground, site, type Layer, type Site } from './plazas';
 import { SIDEWALK_H } from './roads';
 import { glow, plain, toWorldP } from './shapes';
+import { drain, type Steps } from './slices';
 import type { AptYard } from './aptYards';
 
 // 아파트 구역의 동 둘레 빈 땅(맨흙)을 칸으로 덮는다: 잔디, 보행로 격자, 나무, 놀이터, 화단, 단지 입구(문주·경비실·진입로)
@@ -122,7 +123,10 @@ function shuffle(a: number[], salt: number, zs: number): void {
   a.sort((p, q) => (key.get(p) as number) - (key.get(q) as number));
 }
 
-export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[] {
+export const planAptGrounds = (L: Layout, yards: readonly AptYard[]): AptGround[] =>
+  drain(aptGroundSteps(L, yards));
+
+export function* aptGroundSteps(L: Layout, yards: readonly AptYard[]): Steps<AptGround[]> {
   const pads = L.blocks.map(padOf);
   const yardHash = new GridHash();
   yards.forEach((y, i) => {
@@ -189,13 +193,15 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const sn = Math.sin(rotY);
     const WX = new Float64Array(nu * nv);
     const WZ = new Float64Array(nu * nv);
-    for (let k = 0; k < nv; k++)
+    for (let k = 0; k < nv; k++) {
+      yield;
       for (let i = 0; i < nu; i++) {
         const u = u0 + (i + 0.5) * C;
         const v = v0 + (k + 0.5) * C;
         WX[k * nu + i] = ox + cs * u + sn * v;
         WZ[k * nu + i] = oz - sn * u + cs * v;
       }
+    }
     // 세계 좌표 원 (x, z, r)이 덮는 칸 범위를 돈다
     const each = (x: number, z: number, r: number, fn: (c: number) => void): void => {
       const lu = cs * (x - ox) - sn * (z - oz);
@@ -218,12 +224,14 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     if (reach === BANK_REACH)
       near.fill(1); // 띠 밖은 구역 판정이 걸러낸다
     else
-      for (const p of homes)
+      for (const p of homes) {
+        yield;
         each(p.b.x, p.b.z, Math.hypot(p.hw, p.hd) + reach, (c) => {
           if (near[c]) return;
           const [gx, gz] = padGap(p, c);
           if (Math.hypot(Math.max(0, gx), Math.max(0, gz)) <= reach) near[c] = 1;
         });
+      }
     const cx = ox + (cs * (u0 + u1)) / 2 + (sn * (v0 + v1)) / 2;
     const cz = oz - (sn * (u0 + u1)) / 2 + (cs * (v0 + v1)) / 2;
     const R = Math.hypot(u1 - u0, v1 - v0) / 2;
@@ -232,6 +240,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     for (const p of pads) {
       const r = Math.hypot(p.hw, p.hd) + PAD_GAP;
       if (Math.hypot(p.b.x - cx, p.b.z - cz) > R + r) continue;
+      yield;
       const own = homeSet.has(p)
         ? p.b.buildingIds.flatMap((id) => {
             const b = L.buildings[id];
@@ -264,11 +273,12 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     }
     const roadAt = new Float32Array(nu * nv).fill(Infinity); // 도로 가장자리까지 m
     const roadOf = new Int32Array(nu * nv).fill(-1);
-    L.roads.forEach((r, id) => {
+    for (const [id, r] of L.roads.entries()) {
       const mx = (r.a.x + r.b.x) / 2;
       const mz = (r.a.z + r.b.z) / 2;
       const rr = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) / 2 + r.width / 2 + 4;
-      if (Math.hypot(mx - cx, mz - cz) > R + rr) return;
+      if (Math.hypot(mx - cx, mz - cz) > R + rr) continue;
+      yield;
       const ex = r.b.x - r.a.x;
       const ez = r.b.z - r.a.z;
       const ll = ex * ex + ez * ez || 1;
@@ -283,12 +293,13 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
           roadOf[c] = id;
         }
       });
-    });
+    }
     const mask = new Uint8Array(nu * nv);
     const band = RIVER.bandWidth + 1;
     const qn = (nu + 1) >> 1;
     const land = new Uint8Array(qn * ((nv + 1) >> 1)); // 0 아직, 1 단지 땅, 2 아님
     for (let k = 0; k < nv; k++) {
+      yield;
       let safe = 0; // 강 거리는 칸마다 C 이상 바뀌지 않으므로 멀리 있으면 몇 칸 건너뛴다
       for (let i = 0; i < nu; i++, safe--) {
         const c = k * nu + i;
@@ -327,6 +338,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
         mask[c] = LAWN;
       }
     }
+    yield;
     const lakeNear = (w: Vec2): boolean =>
       lakes.some((k2) => k2.poly.some((p) => Math.hypot(p.x - w.x, p.z - w.z) < k2.shore + 4));
     const pu = 9 + Math.floor(seed * 4); // 칸, 보행로 격자 간격
@@ -360,6 +372,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
         .query({ minX: w.x, maxX: w.x, minZ: w.z, maxZ: w.z })
         .some((id) => inYard(yards[id] as AptYard, w.x, w.z, m));
 
+    yield;
     const gates: AptGate[] = [];
     const maxGates = Math.max(1, Math.round(homes.length / 7));
     const order: number[] = [];
@@ -367,6 +380,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
       if ((mask[c] === LAWN || mask[c] === PATH) && (roadAt[c] as number) < 3.2) order.push(c);
     shuffle(order, 1, zs);
     for (const c of order) {
+      yield;
       if (gates.length >= maxGates) break;
       const r = L.roads[roadOf[c] as number];
       if (!r || r.kind === 'stair') continue;
@@ -434,7 +448,8 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const plays: Spot[] = [];
     const maxPlays = Math.max(1, Math.round(homes.length / 4));
     const cand: number[] = [];
-    for (let k = 3; k < nv - 3; k += 2)
+    for (let k = 3; k < nv - 3; k += 2) {
+      yield;
       for (let i = 3; i < nu - 3; i += 2) {
         const m0 = mask[k * nu + i];
         let ok = m0 === LAWN || m0 === LAWN_HI;
@@ -443,7 +458,9 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
             if (mask[(k + dk) * nu + i + di] !== m0) ok = false;
         if (ok) cand.push(k * nu + i);
       }
+    }
     shuffle(cand, 2, zs);
+    yield;
     for (const c of cand) {
       if (plays.length >= maxPlays) break;
       const i = c % nu;
@@ -458,7 +475,8 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const density = 0.2 + seeded01(zs + 11) * 0.2;
     const trees: Spot[] = [];
     const beds: AptGround['beds'] = [];
-    for (let k = 1; k < nv - 1; k++)
+    for (let k = 1; k < nv - 1; k++) {
+      yield;
       for (let i = 1; i < nu - 1; i++) {
         const m = mask[k * nu + i];
         if (m === NONE) continue;
@@ -495,6 +513,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
           beds.push({ u: bu, v: bv, along, hi: m === PATH_HI });
         }
       }
+    }
 
     const cap = Math.max(160, homes.length * 12); // 근경 나무 삼각형 상한(넓은 강변 띠)
     const keep =
@@ -609,6 +628,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const cv = nv >> 1;
     const coarse = new Uint8Array(cu * cv);
     const rest = mask.slice();
+    yield;
     for (let k = 0; k < nv; k++)
       for (let i = 0; i < nu; i++) {
         const c = k * nu + i;
@@ -659,7 +679,11 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
             if (fine.length > 2) edges.push({ pts: fine, near: true }); // 묶음보다 좁은 틈
           }
     };
-    for (let k = 0; k < nv; k += 8) for (let i = 0; i < nu; i += 8) carve(i, k, 8);
+    for (let k = 0; k < nv; k += 8)
+      for (let i = 0; i < nu; i += 8) {
+        carve(i, k, 8);
+        yield;
+      }
     const push = (
       r: { i0: number; k0: number; i1: number; k1: number },
       size: number,
@@ -677,6 +701,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
         near,
       });
     };
+    yield;
     for (const hi of [false, true])
       for (const r of greedy(coarse, cu, cv, [hi ? LAWN_HI : LAWN]))
         push(r, 2 * C, false, hi, false);
@@ -684,8 +709,10 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
       [[LAWN_HI, PATH_HI], false, true],
       [[PATH, EDGE_PATH], true, false],
       [[PATH_HI, EDGE_PATH_HI], true, true],
-    ] as const)
+    ] as const) {
+      yield;
       for (const r of greedy(rest, nu, nv, vals)) push(r, C, path, hi, true);
+    }
     out.push({
       zoneId: zone.id,
       x: ox,
