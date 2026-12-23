@@ -321,8 +321,12 @@ export function travelZones(
 }
 
 // 주기의 칸마다 이 무리의 차가 길 위에서 움직이는가
+const moving = new WeakMap<Built, Uint8Array>(); // 차로를 고를 때 같은 궤적을 여러 번 묻는다
 export function movingBins(b: Built): Uint8Array {
+  const known = moving.get(b);
+  if (known) return known;
   const out = new Uint8Array(MOVE_BINS);
+  moving.set(b, out);
   if (b.stride > 1) return out; // 거르는 주기가 있어 늘 메우지 못한다
   const segs = b.leader.segs;
   segs.forEach((q, i) => {
@@ -337,17 +341,32 @@ export function movingBins(b: Built): Uint8Array {
   return out;
 }
 
-const WINDOW_CELL_M = 100; // 두 칸(200 m)이 한 화면에 드는 구간
+export const WINDOW_CELL_M = 100; // 두 칸(200 m)이 한 화면에 드는 구간
 const WINDOW_CARS = 3;
 const WINDOW_MANY = 4;
 const EMPTY_COST = 5; // 한 대도 없는 구간
 const MANY_COST = 0.3;
+
+// 맨 앞 차가 길 위에 있는 동안 초마다 자리를 준다
+export function eachSecond(b: Built, at: (t: number, x: number) => void): void {
+  const segs = b.leader.segs;
+  let i = 0;
+  for (let t = Math.ceil(b.leader.tin(0)); t < b.leader.t; t++) {
+    while (i + 1 < segs.length && (segs[i + 1] as Seg).t <= t) i++;
+    const q = segs[i] as Seg;
+    const dt = Math.max(0, t - q.t);
+    const x = q.x + (q.v + (q.a * dt) / 2) * dt;
+    if (x > b.L) return;
+    if (x >= 0) at(t, x);
+  }
+}
 
 // 길을 100 m 칸으로 나눠 주기의 초마다 보이는 차 수를 센다
 export class Cover {
   private cells: number;
   private have: Uint8Array;
   private mine: Uint8Array;
+  private static marks = new WeakMap<Built, readonly number[]>(); // 차로를 고를 때 같은 궤적을 여러 번 묻는다
   constructor(private L: number) {
     this.cells = Math.max(2, Math.round(L / WINDOW_CELL_M));
     this.have = new Uint8Array(this.cells * CYCLE_S);
@@ -355,6 +374,14 @@ export class Cover {
   }
 
   private spread(b: Built, out: Uint8Array): void {
+    let at = Cover.marks.get(b);
+    if (!at) Cover.marks.set(b, (at = this.trace(b)));
+    for (const o of at) out[o] = (out[o] as number) + 1;
+  }
+
+  // b는 늘 이 길의 궤적이다(b.L === L)
+  private trace(b: Built): number[] {
+    const out: number[] = [];
     const segs = b.leader.segs;
     const step = (LEN_MAX + STAND_GAP_M) * 0.6; // 차 길이 평균쯤
     const from = Math.floor(b.leader.tin(0));
@@ -369,10 +396,10 @@ export class Cover {
         const y = x - j * step;
         if (y < 0 || y >= this.L) continue;
         const k = mod(Math.round(t + j * b.head), CYCLE_S);
-        const o = k * this.cells + Math.floor((y / this.L) * this.cells);
-        out[o] = (out[o] as number) + 1;
+        out.push(k * this.cells + Math.floor((y / this.L) * this.cells));
       }
     }
+    return out;
   }
 
   // 200 m 구간마다 모자라거나 넘치는 차 수의 평균
@@ -396,5 +423,25 @@ export class Cover {
 
   add(b: Built): void {
     this.spread(b, this.have);
+  }
+
+  private cell(t: number, s: number): number {
+    const c = Math.min(this.cells - 1, Math.floor((s / this.L) * this.cells));
+    return mod(t, CYCLE_S) * this.cells + c;
+  }
+
+  // 이때 이 자리의 차가 채우는 빈 200 m 구간 수
+  fills(t: number, s: number): number {
+    if (s < 0 || s >= this.L) return 0;
+    const o = this.cell(t, s);
+    if (this.have[o]) return 0;
+    const c = o % this.cells;
+    return (c > 0 && !this.have[o - 1] ? 1 : 0) + (c + 1 < this.cells && !this.have[o + 1] ? 1 : 0);
+  }
+
+  mark(t: number, s: number): void {
+    if (s < 0 || s >= this.L) return;
+    const o = this.cell(t, s);
+    this.have[o] = (this.have[o] as number) + 1;
   }
 }

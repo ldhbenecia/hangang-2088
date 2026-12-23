@@ -4,11 +4,19 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
-import { emitKit, planKits } from './facadeKit';
+import { emitKit, emitKitNear, planKits } from './facadeKit';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
 import { aptYardSteps, emitYardFar, emitYardNear } from './aptYards';
 import { aptGroundSteps, groundPieces, type GroundPiece } from './aptGrounds';
 import { addLateDetail } from './lateDetail';
+import {
+  emitLink,
+  emitPost,
+  emitYardNear as emitWorksNear,
+  emitYardWorks,
+  planZoneWorks,
+} from './zoneWorks';
+import { emitPavilion, emitPylon, emitPylonNear, emitTrail, emitWires, planTrails } from './trails';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import type { Steps } from './slices';
@@ -282,6 +290,18 @@ export function* skyworksSteps(
     if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
   }
   yield;
+  const works = planZoneWorks(L);
+  for (const y of works.yards) put(y.x, y.z, (g) => emitYardWorks(g, y));
+  for (const k of works.links) put(k.ax, k.az, (g) => emitLink(g, k));
+  yield;
+  const hills = planTrails(L);
+  for (const t of hills.trails) {
+    const c = t.points[t.points.length >> 1];
+    if (c) put(c.x, c.z, (g) => emitTrail(g, t));
+  }
+  for (const p of hills.pavilions) put(p.x, p.z, (g) => emitPavilion(g, p));
+  for (const p of hills.pylons) put(p.x, p.z, (g) => emitPylon(g, p));
+  yield;
   const plazas = planPlazas(L);
   const yards = yield* aptYardSteps(L);
   const pieces: GroundPiece[] = [];
@@ -292,6 +312,17 @@ export function* skyworksSteps(
   // 여기부터 근경을 붙이는 일은 한 조각으로 끝낸다
   attach?.();
   if (near) addLateDetail(L, near);
+  for (const k of kits) {
+    const b = L.buildings[k.id];
+    if (b && k.kind === 'green') near?.(b.x, b.z, (g) => emitKitNear(g, b, k));
+  }
+  for (const y of works.yards) near?.(y.x, y.z, (g) => emitWorksNear(g, y));
+  for (const p of works.posts) near?.(p.x, p.z, (g) => emitPost(g, p));
+  hills.pylons.forEach((p, i) => {
+    near?.(p.x, p.z, (g) => emitPylonNear(g, p));
+    const q = hills.pylons[i + 1];
+    if (q && q.mountain === p.mountain) near?.(p.x, p.z, (g) => emitWires(g, p, q));
+  });
   for (const p of plazas) {
     const b = L.blocks[p.block];
     if (!b) continue;

@@ -22,7 +22,8 @@ export const Joint = {
   turn: 40, // 좌우로 둘러본다
   wheel: 41, // len = 반지름
   spin: 42, // len = rad/s, 세로축 회전
-  reach: 50, // 일하는 두 마디 팔(위, 아래 51, 집게 52). len = 한 마디 길이. 어깨에서 곧게 늘어뜨린 자세로 만든다
+  crawl: 43, // 벽에 붙은 다리. 소수부 위상, len = 한 걸음
+  reach: 50, // 일하는 두 마디 팔(위, 아래 51, 집게 52). len = 한 마디 길이. 어깨에서 곧게 늘어뜨린 자세로 만든다. len이 음수면 위로 뻗는다
 } as const;
 
 export type Face = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
@@ -144,6 +145,37 @@ export class Builder {
       this.tri(low[0] as P3, low[i] as P3, low[i + 1] as P3, p);
   }
 
+  // 두 점을 잇는 각재
+  bar(a: P3, b: P3, w: number, p: number): void {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const u = new THREE.Vector3(0, 1, 0);
+    if (Math.abs(d.y) > 0.9) u.set(0, 0, 1);
+    const s = new THREE.Vector3()
+      .crossVectors(d, u)
+      .normalize()
+      .multiplyScalar(w / 2);
+    const t = new THREE.Vector3()
+      .crossVectors(s, d)
+      .normalize()
+      .multiplyScalar(w / 2);
+    const at = (q: P3, i: number, j: number): P3 => [
+      q[0] + s.x * i + t.x * j,
+      q[1] + s.y * i + t.y * j,
+      q[2] + s.z * i + t.z * j,
+    ];
+    const ring = [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ] as const;
+    ring.forEach(([i, j], k) => {
+      const [m, n] = ring[(k + 1) % 4] as readonly [number, number];
+      this.quad(at(a, i, j), at(b, i, j), at(b, m, n), at(a, m, n), p);
+    });
+    this.quad(at(b, 1, 1), at(b, 1, -1), at(b, -1, -1), at(b, -1, 1), p);
+  }
+
   prism(
     n: number,
     r0: number,
@@ -203,7 +235,6 @@ export class Builder {
   }
 }
 
-export const VERT_SPAN = 32768; // 정점 값 = 칸 × VERT_SPAN + 몸 정점. 2^24 아래라 float32로 정확하다
 export const TPL_ROW = 512; // 몸 텍스처 한 줄의 정점 수(정점마다 텍셀 3개)
 
 export interface Templates {
@@ -236,7 +267,6 @@ export function packTemplates(
     }
   }
   const verts = out.length / 12;
-  if (verts > VERT_SPAN) throw new Error(`robot templates ${verts} > ${VERT_SPAN}`);
   const rows = Math.ceil(verts / TPL_ROW);
   const data = new Float32Array(rows * TPL_ROW * 12);
   data.set(out);

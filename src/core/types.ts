@@ -39,6 +39,21 @@ export interface Env {
   selectedBuilding: number | null; // ux. neon이 강조를 그린다
 }
 
+// 신호등 자리(neon/trafficLights.ts). y는 등 가운데, (ox, oz)는 기둥이 서는 쪽
+export interface SignalSpot {
+  x: number;
+  y: number;
+  z: number;
+  ox: number;
+  oz: number;
+}
+
+export interface SignalDims {
+  head: number; // m, 노면에서 등 가운데까지
+  out: number; // m, 등에서 기둥까지
+  arm: number; // m, 등에서 팔까지
+}
+
 // buildings가 init에서 내놓는다
 export interface BuildingsApi {
   group: THREE.Group;
@@ -50,6 +65,7 @@ export interface BuildingsApi {
   roadY: number;
   sidewalkHeight: number;
   materials: Readonly<Record<string, THREE.Material>>; // 최소 'road', 'sidewalk'. 창 재질은 uLitRatio를 낸다
+  addSignals(heads: readonly SignalSpot[], dims: SignalDims): void; // 신호 계획이 끝난 뒤 neon이 한 번 부른다
   lod0Pending(): number; // LOD0 범위 청크가 아직 LOD1이면 1
 }
 

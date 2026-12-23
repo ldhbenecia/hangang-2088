@@ -109,6 +109,7 @@ const SUN_SPARKLE = /* glsl */ `{
     sunKnee *= mix(0.12 + 1.1 * chop, 0.4, smoothstep(1.0, 4.0, px));
   }`;
 const WATER_DAY_BODY = 0.05; // 낮 강물이 내는 지평선색 비율(선형)
+const WATER_NIGHT_BODY = [0.01, 0.034, 0.04] as const; // 선형, 밤에 내려다본 물빛. 반사는 수직에서 모두 꺼져 이것이 없으면 화면이 통째로 검다
 
 // 밤에는 달 하이라이트가 흰 반짝임으로 깨져 줄인다. 색조를 지키려 가장 밝은 채널 기준으로 자른다.
 const waterLight = (
@@ -134,6 +135,12 @@ const waterLight = (
     float fr = 0.02 + 0.98 * pow(max(1.0 - nv, 0.0), 5.0);
     reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, skyR * fr, day);
     reflectedLight.indirectDiffuse += uWaterHorizon * ${WATER_DAY_BODY.toFixed(3)} * day;
+  }
+  {
+    vec3 up = transformDirectionByInverseViewMatrix(geometryNormal, viewMatrix);
+    float down = smoothstep(0.4, 0.9, transformDirectionByInverseViewMatrix(geometryViewDir, viewMatrix).y);
+    float wave = clamp(0.6 + dot(up.xz, vec2(3.0, 4.0)), 0.3, 1.8); // 물결의 기울기로 음영을 준다
+    reflectedLight.indirectDiffuse += ${vec3(WATER_NIGHT_BODY)} * wave * down * uNight;
   }
   #ifdef ENVMAP_TYPE_PMREM
   {

@@ -19,9 +19,25 @@ import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { SIZE, planStreetProps } from './streetProps';
 import { GeoBuilder } from './builder';
-import { addLanes, createWetMaterial, puddleTexture } from './wetSurface';
+import { createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
+
+// 늘 그리는 윗면(묶음 0)은 walks에 남겨 조각으로 나누고, 칸마다 가까이서만 그리는 턱은 따로 뗀다
+function splitCurbs(walks: THREE.BufferGeometry): THREE.BufferGeometry {
+  const index = walks.getIndex();
+  const top = walks.groups.find((g) => g.materialIndex === 0);
+  if (!index || !top || top.start !== 0) throw new Error('buildings: sidewalk groups are missing');
+  const curbs = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(walks.attributes)) curbs.setAttribute(name, a);
+  curbs.setIndex(new THREE.BufferAttribute(index.array.slice(top.count), 1));
+  for (const g of walks.groups)
+    if (g !== top) curbs.addGroup(g.start - top.count, g.count, g.materialIndex);
+  curbs.boundingSphere = walks.boundingSphere;
+  walks.setIndex(new THREE.BufferAttribute(index.array.slice(0, top.count), 1));
+  walks.clearGroups();
+  return curbs;
+}
 
 function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const pre = takePrebuilt('buildings', LAYOUT);
@@ -33,18 +49,20 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
-  addLanes(roadGeo, true);
-  addLanes(walkGeo, false);
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
+  const curbGeo = splitCurbs(walkGeo);
+  const curbs = new THREE.Mesh(curbGeo, walkMat);
+  curbs.name = 'curbs';
+  curbs.receiveShadow = true;
   const walks = new THREE.Mesh(walkGeo, walkMat);
   walks.name = 'sidewalks';
   walks.receiveShadow = true;
   const walkTiles = tileMesh(walks, 4); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
   return {
-    meshes: [roads, walkTiles.group] as const,
-    marks: createRoadMarks(roadGeo),
+    meshes: [roads, walkTiles.group, curbs] as const,
+    marks: [createRoadMarks(roadGeo), createRoadMarks(curbGeo)],
     roadMat,
     walkMat,
     wet,
@@ -53,6 +71,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
       walkTiles.dispose();
       roadGeo.dispose();
       walkGeo.dispose();
+      curbGeo.dispose();
       roadMat.dispose();
       walkMat.dispose();
       puddle.dispose();
@@ -102,6 +121,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let skyworks: { dispose(): void } | null = null;
   let skyworksPending = !ci; // SKYWORKS_FRAME에 불러와 근처 청크 LOD0을 다시 만든다. 캡처가 기다린다
   let nearDetail: import('./streetNear').NearDetail | null = null;
+  let signalItems: import('./streetNear').NearItem[] = []; // nearDetail보다 먼저 올 수도, 늦게 올 수도 있다
   let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
@@ -129,6 +149,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       .then(async ([m, furniture, near]) => {
         if (gone()) return;
         nearDetail = near.createNearDetail(furniture.nearDetails(LAYOUT), group, facadeNear);
+        nearDetail.add(signalItems);
         const attach = (): void => furniture.addStreetFurniture(LAYOUT, lods.addLod0);
         const steps = m.skyworksSteps(LAYOUT, group, facade, lods.addLod0, attach);
         skyworks = await m.runSliced(steps, SLICE_MS, m.nextFrame, gone);
@@ -169,6 +190,16 @@ export function init(ctx: Ctx): CityModuleInstance {
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
+    addSignals: (heads, dims) => {
+      if (ci) return;
+      void import('./streetSignals')
+        .then((m) => {
+          if (disposed) return;
+          signalItems = m.signalDetails(heads, dims);
+          nearDetail?.add(signalItems);
+        })
+        .catch(() => undefined); // 없어도 기둥과 등은 neon이 그린다
+    },
     lod0Pending: () => lods.pending() + sitesPending + (skyworksPending ? 1 : 0),
   };
   ctx.buildings = api;
@@ -198,7 +229,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
       vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       nearDetail?.update(ctx.camera.position, lodDistancesFor(env.quality)[1] > 0);
-      street.marks.update(ctx.camera);
+      for (const m of street.marks) m.update(ctx.camera);
       info['LOD0 chunks'] = lods.lod0Count();
     },
     dispose() {

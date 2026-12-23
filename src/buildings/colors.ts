@@ -6,6 +6,8 @@ export const ROAD = {
   markYellow: 0x9a7a2a,
   pavement: 0x2c2e30,
   curb: 0x3c3e3e,
+  band: 0x323431, // 대로 띠의 판석. wetSurface.ts가 이 밝기로 차도와 구분한다
+  service: 0x15302d, // 서비스 차로의 색 포장
 } as const;
 
 export const STREET = {
@@ -75,17 +77,29 @@ export const PROP = {
   awnings: [0x5a1a1a, 0x1a4a44, 0x5a3a12, 0x1a2a4a],
   canopy: 0x1a1c1e,
   chimney: 0x4a4c4a,
+  skylight: 0x4a5c62,
   chimneyBand: 0x6a1a1a,
   planters: [0x1c2a1c, 0x3a2a22],
   pole: 0x3a3a3a,
   outsideStair: 0x3a3c3c,
   exoSteel: 0x3a4046,
+  trailDirt: 0x5e4a32,
+  pavilionWood: 0x6a2e20,
+  pavilionTile: 0x33383a,
+  pavilionStone: 0x4a4842,
+  pylonSteel: 0x7c8488,
   duct: 0x2a2e30,
   liftShaft: 0x123a40,
   rawConcrete: 0x5c5b56,
   rust: [0x5a3222, 0x6a3a1e, 0x4a2a1e, 0x3e3830],
   rustShade: 0x2a2826,
   serverWall: 0x2c3134,
+  serverWalls: [0x2c3134, 0x45423c, 0x22303a, 0x4c5250], // 필지마다 하나
+  serverRoofs: [0x6c7274, 0x4c5658, 0x76726a, 0x3c4a54],
+  coolingTower: 0x8a8a84,
+  pipeHot: 0x7a3a24,
+  pipeCold: 0x2c5a6a,
+  containers: [0x7a3a26, 0x2a4a6a, 0x5a5e58, 0x7a6a2a, 0x2c5a48],
   serverRoof: 0x6c7274, // 조감에서 녹슨 영등포, 검은 업무지구와 갈리는 흰 지붕
   serverFan: 0x1a1d1f,
   transformer: 0x4a5250,

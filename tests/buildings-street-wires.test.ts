@@ -12,7 +12,9 @@ describe('전봇대와 전선', () => {
   const poles = planUtility(LAYOUT);
 
   it('오래된 구역에만 서고 절반쯤은 스마트 폴이다', () => {
-    expect(planUtility(LAYOUT)).toEqual(poles);
+    const again = planUtility({ ...LAYOUT }); // 결과가 레이아웃마다 저장돼 있어 새 객체로 다시 구한다
+    expect(again).not.toBe(poles);
+    expect(again).toEqual(poles);
     expect(poles.length).toBeGreaterThan(60);
     const smart = poles.filter((p) => p.smart).length / poles.length;
     expect(smart).toBeGreaterThan(0.35);
@@ -43,11 +45,11 @@ describe('전봇대와 전선', () => {
     const heads = signalHeads(plan, roads, () => 0);
     expect(heads.length).toBeGreaterThan(100);
     const OUT = 2.1; // m, trafficLights.ts의 POLE_OUT
+    const masts = heads.map((h) => ({ x: h.x + h.ox * OUT, z: h.z + h.oz * OUT }));
     let close = Infinity;
     for (const p of poles)
-      for (const h of heads)
-        close = Math.min(close, Math.hypot(h.x + h.ox * OUT - p.x, h.z + h.oz * OUT - p.z));
-    expect(close).toBeGreaterThan(2.5);
+      for (const m of masts) close = Math.min(close, (m.x - p.x) ** 2 + (m.z - p.z) ** 2);
+    expect(Math.sqrt(close)).toBeGreaterThan(2.5);
   });
 
   it('가장 빽빽한 골목에서도 삼각형 상한을 지킨다', () => {

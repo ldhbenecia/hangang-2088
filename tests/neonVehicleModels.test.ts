@@ -3,9 +3,8 @@ import {
   CAR_MODELS,
   FLYER_HULLS,
   LITE,
-  MODEL_CUTS,
   carModel,
-  carModelsGeometry,
+  carGeometry,
   hullGeometry,
   modelSize,
   type HullSpec,
@@ -31,28 +30,45 @@ function faces(specs: readonly HullSpec[]) {
 }
 
 describe('2088 vehicle models', () => {
-  it('the shader picks the same model from the seed as carModel', () => {
-    const glslModel = (seed: number): number => {
-      const b = (seed % 1000) % 100;
-      return MODEL_CUTS.filter((c) => c <= b).length;
-    };
-    for (let seed = 0; seed < 5000; seed += 7) expect(glslModel(seed)).toBe(carModel(seed));
-  });
-
-  it('tags every vertex of the merged near mesh with its model, and lights only the lit parts', () => {
-    const g = carModelsGeometry();
-    const model = g.getAttribute('aModel');
-    const lite = g.getAttribute('aLite');
-    const seen = new Set<number>();
-    let lit = 0;
-    for (let i = 0; i < model.count; i++) {
-      seen.add(model.getX(i));
-      if (lite.getX(i) > 0) lit++;
+  it('바퀴는 노면에 닿고 차체 밖으로 3 cm 넘게 나오지 않으며 앞뒤 끝 안쪽에 있다', () => {
+    for (const m of CAR_MODELS) {
+      const g = carGeometry(m);
+      const p = g.getAttribute('position');
+      const n = g.getAttribute('normal');
+      const w = g.getAttribute('aWheel');
+      const lite = g.getAttribute('aLite');
+      const size = modelSize(m);
+      let low = Infinity;
+      let lit = 0;
+      for (let i = 0; i < p.count; i++) {
+        if (lite.getX(i) > 0 && lite.getX(i) < LITE.tire) lit++;
+        if (w.getZ(i) === 0) continue;
+        low = Math.min(low, p.getY(i));
+        expect(Math.hypot(p.getX(i) - w.getX(i), p.getY(i) - w.getY(i))).toBeLessThan(
+          w.getZ(i) + 1e-6,
+        );
+        expect(Math.abs(p.getZ(i))).toBeLessThan(m.hulls[0]!.wid / 2 + 0.03);
+        expect(Math.abs(p.getX(i))).toBeLessThan(size.len / 2);
+        if (i % 3) continue;
+        const e = [1, 2].map((k) =>
+          [0, 1, 2].map((c) => p.getComponent(i + k, c) - p.getComponent(i, c)),
+        );
+        const [a, b] = e as [number[], number[]];
+        const cross = [
+          a[1]! * b[2]! - a[2]! * b[1]!,
+          a[2]! * b[0]! - a[0]! * b[2]!,
+          a[0]! * b[1]! - a[1]! * b[0]!,
+        ];
+        expect(
+          cross[0]! * n.getX(i) + cross[1]! * n.getY(i) + cross[2]! * n.getZ(i),
+          m.name,
+        ).toBeGreaterThan(0);
+      }
+      expect(low).toBeGreaterThanOrEqual(-1e-6);
+      expect(low).toBeLessThan(0.04);
+      expect(lit).toBeGreaterThan(0);
+      g.dispose();
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual(CAR_MODELS.map((_, i) => i));
-    expect(lit).toBeGreaterThan(0);
-    expect(lit).toBeLessThan(model.count);
-    g.dispose();
   });
 
   it('gives the 2088 fleet its future vehicles and liveries', () => {
@@ -99,11 +115,61 @@ describe('2088 vehicle models', () => {
     }
   });
 
+  it('버스와 셔틀은 인도 쪽에만 문이 있고 앞에 노선 번호판이 있으며, 붙인 면은 차체 바로 바깥에서 밖을 본다', () => {
+    for (const m of CAR_MODELS) {
+      const g = carGeometry(m);
+      const p = g.getAttribute('position');
+      const n = g.getAttribute('normal');
+      const lite = g.getAttribute('aLite');
+      const count = p.count / 3;
+      const kinds = new Set<number>();
+      for (let t = 0; t < count; t++) {
+        const i = t * 3;
+        const kind = lite.getX(i);
+        kinds.add(kind);
+        if (kind === LITE.door) expect(n.getZ(i), m.name).toBeCloseTo(1);
+        if (kind !== LITE.sign && kind !== LITE.door && kind !== LITE.hazard) continue;
+        const side = Math.abs(n.getZ(i)) > 0.5;
+        const at = side ? p.getZ(i) * n.getZ(i) : p.getX(i) * n.getX(i);
+        const xs = m.hulls
+          .filter((h) => !h.lite && h.base > 0.1)
+          .flatMap((h) => h.stations.map((q) => q.x)); // 청소차의 앞 솔은 뺀다
+        const half = side ? m.hulls[0]!.wid / 2 : Math.max(...xs.map((x) => x * n.getX(i)));
+        expect(at - half, m.name).toBeGreaterThan(-0.06);
+        expect(at - half, m.name).toBeLessThan(0.04);
+      }
+      const rides = ['bus', 'double', 'shuttle'].includes(m.name);
+      expect(kinds.has(LITE.door), m.name).toBe(rides);
+      expect(kinds.has(LITE.sign), m.name).toBe(rides);
+      g.dispose();
+    }
+  });
+
+  it('무늬 좌표의 높이는 양쪽 옆면 모두 아래가 0, 위가 1이다', () => {
+    for (const m of CAR_MODELS) {
+      const g = carGeometry(m);
+      const p = g.getAttribute('position');
+      const mark = g.getAttribute('aWheel');
+      const lite = g.getAttribute('aLite');
+      for (let i = 0; i < p.count; i += 3) {
+        if (lite.getX(i) < LITE.pane) continue;
+        const v = [0, 1, 2].map((k) => [mark.getY(i + k), p.getY(i + k)] as const);
+        const low = v.filter(([u]) => u === 0).map(([, y]) => y);
+        const high = v.filter(([u]) => u === 1).map(([, y]) => y);
+        expect(low.length + high.length).toBe(3);
+        expect(Math.min(...high), m.name).toBeGreaterThan(Math.min(...low));
+      }
+      g.dispose();
+    }
+  });
+
   it('stays within a small triangle budget per vehicle', () => {
     for (const m of CAR_MODELS) expect(faces(m.hulls).length, m.name).toBeLessThanOrEqual(240); // 차체 + LED 띠·지붕 부품
-    const all = carModelsGeometry();
-    expect(all.getAttribute('position').count / 3).toBeLessThanOrEqual(1400); // 가까운 차 한 대가 도는 정점 수의 상한
-    all.dispose();
+    for (const m of CAR_MODELS) {
+      const g = carGeometry(m);
+      expect(g.getAttribute('position').count / 3, m.name).toBeLessThanOrEqual(600); // 선체, 바퀴 하나에 50, 그늘 10
+      g.dispose();
+    }
     expect(faces(FLYER_HULLS).length).toBeLessThanOrEqual(48); // 옛 상자 4개와 같은 수준
   });
 });

@@ -248,7 +248,17 @@ void roofPaint(vec2 p, vec4 win, float seed, float house, float round_, inout ve
   col *= 0.86 + 0.2 * patch_ * (1.0 - smoothstep(1.0, 4.0, w));
   vec3 c = col;
   float r = 0.9;
-  if (kind > 3.5) {
+  if (kind > 4.5) {
+    vec2 n = floor((win.xy - 4.0) / 7.0);
+    vec2 g = p / 7.0 + n * 0.5;
+    vec2 on = step(0.0, g) * step(g, n);
+    c *= 0.85;
+#ifndef INTERIOR
+    float d = length(fract(g) - 0.5) * 7.0;
+    c = mix(c, base * 1.25, on.x * on.y * smoothstep(2.6 + w, 2.6 - w, d));
+    c = mix(c, vec3(0.012), on.x * on.y * smoothstep(2.1 + w, 2.1 - w, d));
+#endif
+  } else if (kind > 3.5) {
     float n = min(4.0, floor(sz.x / 3.6));
     float i = floor(q.x / 3.6);
     vec2 u = vec2(q.x - (i + 0.5) * 3.6, q.y - 1.4);
@@ -548,6 +558,15 @@ export const FRAG_MAIN = /* glsl */ `
       corridor = strip * mix(segOn, 0.85, far);
     }
 
+    // 1층(f.y < 0): 가게 없는 벽은 맨 위 한 줄만 창이고 나머지는 민벽이다. open, bar까지 지워야 창살만 남지 않는다
+    bool low = f.y < 0.0 && fType > 1.5 && fType < 2.5 && fShop < 0.5 && id.y > -1.5;
+    if (f.y < 0.0 && !low) {
+      mask = 0.0;
+      open = 0.0;
+      bar = 0.0;
+      present = 0.0;
+    }
+
     vec2 key = unit + fSeed * vec2(113.1, 71.7);
     float rowSel = hash12(vec2(id.y * 1.37, fSeed * 91.3));
     float lit = rowSel < 0.2
@@ -625,9 +644,9 @@ export const FRAG_MAIN = /* glsl */ `
     fEmit = mix(nearE, farE, far);
     fEmit += uWhite * 1.2 * corridor * uNight;
 
-    if (f.y < 0.0) {
+    if (low) fEmit *= 1.0 - far; // 원경 불빛 점은 2층부터
+    else if (f.y < 0.0) {
       fEmit = vec3(0.0);
-      mask = 0.0;
 #ifdef INTERIOR
       fShop *= step(fType, 1.5); // 가까이서는 storefronts.ts의 전면이 대신한다
 #endif

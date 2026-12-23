@@ -313,8 +313,9 @@ describe('신호 교차로', () => {
     expect(close).toBe(0);
   });
 
-  // 그 길을 그 방향으로 달리는 차의 자리(진행 방향 m). 교차로에서 돌아 드나드는 차도 센다
+  // 그 길을 그 방향으로 달리는 차의 자리(길의 a에서 m). 교차로에서 돌아 드나드는 차도 센다
   const onRoad = (roadId: number, dir: 1 | -1): ((step: number) => number)[] => {
+    const L = lenOf(roads.get(roadId) as Road);
     const g = sim.get(index.get(`road-${roadId}`) as number);
     const out = (g?.cars ?? []).flatMap((v, k) =>
       v.dir === dir ? [(step: number): number => g?.s[k * STEPS + step] as number] : [],
@@ -326,7 +327,8 @@ describe('신호 교차로', () => {
           h?.cars.forEach((_, k) =>
             out.push((step) => {
               const x = h.s[k * STEPS + step] as number;
-              return x >= leg.x0 && x <= leg.x1 ? x + leg.shift : NaN;
+              if (!(x >= leg.x0 && x <= leg.x1)) return NaN;
+              return dir > 0 ? x + leg.shift : L - x - leg.shift;
             }),
           );
     });
@@ -363,21 +365,22 @@ describe('신호 교차로', () => {
     const emptyShare = (r: Road, dir: 1 | -1): number => {
       const L = lenOf(r);
       const cars = onRoad(r.id, dir);
-      const windows = Math.round(L / 100) - 1;
+      const windows = Math.ceil((L - 200) / 50) + 1; // 길 전체를 50 m쯤 간격으로 덮는다
+      const gap = (L - 200) / (windows - 1);
       let empty = 0;
       let n = 0;
       for (let step = 0; step < STEPS; step += 8) {
         const at = cars.map((q) => q(step)).filter((x) => !Number.isNaN(x));
         for (let w = 0; w < windows; w++, n++)
-          if (!at.some((s) => s >= w * 100 && s < w * 100 + 200)) empty++;
+          if (!at.some((s) => s >= w * gap && s < w * gap + 200)) empty++;
       }
       return empty / n;
     };
     const long = LAYOUT.roads.filter((r) => r.width >= WIDE_ROAD_M && lenOf(r) >= 300);
     const shares = long.flatMap((r) => ([1, -1] as const).map((dir) => emptyShare(r, dir)));
-    expect(shares.reduce((a, b) => a + b, 0) / shares.length).toBeLessThan(0.25); // 차로를 모으기 전 33%
+    expect(shares.reduce((a, b) => a + b, 0) / shares.length).toBeLessThan(0.15);
     const [a, b] = ([1, -1] as const).map((dir) => emptyShare(teheran, dir)) as [number, number];
-    expect((a + b) / 2).toBeLessThan(0.2); // 전에는 두 방향 평균 29%
+    expect(Math.max(a, b)).toBeLessThan(0.1);
   });
 
   it('지상 차가 드물고 로봇 차로(serviceLane)에는 정류장 쪽을 빼고 차가 없다', () => {
@@ -609,6 +612,39 @@ describe('신호 교차로', () => {
         expect(gap, t.path.id).toBeGreaterThan(1);
         expect(gap, t.path.id).toBeLessThan(3);
       }
+    });
+
+    it('도는 차가 횡단보도를 지나는 때에는 보행 시간이 열리지 않는다', () => {
+      const table = crossingWindows(plan, paths);
+      const inner = ZONE_PAD_M - 3.5;
+      const opens = (road: number, s: number, t: number): boolean => {
+        const w = table(road, s);
+        const k = (((t - w.open[0]) % CYCLE_S) + CYCLE_S) % CYCLE_S;
+        return w.period === 0 || k < w.open[1] - w.open[0] - 1e-6;
+      };
+      const zoned = (road: number, s: number): boolean =>
+        !!plan.zones.get(road)?.some((q) => s >= q.s0 + inner && s <= q.s1 - inner);
+      const bad: string[] = [];
+      let cuts = 0;
+      let passes = 0;
+      for (const t of plan.turns) {
+        const b = t.busy;
+        if (b && zoned(b.road, (b.s0 + b.s1) / 2)) {
+          cuts++;
+          if (opens(b.road, (b.s0 + b.s1) / 2, b.t0 + b.dt / 2)) bad.push(`${t.path.id} 교차로`);
+        }
+        for (const leg of t.legs) {
+          const x = (leg.x0 + leg.x1) / 2;
+          const along = x + leg.shift;
+          const s = leg.dir > 0 ? along : paths[index.get(`road-${leg.road}`)!]!.length - along;
+          if (zoned(leg.road, s)) continue;
+          passes++;
+          if (opens(leg.road, s, t.built.leader.tin(x))) bad.push(`${t.path.id} 길 ${leg.road}`);
+        }
+      }
+      expect(cuts).toBeGreaterThan(50);
+      expect(passes).toBeGreaterThan(50);
+      expect(bad).toEqual([]);
     });
 
     it('교차로는 나오는 길의 초록에만 지난다', () => {

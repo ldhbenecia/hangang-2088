@@ -20,6 +20,7 @@ export const nearItems = (
   items.filter((i) => (i.x - cam.x) ** 2 + (i.y - cam.y) ** 2 + (i.z - cam.z) ** 2 < reach * reach);
 
 export interface NearDetail {
+  add(more: readonly NearItem[]): void;
   update(cam: THREE.Vector3, on: boolean): void;
   dispose(): void;
 }
@@ -30,6 +31,7 @@ export function createNearDetail(
   parent: THREE.Group,
   material: THREE.Material,
 ): NearDetail {
+  let all = items;
   const at = new THREE.Vector3(Infinity, 0, 0);
   let mesh: THREE.Mesh | null = null;
   let shown: NearItem[] = [];
@@ -40,6 +42,10 @@ export function createNearDetail(
     mesh = null;
   };
   return {
+    add(more) {
+      all = [...all, ...more];
+      at.x = Infinity;
+    },
     update(cam, on) {
       if (!on) {
         clear();
@@ -49,7 +55,7 @@ export function createNearDetail(
       }
       if (at.distanceToSquared(cam) < STEP * STEP) return;
       at.copy(cam);
-      const next = nearItems(items, cam);
+      const next = nearItems(all, cam);
       if (next.length === shown.length && next.every((v, i) => v === shown[i])) return;
       shown = next;
       clear();
