@@ -9,6 +9,7 @@ import {
   lakeParks,
   polygonSignedDistance,
 } from '../src/terrain/lake';
+import { channelSlices } from '../src/terrain/shape';
 import { buildWaterGeometry } from '../src/terrain/waterGeometry';
 
 const square = [
@@ -131,6 +132,18 @@ describe('석촌호수 지형', () => {
     }
   });
 
+  it('river water carries 0 on the north bank and 1 on the south bank', () => {
+    const g = buildWaterGeometry();
+    const pos = g.getAttribute('position');
+    const shore = g.getAttribute('aShore');
+    const rows = channelSlices().slices.length;
+    for (let r = 0; r < rows; r++) {
+      expect(shore.getX(r * 2)).toBe(0);
+      expect(shore.getX(r * 2 + 1)).toBe(1);
+      expect(pos.getZ(r * 2)).toBeLessThan(pos.getZ(r * 2 + 1));
+    }
+  });
+
   it('lake water carries a shore distance that is 0 at the shore and 1 in the middle', () => {
     const g = buildWaterGeometry();
     const lake = g.getAttribute('aLake');
@@ -139,7 +152,6 @@ describe('석촌호수 지형', () => {
     let high = 0;
     for (let i = 0; i < lake.count; i++) {
       if (lake.getX(i) < 0.5) {
-        expect(shore.getX(i)).toBe(1);
         continue;
       }
       if (shore.getX(i) < 0.05) low++;
