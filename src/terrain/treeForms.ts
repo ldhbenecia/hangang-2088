@@ -7,8 +7,10 @@ export const FORM = { round: 0, wide: 1, conifer: 2, shrub: 3 } as const;
 export interface TreeForm {
   pos: number[]; // m, 삼각형마다 정점 셋
   nor: number[];
-  shade: number[]; // 정점마다 0..1, 0은 줄기
+  shade: number[]; // 정점마다 0..1, 0은 줄기, SHADOW는 발밑 그림자
 }
+
+const SHADOW = 0.14; // 그림판 밝기. 줄기(0)와 잎(0.2 이상) 사이
 
 type V = readonly [number, number, number];
 
@@ -123,17 +125,17 @@ export function buildTreeForms(): TreeForm[] {
   };
   return [
     make(501, (f, rng) => {
-      trunk(f, 4.6, 0.3, 0.2);
-      lobe(f, rng, [0.3, 5.6, 0.2], [2.9, 2.3, 2.8]);
-      lobe(f, rng, [-1.1, 7.2, -0.8], [2.3, 2, 2.2]);
-      lobe(f, rng, [0.7, 8.9, 0.4], [1.9, 2, 1.9]);
+      trunk(f, 3.4, 0.3, 0.2);
+      lobe(f, rng, [0.3, 4.3, 0.2], [3.1, 2.6, 3]);
+      lobe(f, rng, [-1.1, 6.4, -0.8], [2.5, 2.3, 2.4]);
+      lobe(f, rng, [0.7, 8.3, 0.4], [2, 2.2, 2]);
     }),
     make(502, (f, rng) => {
-      trunk(f, 3.6, 0.36, 0.24);
-      lobe(f, rng, [0, 6.6, 0], [3.1, 2.7, 3.1]);
-      lobe(f, rng, [2.3, 5, 0.9], [2.4, 1.8, 2.3]);
-      lobe(f, rng, [-2, 5.3, 1.2], [2.3, 1.9, 2.2]);
-      lobe(f, rng, [-0.2, 5, -2.3], [2.5, 1.8, 2.1]);
+      trunk(f, 2.8, 0.36, 0.24);
+      lobe(f, rng, [0, 5.9, 0], [3.2, 3, 3.2]);
+      lobe(f, rng, [2.3, 3.9, 0.9], [2.5, 2, 2.4]);
+      lobe(f, rng, [-2, 4.2, 1.2], [2.4, 2.1, 2.3]);
+      lobe(f, rng, [-0.2, 3.9, -2.3], [2.6, 2, 2.2]);
     }),
     make(503, (f, rng) => {
       trunk(f, 2.6, 0.26, 0.2);
@@ -147,6 +149,20 @@ export function buildTreeForms(): TreeForm[] {
       lobe(f, rng, [1.1, 0.45, 0.5], [0.85, 0.7, 0.8]);
     }),
   ];
+}
+
+const DISC_R = [3.1, 3.7, 2.7, 1.5]; // m, 형태마다 발밑 그림자 반경
+
+function disc(r: number): TreeForm {
+  const f: TreeForm = { pos: [], nor: [], shade: [] };
+  const at = (i: number): V => {
+    const a = (i / 10) * Math.PI * 2;
+    return [Math.cos(a) * r, 0.05, Math.sin(a) * r];
+  };
+  const up: V = [0, 1, 0];
+  for (let i = 0; i < 10; i++)
+    tri(f, [[0, 0.05, 0], at(i), at(i + 1)], [up, up, up], [SHADOW, SHADOW, SHADOW]);
+  return f;
 }
 
 export interface ClumpPart {
@@ -218,6 +234,7 @@ export function bakeTreeAtlas(): { data: Uint8Array; width: number; height: numb
   const height = C * ATLAS_PITCH.length;
   const data = new Uint8Array(width * height * 4);
   const forms = buildTreeForms();
+  const discs = DISC_R.map(disc);
   const buf = new Float32Array(C * C * 4); // 깊이, 법선 x, y, 밝기
   ATLAS_PITCH.forEach((pitch, row) => {
     const cp = Math.cos(pitch);
@@ -225,8 +242,11 @@ export function bakeTreeAtlas(): { data: Uint8Array; width: number; height: numb
     CLUMP_PARTS.forEach((parts, col) => {
       const { size, cy } = CLUMP_BOXES[col] as (typeof CLUMP_BOXES)[number];
       for (let k = 0; k < buf.length; k += 4) buf[k] = -Infinity;
-      for (const q of parts) {
-        const f = forms[q.form] as TreeForm;
+      const drawn = parts.flatMap((q) => [
+        { q, f: discs[q.form] as TreeForm },
+        { q, f: forms[q.form] as TreeForm },
+      ]);
+      for (const { q, f } of drawn) {
         const co = Math.cos(q.yaw);
         const si = Math.sin(q.yaw);
         const view = (a: readonly number[], i: number, at: boolean): V => {
@@ -288,7 +308,14 @@ export function bakeTreeAtlas(): { data: Uint8Array; width: number; height: numb
           const o = ((row * C + v) * width + col * C + u) * 4;
           const nx = hit ? (buf[k + 1] ?? 0) + (leaf - 0.5) * 0.35 : 0;
           const ny = hit ? (buf[k + 2] ?? 0) + (noise(u / 2.2, v / 2.2 + 33) - 0.5) * 0.35 : 0;
-          const bright = !hit ? 0.5 : s < 0.05 ? 0 : Math.max(0.2, s * (0.72 + 0.56 * leaf));
+          const flat = Math.abs(s - SHADOW) < 0.01;
+          const bright = !hit
+            ? 0.5
+            : s < 0.05
+              ? 0
+              : flat
+                ? SHADOW
+                : Math.max(0.2, s * (0.72 + 0.56 * leaf));
           data[o] = Math.round((Math.max(-1, Math.min(1, nx)) * 0.5 + 0.5) * 255);
           data[o + 1] = Math.round((Math.max(-1, Math.min(1, ny)) * 0.5 + 0.5) * 255);
           data[o + 2] = Math.round(Math.min(1, bright) * 255);

@@ -110,7 +110,7 @@ describe('greenbelt objects', () => {
       const near = slope.filter((t) => Math.hypot(t.x - m.peak.x, t.z - m.peak.z) < 250);
       expect(near.length, m.id).toBeGreaterThan(20);
     }
-    expect(slope.length).toBeLessThan(6000);
+    expect(slope.length).toBeLessThan(9000);
     for (const t of slope) expect(isForest(t.x, t.z)).toBe(true);
     const belt = treeSpots(field, groundRadius());
     for (const t of belt) expect(terrainHeight(t.x, t.z)).toBeLessThanOrEqual(0);

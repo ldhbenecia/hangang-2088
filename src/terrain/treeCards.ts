@@ -78,6 +78,7 @@ if ( vBlob < 0.5 ) {
 const FRAGMENT_PARS = /* glsl */ `
 #include <common>
 uniform sampler2D uTrees;
+uniform vec3 uTreeFill;
 varying vec2 vCardUv;
 varying vec3 vCardRight;
 varying vec3 vCardUp;
@@ -96,7 +97,7 @@ if ( vBlob > 0.5 ) {
   vec2 px = fwidth( vCardUv ) * vec2( textureSize( uTrees, 0 ) );
   float lod = max( 0.0, log2( max( px.x, px.y ) ) );
   if ( card.a * ( 1.0 + 0.3 * lod ) < 0.5 ) discard; // 밉이 올라갈수록 옅어지는 만큼 되살린다
-  diffuseColor.rgb = card.b < 0.1 ? ${lin(GB.bark)} : vLeaf * ( 0.25 + 1.15 * card.b );
+  diffuseColor.rgb = card.b < 0.08 ? ${lin(GB.bark)} : card.b < 0.17 ? ${lin(GB.path)} * 0.5 : vLeaf * ( 0.25 + 1.15 * card.b );
 }
 `;
 
@@ -109,7 +110,15 @@ if ( vBlob < 0.5 ) {
 }
 `;
 
-export function createTreeCards(data: Pick<GreenbeltData, 'trees' | 'atlas'>): TreeCards {
+const TREE_FILL = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * uTreeFill;
+`;
+
+export function createTreeCards(
+  data: Pick<GreenbeltData, 'trees' | 'atlas'>,
+  fill: THREE.Color,
+): TreeCards {
   const group = new THREE.Group();
   group.name = 'greenbelt-trees';
   const { atlas, trees } = data;
@@ -119,6 +128,7 @@ export function createTreeCards(data: Pick<GreenbeltData, 'trees' | 'atlas'>): T
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
   const uNear = { value: new THREE.Vector4(0, 0, 0, 0) };
+  const uTreeFill = { value: fill };
   const material = new THREE.MeshStandardMaterial({
     name: 'TreeCards',
     roughness: 0.95,
@@ -128,13 +138,15 @@ export function createTreeCards(data: Pick<GreenbeltData, 'trees' | 'atlas'>): T
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTrees = { value: tex };
     shader.uniforms.uNear = uNear;
+    shader.uniforms.uTreeFill = uTreeFill;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', VERTEX_PARS)
       .replace('#include <project_vertex>', VERTEX);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', FRAGMENT_PARS)
       .replace('#include <color_fragment>', FRAGMENT_COLOR)
-      .replace('#include <normal_fragment_begin>', FRAGMENT_NORMAL);
+      .replace('#include <normal_fragment_begin>', FRAGMENT_NORMAL)
+      .replace('#include <emissivemap_fragment>', TREE_FILL);
   };
   material.customProgramCacheKey = () => 'hangang-tree-cards-v1';
 

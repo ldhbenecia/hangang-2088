@@ -3,8 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GREENBELT_COLORS } from '../core/palette';
 import type { GreenbeltData } from './greenbelt';
 import { PYLON_STRIDE } from './greenbeltFormat';
-import { createTreeCards } from './treeCards';
-import type { NearTrees } from './treesNear';
+import type { GreenbeltTrees } from './treesNear';
 
 const PYLON_H = 46; // m
 const ARMS = [
@@ -105,7 +104,7 @@ function wireGeometry(lines: readonly Tower[][]): THREE.BufferGeometry | null {
 
 export interface GreenbeltMesh {
   group: THREE.Group;
-  update(camera: THREE.Vector3): void;
+  update(camera: THREE.Vector3, skyFill: THREE.Color | undefined): void;
   dispose(): void;
 }
 
@@ -127,17 +126,26 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   const color = new THREE.Color();
   const up = new THREE.Vector3(0, 1, 0);
 
-  const cards = createTreeCards(data);
-  group.add(cards.group);
-  let near: NearTrees | null = null;
+  const fill = new THREE.Color(0, 0, 0); // 지면처럼 그늘에도 하늘빛이 든다
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uGreenFill = { value: fill };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uGreenFill;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill;',
+      );
+  };
+  material.customProgramCacheKey = () => 'hangang-greenbelt-v1';
+  let trees: GreenbeltTrees | null = null;
   let disposed = false;
   import('./treesNear')
     .then((m) => {
       if (disposed) return;
-      near = m.createNearTrees(data.trees, material, cards);
-      group.add(near.group);
+      trees = m.createGreenbeltTrees(data, material, fill);
+      group.add(trees.group);
     })
-    .catch(() => undefined); // 없으면 가까이서도 카드로 보인다
+    .catch(() => undefined); // 없어도 숲 바닥은 그대로
 
   const lines = towersOf(data.pylons);
   const towers = lines.flat();
@@ -169,13 +177,13 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   }
   return {
     group,
-    update(camera) {
-      near?.update(camera);
+    update(camera, skyFill) {
+      if (skyFill) fill.copy(skyFill);
+      trees?.update(camera);
     },
     dispose() {
       disposed = true;
-      near?.dispose();
-      cards.dispose();
+      trees?.dispose();
       for (const o of group.children) if (o instanceof THREE.InstancedMesh) o.dispose();
       for (const g of geos) g.dispose();
       material.dispose();

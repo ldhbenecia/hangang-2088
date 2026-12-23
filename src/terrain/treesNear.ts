@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
 import { TREE_STRIDE } from './greenbeltFormat';
-import { BLOB_KIND, type TreeCards } from './treeCards';
+import type { GreenbeltData } from './greenbelt';
+import { BLOB_KIND, createTreeCards, type TreeCards } from './treeCards';
 import { CLUMP_PARTS, FORM, buildTreeForms, type TreeForm } from './treeForms';
 
-export const NEAR_R = 110; // m, 이 안의 무리는 카드 대신 줄기와 수관이 있는 나무로 그린다
+const NEAR_R = 90; // m, 이 안의 무리는 카드 대신 줄기와 수관이 있는 나무로 그린다
 const REFRESH = 14; // m, 카메라가 이만큼 움직이면 다시 고른다
 const CELL = 120; // m
 const MAX_TREES = 420; // 형태마다
 const BLOB_R = [3.6, 4.4, 3.2, 1.9]; // m, 형태마다 발밑 그림자 반경
 
-export interface NearTrees {
+export interface GreenbeltTrees {
   group: THREE.Group;
   update(camera: THREE.Vector3): void;
   dispose(): void;
@@ -35,7 +36,7 @@ export function createNearTrees(
   trees: Float32Array,
   material: THREE.Material,
   cards: Pick<TreeCards, 'setNear' | 'addBlobs'>,
-): NearTrees {
+): GreenbeltTrees {
   const group = new THREE.Group();
   group.name = 'greenbelt-trees-near';
   const leaf = [GB.tree, GB.tree, GB.conifer, GB.shrub].map((h) => new THREE.Color().setHex(h));
@@ -137,6 +138,28 @@ export function createNearTrees(
         m.geometry.dispose();
         m.dispose();
       }
+    },
+  };
+}
+
+// 먼 카드와 가까운 나무를 함께 늦게 불러온다. material은 송전탑과 나눠 쓰는 재질이다
+export function createGreenbeltTrees(
+  data: Pick<GreenbeltData, 'trees' | 'atlas'>,
+  material: THREE.Material,
+  fill: THREE.Color,
+): GreenbeltTrees {
+  const cards = createTreeCards(data, fill);
+  const near = createNearTrees(data.trees, material, cards);
+  const group = new THREE.Group();
+  group.add(cards.group, near.group);
+  return {
+    group,
+    update: (camera) => {
+      near.update(camera);
+    },
+    dispose() {
+      near.dispose();
+      cards.dispose();
     },
   };
 }

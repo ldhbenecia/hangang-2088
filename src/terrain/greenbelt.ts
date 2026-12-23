@@ -23,7 +23,7 @@ export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
   near: 30, // m, 건물에서 이만큼까지는 도시 지면
   far: 150, // m, 여기서부터 온전한 그린벨트
-  treeStep: 23, // m, 나무 무리 지터 격자
+  treeStep: 25, // m, 나무 무리 지터 격자
   pylonStep: 210, // m, 송전탑 간격
   pylonLines: 3,
 } as const;
@@ -133,7 +133,7 @@ export function sampleBelt(f: BeltField, x: number, z: number, channel: 0 | 1 | 
   return top + (bottom - top) * fv;
 }
 
-const SLOPE_STEP = 14.5; // m
+const SLOPE_STEP = 11.5; // m
 const MAST_CLEAR = 55; // m, 남산 송신탑 광장
 const FOREST_LOW = 6; // m, 이보다 낮은 비탈 끝자락은 비운다
 
@@ -218,8 +218,8 @@ export function slopeTreeSpots(seed = 8803): TreeSpot[] {
         const shade = rng.next();
         if (terrainHeight(px, pz) < FOREST_LOW) continue;
         const c = cover(px, pz);
-        if (c < 0.3) continue;
-        const kind = pickKind(px, pz, roll, c < 0.36);
+        if (c < 0.27) continue;
+        const kind = pickKind(px, pz, roll, c < 0.32);
         const r = clumpRadius(kind, s);
         if (!isForest(px, pz) || builtDistance(px, pz) < r + TREE_GAP) continue;
         if (mast && Math.hypot(px - mast.x, pz - mast.z) < MAST_CLEAR) continue;
