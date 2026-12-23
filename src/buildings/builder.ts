@@ -172,6 +172,29 @@ export class GeoBuilder {
     }
   }
 
+  // 옥상 바닥: aFace에 건물 로컬 xz를 싣는다
+  roof(
+    pts: readonly { x: number; z: number }[],
+    y: number,
+    s: Style,
+    cx: number,
+    cz: number,
+    rotY: number,
+  ): void {
+    const base = this.count;
+    const c = Math.cos(rotY);
+    const n = Math.sin(rotY);
+    for (const p of pts) {
+      const dx = p.x - cx;
+      const dz = p.z - cz;
+      this.vertex([p.x, y, p.z], [0, 1, 0], c * dx - n * dz, {
+        ...s,
+        windowY: y - n * dx - c * dz,
+      });
+    }
+    for (let i = 1; i < pts.length - 1; i++) this.tri(base, base + i, base + i + 1);
+  }
+
   // 위를 보는 볼록 바닥 조각. 꼭짓점마다 높이가 달라도 된다
   fan(pts: readonly { x: number; y: number; z: number }[], s: Style): void {
     const base = this.count;
