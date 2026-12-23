@@ -41,7 +41,7 @@ export interface Path {
 export interface Vehicle {
   path: number;
   u0: number;
-  speed: number;
+  speed: number; // 한 바퀴 / s. 궤적 차(sched)는 방향지시등 자리: 부호는 도는 쪽(+ 오른쪽), 크기는 호 가운데(경로 비율), 직진은 0
   dir: 1 | -1;
   lane: number;
   lift: number;

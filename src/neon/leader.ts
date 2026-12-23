@@ -36,6 +36,13 @@ export interface Seg {
   a: number;
 }
 
+// 회전: 이 구간은 v로만 지난다. 구역 경계 뒤, 다음 구역 앞에 있다
+export interface Slow {
+  x0: number; // m, 진행 방향 거리
+  x1: number;
+  v: number; // m/s
+}
+
 export class Leader {
   segs: Seg[] = [];
   constructor(
@@ -91,6 +98,48 @@ export class Leader {
     }
     this.x = X;
     this.v = 0;
+  }
+
+  clone(): Leader {
+    const L = new Leader(this.t, this.x, this.v);
+    L.segs = [...this.segs];
+    return L;
+  }
+
+  // X에 빠르기 ve 이하로 닿는다
+  private ease(X: number, V: number, ve: number): void {
+    const D = X - this.x;
+    const v = this.v;
+    if (D <= 1e-9) return;
+    if (Math.sqrt(v * v + 2 * ACC * D) <= ve || ve >= V) return this.go(X, V);
+    if (v > ve && (v * v - ve * ve) / (2 * DEC) >= D) {
+      const b = (v * v - ve * ve) / (2 * D);
+      this.push((v - ve) / b, -b);
+    } else {
+      const k = 1 / (2 * ACC) + 1 / (2 * DEC);
+      const vp = Math.min(V, Math.sqrt((D + (v * v) / (2 * ACC) + (ve * ve) / (2 * DEC)) / k));
+      if (vp > v) this.push((vp - v) / ACC, ACC);
+      const cruise = D - (vp * vp - v * v) / (2 * ACC) - (vp * vp - ve * ve) / (2 * DEC);
+      if (cruise > 1e-6) this.push(cruise / vp, 0);
+      this.push((vp - ve) / DEC, -DEC);
+    }
+    this.x = X;
+    this.v = ve;
+  }
+
+  pass(X: number, V: number, slow?: Slow): void {
+    if (!slow || this.x >= slow.x1) return this.go(X, V);
+    if (this.x < slow.x0) {
+      const to = Math.min(X, slow.x0);
+      this.ease(to, V, Math.sqrt(slow.v * slow.v + 2 * DEC * (slow.x0 - to)));
+    }
+    if (X > slow.x0) this.go(Math.min(X, slow.x1), slow.v);
+    if (X > slow.x1) this.go(X, V);
+  }
+
+  halt(X: number, V: number, slow?: Slow): void {
+    if (slow && X > slow.x1) this.pass(slow.x1, V, slow);
+    this.stop(X, V);
   }
 
   wait(T: number): void {
@@ -186,6 +235,7 @@ export function build(
   length: number,
   stride = 1, // 무리를 이 주기마다 하나씩
   dwell?: Dwell,
+  slow?: Slow,
 ): Built | null {
   const back = (n - 1) * (LEN_MAX + STAND_GAP_M);
   const lag = (n - 1) * HEADWAY_S + LANE_LAG_S;
@@ -210,16 +260,21 @@ export function build(
       const z = zones[k] as TravelZone;
       if (!dwelt && dwell && dwell.x < z.x0) stopAt(dwell);
       if (!forced.has(k)) {
-        const enter = L.t + goTime(L.v, z.x0 + 1e-3 - L.x, V);
+        const probe = slow ? L.clone() : undefined;
+        probe?.pass(z.x0 + 1e-3, V, slow);
+        const enter = probe?.t ?? L.t + goTime(L.v, z.x0 + 1e-3 - L.x, V);
         const G = greenAt(z.J, z.c, enter);
-        const tail = L.t + goTime(L.v, z.x1 + back + 1e-3 - L.x, V) + lag;
+        probe?.pass(z.x1 + back + 1e-3, V, slow);
+        const tail = (probe?.t ?? L.t + goTime(L.v, z.x1 + back + 1e-3 - L.x, V)) + lag;
         if (G && tail <= G[1] + ALL_RED_S - EXIT_MARGIN_S) {
-          L.go(z.x0, V);
+          L.pass(z.x0, V, slow);
           continue;
         }
       }
-      L.stop(z.x0, V);
-      const need = restTime(z.x1 + back - z.x0, V) + lag;
+      L.halt(z.x0, V, slow);
+      const rest = slow ? new Leader(0, z.x0, 0) : undefined;
+      rest?.pass(z.x1 + back, V, slow);
+      const need = (rest?.t ?? restTime(z.x1 + back - z.x0, V)) + lag;
       let td = L.t;
       const G = greenAt(z.J, z.c, td);
       if (!G || td + need > G[1] + ALL_RED_S - EXIT_MARGIN_S) {
@@ -231,7 +286,7 @@ export function build(
     }
     if (failed) return null;
     if (!dwelt && dwell) stopAt(dwell);
-    L.go(xEnd, V);
+    L.pass(xEnd, V, slow);
     const bad = zones.findIndex((z) => !zoneOk(L, z, back, lag));
     if (bad < 0) {
       const T = L.t - phase;

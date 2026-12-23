@@ -10,6 +10,7 @@ import {
   type Vehicle,
 } from './lanes';
 import { SCHED_W } from './glsl';
+import { longestGap, planTurns, type LaneCars, type TurnRoad, type TurnRow } from './turns';
 import {
   ALL_RED_S,
   CYCLE_S,
@@ -56,9 +57,10 @@ const MERGE_GAP_M = 6; // 두 교차로 구역 사이가 이보다 좁으면 신
 const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
-const SHOWN_WIDE = 0.34; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
-const SHOWN_MAIN = 0.32;
-const SHOWN_SIDE = 0.2;
+const SHOWN_WIDE = 0.28; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
+const SHOWN_MAIN = 0.26;
+const SHOWN_SIDE = 0.16;
+const TURN_SHARE = 0.25; // 도는 차 / 직진 차(보이는 수)
 const STRIDE_MAX = 6; // 드문 길은 이 주기마다 차 하나까지 비운다
 const STILL_COST = 120; // 움직이는 차가 없는 칸 하나. 8칸(4 s)쯤이 정지 한 번과 같다
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
@@ -445,6 +447,8 @@ export interface TrafficPlan {
   vehicles: Vehicle[]; // 지상 차는 궤적 차로 바뀐다
   sched: Float32Array; // RGBA 텍셀, 폭 SCHED_W
   rows: Row[];
+  paths: Path[]; // 받은 경로 뒤에 도는 차의 경로를 붙인 것. vehicles의 path는 이 번호다
+  turns: TurnRow[];
 }
 
 const SHALLOW_SIN = 0.45;
@@ -587,6 +591,14 @@ function* planSteps(
   const texels: number[] = [];
   const rows: Row[] = [];
   const out: Vehicle[] = vehicles.filter((v) => paths[v.path]?.kind !== 'ground');
+  const laneCars: LaneCars[] = [];
+  const pack = (b: Built): number => {
+    const base = texels.length / 4;
+    texels.push(b.P, b.lam / b.L, b.leader.segs.length, b.B / b.L);
+    for (const q of b.leader.segs)
+      texels.push(q.t - b.phase, (q.x + b.B) / b.L, q.v / b.L, q.a / b.L);
+    return base;
+  };
   for (const pi of order) {
     yield;
     const p = paths[pi] as Path;
@@ -652,11 +664,10 @@ function* planSteps(
         if (!best || best.leader.segs.length > MAX_SEGS) return;
         const b = best;
         movingBins(b).forEach((m, i) => (covered[i] = (covered[i] as number) | m));
-        const base = texels.length / 4;
+        const base = pack(b);
         const Lm = p.length;
-        texels.push(b.P, b.lam / Lm, b.leader.segs.length, b.B / Lm);
-        for (const q of b.leader.segs)
-          texels.push(q.t - b.phase, (q.x + b.B) / Lm, q.v / Lm, q.a / Lm);
+        const cars: Vehicle[] = [];
+        laneCars.push({ path: pi, dir, lane, built: b, cars });
         rows.push({ path: pi, dir, base, built: b, ...(dw ? { dwell: dw } : {}) });
         const lag = ((li * 0.618) % 1) * LANE_LAG_S;
         for (let c = 0; c < Math.round(b.P / CYCLE_S / b.stride); c++) {
@@ -667,7 +678,7 @@ function* planSteps(
             const len = modelLen(seedV);
             if (j > 0) backM += (prevLen + len) / 2 + STAND_GAP_M;
             prevLen = len;
-            out.push({
+            cars.push({
               path: pi,
               u0: 0,
               speed: 0,
@@ -686,9 +697,45 @@ function* planSteps(
       });
     }
   }
+  for (const q of laneCars) out.push(...q.cars);
+  yield;
+  const all = [...paths];
+  const straight = laneCars.reduce(
+    (a, q) =>
+      a +
+      (q.built.n * (q.built.leader.tin(q.built.L) - q.built.leader.tin(0))) /
+        (CYCLE_S * q.built.stride),
+    0,
+  );
+  const live = new Map<number, TurnRoad>();
+  for (const [pi, r] of roadOfPath) live.set(r.id, { road: r, path: pi, V: speedOf(pi) });
+  const turns = yield* planTurns(
+    findMeets([...roadOfPath.values()]),
+    live,
+    paths,
+    zones,
+    junctions,
+    laneCars,
+    straight * TURN_SHARE,
+  );
+  for (const q of turns) {
+    const base = pack(q.built);
+    for (let c = 0; c < q.built.P / CYCLE_S; c++)
+      out.push({
+        path: all.length,
+        u0: 0,
+        speed: (q.side * q.mid) / q.path.length,
+        dir: 1,
+        lane: 0,
+        lift: 0,
+        seed: q.seed,
+        sched: { base, phase: q.built.phase + c * CYCLE_S, back: 0 },
+      });
+    all.push(q.path);
+  }
   const sched = new Float32Array(Math.max(1, Math.ceil(texels.length / 4 / SCHED_W)) * SCHED_W * 4);
   sched.set(texels);
-  return { junctions, zones, vehicles: out, sched, rows };
+  return { junctions, zones, vehicles: out, sched, rows, paths: all, turns };
 }
 
 function busyWindow(busy: [number, number][], period: number): CrossingWindow {
@@ -729,7 +776,11 @@ export function crossingWindows(
     if (z) {
       const J = plan.junctions[z.j] as Junction;
       const [g0, g1] = J.green[z.c] as readonly [number, number];
-      return { period: CYCLE_S, open: [J.offset + g1 + ALL_RED_S, J.offset + g0 + CYCLE_S] };
+      const cut = plan.turns
+        .map((q) => q.busy)
+        .filter((q) => q.road === roadId && s >= q.s0 && s <= q.s1); // 도는 차는 들어가는 길의 빨간불에 이 횡단보도를 가로지른다
+      const open = longestGap(J.offset + g1 + ALL_RED_S, CYCLE_S - (g1 - g0) - ALL_RED_S, cut);
+      return { period: CYCLE_S, open };
     }
     const busy: [number, number][] = [];
     for (const row of rows) {
@@ -748,6 +799,17 @@ export function crossingWindows(
         else busy.push([a, a + len]);
       }
     }
+    for (const q of plan.turns)
+      for (const leg of q.legs) {
+        if (leg.road !== roadId) continue;
+        const x = (leg.dir > 0 ? s : (rows[0] as Row).built.L - s) - leg.shift;
+        if (x < leg.x0 || x > leg.x1) continue;
+        const t0 = q.built.leader.tin(x - CROSS_CLEAR_M);
+        const len = q.built.leader.tin(x + CROSS_CLEAR_M) - t0;
+        const a = mod(t0, CYCLE_S);
+        if (a + len > CYCLE_S) busy.push([a, CYCLE_S], [0, a + len - CYCLE_S]);
+        else busy.push([a, a + len]);
+      }
     return busyWindow(busy, CYCLE_S);
   };
 }
