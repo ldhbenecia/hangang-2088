@@ -450,7 +450,7 @@ export function init(ctx: Ctx): CityModuleInstance {
           polesNear(camNow.x, camNow.z);
         }
       }
-      peds?.update(ctx.camera.position, env);
+      peds?.update(ctx.camera, env);
       stationSigns?.update(ctx.camera.position, env.quality);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);

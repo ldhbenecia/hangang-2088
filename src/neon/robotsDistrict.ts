@@ -15,13 +15,15 @@ import {
 import { pointSegmentDistance } from '../city/math';
 import { parkWidthAt, waterClear } from '../city/river';
 import { planRiverPark } from '../infra/riverPark';
-import { Builder, Part, SIDES } from './robotMesh';
+import { Builder, Part, SIDES, robotBuffers } from './robotMesh';
 import { RobotKind, RobotMode, YardKind, robotAccent, type Robot } from './robots';
 import { roadGapIndex } from './roadIndex';
 import type { V3 } from './sidewalks';
 
 export const YARD_MAX = 90;
 export const YARD_LOW = 40;
+export const YARD_FAR_MAX = 220;
+export const YARD_FAR_Y = 120; // m, 카메라가 이 위면 먼 거리용 몸으로 바꾼다(드로콜은 늘 하나)
 
 // 구역 로봇 종류마다 몸을 한 지오메트리에 모은다(robotGeometry와 같은 접기)
 export function yardGeometry(): THREE.BufferGeometry {
@@ -102,13 +104,53 @@ export function yardGeometry(): THREE.BufferGeometry {
   B.box(-0.1, 0.1, 0.3, 1.25, -0.82, -0.7, shell);
   B.box(-0.4, 0.4, 0, 0.12, -0.6, 0.6, dark, SIDES);
 
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nrm, 3));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(B.kind, 1));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(B.part, 1));
-  g.setAttribute('aPivot', new THREE.Float32BufferAttribute(B.pivot, 4));
-  return g;
+  return robotBuffers(B);
+}
+
+// 위에서 내려다보는 거리용: 실루엣과 발광만 남긴다
+export function yardFarGeometry(): THREE.BufferGeometry {
+  const B = new Builder();
+  const { shell, dark, accent, beacon, ring } = Part;
+
+  B.k = YardKind.arm;
+  B.ring(6, 1.5, 1.9, 0.06, ring);
+  B.prism(4, 0.75, 0.6, 0, 0.9, dark);
+  B.piv = [0, 0.95, 0, 2];
+  B.box(-0.24, 0.24, 0.85, 2.7, -0.24, 0.24, shell);
+  B.box(-0.2, 0.2, 2.5, 2.85, -0.16, 1.7, shell);
+  B.box(-0.24, 0.24, 2.0, 2.5, 1.45, 1.85, accent, SIDES);
+  B.piv = [0, 0, 0, -1];
+
+  B.k = YardKind.agv;
+  B.box(-0.5, 0.5, 0, 0.95, -0.75, 0.75, shell);
+  B.box(-0.3, 0.3, 0.96, 0.96, -0.5, 0.5, accent, ['py']);
+
+  B.k = YardKind.cargo;
+  B.box(-0.38, 0.38, 0.4, 1.75, -0.8, 0.8, shell);
+  B.box(-0.2, 0.2, 1.76, 1.76, -0.6, 0.6, accent, ['py']);
+
+  B.k = YardKind.mower;
+  B.prism(4, 0.48, 0.42, 0.06, 0.26, shell, accent, 1, 1.3);
+
+  B.k = YardKind.loader;
+  B.box(-0.55, 0.55, 0.15, 0.95, -0.85, 1.4, shell);
+  B.box(-0.45, 0.45, 0.95, 2.3, 0.45, 0.6, dark);
+  B.box(-0.3, 0.3, 0.96, 0.96, -0.6, 0.2, accent, ['py']);
+
+  B.k = YardKind.skimmer;
+  B.prism(4, 0.95, 0.85, -0.08, 0.2, shell, ring, 1, 1.4);
+
+  B.k = YardKind.inspector;
+  B.box(-0.8, 0.8, 0, 0.05, -0.1, 0.1, shell, ['py', 'pz', 'nz']);
+  B.box(-0.1, 0.1, 0, 0.05, -0.8, 0.8, shell, ['py', 'px', 'nx']);
+  B.box(-0.3, 0.3, -0.12, 0.14, -0.3, 0.3, accent);
+  B.box(-0.08, 0.08, 0.14, 0.4, -0.08, 0.08, beacon);
+
+  B.k = YardKind.tank;
+  B.box(-0.45, 0.45, 0, 1.06, -0.7, 0.7, shell);
+  B.box(-0.35, 0.35, 1.07, 1.07, -0.55, 0.55, accent, ['py']);
+
+  return robotBuffers(B);
 }
 
 const SHELL: Record<YardKind, number> = {
@@ -121,6 +163,10 @@ const SHELL: Record<YardKind, number> = {
   [YardKind.inspector]: mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.3),
   [YardKind.tank]: mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.6),
 };
+
+// 데이터센터 외벽 띠와 같은 청록이면 위에서 묻힌다
+const accentOf = (kind: Robot['kind'], base: number): number =>
+  kind === YardKind.inspector || kind === YardKind.agv ? NEON.neonAmber.hex : base;
 
 export interface YardRobots {
   yard: Robot[]; // 두 번째 메시(yardGeometry)
@@ -218,7 +264,7 @@ export function* yardSteps(
       ...rest,
       seed: rng.next(),
       shell: kind >= YardKind.arm ? SHELL[kind as YardKind] : MATERIAL.dongNumber,
-      accent: robotAccent(district, rng.next()),
+      accent: accentOf(kind, robotAccent(district, rng.next())),
     });
   };
   const ground = (x: number, z: number): number => surfaceHeight(x, z);
