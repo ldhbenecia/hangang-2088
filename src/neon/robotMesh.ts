@@ -12,9 +12,9 @@ import { WAIT, WalkerIndex, crossingPlan } from './walkers';
 const CELL = 20; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
 export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 지면 둘레에서 큰 로봇만 고른다
 const MAX_CAM_Y = 900; // m
-const TURN = Math.PI / 9; // rad, 이만큼 돌 때마다 화면 뒤쪽 로봇을 다시 뺀다
-const BEHIND = Math.cos((78 * Math.PI) / 180); // 21:9 화면의 반각 50°에 TURN과 여유를 더한 각
-const BESIDE = 30; // m, 이 안은 뒤에 있어도 둔다
+export const TURN = Math.PI / 9; // rad, 이만큼 돌 때마다 화면 뒤쪽 로봇을 다시 뺀다
+export const BEHIND = Math.cos((78 * Math.PI) / 180); // 21:9 화면의 반각 50°에 TURN과 여유를 더한 각
+export const BESIDE = 30; // m, 이 안은 뒤에 있어도 둔다
 const LOOK_MAX = 900; // m, 높은 카메라가 보는 지면까지 수평 거리 상한
 const GROW_FROM = 200; // m, 높은 화면에서 이 거리부터 거리에 비례해 키운다
 export const NEAR_LOD = 36; // m, 이 안은 다듬은 몸, 밖은 먼 몸

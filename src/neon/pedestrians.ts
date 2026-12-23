@@ -5,7 +5,7 @@ import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES } from './robotBuilder';
-import { buildRobots, type Robots } from './robotMesh';
+import { BEHIND, BESIDE, TURN, buildRobots, type Robots } from './robotMesh';
 import { TRACK_GLSL } from './sidewalks';
 import {
   STAND,
@@ -19,6 +19,7 @@ import {
 } from './walkers';
 
 export const PED_MAX = 1000;
+const CROWD_STEPS = 20; // 시간대에 따른 사람 수를 이 단계로 올림해 다시 고른다
 export const PED_TRIS = 68; // 한 사람 삼각형 수: 한 장면 6.8만
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
 const RADIUS = 170; // m
@@ -229,9 +230,24 @@ export function buildPedestrians(
   let cellX = Number.NaN;
   let cellZ = Number.NaN;
   let cap = PED_MAX;
-  const select = (x: number, z: number): void => {
+  let lookKey = '';
+  const dir = new THREE.Vector3();
+  const select = (x: number, z: number, crowd: number): void => {
     if (!index) return;
-    const ids = index.near(x, z, RADIUS, cap);
+    const level = Math.hypot(dir.x, dir.z) > 0.5;
+    const ids: number[] = [];
+    // 화면에 안 나올 사람(시간대로 숨긴 사람, 카메라 뒤)은 삼각형을 쓰지 않게 뺀다
+    for (const id of index.near(x, z, RADIUS, Infinity)) {
+      if (ids.length >= cap) break;
+      const w = walkers[id];
+      if (!w || w.act > crowd) continue;
+      const ex = (w.a[0] + w.b[0]) / 2 - x;
+      const ez = (w.a[2] + w.b[2]) / 2 - z;
+      const d = Math.hypot(ex, ez);
+      const reach = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / 2 + CELL * 1.5;
+      if (level && d - reach > BESIDE && ex * dir.x + ez * dir.z < BEHIND * d - reach) continue;
+      ids.push(id);
+    }
     ids.forEach((id, i) => {
       const w = walkers[id];
       if (!w) return;
@@ -287,11 +303,15 @@ export function buildPedestrians(
       const cx = Math.floor(camera.x / CELL);
       const cz = Math.floor(camera.z / CELL);
       const want = env.quality === 'low' ? PED_LOW : PED_MAX;
-      if (cx === cellX && cz === cellZ && want === cap) return;
+      view.getWorldDirection(dir);
+      const crowd = Math.ceil(uCrowd.value * CROWD_STEPS) / CROWD_STEPS;
+      const key = `${crowd},${Math.round(Math.atan2(dir.x, dir.z) / TURN)}`;
+      if (cx === cellX && cz === cellZ && want === cap && key === lookKey) return;
+      lookKey = key;
       cap = want;
       cellX = cx;
       cellZ = cz;
-      select(camera.x, camera.z);
+      select(camera.x, camera.z, crowd);
     },
     dispose() {
       disposed = true;
