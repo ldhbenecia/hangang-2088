@@ -33,7 +33,7 @@ const STYLE: Readonly<Partial<Record<DistrictKind, LampStyle>>> = {
 
 export const lampStyle = (kind: DistrictKind): LampStyle => STYLE[kind] ?? 'smart';
 
-const SILVER = plain(0x8a9094, 0.35);
+const SILVER = plain(0x565c60, 0.35);
 const IRON = plain(0x16241e, 0.5); // 짙은 녹색 주물
 const DARK = plain(0x14181b, 0.4);
 
