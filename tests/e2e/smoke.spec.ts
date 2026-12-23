@@ -56,3 +56,10 @@ test('noon is brighter than midnight', async ({ page }) => {
   const night = await canvasStats(page);
   expect(noon.mean).toBeGreaterThan(night.mean + 10);
 });
+
+test('looking straight down at the river at night is not a black screen', async ({ page }) => {
+  await page.goto(app('nogui&time=0.02&weather=clear&pose=421.4,21,103.3,421.4,1,103.2'));
+  await waitForCity(page);
+  await waitFrames(page, SETTLE_FRAMES);
+  expect((await canvasStats(page)).mean).toBeGreaterThan(2); // 0..255, 물만 보이는 자리
+});

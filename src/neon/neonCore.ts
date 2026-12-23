@@ -311,13 +311,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
-  void import('./signals').then(async ({ planTrafficLater, crossingWindows, standCars }) => {
+  void import('./signals').then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
     const plan = await planTrafficLater(L.roads, paths, streams, busStops); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
     if (disposed) return;
-    const parked = standCars(L.taxiStands, L.roads, roadHeight, plan.paths.length, (q) =>
-      FLEET.seedOf('taxi', q),
-    );
+    const parked = parkedCars(plan, L.taxiStands, L.roads, roadHeight, FLEET.seedOf);
     traffic = buildTraffic(
       shared,
       [...plan.paths, ...parked.paths],
