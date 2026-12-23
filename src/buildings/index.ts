@@ -117,9 +117,10 @@ export function init(ctx: Ctx): CityModuleInstance {
       });
   }
   const loadSkyworks = (): void => {
-    import('./skyworks')
-      .then((m) => {
+    Promise.all([import('./skyworks'), import('./streetFurniture')])
+      .then(([m, furniture]) => {
         if (disposed) return;
+        furniture.addStreetFurniture(LAYOUT, lods.addLod0);
         skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
         ctx.requestShadowUpdate();
       })
