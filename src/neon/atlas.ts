@@ -606,9 +606,23 @@ export function buildAtlas(
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   const draw = (): void => {
+    canvas.width = catalog.width;
+    canvas.height = catalog.height;
     bake(g, catalog, seed);
     texture.needsUpdate = true;
+    // 올린 뒤에는 캔버스(약 60 MB)를 놓아준다. 크기를 다시 정하면 그대로 다시 구울 수 있다
+    texture.onUpdate = () => {
+      canvas.width = canvas.height = 0;
+    };
   };
+  const el = renderer.domElement;
+  const redraw = (): void => {
+    if (canvas.width === 0) draw(); // three가 되찾은 컨텍스트에 텍스처를 다시 올리려 할 때 원본이 있어야 한다
+  };
+  el.addEventListener('webglcontextrestored', redraw);
+  texture.addEventListener('dispose', () => {
+    el.removeEventListener('webglcontextrestored', redraw);
+  });
   let started = !waitFonts;
   let done: () => void = () => {};
   const ready = waitFonts ? new Promise<void>((r) => (done = r)) : Promise.resolve();
