@@ -25,13 +25,20 @@ const MAX_STEPS = 44;
 const FOOT = 0.2; // 봉우리 높이에 대한 비율, 여기까지 내려오면 끝난다
 const WIDTH = 3.2; // m, 실제보다 넓어야 원경에서 선으로 읽힌다
 const TURN = Math.PI / 4;
+const CONE = 1.1; // rad, 첫 방향에서 벗어나는 한도. 양쪽 길이 서로 넘지 않는다
 const PYLON_H = 30;
 
 export const TRAIL_LIFT = 2.9; // m, 숲 지면은 수관만큼(최대 2.5 m) 올라와 있다
 
 const deckY = (x: number, z: number): number => groundMeshHeight(x, z) + TRAIL_LIFT;
 
-function follow(L: Layout, from: Vec2, heading: number, stop: number): Vec2[] {
+function follow(
+  L: Layout,
+  from: Vec2,
+  heading: number,
+  stop: number,
+  taken: readonly Vec2[],
+): Vec2[] {
   const out: Vec2[] = [];
   let p = from;
   let h = heading;
@@ -40,6 +47,9 @@ function follow(L: Layout, from: Vec2, heading: number, stop: number): Vec2[] {
     let turn = h;
     for (let k = -6; k <= 6; k++) {
       const a = h + (TURN * k) / 6;
+      if (Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading))) > CONE) continue;
+      const away = Math.hypot(p.x + Math.cos(a) * STEP - from.x, p.z + Math.sin(a) * STEP - from.z);
+      if (away < Math.hypot(p.x - from.x, p.z - from.z) + STEP * 0.75) continue; // 없으면 꼭대기를 맴돈다
       const y =
         terrainHeight(p.x + Math.cos(a) * STEP * 2, p.z + Math.sin(a) * STEP * 2) -
         Math.abs(k) * 0.05;
@@ -48,11 +58,13 @@ function follow(L: Layout, from: Vec2, heading: number, stop: number): Vec2[] {
         turn = a;
       }
     }
+    if (best === -Infinity) break;
     h = turn;
     const q = { x: p.x + Math.cos(h) * STEP, z: p.z + Math.sin(h) * STEP };
     const y = terrainHeight(q.x, q.z);
     if (y < stop || buildingContaining(L, q.x, y + 2, q.z) !== null) break;
     out.push(q);
+    if (taken.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < STEP)) break; // 옆 산의 길과 만났다
     p = q;
   }
   return out;
@@ -66,7 +78,7 @@ function headings(c: Vec2): [number, number] {
   });
   const top = ys.indexOf(Math.max(...ys));
   let back = (top + 12) % 24;
-  for (let d = -4; d <= 4; d++) {
+  for (let d = -3; d <= 3; d++) {
     const i = (top + 12 + d + 24) % 24;
     if ((ys[i] ?? 0) > (ys[back] ?? 0)) back = i;
   }
@@ -80,8 +92,9 @@ export function planTrails(L: Layout): TrailWorks {
     if (m.height < 60) continue;
     const [a, b] = headings(m.peak);
     const stop = Math.max(8, m.height * FOOT);
-    const up = follow(L, m.peak, a, stop).reverse();
-    const down = follow(L, m.peak, b, stop);
+    const taken = out.trails.flatMap((t) => t.points);
+    const up = follow(L, m.peak, a, stop, taken).reverse();
+    const down = follow(L, m.peak, b, stop, taken);
     let points = [...up, m.peak, ...down];
     if (mast && m.id === 'namsan') {
       const keep = up.filter((p) => Math.hypot(p.x - mast.x, p.z - mast.z) > 45); // 송신탑 광장

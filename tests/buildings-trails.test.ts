@@ -15,6 +15,14 @@ describe('mountain trails', () => {
       for (const p of t.points) expect(terrainHeight(p.x, p.z)).toBeGreaterThan(8);
   });
 
+  it('never doubles back on itself', () => {
+    for (const t of works.trails)
+      t.points.forEach((p, i) => {
+        for (const q of t.points.slice(i + 4))
+          expect(Math.hypot(p.x - q.x, p.z - q.z), t.id).toBeGreaterThan(12);
+      });
+  });
+
   it('keeps pavilions and pylons off buildings', () => {
     expect(works.pavilions.length).toBeGreaterThan(2);
     expect(works.pylons.length).toBeGreaterThan(5);
