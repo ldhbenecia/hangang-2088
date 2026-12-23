@@ -488,6 +488,11 @@ after 2 s above 20 ms. Up: after 8 s below 18.2 ms (55 fps: a 60 Hz display neve
 than 16.7 ms), up to high; a step up that makes the median slow within 6 s is undone once and
 climbing stops for the session. At most one step per 3 s. Hidden tabs and frames over 0.25 s are ignored.
 
+**Draw order** (`src/core/drawOrder.ts`). three sorts opaque objects by material before depth, so
+the ground, built first, used to shade every pixel that buildings then covered. Roads, water and
+ground now draw last (`DRAW_LAST`). M4, 1728×1117 CSS px at DPR 1.5, median of 3 alternating runs, ms:
+night 9.4 → 8.6, Teheran-ro night 10.0 → 9.4, topdown night 16.4 → 14.9, topdown noon 17.0 → 15.3.
+
 **DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
 anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
 at most 2 and never above the device ratio: a 390×844 phone gets low 1.5, medium 2, high 2. Before
