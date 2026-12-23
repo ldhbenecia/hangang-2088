@@ -35,6 +35,15 @@ export function nearRidge(): Ridge {
 }
 
 /** The ground must stay inside the near ridge wall or the plateau shows behind it. */
+export const RIM_BAND = 1800; // m, 지면·수면이 가까운 능선 바닥색으로 바래는 최대 폭
+const RIM_CLEAR = 100; // m, 지도 모서리와 띠 시작 사이 여유
+
+// 띠는 지도 모서리 밖에서 시작해 도시 아래 지면과 강은 어두워지지 않는다.
+export function rimBand(ridge: Pick<Ridge, 'radius'>): { start: number; end: number } {
+  const corner = Math.hypot(MAP_HALF_X, MAP_HALF_Z) + RIM_CLEAR;
+  return { start: Math.max(ridge.radius - RIM_BAND, corner), end: ridge.radius };
+}
+
 export function groundRadius(): number {
   return nearRidge().radius - 10;
 }

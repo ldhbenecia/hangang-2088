@@ -5,7 +5,7 @@ import type { Layout } from './types';
 export interface TerrainPrebuilt {
   ground: PackedGeometry;
   channel: PackedGeometry;
-  greenbelt: GreenbeltData; // terrain의 땅 쓰임 텍스처와 나무·송전탑 배치
+  greenbelt: GreenbeltData; // terrain의 땅 쓰임 텍스처와 송전탑 배치
 }
 
 export interface BuildingsPrebuilt {
@@ -17,7 +17,8 @@ export interface BuildingsPrebuilt {
 export type CityMessage =
   | { kind: 'layout'; layout: Layout }
   | { kind: 'terrain'; terrain: TerrainPrebuilt }
-  | { kind: 'buildings'; buildings: BuildingsPrebuilt };
+  | { kind: 'buildings'; buildings: BuildingsPrebuilt }
+  | { kind: 'trees'; trees: Float32Array }; // 부팅은 기다리지 않는다
 
 export interface LayoutWorker {
   onmessage: ((e: MessageEvent<CityMessage>) => void) | null;
@@ -35,6 +36,7 @@ export interface CityLoad {
   layout: Promise<Layout>;
   terrain: Promise<TerrainPrebuilt | null>;
   buildings: Promise<BuildingsPrebuilt | null>;
+  trees: Promise<Float32Array | null>;
 }
 
 // 메시지 사이 기한. 오류로 죽은 워커는 onerror로 바로 알므로, 살아 있는 워커의 일을 메인 스레드가 1 s 넘게 다시 하지 않도록 길게 둔다
@@ -60,12 +62,17 @@ function inWorker(
   const buildings = new Promise<BuildingsPrebuilt | null>((res) => {
     gotBuildings = res;
   });
+  let gotTrees: (t: Float32Array | null) => void = () => {};
+  const trees = new Promise<Float32Array | null>((res) => {
+    gotTrees = res;
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const fail = (err: Error): void => {
     clearTimeout(timer);
     failLayout(err);
     gotTerrain(null);
     gotBuildings(null);
+    gotTrees(null);
     worker.terminate();
   };
   const giveUp = (what: string): void => {
@@ -74,6 +81,7 @@ function inWorker(
     );
     gotTerrain(null);
     gotBuildings(null);
+    gotTrees(null);
     worker.terminate();
   };
   worker.onmessage = (e) => {
@@ -90,9 +98,15 @@ function inWorker(
       timer = setTimeout(() => {
         giveUp('buildings');
       }, timeoutMs);
+    } else if (m.kind === 'buildings') {
+      gotBuildings(m.buildings);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        giveUp('tree');
+      }, timeoutMs);
     } else {
       clearTimeout(timer);
-      gotBuildings(m.buildings);
+      gotTrees(m.trees);
       worker.terminate();
     }
   };
@@ -106,7 +120,7 @@ function inWorker(
   timer = setTimeout(() => {
     fail(new Error('city worker: no layout in time'));
   }, layoutTimeoutMs);
-  return { layout, terrain, buildings };
+  return { layout, terrain, buildings, trees };
 }
 
 async function onMainThread(seed: number): Promise<Layout> {
@@ -120,7 +134,11 @@ export function loadCity(
   timeoutMs = WORKER_TIMEOUT_MS,
   layoutTimeoutMs = timeoutMs,
 ): CityLoad {
-  const none = { terrain: Promise.resolve(null), buildings: Promise.resolve(null) };
+  const none = {
+    terrain: Promise.resolve(null),
+    buildings: Promise.resolve(null),
+    trees: Promise.resolve(null),
+  };
   if (!createWorker) return { layout: onMainThread(seed), ...none };
   let w: CityLoad;
   try {
@@ -136,5 +154,6 @@ export function loadCity(
     }),
     terrain: w.terrain,
     buildings: w.buildings,
+    trees: w.trees,
   };
 }

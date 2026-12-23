@@ -4,27 +4,22 @@ import type { Ridge } from '../city/layout';
 import { smoothstep } from '../city/math';
 import { RIDGE_COLORS } from '../core/palette';
 import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
-import { MAP_HALF_X, MAP_HALF_Z } from './shape';
 import type { RidgeEnv } from './ridges';
+import { rimBand } from './shape';
 
-export const RIM_BAND = 1800; // m, 지면·수면이 가까운 능선 바닥색으로 바래는 최대 폭
-const RIM_CLEAR = 100; // m, 지도 모서리와 띠 시작 사이 여유
+export { RIM_BAND, rimBand } from './shape';
 
 // ridges.ts의 능선 바닥 안개(fog + 0.22)와 같아야 지면이 벽과 같은 색으로 끝난다.
 export function rimWallFog(ridge: Pick<Ridge, 'fog'>): number {
   return ridge.fog + (1 - ridge.fog) * 0.22;
 }
 
-// 띠는 지도 모서리 밖에서 시작해 도시 아래 지면과 강은 어두워지지 않는다.
-export function rimBand(ridge: Pick<Ridge, 'radius'>): { start: number; end: number } {
-  const corner = Math.hypot(MAP_HALF_X, MAP_HALF_Z) + RIM_CLEAR;
-  return { start: Math.max(ridge.radius - RIM_BAND, corner), end: ridge.radius };
-}
-
 // 셰이더의 smoothstep과 같은 식이다.
 export function rimWeight(r: number, band: { start: number; end: number }): number {
   return smoothstep(band.start, band.end, r);
 }
+
+export const RIM_WORLD = 'vRimWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;';
 
 export interface Rim {
   patch(material: THREE.Material): void; // onBeforeCompile을 덮어쓰므로 다른 패치보다 먼저 건다
@@ -71,10 +66,7 @@ export function createRim(ridge: Ridge): Rim {
   const patchShader = (shader: THREE.WebGLProgramParametersWithUniforms): void => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRimWorld;')
-      .replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\nvRimWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
-      );
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${RIM_WORLD}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRimWorld;')
       .replace('#include <fog_fragment>', `#include <fog_fragment>\n${tail}`);
