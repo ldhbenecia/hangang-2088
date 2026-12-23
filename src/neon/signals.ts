@@ -3,6 +3,7 @@ import type { Road } from '../city/types';
 import { createRng } from '../core/random';
 import {
   groundDensity,
+  later,
   laneSlots,
   serviceLane,
   WIDE_ROAD_M,
@@ -631,14 +632,7 @@ export async function planTrafficLater(
   stops: readonly BusStopAt[] = [],
   sliceMs = 6,
 ): Promise<TrafficPlan> {
-  const steps = planSteps(roads, paths, vehicles, stops);
-  for (;;) {
-    const t0 = performance.now();
-    let r = steps.next();
-    while (!r.done && performance.now() - t0 < sliceMs) r = steps.next();
-    if (r.done) return r.value;
-    await new Promise((done) => setTimeout(done, 0));
-  }
+  return later(planSteps(roads, paths, vehicles, stops), sliceMs);
 }
 
 // 지상 경로마다 방향별로 선두 차 궤적 하나를 계산하고, 차는 무리(주기마다 하나)와 자리 번호에 따라 시간과 거리를 밀어 읽는다
