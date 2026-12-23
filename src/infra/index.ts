@@ -1,7 +1,7 @@
 // draw call 12(예산 12): 병합 메시 6 + InstancedMesh 3 + 다리 세부 BatchedMesh 3('ci'는 없음). 실제 조명 없음.
-import { tileMesh } from '../core/tileMesh';
+import { tileIndex, tileMesh } from '../core/tileMesh';
 import * as THREE from 'three';
-import { deckHeightAt, type Vec2, type Vec3 } from '../city/layout';
+import { deckHeightAt, type Layout, type Vec2, type Vec3 } from '../city/layout';
 import { MATERIAL, NIGHT_FILL_AMBIENT } from '../core/palette';
 import {
   EMISSIVE_FOG_DENSITY_SCALE,
@@ -200,9 +200,30 @@ function buildDetail(
   return { meshes, bridges };
 }
 
+const TILES = 5;
+
+// 배치와 화질만 읽는 계산. 재질과 메시는 그리는 순서가 만든 순서를 따르므로 init에서 만든다
+function plan(L: Layout, full: boolean) {
+  const parts = buildInfra(L, infraColors(), full);
+  const split = (g: THREE.BufferGeometry): ReturnType<typeof tileIndex> =>
+    tileIndex(g.getAttribute('position').array, g.getIndex()?.array ?? [], TILES);
+  const concrete = toGeometry(parts.concrete);
+  const steel = toGeometry(parts.steel);
+  return { L, full, parts, concrete, steel, tiles: [split(concrete), split(steel)] };
+}
+
+let ready: ReturnType<typeof plan> | null = null;
+
+export function prepare(L: Layout, quality: Quality): void {
+  ready = plan(L, quality !== 'ci');
+}
+
 export function init(ctx: Ctx): CityModuleInstance {
   const L = ctx.LAYOUT;
-  const parts = buildInfra(L, infraColors(), ctx.env.quality !== 'ci');
+  const full = ctx.env.quality !== 'ci';
+  const planned = ready?.L === L && ready.full === full ? ready : plan(L, full);
+  ready = null;
+  const { parts } = planned;
 
   const group = new THREE.Group();
   const infraTime = { value: 0 };
@@ -210,12 +231,12 @@ export function init(ctx: Ctx): CityModuleInstance {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const mesh = (
-    data: MeshData,
+    data: MeshData | THREE.BufferGeometry,
     material: THREE.Material,
     name: string,
     pulse = false,
   ): THREE.Mesh => {
-    const g = toGeometry(data, pulse);
+    const g = data instanceof THREE.BufferGeometry ? data : toGeometry(data, pulse);
     geometries.push(g);
     materials.push(material);
     const m = new THREE.Mesh(g, material);
@@ -224,7 +245,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
 
   const concrete = mesh(
-    parts.concrete,
+    planned.concrete,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }),
     'infra-concrete',
   );
@@ -232,7 +253,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   concrete.receiveShadow = true;
 
   const steel = mesh(
-    parts.steel,
+    planned.steel,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 }),
     'infra-steel',
   );
@@ -331,7 +352,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     markings: paintMat,
   });
 
-  const tiled = [concrete, steel].map((m) => tileMesh(m, 5));
+  const tiled = [concrete, steel].map((m, i) => tileMesh(m, TILES, planned.tiles[i]));
   group.add(...tiled.map((t) => t.group), paint, columns, beams, glow, wash, tube, points);
   if (detail) group.add(...detail.meshes);
 

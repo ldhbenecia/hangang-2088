@@ -77,10 +77,12 @@ export function tileIndex(
 export function tileMesh(
   mesh: THREE.Mesh,
   parts: number,
+  split?: ReturnType<typeof tileIndex>, // 미리 나눠 둔 것이 있으면 그대로 쓴다
 ): { group: THREE.Group; meshes: THREE.Mesh[]; dispose(): void } {
   const g = mesh.geometry;
   if (!g.index) throw new Error(`tileMesh: ${mesh.name} has no index`);
-  const { index, tiles } = tileIndex(g.getAttribute('position').array, g.index.array, parts);
+  const { index, tiles } =
+    split ?? tileIndex(g.getAttribute('position').array, g.index.array, parts);
   const shared = new THREE.BufferAttribute(index, 1);
   g.setIndex(shared);
   const group = new THREE.Group();
