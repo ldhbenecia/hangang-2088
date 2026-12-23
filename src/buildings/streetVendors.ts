@@ -42,12 +42,8 @@ const CART_GAP = 2.25;
 const BACK = 0.8; // m, 가로등 줄에서 보도 안쪽으로
 const GAP = 40; // m, 줄 사이 최소 거리
 const CHANCE = 0.5;
+const MARKET_ZONE = 'dongdaemun'; // 시장 거리인데 설 자리가 몇 곳뿐이라 추첨하지 않고 다 쓴다
 const STALL_CLEAR = 7; // m, 네온 포장마차 천막과 떨어뜨림
-const MIN_ROWS: ReadonlyMap<string, number> = new Map([
-  ['hongdae', 3],
-  ['jongno', 3],
-  ['dongdaemun', 3],
-]); // 추첨이 모자라면 채우는 구역별 최소 줄 수(슬롯 seed는 도로가 바뀌면 지도 전체에서 다시 섞인다)
 
 function placer(L: Layout) {
   const roads = L.roads.filter((r) => r.kind !== 'stair');
@@ -148,19 +144,7 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
   );
   for (const s of poles) {
     const rng = createRng(s.seed ^ 0x1f3a9c55);
-    if (rng.chance(CHANCE)) place(s, rng);
-  }
-  for (const [id, min] of MIN_ROWS) {
-    let n = out.filter((q) => zoneAt(q.x, q.z).id === id).length;
-    const spare = poles
-      .filter((s) => zoneAt(s.x, s.z).id === id)
-      .sort((p, q) => p.x - q.x || p.z - q.z);
-    for (const s of spare) {
-      if (n >= min) break;
-      const rng = createRng(s.seed ^ 0x1f3a9c55);
-      rng.chance(CHANCE);
-      if (place(s, rng)) n++;
-    }
+    if (rng.chance(CHANCE) || zoneAt(s.x, s.z).id === MARKET_ZONE) place(s, rng);
   }
   return out;
 }
