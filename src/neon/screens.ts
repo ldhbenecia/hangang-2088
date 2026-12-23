@@ -87,7 +87,8 @@ export function buildScreens(
       }
     `,
     // gFoot(m)는 픽셀과 LED 칸 중 큰 쪽, gUnit(m)은 지금 구역의 p 단위 길이. LED 칸으로 끊은 좌표의 미분은 칸 경계에서 튀어
-    // 글자 둘레에 빗금을 내므로 밉은 이 둘로 직접 고른다. halo의 fade는 흐린 밉이 칸 끝에서 네모로 잘리지 않게 한다
+    // 글자 둘레에 빗금을 내므로 밉은 이 둘로 직접 고른다. halo의 fade는 흐린 밉이 칸 끝에서 네모로 잘리지 않게 한다.
+    // ledMask의 f는 픽셀이 덮는 칸 수: 칸이 픽셀만큼 작아지면 평균으로 흐려 모아레를 막고, 코앞에서는 네 배 촘촘한 칸으로 넘긴다
     fragmentShader: /* glsl */ `
       ${COMMON_PARS}
       #define PANEL_ALBEDO ${PANEL_ALBEDO.toFixed(3)}
@@ -107,6 +108,10 @@ export function buildScreens(
       float fill(float d, float px) { return 1.0 - smoothstep(-px, px, d); }
       float ease(float x) { x = clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
 
+      float ledMask(vec2 c, float f) {
+        vec2 d = smoothstep(0.0, 0.18, fract(c)) * (1.0 - smoothstep(0.82, 1.0, fract(c)));
+        return mix(d.x * d.y, 0.67, smoothstep(0.25, 0.7, f));
+      }
       float gFoot;
       float gUnit;
       float cellLod(vec4 rect, float w) {
@@ -345,13 +350,9 @@ export function buildScreens(
           col = compose(which, cuv, vSize, hue, hue2, seed, lt, period, t);
         }
         if (glitch > 0.5) col = vec3(col.r * 1.4, col.g * 0.7, col.b * 1.3) + hue * 0.2 * nHash(floor(cuv.y * 40.0) + t);
-        vec2 led = fract(uv * cells);
-        const float ramp = 0.18;
-        float mask = smoothstep(0.0, ramp, led.x) * smoothstep(1.0, 1.0 - ramp, led.x) * smoothstep(0.0, ramp, led.y) * smoothstep(1.0, 1.0 - ramp, led.y);
-        // LED 셀이 픽셀만큼 작아지면 격자를 평균으로 흐려 모아레 방지(글리치 전 uv 기준)
         vec2 fw = fwidth(vUv * cells);
-        float aa = smoothstep(0.25, 0.7, max(fw.x, fw.y));
-        mask = mix(mask, (1.0 - ramp) * (1.0 - ramp), aa);
+        float fp = max(fw.x, fw.y);
+        float mask = mix(ledMask(uv * cells * 4.0, fp * 4.0), ledMask(uv * cells, fp), smoothstep(0.07, 0.17, fp));
         float scanW = fwidth(uv.y * vSize.y * 1.3);
         float scan = 0.85 + 0.15 * sin(uv.y * vSize.y * 1.3 - t * 2.0) * (1.0 - smoothstep(0.8, 2.5, scanW));
         float bright = mix(1.5, 2.2, fract(seed * 13.0));
