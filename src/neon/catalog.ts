@@ -1,3 +1,4 @@
+import { createRng } from '../core/random';
 import { CORPS, type Layout } from '../city/layout';
 import type { NeonName } from '../core/palette';
 import {
@@ -36,6 +37,7 @@ export interface CellSpec {
   chars: number;
   key: string;
   style?: 0 | 1 | 2 | 3; // 0 네온 글자, 1 라이트박스, 2 튜브 테두리, 3 채널 글자
+  light?: boolean; // 라이트박스: 빛나는 판에 검은 글자. 낮 인쇄 판(signs.ts)이 글자와 판을 뒤집는 기준
   pooled?: boolean; // false면 pickCell 무작위 풀에서 뺀다
 }
 
@@ -207,6 +209,8 @@ function specs(
   return out;
 }
 
+const LIGHT_SHARE: Partial<Record<CellKind, number>> = { blade: 0.3, vtext: 0.3, panel: 0.5 };
+
 export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
   const complexes = [
     ...new Set(L.buildings.map((b) => b.tags.complex).filter((c): c is string => !!c)),
@@ -220,7 +224,13 @@ export function buildCatalog(L: Pick<Layout, 'buildings'>): Catalog {
     if (c.kind !== 'band') continue;
     c.style = (band % 4) as 0 | 1 | 2 | 3;
     if (c.style === 1 && !c.sub) c.sub = LIGHTBOX_NOTES[band % LIGHTBOX_NOTES.length] ?? ''; // 라이트박스 부제: 영업시간, 층, 전화
+    c.light = c.style === 1;
     band++;
+  }
+  const rng = createRng(4177);
+  for (const c of list) {
+    const p = LIGHT_SHARE[c.kind];
+    if (p !== undefined) c.light = rng.chance(p);
   }
   const order = list.map((_, i) => i).sort((a, b) => (list[b]?.ph ?? 0) - (list[a]?.ph ?? 0));
   const pos: { x: number; y: number }[] = list.map(() => ({ x: 0, y: 0 }));
