@@ -67,7 +67,7 @@ const SEOUL_PRESETS: readonly [string, CameraPreset][] = [
   ['북악에서', 'bugak'],
 ];
 
-// 시점 계산은 레이캐스트가 많아 모두 구하면 부팅 중 100 ms가 넘는다. 목록과 버튼에는 이름만 필요하니 자세는 처음 읽을 때 구한다
+// 구역과 랜드마크 시점은 레이캐스트가 많아 모두 구하면 부팅 중 90 ms쯤 걸린다. 버튼에는 이름만 필요하니 자세는 처음 읽을 때 구한다(하나에 12 ms 이하)
 function lazyPose<T extends object>(info: T, make: () => Pose): T & Pose {
   let pose: Pose | undefined;
   const get = (): Pose => (pose ??= make());
@@ -83,9 +83,12 @@ function lazyPose<T extends object>(info: T, make: () => Pose): T & Pose {
 }
 
 function build(L: Layout): RigPreset[] {
-  return SEOUL_PRESETS.map(([name, cam], i) =>
-    lazyPose({ key: i + 1, name, cam }, () => safePose(L, camPose(cam))),
-  );
+  return SEOUL_PRESETS.map(([name, cam], i) => ({
+    key: i + 1,
+    name,
+    cam,
+    ...safePose(L, camPose(cam)),
+  }));
 }
 
 export interface DistrictView extends Pose {
