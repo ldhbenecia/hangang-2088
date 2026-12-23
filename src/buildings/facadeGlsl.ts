@@ -558,6 +558,15 @@ export const FRAG_MAIN = /* glsl */ `
       corridor = strip * mix(segOn, 0.85, far);
     }
 
+    // 1층(f.y < 0): 가게 없는 벽은 맨 위 한 줄만 창이고 나머지는 민벽이다. open, bar까지 지워야 창살만 남지 않는다
+    bool low = f.y < 0.0 && fType > 1.5 && fType < 2.5 && fShop < 0.5 && id.y > -1.5;
+    if (f.y < 0.0 && !low) {
+      mask = 0.0;
+      open = 0.0;
+      bar = 0.0;
+      present = 0.0;
+    }
+
     vec2 key = unit + fSeed * vec2(113.1, 71.7);
     float rowSel = hash12(vec2(id.y * 1.37, fSeed * 91.3));
     float lit = rowSel < 0.2
@@ -635,9 +644,9 @@ export const FRAG_MAIN = /* glsl */ `
     fEmit = mix(nearE, farE, far);
     fEmit += uWhite * 1.2 * corridor * uNight;
 
-    if (f.y < 0.0) {
+    if (low) fEmit *= 1.0 - far; // 원경 불빛 점은 2층부터
+    else if (f.y < 0.0) {
       fEmit = vec3(0.0);
-      mask = 0.0;
 #ifdef INTERIOR
       fShop *= step(fType, 1.5); // 가까이서는 storefronts.ts의 전면이 대신한다
 #endif
