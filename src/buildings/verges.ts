@@ -3,7 +3,7 @@ import { onAtGradeHighway } from '../city/highways';
 import { obbCorners, pointInPolygon, pointSegmentDistance } from '../city/math';
 import { onRange } from '../city/generator/ground';
 import { waterClear } from '../city/river';
-import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
+import { GridHash, boundsOverlap, segmentBounds, type Bounds } from '../city/spatial';
 import type { Bridge, Lake, Road, TaxiStand, Vec2, VergeStrip } from '../city/types';
 import { SIDEWALK_H, joint, pavedBlocks, taperLength } from './roads';
 
@@ -33,6 +33,25 @@ const MIN_W = 0.3;
 const MIN_LEN = 0.5;
 const GROUND_STEP = 12; // m
 export const NO_WALK: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace', 'park']);
+
+type Point = [number, number];
+
+// 볼록 다각형에서 꼭짓점 값 d가 0 이상인 쪽만 남긴다
+export function clipBy<T>(
+  poly: readonly T[],
+  d: readonly number[],
+  mix: (p: T, q: T, t: number) => T,
+  eps: number,
+): T[] {
+  const out: T[] = [];
+  poly.forEach((p, i) => {
+    const j = (i + 1) % poly.length;
+    const [a, b] = [d[i] as number, d[j] as number];
+    if (a >= -eps) out.push(p);
+    if ((a > eps && b < -eps) || (a < -eps && b > eps)) out.push(mix(p, poly[j] as T, a / (a - b)));
+  });
+  return out;
+}
 
 export interface Shape {
   poly: Vec2[]; // 볼록
@@ -184,8 +203,6 @@ function planPavement(L: Layout): Pavement {
         ),
     );
 
-  const hits = (a: Bounds, b: Bounds): boolean =>
-    a.minX <= b.maxX && b.minX <= a.maxX && a.minZ <= b.maxZ && b.minZ <= a.maxZ;
   const out: Verge[] = [];
   for (const r of roads) {
     if (r.kind === 'alley' || NO_WALK.has(r.district)) continue;
@@ -196,9 +213,9 @@ function planPavement(L: Layout): Pavement {
     const uz = (r.b.z - r.a.z) / n;
     const reach = grow(segmentBounds(r.a, r.b, hw), REACH);
     bridges = L.bridges.filter((b) =>
-      hits(reach, segmentBounds(b.landA, b.landB, b.width / 2 + 1)),
+      boundsOverlap(reach, segmentBounds(b.landA, b.landB, b.width / 2 + 1)),
     );
-    lakes = L.lakes.filter((k) => hits(reach, grow(polyBounds(k.poly), k.shoreW)));
+    lakes = L.lakes.filter((k) => boundsOverlap(reach, grow(polyBounds(k.poly), k.shoreW)));
     const near = grid.query(reach).filter((i) => i !== shapeOf.get(r));
     for (const side of [1, -1] as const) {
       const bays = (bayOf.get(r.id) ?? []).filter((t) => t.dir === side);
@@ -323,20 +340,13 @@ export function vergeStrip(v: Verge): VergeStrip {
 const bayDepth = (t: TaxiStand, u: number): number =>
   t.depth * Math.max(0, Math.min(1, (t.length / 2 + t.taper - u) / t.taper));
 
-function clip(poly: [number, number][], f: (p: [number, number]) => number): [number, number][] {
-  const out: [number, number][] = [];
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length] as [number, number];
-    const a = f(p);
-    const b = f(q);
-    if (a >= 0) out.push(p);
-    if (a * b < 0) {
-      const t = a / (a - b);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  });
-  return out;
-}
+const mixPoint = (p: Point, q: Point, t: number): Point => [
+  p[0] + (q[0] - p[0]) * t,
+  p[1] + (q[1] - p[1]) * t,
+];
+
+export const clip = (poly: readonly Point[], f: (p: Point) => number): Point[] =>
+  clipBy(poly, poly.map(f), mixPoint, 0);
 
 // 비스듬한 차도에 닿아 뾰족해진 끝은 폭이 CURB인 곳까지만 남긴다. 더 가면 그 차도를 덮는다
 function trimTips(v: Verge): Verge {

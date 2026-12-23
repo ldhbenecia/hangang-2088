@@ -16,7 +16,7 @@ import type {
 } from '../city/types';
 import { lakeParks } from '../terrain/lake';
 import { SIDEWALK_H } from './roads';
-import { NO_WALK, pavement, polyBounds } from './verges';
+import { NO_WALK, clipBy, pavement, polyBounds } from './verges';
 
 // 도로 격자의 칸마다 차도, 보도, 건물을 덜어 내고 남은 맨땅을 광장, 녹지, 주차장 바닥으로 바꾼다
 
@@ -46,20 +46,19 @@ const signedArea = (p: readonly Vec2[]): number =>
 
 const clockwise = (p: readonly Vec2[]): Vec2[] => (signedArea(p) < 0 ? [...p].reverse() : [...p]);
 
+const mix = (p: Vec2, q: Vec2, t: number): Vec2 => ({
+  x: p.x + (q.x - p.x) * t,
+  z: p.z + (q.z - p.z) * t,
+});
+
 function half(poly: readonly Vec2[], a: Vec2, b: Vec2, sign: 1 | -1): Vec2[] {
-  const out: Vec2[] = [];
   const len = Math.hypot(b.x - a.x, b.z - a.z);
-  const d = poly.map((p) => (sign * cross(a, b, p)) / len);
-  poly.forEach((p, i) => {
-    const j = (i + 1) % poly.length;
-    const [q, dp, dq] = [poly[j] as Vec2, d[i] as number, d[j] as number];
-    if (dp >= -EPS) out.push(p);
-    if ((dp > EPS && dq < -EPS) || (dp < -EPS && dq > EPS)) {
-      const t = dp / (dp - dq);
-      out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
-    }
-  });
-  return out;
+  return clipBy(
+    poly,
+    poly.map((p) => (sign * cross(a, b, p)) / len),
+    mix,
+    EPS,
+  );
 }
 
 const size = (p: readonly Vec2[]): number => (p.length < 3 ? 0 : signedArea(p));
@@ -123,7 +122,7 @@ interface Cover {
   box: Bounds;
 }
 
-// 바닥이 이미 있거나 깔면 안 되는 볼록 모양들. 앞의 n개는 pavement의 shapes와 같은 순서다
+// 바닥이 이미 있거나 깔면 안 되는 볼록 모양들
 function covers(L: Layout): { list: Cover[]; grid: GridHash; add(poly: Vec2[]): void } {
   const list: Cover[] = [];
   const grid = new GridHash(48);
@@ -424,32 +423,26 @@ function parkingBays(pieces: readonly Vec2[][], fronts: readonly Segment[]): Inf
   return best;
 }
 
-const PARKING_SHARE: Partial<Record<DistrictKind, number>> = {
-  sangga: 0.45,
-  industrial: 0.5,
-  datacenter: 0.6,
-  brick: 0.35,
-  midtown: 0.3,
-  corridor: 0.2,
-};
-const GREEN_SHARE: Partial<Record<DistrictKind, number>> = {
-  campus: 0.9,
-  industrial: 0.5,
-  datacenter: 0.6,
-  megacore: 0.45,
-  midtown: 0.45,
-  corridor: 0.35,
-  sangga: 0.4,
-  oldtown: 0.35,
-  brick: 0.4,
+// 구역별 [주차장, 나머지 가운데 녹지]의 몫
+const SHARE: Partial<Record<DistrictKind, readonly [number, number]>> = {
+  campus: [0, 0.9],
+  sangga: [0.45, 0.4],
+  industrial: [0.5, 0.5],
+  datacenter: [0.6, 0.6],
+  brick: [0.35, 0.4],
+  midtown: [0.3, 0.45],
+  corridor: [0.2, 0.35],
+  megacore: [0, 0.45],
+  oldtown: [0, 0.35],
 };
 
 function kindOf(kind: DistrictKind, area: number, bays: number, seed: number): InfillKind {
   if (area < 120) return 'plaza';
-  const parking = bays >= 4 && area < 3000 ? (PARKING_SHARE[kind] ?? 0) : 0;
+  const [lots, green] = SHARE[kind] ?? [0, 0];
+  const parking = bays >= 4 && area < 3000 ? lots : 0;
   if (seed < parking) return 'parking';
   const rest = (seed - parking) / (1 - parking);
-  return rest < (GREEN_SHARE[kind] ?? 0) ? 'green' : 'plaza';
+  return rest < green ? 'green' : 'plaza';
 }
 
 export function planInfills(L: Layout): Infill[] {

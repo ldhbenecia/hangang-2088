@@ -9,7 +9,7 @@ import { TERRAIN_COLORS } from '../core/palette';
 import { ROAD } from './colors';
 import { laneSplit } from './laneSplit';
 import { mergeIntervals } from './params';
-import { planVerges, vergeCorners, type Verge } from './verges';
+import { clip, planVerges, vergeCorners, type Verge } from './verges';
 import {
   SIDEWALK_H,
   isHill,
@@ -695,22 +695,9 @@ function bayCut(block: Block, r: PaveRect, t: TaxiStand, road: Road): BayCut | n
   };
 }
 
-type P2 = readonly [x: number, z: number];
+type P2 = [x: number, z: number];
 
 // 볼록 다각형에서 f >= 0인 쪽만 남긴다
-function clipHalf(poly: readonly P2[], f: (p: P2) => number): P2[] {
-  const out: P2[] = [];
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length] as P2;
-    const [a, b] = [f(p), f(q)];
-    if (a >= 0) out.push(p);
-    if (a * b < -1e-12) {
-      const t = a / (a - b);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  });
-  return out;
-}
 
 // 평지의 판에서 승강장을 파낸다. 파낸 줄로 판 전체를 나눠 T자 접합 틈이 없다
 function notchedSlab(
@@ -757,7 +744,7 @@ function notchedSlab(
         const v = (q.alongX ? mz - q.cz : mx - q.cx) * q.out + q.depth / 2;
         const u = Math.abs(q.alongX ? mx - q.cx : mz - q.cz);
         if (v > q.depth || u > q.half + q.taper) continue;
-        poly = clipHalf(poly, ([x, z]) => {
+        poly = clip(poly, ([x, z]) => {
           const pu = Math.abs(q.alongX ? x - q.cx : z - q.cz);
           const pv = (q.alongX ? z - q.cz : x - q.cx) * q.out + q.depth / 2;
           return u < q.half ? -1 : pu - q.half - q.taper * (1 - pv / q.depth);
