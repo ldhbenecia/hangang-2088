@@ -24,7 +24,9 @@ export interface People {
 const linear = (v: number): number =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); // THREE.Color가 sRGB 16진수에 하는 변환
 
-export function packPeople(walkers: readonly Walker[]): People {
+// 가운데 x 순서로 담는다. 고를 때 카메라 둘레만 훑기 위해서다
+export function packPeople(all: readonly Walker[]): People {
+  const walkers = [...all].sort((p, q) => p.a[0] + p.b[0] - q.a[0] - q.b[0]);
   const data = new Float32Array(walkers.length * FLOATS);
   const spot = new Float32Array(walkers.length * 4);
   const waits: number[] = [];

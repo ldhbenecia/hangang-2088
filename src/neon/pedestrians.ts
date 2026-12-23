@@ -18,16 +18,16 @@ import { TRACK_GLSL, loopAt, type V3 } from './sidewalks';
 import { STAND, WAIT, WALK, crossingAt, crossingPlan, crowdAt } from './walkerMotion';
 import { At, FIELDS, FLOATS, loadStreetLife, type People } from './streetLifeData';
 
-export const PED_MAX = 760;
+export const PED_MAX = 460;
 const CROWD_STEPS = 20; // 시간대에 따른 사람 수를 이 단계로 올림해 다시 고른다
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
-export const DOT_MAX = 5000; // 멀리서 판으로 그리는 사람
+export const DOT_MAX = 4500; // 멀리서 판으로 그리는 사람
 const DOT_LOW = 1500;
 const MID_R = 90; // m, 이 안은 팔다리가 있는 몸으로 그린다
 export const PED_REACH = 700; // m, 카메라에서 사람이 보이는 끝
 const BIN = 5; // m, 가까운 순서로 상한까지 채울 때 거리를 나누는 칸
 const CELL = 40; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
-export const NEAR_MAX = 55; // 다듬은 몸으로 그리는 사람
+export const NEAR_MAX = 45; // 다듬은 몸으로 그리는 사람
 const NEAR_LOW = 12;
 const NEAR_R = 24; // m
 const NEAR_EVERY = 0.25; // s, 걸어 들어오고 나가는 사람을 다시 가르는 간격
@@ -213,6 +213,18 @@ export interface Pedestrians {
   dispose(): void;
 }
 
+// spot의 x가 x보다 작지 않은 첫 사람
+function firstAt(spot: Float32Array, x: number): number {
+  let lo = 0;
+  let hi = spot.length / 4;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if ((spot[m * 4] ?? 0) < x) lo = m + 1;
+    else hi = m;
+  }
+  return lo;
+}
+
 interface Crowd {
   geo: THREE.InstancedBufferGeometry;
   buf: THREE.InstancedInterleavedBuffer;
@@ -240,6 +252,7 @@ export function buildPedestrians(
 ): Pedestrians {
   let packed: People | null = null;
   let found = new Float32Array(0); // 고르는 동안 쓰는 사람마다의 거리, 안 그리면 -1
+  let widest = 0; // m, 가장 긴 트랙의 반길이
   let planned = new Uint8Array(0); // 횡단 계획을 채운 사람
   let crossing = new Map<number, readonly [number, number]>(); // 사람 번호 → 도로 id, 건너는 자리
   let robots: Robots | null = null;
@@ -296,7 +309,7 @@ export function buildPedestrians(
     group.add(m);
   }
 
-  let lookKey = '';
+  let lookKey = -1;
   let reach = PED_REACH;
   let picked: readonly number[] = [];
   let close_: ReadonlySet<number> | null = null; // null이면 다시 나눈다
@@ -360,7 +373,10 @@ export function buildPedestrians(
     const [dx, dz] = [dir.x / flat, dir.z / flat];
     bins.fill(0);
     // 화면에 안 나올 사람(시간대로 숨긴 사람, 카메라 뒤)은 삼각형을 쓰지 않게 뺀다
-    for (let id = 0; id < found.length; id++) {
+    // 가운데 x 순서라 카메라 둘레 띠만 훑는다
+    const from = firstAt(spot, eye.x - PED_REACH - widest);
+    const to = firstAt(spot, eye.x + PED_REACH + widest);
+    for (let id = from; id < to; id++) {
       found[id] = -1;
       const o = id * 4;
       const ex = (spot[o] ?? 0) - eye.x;
@@ -387,7 +403,7 @@ export function buildPedestrians(
     reach = limit(low ? DOT_LOW : DOT_MAX, mid);
     const ids: number[] = [];
     const rest: number[] = [];
-    for (let id = 0; id < found.length; id++) {
+    for (let id = from; id < to; id++) {
       const d = found[id] ?? -1;
       if (d < 0 || d >= reach) continue;
       plan(id);
@@ -461,6 +477,7 @@ export function buildPedestrians(
     const { spot, waits } = life.people;
     found = new Float32Array(spot.length / 4);
     planned = new Uint8Array(found.length);
+    for (let i = 3; i < spot.length; i += 4) widest = Math.max(widest, spot[i] ?? 0);
     crossing = new Map(
       Array.from({ length: waits.length / 3 }, (_, i) => [
         waits[i * 3] ?? 0,
@@ -468,7 +485,7 @@ export function buildPedestrians(
       ]),
     );
     packed = life.people;
-    lookKey = '';
+    lookKey = -1;
     await pause();
     if (gone()) return;
     robots = buildRobots(shared, life.robots, windowAt, bodies);
@@ -489,7 +506,7 @@ export function buildPedestrians(
       if (!shown) {
         nearMesh.visible = false;
         dotMesh.visible = false;
-        lookKey = '';
+        lookKey = -1;
         return;
       }
       uRain.value = env.rain;
@@ -497,16 +514,14 @@ export function buildPedestrians(
       const low = env.quality === 'low';
       view.getWorldDirection(dir);
       const crowd = Math.ceil(uCrowd.value * CROWD_STEPS) / CROWD_STEPS;
-      const key = [
-        Math.floor(camera.x / CELL),
-        Math.floor(camera.z / CELL),
-        Math.floor(camera.y / CLIMB),
-        Math.round(Math.atan2(dir.x, dir.z) / TURN),
-        crowd,
-        low,
-      ].join();
+      // 문자열 없이 칸, 높이, 방향, 혼잡도, 화질을 한 수에 담는다(모두 합쳐 53비트 안)
+      let key = Math.floor(camera.x / CELL) + 2048;
+      key = key * 4096 + Math.floor(camera.z / CELL) + 2048;
+      key = key * 64 + Math.max(0, Math.floor(camera.y / CLIMB));
+      key = key * 32 + Math.round(Math.atan2(dir.x, dir.z) / TURN) + 16;
+      key = key * 64 + Math.ceil(uCrowd.value * CROWD_STEPS) * 2 + (low ? 1 : 0);
       // 로봇을 다시 고른 프레임은 피해 한 프레임에 몰리지 않게 한다
-      if (key !== lookKey && !(busy && lookKey)) {
+      if (key !== lookKey && !(busy && lookKey >= 0)) {
         lookKey = key;
         select(camera, crowd, low);
       }

@@ -23,26 +23,27 @@ export interface Walker {
   sit: number; // m, STAND: 앉으면 엉덩이를 내리는 높이, 서 있으면 0
 }
 
+const CROWD: readonly (readonly [number, number])[] = [
+  [0, 0.88],
+  [1.5, 0.5],
+  [3, 0.1],
+  [5, 0.1],
+  [6.5, 0.4],
+  [8, 0.8],
+  [12, 0.9],
+  [15, 0.8],
+  [18, 0.95],
+  [20, 1],
+  [22, 0.95],
+  [24, 0.88],
+];
+
 // 0 = 자정, 0.5 = 정오. 저녁(18~22시)이 가장 붐비고 새벽이 가장 한산하다
 export function crowdAt(t: number): number {
   const h = (((t % 1) + 1) % 1) * 24;
-  const keys: readonly (readonly [number, number])[] = [
-    [0, 0.88],
-    [1.5, 0.5],
-    [3, 0.1],
-    [5, 0.1],
-    [6.5, 0.4],
-    [8, 0.8],
-    [12, 0.9],
-    [15, 0.8],
-    [18, 0.95],
-    [20, 1],
-    [22, 0.95],
-    [24, 0.88],
-  ];
-  for (let i = 1; i < keys.length; i++) {
-    const [h1, v1] = keys[i] as readonly [number, number];
-    const [h0, v0] = keys[i - 1] as readonly [number, number];
+  for (let i = 1; i < CROWD.length; i++) {
+    const [h1, v1] = CROWD[i] as readonly [number, number];
+    const [h0, v0] = CROWD[i - 1] as readonly [number, number];
     if (h <= h1) return v0 + ((v1 - v0) * (h - h0)) / (h1 - h0);
   }
   return 0.88;
