@@ -164,7 +164,14 @@ export function hillHouse(b: Bld, T: Targets): void {
 // 바닥에서 2층 문까지: 옆판, 디딤판, 바깥쪽 난간, 참
 function outsideStair(g: GeoBuilder, b: Bld, t: Tier, side: Side): void {
   const f = frontFrame(b.spec, t, side);
-  const rise = b.windowY - t.y0;
+  const soil = [-3.5, 0, 3.5].map((a) =>
+    terrainHeight(f.mid.x + f.out.x * 0.6 + f.along.x * a, f.mid.z + f.out.z * 0.6 + f.along.z * a),
+  );
+  const ground = Math.max(t.y0, Math.min(...soil)); // 비탈에서도 계단 밑이 뜨지 않게
+  // 주택의 windowY는 1층 바닥이고, 상가는 2층 바닥이다
+  const top = b.windowY - ground > 2.4 ? b.windowY : b.windowY + b.spec.floorH;
+  const rise = top - ground;
+  if (top > t.y1 - 2.2) return;
   const landing = 1.3;
   const run = Math.min(rise * 1.45, f.width - landing - 1.2);
   if (run < rise * 0.9) return; // 벽이 짧아 너무 가파르다
@@ -181,23 +188,23 @@ function outsideStair(g: GeoBuilder, b: Bld, t: Tier, side: Side): void {
   const up: V3 = [f.out.x, 0, f.out.z];
   const n = Math.round(rise / 0.26);
   for (let i = 1; i < n; i++) {
-    const c = p(a0 + (run * (i - 0.5)) / n, mid, t.y0 + (rise * i) / n - 0.05);
+    const c = p(a0 + (run * (i - 0.5)) / n, mid, ground + (rise * i) / n - 0.05);
     g.box(c[0], c[1], c[2], run / n + 0.03, 0.05, far - near, yaw, steel);
   }
   for (const o of [near, far])
-    g.beam(p(a0, o, t.y0 + 0.02), p(a1, o, b.windowY - 0.12), 0.05, 0.26, up, steel);
-  const deck = p(a1 + landing / 2, mid, b.windowY - 0.1);
+    g.beam(p(a0, o, ground + 0.02), p(a1, o, top - 0.12), 0.05, 0.26, up, steel);
+  const deck = p(a1 + landing / 2, mid, top - 0.1);
   g.box(deck[0], deck[1], deck[2], landing, 0.1, far - near + 0.05, yaw, steel);
   const rail = 0.95;
   const end = a1 + landing;
-  g.beam(p(a0, far, t.y0 + rail), p(a1, far, b.windowY + rail), 0.05, 0.05, up, steel);
-  g.beam(p(a1, far, b.windowY + rail), p(end, far, b.windowY + rail), 0.05, 0.05, up, steel);
+  g.beam(p(a0, far, ground + rail), p(a1, far, top + rail), 0.05, 0.05, up, steel);
+  g.beam(p(a1, far, top + rail), p(end, far, top + rail), 0.05, 0.05, up, steel);
   for (const k of [0, 0.25, 0.5, 0.75, 1]) {
-    const y = t.y0 + rise * k;
+    const y = ground + rise * k;
     g.beam(p(a0 + run * k, far, y), p(a0 + run * k, far, y + rail), 0.04, 0.04, up, steel);
   }
-  g.beam(p(end, far, t.y0), p(end, far, b.windowY + rail), 0.07, 0.07, up, steel); // 참을 받치는 기둥
-  const door = p(a1 + landing / 2, 0.03, b.windowY);
+  g.beam(p(end, far, ground), p(end, far, top + rail), 0.07, 0.07, up, steel); // 참을 받치는 기둥
+  const door = p(a1 + landing / 2, 0.03, top);
   g.box(door[0], door[1], door[2], 0.95, 2.05, 0.08, yaw, plain(PROP.rustShade, 0.6));
 }
 
