@@ -66,7 +66,11 @@ const BELT_GLSL = /* glsl */ `
         float along = r2 < 0.5 ? a.x : a.y;
         float ridge = 0.5 + 0.5 * cos( along * 6.2832 / 1.5 );
         float bed = mix( 0.5, smoothstep( 0.25, 0.75, ridge ), near );
-        float head = mix( 0.6, step( 0.35, groundHash( floor( a / 0.75 ) ) ), near );
+        float across = r2 < 0.5 ? a.y : a.x;
+        vec2 hill = vec2( along / 1.5, across / 0.7 );
+        vec2 off = fract( hill + vec2( 0.5, 0.0 ) ) - 0.5;
+        float size1 = 0.3 + 0.18 * groundHash( floor( hill + vec2( 0.5, 0.0 ) ) );
+        float head = mix( 0.6, 1.0 - smoothstep( size1 - 0.12, size1 + 0.06, length( off * vec2( 1.3, 1.0 ) ) ), near ); // 포기마다 크기가 다르다
         vec3 crop = r1 < 0.35 ? ${lin(GB.leafy)} : r1 < 0.7 ? ${lin(GB.crop)} : ${lin(GB.soil)} * 1.25;
         land = mix( ${lin(GB.soil)} * 0.8, crop, bed * ( r1 < 0.7 ? head : 1.0 ) );
       } else {
@@ -197,7 +201,11 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.14, beltWet );',
       )
-      .replace('#include <emissivemap_fragment>', fill);
+      .replace('#include <emissivemap_fragment>', fill)
+      .replace(
+        '#include <lights_fragment_end>',
+        '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.9 * beltWet * uGroundNight; // 도시 조명이 논에 색 얼룩으로 번지지 않게',
+      );
   };
   return {
     patch(material) {
