@@ -1,14 +1,19 @@
 import { NEON } from '../core/palette';
 import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
-import type { GeoBuilder } from './builder';
+import type { GeoBuilder, V3 } from './builder';
 import { PROP } from './colors';
 import { formSpec } from './futureForm';
-import { seeded01 } from './params';
-import { band, glow, plain, rectOutline, toWorldP } from './shapes';
+import { FACADE, seeded01 } from './params';
+import { ROOF } from './roofPlan';
+import { face, frame } from './seoul';
+import { band, glow, plain, rectOutline, style, toWorldP } from './shapes';
 
-// 외벽 부가물: 외골격, 모서리 빛 이음매, 바깥 엘리베이터, 덕트(ART_DIRECTION 4.6). 모두 모서리 쪽에 둬 면 가운데 간판을 피한다
-export type KitKind = 'exo' | 'seams' | 'lift' | 'ducts';
+const GREEN_BACK = 0x2c3a2c;
+const SOLAR_BLUE = 0x141c2c;
+
+// 외벽 부가물: 외골격, 모서리 빛 이음매, 바깥 엘리베이터, 덕트, 수직 정원, 태양광 차양(ART_DIRECTION 4.6). 모두 모서리 쪽에 둬 면 가운데 간판을 피한다
+export type KitKind = 'exo' | 'seams' | 'lift' | 'ducts' | 'green' | 'solar';
 
 export interface Kit {
   kind: KitKind;
@@ -23,6 +28,16 @@ const boxTiers = (s: BuildingSpec): Tier[] => s.tiers.filter((t) => t.shape !== 
 const cut = (t: Tier): number =>
   t.shape === 'chamfer' ? Math.min(t.chamfer, t.w * 0.225, t.d * 0.225) : 0; // rectOutline과 같은 제한
 
+const shadeFrom = (s: BuildingSpec): number => s.baseY + s.groundFloorH + s.floorH * 1.9; // m, 맨 아래 차양
+
+// 수직 정원 띠의 크기. 너무 낮거나 좁은 단에는 두지 않는다
+function greenStrip(s: BuildingSpec, t: Tier): { y0: number; h: number; w: number } | null {
+  const y0 = t.y0 + (t === s.tiers[0] ? s.groundFloorH + 1 : 1);
+  const h = t.y1 - 1 - y0;
+  const w = Math.min(9, t.w * 0.26);
+  return h < 8 || w < 3 ? null : { y0, h, w };
+}
+
 export function planKits(L: Layout, skip: ReadonlySet<number>): Kit[] {
   const out: Kit[] = [];
   for (const raw of L.buildings) {
@@ -35,9 +50,15 @@ export function planKits(L: Layout, skip: ReadonlySet<number>): Kit[] {
       else if (p < 0.8) {
         const v = [0, 1, 2, 3].find((i) => liftFits(L, s, i));
         if (v !== undefined) out.push({ kind: 'lift', id: s.id, v });
-      }
+      } else if (boxTiers(s).some((t) => greenStrip(s, t)))
+        out.push({ kind: 'green', id: s.id, v: 0 });
     } else if (s.h >= 24 && s.h < 90 && s.tiers[0]?.shape === 'box' && p < 0.15) {
       out.push({ kind: 'ducts', id: s.id, v: 0 });
+    } else if (TOWERS.has(s.archetype) && s.h >= 24 && s.tiers[0]?.shape === 'box' && p < 0.6) {
+      if (p >= 0.38 && shadeFrom(s) < s.tiers[0].y1 - 2)
+        out.push({ kind: 'solar', id: s.id, v: 0 });
+      else if (p < 0.38 && boxTiers(s).some((t) => greenStrip(s, t)))
+        out.push({ kind: 'green', id: s.id, v: 0 });
     }
   }
   return out;
@@ -144,8 +165,66 @@ function ducts(g: GeoBuilder, s: BuildingSpec): void {
     const r = 0.35 + 0.2 * seeded01(s.seed + 627 + i);
     const p = toWorldP(t.x, t.z, s.rotY, side * (t.w / 2 - 1.2 - i * 2.6), t.d / 2 + r + 0.1);
     const y1 = (i === 0 ? top : t.y1) + 1.5;
-    g.box(p.x, t.y0 + 3, p.z, r * 2, y1 - t.y0 - 3, r * 2, s.rotY, metal);
+    const c = [
+      [-r, -r],
+      [-r, r],
+      [r, r],
+      [r, -r],
+    ].map(([u, v]) => toWorldP(p.x, p.z, s.rotY, u as number, v as number));
+    for (let k = 0; k < 3; k++) {
+      const a = c[k] as { x: number; z: number };
+      const e = c[k + 1] as { x: number; z: number };
+      g.wall(a.x, a.z, e.x, e.z, t.y0 + 3, y1, 0, metal); // 벽 쪽 면은 뺀다
+    }
     g.box(p.x, y1, p.z, r * 2.8, 0.9, r * 2.8, s.rotY, metal); // 꼭대기 배기 갓
+  }
+}
+
+// 벽을 따라 올라가는 식재 띠. 면 한쪽 모서리에 붙여 간판 자리를 비운다. 무늬는 옥상 텃밭 그림(roofPaint)을 벽에 편다
+function greenWall(g: GeoBuilder, s: BuildingSpec): void {
+  const side = seeded01(s.seed + 631) < 0.5 ? 1 : -1;
+  const back = plain(PROP.greyMetal, 0.7);
+  for (const t of boxTiers(s)) {
+    const strip = greenStrip(s, t);
+    if (!strip) continue;
+    const { y0, h, w } = strip;
+    for (const out of [1, -1]) {
+      const lx = side * out * (t.w / 2 - cut(t) - w / 2 - 0.6);
+      const c = toWorldP(t.x, t.z, s.rotY, lx, out * (t.d / 2 + 0.2));
+      g.box(c.x, y0, c.z, w, h, 0.4, s.rotY, back);
+      const a = toWorldP(t.x, t.z, s.rotY, lx - (out * w) / 2, out * (t.d / 2 + 0.43));
+      const b = toWorldP(t.x, t.z, s.rotY, lx + (out * w) / 2, out * (t.d / 2 + 0.43));
+      const leaf = style(FACADE.roof, GREEN_BACK, {
+        cellW: w,
+        cellH: h,
+        winW: ROOF.garden * 9,
+        winH: w,
+        windowY: y0 + h / 2,
+        seed: seeded01(s.seed + 633),
+      });
+      g.wall(a.x, a.z, b.x, b.z, y0, y0 + h, -w / 2, leaf);
+    }
+  }
+}
+
+// 두 층마다 해 쪽으로 기운 태양광 차양. 면의 한쪽 절반만 덮는다
+function solarShades(g: GeoBuilder, s: BuildingSpec): void {
+  const t = s.tiers[0];
+  if (!t) return;
+  const panel = plain(SOLAR_BLUE, 0.2);
+  const side = seeded01(s.seed + 637) < 0.5 ? 1 : -1;
+  const w = t.w * 0.46;
+  const P = frame(t.x, t.z, s.rotY);
+  const u0 = side > 0 ? 0.4 : -w - 0.4;
+  for (let y = shadeFrom(s); y < t.y1 - 2; y += s.floorH * 2) {
+    const q: V3[] = [
+      P(u0, y, t.d / 2),
+      P(u0 + w, y, t.d / 2),
+      P(u0 + w, y - 0.55, t.d / 2 + 1.3),
+      P(u0, y - 0.55, t.d / 2 + 1.3),
+    ];
+    face(g, q, panel, P(u0, y - 9, t.d / 2));
+    face(g, q, panel, P(u0, y + 9, t.d / 2)); // 거리에서는 아랫면이 보인다
   }
 }
 
@@ -154,5 +233,7 @@ export function emitKit(g: GeoBuilder, s: BuildingSpec, k: Kit): void {
   if (k.kind === 'exo') exo(g, f);
   else if (k.kind === 'seams') seams(g, f);
   else if (k.kind === 'lift') lift(g, f, k.v);
+  else if (k.kind === 'green') greenWall(g, f);
+  else if (k.kind === 'solar') solarShades(g, f);
   else ducts(g, f);
 }
