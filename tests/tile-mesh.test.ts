@@ -18,11 +18,11 @@ const triangles = (index: ArrayLike<number>, start = 0, count = index.length): s
   return out;
 };
 
-it('모든 삼각형을 감김 그대로 한 번씩, 칸의 경계 구 안에 둔다', () => {
+it('모든 삼각형을 감김 그대로 한 번씩, 조각의 경계 구 안에 둔다', () => {
   const mesh = plane();
   const before = triangles(mesh.geometry.index!.array).sort();
-  const { meshes: parts } = tileMesh(mesh, 100);
-  expect(parts.length).toBe(8);
+  const { meshes: parts } = tileMesh(mesh, 6);
+  expect(parts.length).toBe(6);
   const after: string[] = [];
   const p = new THREE.Vector3();
   for (const m of parts) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
-import { STATIC_TILE, tileMesh } from '../core/tileMesh';
+import { tileMesh } from '../core/tileMesh';
 import { buildingTop, type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
 import { reducedMotion } from '../core/reducedMotion';
@@ -40,7 +40,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const walks = new THREE.Mesh(walkGeo, walkMat);
   walks.name = 'sidewalks';
   walks.receiveShadow = true;
-  const walkTiles = tileMesh(walks, STATIC_TILE); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
+  const walkTiles = tileMesh(walks, 4); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
   return {
     meshes: [roads, walkTiles.group] as const,
     marks: createRoadMarks(roadGeo),

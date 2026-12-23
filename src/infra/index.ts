@@ -1,5 +1,5 @@
 // draw call 12(예산 12): 병합 메시 6 + InstancedMesh 3 + 다리 세부 BatchedMesh 3('ci'는 없음). 실제 조명 없음.
-import { STATIC_TILE, tileMesh } from '../core/tileMesh';
+import { tileMesh } from '../core/tileMesh';
 import * as THREE from 'three';
 import { deckHeightAt, type Vec2, type Vec3 } from '../city/layout';
 import { MATERIAL, NIGHT_FILL_AMBIENT } from '../core/palette';
@@ -331,7 +331,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     markings: paintMat,
   });
 
-  const tiled = [concrete, steel].map((m) => tileMesh(m, STATIC_TILE));
+  const tiled = [concrete, steel].map((m) => tileMesh(m, 5));
   group.add(...tiled.map((t) => t.group), paint, columns, beams, glow, wash, tube, points);
   if (detail) group.add(...detail.meshes);
 

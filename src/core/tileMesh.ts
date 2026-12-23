@@ -1,62 +1,75 @@
 import * as THREE from 'three';
 
-export const STATIC_TILE = 900; // m, 작을수록 더 덜어 내지만 드로콜이 는다
-
 export interface TileRange {
   start: number;
   count: number;
   sphere: THREE.Sphere;
 }
 
-// 삼각형을 무게중심이 든 칸별로 모은다. 정점은 그대로 두고 인덱스 순서만 바뀌며, 칸 안의 순서는 지킨다
+// 삼각형 수가 가장 많은 조각을 긴 축의 가운데에서 반으로 갈라 parts개로 만든다. 고정 격자는 빈 외곽까지
+// 조각이 늘어 전경의 드로콜이 넘친다. 정점은 그대로 두고 인덱스 순서만 바뀌며, 조각 안의 순서는 지킨다
 export function tileIndex(
   pos: ArrayLike<number>,
   index: ArrayLike<number>,
-  size: number, // m
+  parts: number,
 ): { index: Uint32Array<ArrayBuffer>; tiles: TileRange[] } {
-  const byTile = new Map<string, number[]>();
-  for (let t = 0; t + 2 < index.length; t += 3) {
-    let x = 0;
-    let z = 0;
+  const n = Math.floor(index.length / 3);
+  const cx = new Float32Array(n);
+  const cz = new Float32Array(n);
+  for (let t = 0; t < n; t++) {
     for (let k = 0; k < 3; k++) {
-      const v = (index[t + k] ?? 0) * 3;
-      x += (pos[v] ?? 0) / 3;
-      z += (pos[v + 2] ?? 0) / 3;
+      const v = (index[t * 3 + k] ?? 0) * 3;
+      cx[t] = (cx[t] ?? 0) + (pos[v] ?? 0) / 3;
+      cz[t] = (cz[t] ?? 0) + (pos[v + 2] ?? 0) / 3;
     }
-    const key = `${Math.floor(x / size)},${Math.floor(z / size)}`;
-    const tris = byTile.get(key);
-    if (tris) tris.push(t);
-    else byTile.set(key, [t]);
   }
-  const out = new Uint32Array(index.length);
-  const tiles: TileRange[] = [];
+  const range = (tris: Uint32Array, c: Float32Array): number => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const t of tris) {
+      lo = Math.min(lo, c[t] ?? 0);
+      hi = Math.max(hi, c[t] ?? 0);
+    }
+    return hi - lo;
+  };
+  const groups = [Uint32Array.from({ length: n }, (_, t) => t)];
+  while (groups.length < parts) {
+    groups.sort((a, b) => b.length - a.length);
+    const big = groups[0];
+    if (!big || big.length < 2) break;
+    const c = range(big, cx) >= range(big, cz) ? cx : cz;
+    const sorted = big.slice().sort((a, b) => (c[a] ?? 0) - (c[b] ?? 0) || a - b);
+    const half = sorted.length >> 1;
+    groups.splice(0, 1, sorted.slice(0, half).sort(), sorted.slice(half).sort());
+  }
+  const out = new Uint32Array(n * 3);
   const box = new THREE.Box3();
   const p = new THREE.Vector3();
   let at = 0;
-  for (const tris of byTile.values()) {
+  const tiles = groups.map((tris): TileRange => {
     const start = at;
     box.makeEmpty();
     for (const t of tris) {
       for (let k = 0; k < 3; k++) {
-        const v = index[t + k] ?? 0;
+        const v = index[t * 3 + k] ?? 0;
         out[at++] = v;
         box.expandByPoint(p.set(pos[v * 3] ?? 0, pos[v * 3 + 1] ?? 0, pos[v * 3 + 2] ?? 0));
       }
     }
-    tiles.push({ start, count: at - start, sphere: box.getBoundingSphere(new THREE.Sphere()) });
-  }
+    return { start, count: at - start, sphere: box.getBoundingSphere(new THREE.Sphere()) };
+  });
   return { index: out, tiles };
 }
 
-// 지도 전체를 덮는 정적 메시를 칸별 메시로 나눠 화면 밖(그림자 패스 포함) 칸을 그리지 않게 한다.
-// 버퍼와 재질은 모든 칸이 함께 쓴다. 원래 지오메트리는 부른 쪽이 해제하고, 칸은 group의 dispose로 해제한다
+// 지도 전체를 덮는 정적 메시를 조각으로 나눠 화면 밖(그림자 패스 포함) 조각을 그리지 않게 한다.
+// 버퍼와 재질은 모든 조각이 함께 쓴다. 원래 지오메트리는 부른 쪽이 해제하고, 조각은 여기서 돌려준 dispose로 해제한다
 export function tileMesh(
   mesh: THREE.Mesh,
-  size: number,
+  parts: number,
 ): { group: THREE.Group; meshes: THREE.Mesh[]; dispose(): void } {
   const g = mesh.geometry;
   if (!g.index) throw new Error(`tileMesh: ${mesh.name} has no index`);
-  const { index, tiles } = tileIndex(g.getAttribute('position').array, g.index.array, size);
+  const { index, tiles } = tileIndex(g.getAttribute('position').array, g.index.array, parts);
   const shared = new THREE.BufferAttribute(index, 1);
   g.setIndex(shared);
   const group = new THREE.Group();

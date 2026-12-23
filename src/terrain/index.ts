@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
-import { STATIC_TILE, tileMesh } from '../core/tileMesh';
+import { tileMesh } from '../core/tileMesh';
 import { fillColorOrNight } from '../core/color';
 import type { Ctx, CityModuleInstance } from '../core/types';
 import { createGreenbeltMesh, type GreenbeltMesh } from './greenbeltMesh';
@@ -37,7 +37,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.name = 'ground';
   ground.receiveShadow = true;
-  const groundTiles = tileMesh(ground, STATIC_TILE);
+  const groundTiles = tileMesh(ground, 8);
   group.add(groundTiles.group);
 
   const channelGeo = unpackGeometry(pre.channel);
