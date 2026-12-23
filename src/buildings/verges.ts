@@ -1,10 +1,11 @@
 import { districtAt, onBridge, terrainHeight, type Layout } from '../city/layout';
 import { onAtGradeHighway } from '../city/highways';
 import { obbCorners, pointInPolygon, pointSegmentDistance } from '../city/math';
+import { onRange } from '../city/generator/ground';
 import { waterClear } from '../city/river';
-import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
-import type { Bridge, Lake, Road, TaxiStand, Vec2 } from '../city/types';
-import { joint, pavedBlocks, taperLength } from './roads';
+import { GridHash, boundsOverlap, segmentBounds, type Bounds } from '../city/spatial';
+import type { Bridge, Lake, Road, TaxiStand, Vec2, VergeStrip } from '../city/types';
+import { SIDEWALK_H, joint, pavedBlocks, taperLength } from './roads';
 
 // 필지가 빠진 자리에는 보도 판이 없어 차도가 맨땅과 바로 맞닿고 가로등이 흙 위에 선다.
 // 도로 양쪽 가장자리를 훑어 판, 다른 차도, 먼저 놓은 띠 사이의 빈 곳을 보도 띠로 채운다
@@ -31,11 +32,30 @@ const END_GAP = 0.002; // m, 띠 끝이 이웃 도로 시작선에 겹치지 않
 const MIN_W = 0.3;
 const MIN_LEN = 0.5;
 const GROUND_STEP = 12; // m
-const NO_WALK: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace', 'park']);
+export const NO_WALK: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace', 'park']);
 
-interface Shape {
+type Point = [number, number];
+
+// 볼록 다각형에서 꼭짓점 값 d가 0 이상인 쪽만 남긴다
+export function clipBy<T>(
+  poly: readonly T[],
+  d: readonly number[],
+  mix: (p: T, q: T, t: number) => T,
+  eps: number,
+): T[] {
+  const out: T[] = [];
+  poly.forEach((p, i) => {
+    const j = (i + 1) % poly.length;
+    const [a, b] = [d[i] as number, d[j] as number];
+    if (a >= -eps) out.push(p);
+    if ((a > eps && b < -eps) || (a < -eps && b > eps)) out.push(mix(p, poly[j] as T, a / (a - b)));
+  });
+  return out;
+}
+
+export interface Shape {
   poly: Vec2[]; // 볼록
-  slab: boolean; // 보도(판이나 띠)인지, 아니면 차도인지
+  slab: boolean; // 보도(판이나 띠)인지, 아니면 차도나 랜드마크 부지인지
 }
 
 const grow = (b: Bounds, pad: number): Bounds => ({
@@ -45,12 +65,16 @@ const grow = (b: Bounds, pad: number): Bounds => ({
   maxZ: b.maxZ + pad,
 });
 
-const polyBounds = (p: readonly Vec2[]): Bounds => ({
-  minX: Math.min(...p.map((q) => q.x)),
-  minZ: Math.min(...p.map((q) => q.z)),
-  maxX: Math.max(...p.map((q) => q.x)),
-  maxZ: Math.max(...p.map((q) => q.z)),
-});
+export function polyBounds(p: readonly Vec2[]): Bounds {
+  const b: Bounds = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
+  for (const q of p) {
+    if (q.x < b.minX) b.minX = q.x;
+    if (q.x > b.maxX) b.maxX = q.x;
+    if (q.z < b.minZ) b.minZ = q.z;
+    if (q.z > b.maxZ) b.maxZ = q.z;
+  }
+  return b;
+}
 
 // 도로 좌표(s, l)의 네 점을 세계 좌표로
 function trapezoid(r: Road, pts: readonly (readonly [number, number])[]): Vec2[] {
@@ -72,7 +96,23 @@ function lowerAt(poly: readonly (readonly [number, number])[], s: number): numbe
   return best;
 }
 
-export function planVerges(L: Layout): Verge[] {
+export interface Pavement {
+  verges: Verge[];
+  shapes: Shape[];
+  grid: GridHash; // shapes 인덱스
+}
+
+const cache = new WeakMap<Layout, Pavement>(); // 배치(infills.ts)와 메시(roadGeo.ts)가 같은 계산을 나눠 쓴다
+
+export function pavement(L: Layout): Pavement {
+  let p = cache.get(L);
+  if (!p) cache.set(L, (p = planPavement(L)));
+  return p;
+}
+
+export const planVerges = (L: Layout): Verge[] => pavement(L).verges;
+
+function planPavement(L: Layout): Pavement {
   const shapes: Shape[] = [];
   const grid = new GridHash(48);
   const add = (poly: Vec2[], slab: boolean): void => {
@@ -150,7 +190,7 @@ export function planVerges(L: Layout): Verge[] {
   let lakes: readonly Lake[] = [];
   const open = (x: number, z: number): boolean =>
     !NO_WALK.has(districtAt(x, z)) &&
-    terrainHeight(x, z) <= 0 &&
+    (!onRange(x, z) || terrainHeight(x, z) <= 0) &&
     waterClear(x, z, 6) &&
     !onAtGradeHighway(x, z, 2) &&
     !onBridge(bridges, { x, z }, 1) &&
@@ -163,8 +203,6 @@ export function planVerges(L: Layout): Verge[] {
         ),
     );
 
-  const hits = (a: Bounds, b: Bounds): boolean =>
-    a.minX <= b.maxX && b.minX <= a.maxX && a.minZ <= b.maxZ && b.minZ <= a.maxZ;
   const out: Verge[] = [];
   for (const r of roads) {
     if (r.kind === 'alley' || NO_WALK.has(r.district)) continue;
@@ -175,9 +213,9 @@ export function planVerges(L: Layout): Verge[] {
     const uz = (r.b.z - r.a.z) / n;
     const reach = grow(segmentBounds(r.a, r.b, hw), REACH);
     bridges = L.bridges.filter((b) =>
-      hits(reach, segmentBounds(b.landA, b.landB, b.width / 2 + 1)),
+      boundsOverlap(reach, segmentBounds(b.landA, b.landB, b.width / 2 + 1)),
     );
-    lakes = L.lakes.filter((k) => hits(reach, grow(polyBounds(k.poly), k.shoreW)));
+    lakes = L.lakes.filter((k) => boundsOverlap(reach, grow(polyBounds(k.poly), k.shoreW)));
     const near = grid.query(reach).filter((i) => i !== shapeOf.get(r));
     for (const side of [1, -1] as const) {
       const bays = (bayOf.get(r.id) ?? []).filter((t) => t.dir === side);
@@ -280,7 +318,7 @@ export function planVerges(L: Layout): Verge[] {
       }
     }
   }
-  return out;
+  return { verges: out, shapes, grid };
 }
 
 export function vergeCorners(v: Verge): Vec2[] {
@@ -293,24 +331,22 @@ export function vergeCorners(v: Verge): Vec2[] {
   ]);
 }
 
+export function vergeStrip(v: Verge): VergeStrip {
+  const c = vergeCorners(v);
+  return { poly: v.side > 0 ? c : c.reverse(), y: SIDEWALK_H };
+}
+
 // 줄 가운데에서 u만큼 떨어진 곳의 승강장 깊이(테이퍼에서 얕아진다)
 const bayDepth = (t: TaxiStand, u: number): number =>
   t.depth * Math.max(0, Math.min(1, (t.length / 2 + t.taper - u) / t.taper));
 
-function clip(poly: [number, number][], f: (p: [number, number]) => number): [number, number][] {
-  const out: [number, number][] = [];
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length] as [number, number];
-    const a = f(p);
-    const b = f(q);
-    if (a >= 0) out.push(p);
-    if (a * b < 0) {
-      const t = a / (a - b);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  });
-  return out;
-}
+const mixPoint = (p: Point, q: Point, t: number): Point => [
+  p[0] + (q[0] - p[0]) * t,
+  p[1] + (q[1] - p[1]) * t,
+];
+
+export const clip = (poly: readonly Point[], f: (p: Point) => number): Point[] =>
+  clipBy(poly, poly.map(f), mixPoint, 0);
 
 // 비스듬한 차도에 닿아 뾰족해진 끝은 폭이 CURB인 곳까지만 남긴다. 더 가면 그 차도를 덮는다
 function trimTips(v: Verge): Verge {

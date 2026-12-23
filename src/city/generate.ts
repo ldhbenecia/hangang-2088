@@ -32,6 +32,8 @@ import { makeSkyLanes, buildingHash } from './generator/skyLanes';
 import { makeLandmarks, landmarkSites } from './generator/landmarks';
 import { makeLakes, splitLakeKeepout } from './generator/lakes';
 import { makePlaces } from './generator/places';
+import { planInfills } from '../buildings/infills';
+import { planVerges, vergeStrip } from '../buildings/verges';
 
 export { MAX_SLENDER } from './generator/megaPlan';
 export { roadBox, roadEndKinds, type EndContext, type EndKind } from './generator/roadEnds';
@@ -180,7 +182,7 @@ export function generateLayout(seed = 2077): Layout {
   });
   const slots = buildSlots(seed, roads, buildings, bridges, alleys, keepout, seam, taxiStands);
 
-  return {
+  const layout: Layout = {
     seed,
     extentX: EXTENT_X,
     extentZ: EXTENT_Z,
@@ -205,6 +207,8 @@ export function generateLayout(seed = 2077): Layout {
     buildings,
     slots,
     taxiStands,
+    infills: [],
+    verges: [],
     islands: ISLANDS.map((i) => ({ ...i, polygon: i.polygon.map((p) => ({ ...p })) })),
     mountains: MOUNTAINS.map((m) => ({ ...m, peak: { ...m.peak } })),
     namedRoads,
@@ -215,6 +219,9 @@ export function generateLayout(seed = 2077): Layout {
     lakes: makeLakes(sites),
     places: makePlaces(landmarks),
   };
+  layout.infills = planInfills(layout);
+  layout.verges = planVerges(layout).map(vergeStrip);
+  return layout;
 }
 
 function contentBounds(

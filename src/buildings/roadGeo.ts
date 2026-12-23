@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
-import { closestSegmentPoint, pointInPolygon, toLocal } from '../city/math';
+import { zoneById } from '../city/districts';
+import { closestSegmentPoint, pointInPolygon, toLocal, toWorld } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
 import { planBands, type BandSpan } from './avenueBand';
-import type { Block, Layout, Road, TaxiStand, Vec2 } from '../city/types';
+import type { Block, Infill, Layout, Road, TaxiStand, Vec2 } from '../city/types';
+import { TERRAIN_COLORS } from '../core/palette';
 import { ROAD } from './colors';
 import { QUIET } from './edgeSpan';
 import { laneSplit } from './laneSplit';
 import { mergeIntervals } from './params';
-import { planVerges, vergeCorners, type Verge } from './verges';
+import { clip, planVerges, vergeCorners, type Verge } from './verges';
 import {
   SIDEWALK_H,
   isHill,
@@ -55,7 +57,10 @@ class FlatBuilder {
       this.col.push(this.c.r, this.c.g, this.c.b);
       this.nrm.push(n[0], n[1], n[2]);
     }
-    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const same = (i: number, j: number): boolean =>
+      p[i]?.[0] === p[j]?.[0] && p[i]?.[2] === p[j]?.[2] && p[i]?.[1] === p[j]?.[1];
+    if (!same(0, 1) && !same(1, 2)) this.idx.push(base, base + 1, base + 2); // 접힌 삼각형은 정점만 두고 그리지 않는다
+    if (!same(2, 3) && !same(3, 0)) this.idx.push(base, base + 2, base + 3);
   }
   append(o: FlatBuilder): void {
     const base = this.pos.length / 3;
@@ -321,11 +326,14 @@ function serviceIcon(marks: MarkSink, r: Road, s: number, l: number, dir: number
   }
 }
 
+const LINE_STEP = 100; // m, 긴 선을 가까운 칸에 나눠 담는 길이
+
 export function buildRoads(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const marks = new MarkSink();
   const zebraFar = mixHex(ROAD.asphalt, ROAD.markWhite, 0.5); // 0.6 m 줄, 1.2 m 간격
   const dashFar = mixHex(ROAD.asphalt, ROAD.markWhite, 0.35); // 3 m 점선, 8~9 m 간격
+  const yellowFar = mixHex(ROAD.asphalt, ROAD.markYellow, 0.43); // 0.7 m에 0.15 m 두 줄
   const roads = L.roads.filter((r) => r.kind !== 'stair');
   const crossBounds = (r: Road): Bounds =>
     segmentBounds(r.a, r.b, 0.03 * Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) + 1);
@@ -430,6 +438,16 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
       flush();
     };
+    const line = (m0: number, m1: number, at: number[], hex: number, farHex?: number): void => {
+      const n = Math.ceil((m1 - m0) / LINE_STEP);
+      for (let i = 0; i < n; i++) {
+        const [s0, s1] = [m0 + ((m1 - m0) * i) / n, m0 + ((m1 - m0) * (i + 1)) / n];
+        const t = (s0 + s1) / 2 / len;
+        const [near, far] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+        for (const l of at) strip(near, r, s0, s1, l - 0.075, l + 0.075, lift, hex);
+        if (farHex !== undefined) strip(far, r, s0, s1, -0.35, 0.35, lift, farHex);
+      }
+    };
     const arterial = r.kind === 'arterial';
     const all = [...crossings, ...mouthIv(-1), ...mouthIv(1)];
     for (const [f0, f1] of spans(mergeIntervals(all, len))) {
@@ -454,8 +472,7 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       const [m0, m1] = markRange(f0, f1);
       if (m1 - m0 < 2) continue;
       if (arterial) {
-        strip(B, r, m0, m1, -0.35, -0.2, lift, ROAD.markYellow);
-        strip(B, r, m0, m1, 0.2, 0.35, lift, ROAD.markYellow);
+        line(m0, m1, [-0.275, 0.275], ROAD.markYellow, yellowFar);
       } else {
         dashes(0, 8, m0, m1);
       }
@@ -483,8 +500,8 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
         const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
         if (e1 - e0 > 1) {
-          if (side > 0) strip(B, r, e0, e1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
-          else strip(B, r, e0, e1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
+          const l = side * (hw - 0.475);
+          line(e0, e1, [l], ROAD.markWhite); // 0.15 m라 300 m 밖에서는 반 픽셀이 안 되어 먼 칸 몫은 없다
         }
       }
     }
@@ -585,6 +602,78 @@ function verge(B: FlatBuilder, curbs: MarkSink, v: Verge): void {
   if (v.capA) edge(d, a);
 }
 
+const BAY = { w: 2.5, d: 5 } as const; // m, infills.ts의 주차 칸
+
+const FAR_INFILL = 120; // ㎡, 이보다 작은 틈은 멀리서 안 보여 가까운 칸에서만 그린다
+
+function infill(far: FlatBuilder, near: MarkSink, f: Infill): void {
+  const B = f.area < FAR_INFILL ? near.at(f.x, f.z)[0] : far;
+  const V = (x: number, z: number, y = f.y): V3 => [x, y, z];
+  const u = zoneById(f.zoneId).gridAngle;
+  if (f.kind === 'green') {
+    // 첫 변을 접으면 보도블록 무늬가 빠진다(wetSurface.ts addLanes)
+    for (const p of f.pieces)
+      for (let i = p.length - 1; i > 1; i--) {
+        const [a, b, c] = [p[0], p[i], p[i - 1]] as [Vec2, Vec2, Vec2];
+        B.quad([V(a.x, a.z), V(a.x, a.z), V(b.x, b.z), V(c.x, c.z)], TERRAIN_COLORS.park);
+      }
+  } else {
+    const hex = f.kind === 'parking' ? ROAD.alley : ROAD.pavement;
+    for (const p of f.pieces)
+      for (const q of rows(p, u))
+        B.quad(
+          q.map((c) => V(c.x, c.z)),
+          hex,
+        );
+  }
+  for (const b of f.bays) {
+    const [sink] = near.at(b.x, b.z);
+    const at = (lx: number, lz: number): V3 => {
+      const o = toWorld(lx, lz, b.rotY);
+      return V(b.x + o.x, b.z + o.z, f.y + 0.02);
+    };
+    const line = (x0: number, x1: number, z0: number, z1: number): void =>
+      sink.quad([at(x0, z1), at(x1, z1), at(x1, z0), at(x0, z0)], ROAD.markWhite);
+    line(-BAY.w / 2 - 0.05, -BAY.w / 2 + 0.05, -BAY.d / 2, BAY.d / 2);
+    line(BAY.w / 2 - 0.05, BAY.w / 2 + 0.05, -BAY.d / 2, BAY.d / 2);
+    line(-BAY.w / 2, BAY.w / 2, -BAY.d / 2, -BAY.d / 2 + 0.1);
+  }
+}
+
+// 볼록 다각형을 격자 방향 띠로 나눈다. 띠의 첫 변이 모두 격자 방향이라 보도블록 무늬가 조각 사이에서 이어진다
+function rows(poly: readonly Vec2[], angle: number): Vec2[][] {
+  const p = poly.map((q) => toLocal(q.x, q.z, angle));
+  const vs = [...new Set(p.map((q) => Math.round(q.z * 1e3) / 1e3))].sort((a, b) => a - b);
+  const span = (v: number): [number, number] => {
+    let [lo, hi] = [Infinity, -Infinity];
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length] as Vec2;
+      if (Math.min(a.z, b.z) > v + 1e-3 || Math.max(a.z, b.z) < v - 1e-3) return;
+      const flat = Math.abs(b.z - a.z) < 2e-3;
+      const t = flat ? 0 : Math.max(0, Math.min(1, (v - a.z) / (b.z - a.z)));
+      for (const x of flat ? [a.x, b.x] : [a.x + (b.x - a.x) * t]) {
+        lo = Math.min(lo, x);
+        hi = Math.max(hi, x);
+      }
+    });
+    return [lo, hi];
+  };
+  const out: Vec2[][] = [];
+  for (let i = 1; i < vs.length; i++) {
+    const [v0, v1] = [vs[i - 1] as number, vs[i] as number];
+    if (v1 - v0 < 0.01) continue;
+    const [a0, a1] = span(v0);
+    const [b0, b1] = span(v1);
+    const W = (x: number, z: number): Vec2 => toWorld(x, z, angle);
+    out.push(
+      b1 - b0 > 0.01
+        ? [W(b0, v1), W(b1, v1), W(a1, v0), W(a0, v0)]
+        : [W(a1, v0), W(a0, v0), W(b0, v1), W(b1, v1)],
+    );
+  }
+  return out;
+}
+
 const UP: V3 = [0, 1, 0];
 
 // 큰길이나 거리에 닿지 않는 변에는 QUIET를 더해 셰이더가 점자블록을 빼게 한다
@@ -664,6 +753,7 @@ export function buildSidewalks(L: Layout): THREE.BufferGeometry {
     else slab(B, curbs, block, rect, off);
   }
   for (const v of verges) verge(B, curbs, v);
+  for (const f of L.infills) infill(B, curbs, f);
   const g = withMarks(B, curbs);
   g.setAttribute('edge', new THREE.Float32BufferAttribute(B.edge, 4));
   return g;
@@ -706,22 +796,7 @@ function bayCut(block: Block, r: PaveRect, t: TaxiStand, road: Road): BayCut | n
   };
 }
 
-type P2 = readonly [x: number, z: number];
-
-// 볼록 다각형에서 f >= 0인 쪽만 남긴다
-function clipHalf(poly: readonly P2[], f: (p: P2) => number): P2[] {
-  const out: P2[] = [];
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length] as P2;
-    const [a, b] = [f(p), f(q)];
-    if (a >= 0) out.push(p);
-    if (a * b < -1e-12) {
-      const t = a / (a - b);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  });
-  return out;
-}
+type P2 = [x: number, z: number];
 
 // 평지의 판에서 승강장을 파낸다. 파낸 줄로 판 전체를 나눠 T자 접합 틈이 없다
 function notchedSlab(
@@ -769,7 +844,7 @@ function notchedSlab(
         const v = (q.alongX ? mz - q.cz : mx - q.cx) * q.out + q.depth / 2;
         const u = Math.abs(q.alongX ? mx - q.cx : mz - q.cz);
         if (v > q.depth || u > q.half + q.taper) continue;
-        poly = clipHalf(poly, ([x, z]) => {
+        poly = clip(poly, ([x, z]) => {
           const pu = Math.abs(q.alongX ? x - q.cx : z - q.cz);
           const pv = (q.alongX ? z - q.cz : x - q.cx) * q.out + q.depth / 2;
           return u < q.half ? -1 : pu - q.half - q.taper * (1 - pv / q.depth);
