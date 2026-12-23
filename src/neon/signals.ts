@@ -10,7 +10,15 @@ import {
   type Vehicle,
 } from './lanes';
 import { SCHED_W } from './glsl';
-import { longestGap, planTurns, type LaneCars, type TurnRoad, type TurnRow } from './turns';
+import {
+  longestGap,
+  planTurns,
+  uTurnFits,
+  type LaneCars,
+  type UTurn,
+  type TurnRoad,
+  type TurnRow,
+} from './turns';
 import {
   ALL_RED_S,
   CYCLE_S,
@@ -471,6 +479,32 @@ function dropShallow(pathOf: Map<number, Path>, roads: readonly Road[]): void {
 
 const modelLen = (seed: number): number => modelSize(CAR_MODELS[carModel(seed)] as CarModel).len;
 
+const END_GAP_M = 3;
+const BRIDGE_JOIN_M = 30;
+
+// 다른 도로에 닿지 않는 끝이 있으면 그 끝으로 가는 방향
+function freeEnd(r: Road, roads: readonly Road[], paths: readonly Path[]): 1 | -1 | undefined {
+  const touched = (e: { x: number; z: number }): boolean =>
+    paths.some(
+      (p) =>
+        p.kind === 'bridge' && // 대교로 이어지는 끝
+        [p.points[0], p.points[p.points.length - 1]].some(
+          (q) => q && Math.hypot(q.x - e.x, q.z - e.z) < BRIDGE_JOIN_M,
+        ),
+    ) ||
+    roads.some((o) => {
+      if (o === r || o.kind === 'stair') return false;
+      const l = lenOf(o);
+      const dx = (o.b.x - o.a.x) / l;
+      const dz = (o.b.z - o.a.z) / l;
+      const s = (e.x - o.a.x) * dx + (e.z - o.a.z) * dz;
+      const d = Math.abs((e.z - o.a.z) * dx - (e.x - o.a.x) * dz);
+      const pad = o.width / 2 + END_GAP_M;
+      return s > -pad && s < l + pad && d < pad;
+    });
+  return !touched(r.b) ? 1 : !touched(r.a) ? -1 : undefined;
+}
+
 export interface BusStopAt {
   x: number;
   z: number;
@@ -592,6 +626,7 @@ function* planSteps(
   const rows: Row[] = [];
   const out: Vehicle[] = vehicles.filter((v) => paths[v.path]?.kind !== 'ground');
   const laneCars: LaneCars[] = [];
+  const uturns: UTurn[] = [];
   const pack = (b: Built): number => {
     const base = texels.length / 4;
     texels.push(b.P, b.lam / b.L, b.leader.segs.length, b.B / b.L);
@@ -611,6 +646,16 @@ function* planSteps(
     const target = Math.max(1, Math.round((perLane * share * V * CYCLE_S) / p.length));
     const flowCap = Math.max(1, Math.round((groundDensity(p) / 1000) * V * CYCLE_S));
     const nWant = Math.min(target, flowCap);
+    const uLane = Math.min(...slots.map((q) => q.lane));
+    const uDir = freeEnd(r, roads, paths);
+    const busOnly =
+      slots.length <= 2 && ([1, -1] as const).some((d) => stopOnRoad(r, stops, d) !== undefined);
+    const u: UTurn | undefined =
+      uDir && !busOnly
+        ? { road: r.id, dir: uDir, lane: uLane, want: 2 * perLane * share }
+        : undefined;
+    const looped = !!u && uTurnFits(r, zones.get(r.id) ?? [], u);
+    if (looped) uturns.push(u);
     for (const dir of [1, -1] as const) {
       const tz = travelZones(zones.get(r.id) ?? [], dir, p.length, junctions);
       const stopS = stopOnRoad(r, stops, dir);
@@ -618,7 +663,7 @@ function* planSteps(
       const dwell: Dwell | undefined = spot === undefined ? undefined : { x: spot, t: DWELL_S };
       const all = slots.filter((q) => q.dir === dir).map((q) => q.lane);
       const free = dwell ? undefined : serviceLane(r);
-      const lanes = all.filter((q) => q !== free);
+      const lanes = all.filter((q) => q !== free && !(looped && q === uLane)); // 막다른 끝에서 돌아 나오는 차로는 planTurns가 채운다
       const covered = new Uint8Array(MOVE_BINS);
       const busLane = dwell ? Math.max(...lanes) : NaN; // 정류장 쪽 바깥 차로는 무리 맨 앞이 버스고 뒤차는 버스 뒤에 함께 선다
       // 차로마다 자기 궤적과 무리 크기: 차로가 한 덩어리로 움직이지 않게 위상을 흩는다
@@ -717,10 +762,11 @@ function* planSteps(
     junctions,
     laneCars,
     straight * TURN_SHARE,
+    uturns,
   );
   for (const q of turns) {
     const base = pack(q.built);
-    for (let c = 0; c < q.built.P / CYCLE_S; c++)
+    for (let c = 0; c < q.built.P / CYCLE_S; c += q.built.stride)
       out.push({
         path: all.length,
         u0: 0,
@@ -769,15 +815,17 @@ export function crossingWindows(
   }
   return (roadId, s) => {
     const pi = pathIndex.get(`road-${roadId}`);
-    const rows = pi === undefined ? undefined : rowsOf.get(pi);
-    if (pi === undefined || !rows) return { period: 0, open: [0, 0] };
+    const p = pi === undefined ? undefined : paths[pi];
+    const rows = pi === undefined ? [] : (rowsOf.get(pi) ?? []);
+    const turning = plan.turns.filter((q) => q.legs.some((l) => l.road === roadId));
+    if (!p || (!rows.length && !turning.length)) return { period: 0, open: [0, 0] };
     const inner = ZONE_PAD_M - 3.5; // 교차로 횡단보도 바깥으로 3.5 m까지만 신호를 따른다. 구역 끝의 다른 횡단보도는 정지선에 선 차와 붙는다
     const z = plan.zones.get(roadId)?.find((q) => s >= q.s0 + inner && s <= q.s1 - inner);
     if (z) {
       const J = plan.junctions[z.j] as Junction;
       const [g0, g1] = J.green[z.c] as readonly [number, number];
       const cut = plan.turns
-        .map((q) => q.busy)
+        .flatMap((q) => q.busy ?? [])
         .filter((q) => q.road === roadId && s >= q.s0 && s <= q.s1); // 도는 차는 들어가는 길의 빨간불에 이 횡단보도를 가로지른다
       const open = longestGap(J.offset + g1 + ALL_RED_S, CYCLE_S - (g1 - g0) - ALL_RED_S, cut);
       return { period: CYCLE_S, open };
@@ -799,10 +847,10 @@ export function crossingWindows(
         else busy.push([a, a + len]);
       }
     }
-    for (const q of plan.turns)
+    for (const q of turning)
       for (const leg of q.legs) {
         if (leg.road !== roadId) continue;
-        const x = (leg.dir > 0 ? s : (rows[0] as Row).built.L - s) - leg.shift;
+        const x = (leg.dir > 0 ? s : p.length - s) - leg.shift;
         if (x < leg.x0 || x > leg.x1) continue;
         const t0 = q.built.leader.tin(x - CROSS_CLEAR_M);
         const len = q.built.leader.tin(x + CROSS_CLEAR_M) - t0;

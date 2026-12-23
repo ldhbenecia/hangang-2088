@@ -94,9 +94,9 @@ describe('신호 교차로', () => {
 
   it('지상 차가 신호에 서고 대부분의 지상 길에 차가 다닌다', () => {
     const ground = base.filter((p) => p.kind === 'ground').length;
-    expect(ground - [...sim.keys()].filter((pi) => pi < base.length).length).toBeLessThanOrEqual(
-      11,
-    ); // 남은 것은 대로가 낀 비스듬한 교차와 T자
+    const served = new Set(plan.rows.map((r) => (paths[r.path] as Path).id));
+    for (const t of plan.turns) for (const l of t.legs) served.add(`road-${l.road}`);
+    expect(ground - served.size).toBeLessThanOrEqual(11); // 남은 것은 대로가 낀 비스듬한 교차와 T자
     let stopped = 0;
     for (const g of sim.values())
       for (let k = 0; k < g.cars.length; k++)
@@ -488,10 +488,12 @@ describe('신호 교차로', () => {
   });
 
   describe('교차로에서 도는 차', () => {
+    const crossing = plan.turns.filter((t) => t.busy); // 나머지는 막다른 끝에서 돌아 나온다
     const shownOf = (turning: boolean): number => {
       let n = 0;
       for (const [pi, g] of sim)
-        if (pi >= base.length === turning) for (const s of g.s) if (!Number.isNaN(s)) n++;
+        if ((pi >= base.length && !!plan.turns[pi - base.length]!.busy) === turning)
+          for (const s of g.s) if (!Number.isNaN(s)) n++;
       return n / STEPS;
     };
     const boxes = LAYOUT.roads
@@ -511,9 +513,9 @@ describe('신호 교차로', () => {
       const share = shownOf(true) / (shownOf(true) + shownOf(false));
       expect(share).toBeGreaterThan(0.15);
       expect(share).toBeLessThan(0.25);
-      const right = plan.turns.filter((t) => t.side > 0).length;
+      const right = crossing.filter((t) => t.side > 0).length;
       expect(right).toBeGreaterThan(20);
-      expect(plan.turns.length - right).toBeGreaterThan(20);
+      expect(crossing.length - right).toBeGreaterThan(20);
     });
 
     it('도는 동안 차체 네 모서리가 차도 안에 있다', () => {
@@ -557,8 +559,24 @@ describe('신호 교차로', () => {
       }
     });
 
+    it('막다른 길의 차는 끝에서 맞은편 차로로 돌아 나온다', () => {
+      const loops = plan.turns.filter((t) => !t.busy);
+      expect(loops.length).toBeGreaterThan(80);
+      for (const t of loops) {
+        const [A, B] = t.legs;
+        expect(B.road).toBe(A.road);
+        expect(B.dir).toBe(-A.dir);
+        const r = roads.get(A.road)!;
+        const end = A.dir > 0 ? r.b : r.a;
+        const at = pathPoint(t.path, t.mid / t.path.length);
+        const gap = Math.hypot(at.x - end.x, at.z - end.z);
+        expect(gap, t.path.id).toBeGreaterThan(1);
+        expect(gap, t.path.id).toBeLessThan(3);
+      }
+    });
+
     it('교차로는 나오는 길의 초록에만 지난다', () => {
-      for (const t of plan.turns) {
+      for (const t of crossing) {
         const [A, B] = t.legs;
         const L = lenOf(roads.get(A.road)!);
         const s = A.dir > 0 ? t.slow.x0 : L - t.slow.x0;
