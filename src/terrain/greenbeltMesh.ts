@@ -155,7 +155,8 @@ export interface GreenbeltMesh {
 
 // 가까운 나무와 송전탑, 전선은 같은 재질이다. 먼 나무는 카드 재질을 따로 쓴다
 export function createGreenbeltMesh(
-  data: GreenbeltData,
+  data: Pick<GreenbeltData, 'pylons'>,
+  treeData: () => Promise<Float32Array | null>,
   rim?: Pick<Rim, 'patchShader'>, // 지면과 함께 먼 안개색으로 묻히게 한다
 ): GreenbeltMesh {
   const group = new THREE.Group();
@@ -202,14 +203,15 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
   material.customProgramCacheKey = () => 'hangang-greenbelt-v4';
   let trees: GreenbeltTrees | null = null;
   let disposed = false;
-  import('./treesNear')
-    .then(async (m) => {
-      const atlas = await m.loadTreeAtlas();
-      if (disposed) return;
-      trees = m.createGreenbeltTrees(data.trees, atlas, material, fill, rim);
-      group.add(trees.group);
-    })
-    .catch(() => undefined); // 없어도 숲 바닥은 그대로
+  let updates = 0;
+  const loadTrees = async (): Promise<void> => {
+    const spots = await treeData();
+    const m = await import('./treesNear');
+    const atlas = await m.loadTreeAtlas();
+    if (disposed || !spots) return;
+    trees = m.createGreenbeltTrees(spots, atlas, material, fill, rim);
+    group.add(trees.group);
+  };
 
   const lines = towersOf(data.pylons);
   const towers = lines.flat();
@@ -244,6 +246,8 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
     update(camera, env) {
       if (env.skyFill) fill.sky.copy(env.skyFill);
       fillColorOrNight(env, fill.night);
+      updates++;
+      if (updates === 2) loadTrees().catch(() => undefined); // 첫 프레임을 늦추지 않게 그 뒤에 부른다. 없어도 숲 바닥은 그대로
       trees?.update(camera);
     },
     dispose() {

@@ -5,6 +5,7 @@ import {
   BELT,
   buildBeltField,
   buildGreenbeltData,
+  buildTrees,
   forestShare,
   pylonLines,
   sampleBelt,
@@ -192,10 +193,11 @@ describe('tree forms', () => {
 describe('greenbelt data', () => {
   it('packs trees and pylons with ground heights for the worker', () => {
     const d = buildGreenbeltData(LAYOUT);
-    expect(d.trees.length % TREE_STRIDE).toBe(0);
-    expect(d.trees.length / TREE_STRIDE).toBeGreaterThan(500);
-    for (let k = 0; k < Math.min(d.trees.length, 600); k += TREE_STRIDE) {
-      expect(Number.isFinite(d.trees[k + 1])).toBe(true);
+    const trees = buildTrees(LAYOUT, d.field);
+    expect(trees.length % TREE_STRIDE).toBe(0);
+    expect(trees.length / TREE_STRIDE).toBeGreaterThan(500);
+    for (let k = 0; k < Math.min(trees.length, 600); k += TREE_STRIDE) {
+      expect(Number.isFinite(trees[k + 1])).toBe(true);
     }
     expect(d.field.data.length).toBe(d.field.size * d.field.size * 4);
     expect(d.pylons.length).toBeGreaterThan(0);
@@ -204,7 +206,7 @@ describe('greenbelt data', () => {
 
 describe('greenbelt mesh', () => {
   it('frees every instance buffer on dispose', () => {
-    const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT));
+    const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT), () => Promise.resolve(null));
     const meshes = gm.group.children.filter((o) => o instanceof THREE.InstancedMesh);
     expect(meshes.length).toBeGreaterThan(0);
     let freed = 0;
@@ -215,7 +217,7 @@ describe('greenbelt mesh', () => {
 
   it('fades trees and pylons into the far haze with the ground', () => {
     const rim = createRim(nearRidge());
-    const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT), rim);
+    const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT), () => Promise.resolve(null), rim);
     const cards = createTreeCards(
       new Float32Array(TREE_STRIDE),
       { data: new Uint8Array(4), width: 1, height: 1 },
@@ -243,13 +245,14 @@ describe('greenbelt mesh', () => {
 
   it('swaps cards for whole trees only around the camera', () => {
     const d = buildGreenbeltData(LAYOUT);
+    const trees = buildTrees(LAYOUT, d.field);
     const blobs = { data: new Float32Array(MAX_TREES * 4 * TREE_STRIDE), n: 0 };
-    const near = createNearTrees(d.trees, new THREE.MeshBasicMaterial(), {
+    const near = createNearTrees(trees, new THREE.MeshBasicMaterial(), {
       setNear: () => {},
       addBlobs: () => ({ data: blobs.data, commit: (n) => (blobs.n = n) }),
     });
     const k = 200 * TREE_STRIDE;
-    near.update(new THREE.Vector3(d.trees[k], d.trees[k + 1]! + 5, d.trees[k + 2]));
+    near.update(new THREE.Vector3(trees[k], trees[k + 1]! + 5, trees[k + 2]));
     const tris = (): number =>
       near.group.children.reduce((n, o) => {
         if (!(o instanceof THREE.InstancedMesh) || !o.visible) return n;
@@ -266,7 +269,7 @@ describe('greenbelt mesh', () => {
   });
 
   it('leaves no gap between whole trees and cards in the densest stands', () => {
-    const { trees } = buildGreenbeltData(LAYOUT);
+    const trees = buildTrees(LAYOUT, buildGreenbeltData(LAYOUT).field);
     let radius = 0;
     let planted = 0;
     const near = createNearTrees(trees, new THREE.MeshBasicMaterial(), {

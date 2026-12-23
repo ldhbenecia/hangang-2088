@@ -13,6 +13,8 @@ const reference = generateLayout(CITY.seed);
 const TERRAIN = { ground: 'g', channel: 'c' } as unknown as TerrainPrebuilt;
 const BUILDINGS = { roads: 'r', walks: 'w', puddle: 'p' } as unknown as BuildingsPrebuilt;
 
+const TREES = new Float32Array(8);
+
 type Script =
   | 'ok'
   | 'silent'
@@ -20,7 +22,8 @@ type Script =
   | 'layout-then-error'
   | 'layout-then-silence'
   | 'terrain-then-error'
-  | 'terrain-then-silence';
+  | 'terrain-then-silence'
+  | 'buildings-then-error';
 
 /** A fake worker that answers like the real one: the layout (structured clone), then terrain. */
 function fakeWorker(script: Script = 'ok'): LayoutWorker & { terminated: number } {
@@ -40,10 +43,18 @@ function fakeWorker(script: Script = 'ok'): LayoutWorker & { terminated: number 
           w.onmessage?.({ data } as MessageEvent<CityMessage>);
         };
         send({ kind: 'layout', layout: structuredClone(generateLayout(seed)) });
-        if (script === 'ok' || script.startsWith('terrain-then')) {
+        if (
+          script === 'ok' ||
+          script === 'buildings-then-error' ||
+          script.startsWith('terrain-then')
+        ) {
           send({ kind: 'terrain', terrain: TERRAIN });
         }
-        if (script === 'ok') send({ kind: 'buildings', buildings: BUILDINGS });
+        if (script === 'ok' || script === 'buildings-then-error') {
+          send({ kind: 'buildings', buildings: BUILDINGS });
+        }
+        if (script === 'ok') send({ kind: 'trees', trees: TREES });
+        if (script === 'buildings-then-error') w.onerror?.({ message: 'late' } as ErrorEvent);
         if (script === 'terrain-then-error') w.onerror?.({ message: 'late' } as ErrorEvent);
         if (script === 'layout-then-error') w.onerror?.({ message: 'late' } as ErrorEvent);
       });
@@ -76,6 +87,7 @@ describe('loadCity', () => {
     expect(await city.layout).toStrictEqual(reference);
     expect(await city.terrain).toBe(TERRAIN);
     expect(await city.buildings).toBe(BUILDINGS);
+    expect(await city.trees).toBe(TREES);
     expect(w.terminated).toBe(1);
   });
 
@@ -125,6 +137,15 @@ describe('loadCity', () => {
     expect(w.terminated).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+
+  it('a worker error while placing trees keeps terrain and buildings', async () => {
+    const w = fakeWorker('buildings-then-error');
+    const city = loadCity(CITY.seed, () => w);
+    expect(await city.terrain).toBe(TERRAIN);
+    expect(await city.buildings).toBe(BUILDINGS);
+    expect(await city.trees).toBeNull();
+    expect(w.terminated).toBe(1);
   });
 
   for (const script of ['terrain-then-error', 'terrain-then-silence'] as const) {
