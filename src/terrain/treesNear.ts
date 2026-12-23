@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
-import { TREE_STRIDE } from './greenbeltFormat';
+import { TREE_STRIDE, type TreeFill } from './greenbeltFormat';
 import type { GreenbeltData } from './greenbelt';
 import { BLOB_KIND, createTreeCards, type TreeCards } from './treeCards';
 import { CLUMP_PARTS, FORM, buildTreeForms, type TreeForm } from './treeForms';
@@ -153,7 +153,7 @@ export function createNearTrees(
 export function createGreenbeltTrees(
   data: Pick<GreenbeltData, 'trees' | 'atlas'>,
   material: THREE.Material,
-  fill: THREE.Color,
+  fill: TreeFill,
 ): GreenbeltTrees {
   const cards = createTreeCards(data, fill);
   const near = createNearTrees(data.trees, material, cards);

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { GREENBELT_COLORS as GB } from '../core/palette';
 import type { GreenbeltData } from './greenbelt';
-import { ATLAS_PITCH, CLUMP_BOXES, TREE_STRIDE } from './greenbeltFormat';
+import {
+  ATLAS_PITCH,
+  CANOPY_NIGHT,
+  CLUMP_BOXES,
+  TREE_STRIDE,
+  type TreeFill,
+} from './greenbeltFormat';
 
 const SECTORS = 8; // 방위 부채꼴마다 따로 그려 거리 시점에서 등 뒤 나무를 컬링한다
 const BLOB = CLUMP_BOXES.length; // 이 번호는 카드가 아니라 땅에 눕힌 발밑 그림자다
@@ -77,8 +83,9 @@ if ( vBlob < 0.5 ) {
 
 const FRAGMENT_PARS = /* glsl */ `
 #include <common>
-uniform sampler2D uTrees;
+${CANOPY_NIGHT}uniform sampler2D uTrees;
 uniform vec3 uTreeFill;
+uniform vec3 uTreeNight;
 varying vec2 vCardUv;
 varying vec3 vCardRight;
 varying vec3 vCardUp;
@@ -121,11 +128,12 @@ if ( vBlob < 0.5 ) {
 const TREE_FILL = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * uTreeFill;
+totalEmissiveRadiance += uTreeNight * ( vBlob > 0.5 ? 0.7 : canopyNight( normal, card.b ) );
 `;
 
 export function createTreeCards(
   data: Pick<GreenbeltData, 'trees' | 'atlas'>,
-  fill: THREE.Color,
+  fill: TreeFill,
 ): TreeCards {
   const group = new THREE.Group();
   group.name = 'greenbelt-trees';
@@ -136,7 +144,6 @@ export function createTreeCards(
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
   const uNear = { value: new THREE.Vector4(0, 0, 0, 0) };
-  const uTreeFill = { value: fill };
   const material = new THREE.MeshStandardMaterial({
     name: 'TreeCards',
     roughness: 0.95,
@@ -146,7 +153,8 @@ export function createTreeCards(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTrees = { value: tex };
     shader.uniforms.uNear = uNear;
-    shader.uniforms.uTreeFill = uTreeFill;
+    shader.uniforms.uTreeFill = { value: fill.sky };
+    shader.uniforms.uTreeNight = { value: fill.night };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', VERTEX_PARS)
       .replace('#include <project_vertex>', VERTEX);
@@ -156,7 +164,7 @@ export function createTreeCards(
       .replace('#include <normal_fragment_begin>', FRAGMENT_NORMAL)
       .replace('#include <emissivemap_fragment>', TREE_FILL);
   };
-  material.customProgramCacheKey = () => 'hangang-tree-cards-v1';
+  material.customProgramCacheKey = () => 'hangang-tree-cards-v2';
 
   const quad = new THREE.PlaneGeometry(1, 1);
   const geos: THREE.BufferGeometry[] = [quad];

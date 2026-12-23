@@ -1,3 +1,5 @@
+import type { Color } from 'three';
+
 // 워커가 싣고 메시가 읽는 배열 형식. 생성 코드(greenbelt.ts)가 첫 묶음에 딸려 오지 않게 따로 둔다
 export const TREE_STRIDE = 8; // x, y, z, 무리 종류, 크기 배율, shade, 지면 기울기 dy/dx, dy/dz
 export const PYLON_STRIDE = 4; // 줄 번호, x, y, z
@@ -29,3 +31,16 @@ export const CLUMP_BOXES: readonly ClumpBox[] = [
 
 export const ATLAS_CELL = 128; // px
 export const ATLAS_PITCH = [0.14, 0.9] as const; // rad, 줄마다 내려다보는 각. 아래 줄은 옆, 위 줄은 하늘에서
+
+export interface TreeFill {
+  sky: Color; // env.skyFill, 알베도에 곱한다
+  night: Color; // env.fillColor, 발광으로 더한다
+}
+
+// 달과 도시 빛이 없는 산에서도 수관 윗면이 땅과 갈리게 한다. 위를 볼수록, 잎이 밝을수록 더 받는다
+export const CANOPY_NIGHT = /* glsl */ `
+float canopyNight( vec3 n, float leaf ) {
+  float up = 0.5 + 0.5 * dot( n, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );
+  return ( 0.5 + 2.2 * up * up ) * ( 0.55 + 0.9 * leaf );
+}
+`;

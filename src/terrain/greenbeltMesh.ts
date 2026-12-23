@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { fillColorOrNight } from '../core/color';
 import { GREENBELT_COLORS } from '../core/palette';
+import type { Env } from '../core/types';
 import type { GreenbeltData } from './greenbelt';
-import { PYLON_STRIDE } from './greenbeltFormat';
+import { CANOPY_NIGHT, PYLON_STRIDE, type TreeFill } from './greenbeltFormat';
 import type { GreenbeltTrees } from './treesNear';
 
 const PYLON_H = 46; // m
@@ -21,7 +23,8 @@ varying vec3 vLeafAt;
 
 const LEAF_PARS = /* glsl */ `
 uniform vec3 uGreenFill;
-varying float vLeaf;
+uniform vec3 uGreenNight;
+${CANOPY_NIGHT}varying float vLeaf;
 varying vec3 vLeafAt;
 float leafHash( vec3 p ) {
   p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
@@ -42,8 +45,9 @@ float leafNoise( vec3 p ) {
 // 매끈한 덩어리를 잎 뭉치로: 밝기 얼룩, 흩어진 법선, 해진 가장자리
 const LEAF_NORMAL = /* glsl */ `
 #include <normal_fragment_begin>
+float tuft = 0.5;
 if ( vLeaf > 0.5 ) {
-  float tuft = leafNoise( vLeafAt * 1.7 );
+  tuft = leafNoise( vLeafAt * 1.7 );
   float leaf = leafNoise( vLeafAt * 5.5 );
   float rim = dot( normal, normalize( vViewPosition ) );
   if ( rim + ( tuft * 0.55 + leaf * 0.45 - 0.5 ) * 1.1 < 0.2 ) discard;
@@ -144,7 +148,7 @@ function wireGeometry(lines: readonly Tower[][]): THREE.BufferGeometry | null {
 
 export interface GreenbeltMesh {
   group: THREE.Group;
-  update(camera: THREE.Vector3, skyFill: THREE.Color | undefined): void;
+  update(camera: THREE.Vector3, env: Env): void;
   dispose(): void;
 }
 
@@ -166,9 +170,10 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   const color = new THREE.Color();
   const up = new THREE.Vector3(0, 1, 0);
 
-  const fill = new THREE.Color(0, 0, 0); // 지면처럼 그늘에도 하늘빛이 든다
+  const fill: TreeFill = { sky: new THREE.Color(0, 0, 0), night: new THREE.Color(0, 0, 0) }; // 지면처럼 그늘과 밤에도 하늘빛이 든다
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uGreenFill = { value: fill };
+    shader.uniforms.uGreenFill = { value: fill.sky };
+    shader.uniforms.uGreenNight = { value: fill.night };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${LEAF_VERTEX}`)
       .replace(
@@ -185,10 +190,10 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
       .replace('#include <normal_fragment_begin>', LEAF_NORMAL)
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill;',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill + uGreenNight * ( vLeaf > 0.5 ? canopyNight( normal, tuft ) : 1.0 );',
       );
   };
-  material.customProgramCacheKey = () => 'hangang-greenbelt-v2';
+  material.customProgramCacheKey = () => 'hangang-greenbelt-v3';
   let trees: GreenbeltTrees | null = null;
   let disposed = false;
   import('./treesNear')
@@ -229,8 +234,9 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
   }
   return {
     group,
-    update(camera, skyFill) {
-      if (skyFill) fill.copy(skyFill);
+    update(camera, env) {
+      if (env.skyFill) fill.sky.copy(env.skyFill);
+      fillColorOrNight(env, fill.night);
       trees?.update(camera);
     },
     dispose() {
