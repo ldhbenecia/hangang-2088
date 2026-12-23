@@ -14,7 +14,7 @@ import type {
   Vec2,
 } from '../types';
 import { edgeFactor } from './drafts';
-import { zoneRng, buildableGround, inKeepout, riverSweep } from './ground';
+import { spotRng, buildableGround, inKeepout, riverSweep } from './ground';
 import type { LotsResult } from './lots';
 
 const LANE_CLEAR: Partial<Record<SlotKind, number>> & { busStop: number; other: number } = {
@@ -31,6 +31,9 @@ const BUS_SPOTS = [
   [0.65, -1],
 ] as const;
 
+export const BUS_GAP = 170; // m, 이 안에서 추첨값이 가장 큰 후보 도로에만 정류장이 선다
+const SIGN_GAP = 110; // m, 간판 기둥 평균 간격
+
 const SIGN_STREETS = new Set<DistrictZone['kind']>(['sangga', 'nightlife', 'oldtown']);
 
 export function buildSlots(
@@ -42,7 +45,6 @@ export function buildSlots(
   keepout: readonly Obb[],
   seam: readonly Block[] = [],
 ): StreetSlot[] {
-  const rng = zoneRng(seed, 'slots');
   const hash = new GridHash();
   const footprints = buildings.map(footprintObb);
   footprints.forEach((o, id) => hash.insert(id, obbBounds(o)));
@@ -74,9 +76,19 @@ export function buildSlots(
     }
     return true;
   };
+  const put = (kind: SlotKind, p: Vec2, rotY: number): void => {
+    slots.push({
+      kind,
+      x: p.x,
+      z: p.z,
+      y: surfaceHeight(p.x, p.z),
+      rotY,
+      seed: spotRng(seed, kind, p).int(0, 1e9),
+    });
+  };
   const add = (kind: SlotKind, p: Vec2, rotY: number, own?: Road): boolean => {
-    if (!free(p) || !offLanes(kind, p, own)) return false;
-    slots.push({ kind, x: p.x, z: p.z, y: surfaceHeight(p.x, p.z), rotY, seed: rng.int(0, 1e9) });
+    if (!offLanes(kind, p, own) || !free(p)) return false;
+    put(kind, p, rotY);
     return true;
   };
   const along = (r: Road, t: number, side: number, offset: number): Vec2 => {
@@ -90,8 +102,7 @@ export function buildSlots(
   };
   const roadYaw = (r: Road): number => Math.atan2(-(r.b.z - r.a.z), r.b.x - r.a.x);
 
-  let busAcc = 700;
-  let signAcc = 0;
+  const stops: { p: Vec2; yaw: number; rank: number }[] = [];
   for (const r of roads) {
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     const yaw = roadYaw(r);
@@ -117,32 +128,39 @@ export function buildSlots(
           add('tree', along(r, s / len, -side, r.width / 2 + 2), yaw, r);
       }
     } else {
-      signAcc += len;
-      while (signAcc > 110) {
-        signAcc -= 110;
+      const rng = spotRng(seed, 'signs', along(r, 0.5, 0, 0));
+      for (let n = Math.floor(len / SIGN_GAP + rng.next()); n > 0; n--) {
         const t = rng.range(0.1, 0.9);
         const side = rng.chance(0.5) ? 1 : -1;
         if (!add('signPole', along(r, t, side, curb - 0.4), yaw, r))
           add('signPole', along(r, t, -side, curb - 0.4), yaw, r);
       }
     }
-    busAcc += len;
-    if (busAcc > 1500 && len > 80) {
-      busAcc = 0;
-      for (const [t, side] of BUS_SPOTS)
-        if (add('busStop', along(r, t, side, curb + 0.6), yaw, r)) break;
+    if (len <= 80) continue;
+    for (const [t, side] of BUS_SPOTS) {
+      const p = along(r, t, side, curb + 0.6);
+      if (!offLanes('busStop', p, r) || !free(p)) continue;
+      stops.push({ p, yaw, rank: spotRng(seed, 'busRank', p).next() });
+      break;
     }
+  }
+  for (const s of stops) {
+    const beaten = stops.some(
+      (o) => o.rank > s.rank && Math.hypot(o.p.x - s.p.x, o.p.z - s.p.z) < BUS_GAP,
+    );
+    if (!beaten) put('busStop', s.p, s.yaw);
   }
   for (const side of [-1, 1] as const) {
     for (const x of riverSweep(40, 75)) {
-      if (!rng.chance(0.75)) continue;
       const f = riverFrame(x);
       const p = bankPoint(x, side, -parkWidthAt(x) / 2);
+      if (!spotRng(seed, 'riverStall', p).chance(0.75)) continue;
       if (onBridge(bridges, p, 8)) continue;
       add('pojangmacha', p, Math.atan2(-f.along.z, f.along.x));
     }
   }
   for (const a of alleys) {
+    const rng = spotRng(seed, 'alleyStall', a.a);
     if (!rng.chance(0.05)) continue;
     const t = rng.range(0.2, 0.8);
     add(
@@ -158,13 +176,13 @@ export function buildSlots(
 
 const GREEN_STEP = 16; // m
 
-// 확장한 끝 구역의 공원과 지도 끝 띠에 나무를 심는다. 기존 슬롯 난수와 따로 돌려 기존 배치를 건드리지 않는다
+// 확장한 끝 구역의 공원과 지도 끝 띠에 나무를 심는다
 function edgeGreen(seed: number, add: (kind: SlotKind, p: Vec2, rotY: number) => void): void {
-  const rng = zoneRng(seed, 'slots:edge');
   for (let x = -HALF_X + GREEN_STEP / 2; x < HALF_X; x += GREEN_STEP) {
     const f = edgeFactor(x);
     if (f >= 1) continue;
     for (let z = -HALF_Z + GREEN_STEP / 2; z < HALF_Z; z += GREEN_STEP) {
+      const rng = spotRng(seed, 'edge', { x, z });
       const p = { x: x + rng.range(-6, 6), z: z + rng.range(-6, 6) };
       const zone = zoneAt(p.x, p.z);
       if (!EDGE_ZONE_IDS.has(zone.id)) continue;
@@ -181,7 +199,6 @@ function seamTrees(
   seam: readonly Block[],
   add: (kind: SlotKind, p: Vec2, rotY: number) => void,
 ): void {
-  const rng = zoneRng(seed, 'slots:seam');
   const hash = new GridHash();
   roads.forEach((r, id) => hash.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
   const onRoad = (p: Vec2): boolean =>
@@ -192,7 +209,9 @@ function seamTrees(
   for (const b of seam) {
     for (let u = -b.w / 2 + 6; u < b.w / 2 - 4; u += 16) {
       for (let v = -b.d / 2 + 6; v < b.d / 2 - 4; v += 16) {
-        const p = { x: b.x + u + rng.range(-4, 4), z: b.z + v + rng.range(-4, 4) };
+        const c = { x: b.x + u, z: b.z + v };
+        const rng = spotRng(seed, 'seam', c);
+        const p = { x: c.x + rng.range(-4, 4), z: c.z + rng.range(-4, 4) };
         if (rng.chance(0.5) && !onRoad(p)) add('tree', p, rng.range(0, Math.PI * 2));
       }
     }
