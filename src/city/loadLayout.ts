@@ -38,7 +38,7 @@ export interface CityLoad {
 }
 
 // 메시지 사이 기한. 오류로 죽은 워커는 onerror로 바로 알므로, 살아 있는 워커의 일을 메인 스레드가 1 s 넘게 다시 하지 않도록 길게 둔다
-const WORKER_TIMEOUT_MS = 20000;
+const WORKER_TIMEOUT_MS = 10000;
 
 function inWorker(
   seed: number,
