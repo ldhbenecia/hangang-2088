@@ -334,7 +334,11 @@ export function init(ctx: Ctx): CityModuleInstance {
       const lamps = tl.buildTrafficLights(shared, heads);
       const all = tl.signalPoles(heads);
       const write = streetMeshes.extraPoles(tl.NEAR_POLES * 2);
-      polesNear = (x, z) => write(tl.nearPoles(heads, all, x, z));
+      const find = tl.nearPoleFinder(heads, all);
+      polesNear = (x, z) => {
+        const near = find(x, z);
+        if (near) write(near);
+      };
       group.add(lamps);
       disposables.push(lamps.geometry, lamps.material as THREE.Material);
       publish();

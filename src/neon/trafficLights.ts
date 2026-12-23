@@ -99,24 +99,53 @@ export function signalPoles(heads: readonly SignalHead[]): THREE.Matrix4[] {
   return out;
 }
 
-// 카메라에서 r 안의 가까운 등 max개의 기둥과 팔(signalPoles와 같은 순서의 행렬 쌍)
-export function nearPoles(
+// 카메라에서 r 안의 가까운 등 max개의 기둥과 팔(signalPoles와 같은 순서의 행렬 쌍)을 고르는 함수. 고른 등이 지난번과 같으면 null.
+// 카메라가 도는 동안 계속 불려 새 객체를 만들지 않는다. 돌려준 배열은 다음 부름에 다시 쓴다
+export function nearPoleFinder(
   heads: readonly SignalHead[],
   poles: readonly THREE.Matrix4[],
-  x: number,
-  z: number,
   r = POLE_R,
   max = NEAR_POLES,
-): THREE.Matrix4[] {
-  const hits: { i: number; d: number }[] = [];
-  heads.forEach((h, i) => {
-    const d = (h.x - x) ** 2 + (h.z - z) ** 2;
-    if (d < r * r) hits.push({ i, d });
-  });
-  hits.sort((a, b) => a.d - b.d);
-  return hits
-    .slice(0, max)
-    .flatMap(({ i }) => [poles[i * 2] as THREE.Matrix4, poles[i * 2 + 1] as THREE.Matrix4]);
+): (x: number, z: number) => readonly THREE.Matrix4[] | null {
+  const xs = Float64Array.from(heads, (h) => h.x);
+  const zs = Float64Array.from(heads, (h) => h.z);
+  const ids = new Int32Array(heads.length);
+  const dist = new Float64Array(heads.length);
+  const sorted = new Float64Array(heads.length);
+  const shown = new Int32Array(max);
+  let shownN = -1;
+  const out: THREE.Matrix4[] = [];
+  return (x, z) => {
+    let n = 0;
+    for (let i = 0; i < xs.length; i++) {
+      const d = ((xs[i] as number) - x) ** 2 + ((zs[i] as number) - z) ** 2;
+      if (d >= r * r) continue;
+      ids[n] = i;
+      dist[n++] = d;
+    }
+    let far = Infinity;
+    if (n > max) {
+      sorted.set(dist);
+      far = sorted.subarray(0, n).sort()[max - 1] as number;
+    }
+    let k = 0;
+    let same = true;
+    for (let j = 0; j < n && k < max; j++) {
+      if ((dist[j] as number) > far) continue;
+      const i = ids[j] as number;
+      if (shown[k] !== i) same = false;
+      shown[k++] = i;
+    }
+    if (same && k === shownN) return null;
+    shownN = k;
+    out.length = k * 2;
+    for (let j = 0; j < k; j++) {
+      const i = shown[j] as number;
+      out[j * 2] = poles[i * 2] as THREE.Matrix4;
+      out[j * 2 + 1] = poles[i * 2 + 1] as THREE.Matrix4;
+    }
+    return out;
+  };
 }
 
 export function buildTrafficLights(shared: NeonUniforms, heads: readonly SignalHead[]): THREE.Mesh {
