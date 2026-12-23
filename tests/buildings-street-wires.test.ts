@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingsInAabb } from '../src/city/layout';
 import { GeoBuilder } from '../src/buildings/builder';
+import { groundPaths, vehicleStreams } from '../src/neon/lanes';
+import { planTraffic } from '../src/neon/signals';
+import { FLEET } from '../src/neon/traffic';
+import { signalHeads } from '../src/neon/trafficLights';
 import { nearItems } from '../src/buildings/streetNear';
 import { planUtility, utilityDetails } from '../src/buildings/streetWires';
 
@@ -25,6 +29,25 @@ describe('전봇대와 전선', () => {
       expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeLessThanOrEqual(40);
     }
     expect(spans).toBeGreaterThan(poles.length * 0.3);
+  });
+
+  it('신호등 기둥 옆에 붙어 서지 않는다', () => {
+    const { roads, slots } = LAYOUT;
+    const paths = groundPaths(roads, () => 0);
+    const plan = planTraffic(
+      roads,
+      paths,
+      vehicleStreams(paths, LAYOUT.highways, { fleet: FLEET }),
+      slots.filter((q) => q.kind === 'busStop'),
+    );
+    const heads = signalHeads(plan, roads, () => 0);
+    expect(heads.length).toBeGreaterThan(100);
+    const OUT = 2.1; // m, trafficLights.ts의 POLE_OUT
+    let close = Infinity;
+    for (const p of poles)
+      for (const h of heads)
+        close = Math.min(close, Math.hypot(h.x + h.ox * OUT - p.x, h.z + h.oz * OUT - p.z));
+    expect(close).toBeGreaterThan(2.5);
   });
 
   it('가장 빽빽한 골목에서도 삼각형 상한을 지킨다', () => {

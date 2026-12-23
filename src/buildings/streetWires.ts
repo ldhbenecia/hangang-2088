@@ -33,12 +33,13 @@ const MAX_WIDTH = 12; // m, 이보다 넓은 길에는 세우지 않는다
 const APART = 24; // m, 옆 길의 기둥과 떨어뜨림
 const GAP = 32; // m, 기둥 사이
 const MAX_SPAN = 40; // m, 이보다 멀면 전선을 잇지 않는다
+const JUNCTION = 9; // m, 다른 길의 가장자리에서 이만큼은 비운다(신호등 기둥과 횡단보도)
 const OFFSET = 0.7; // m, 차도 가장자리에서 보도 안쪽으로
 
 export function planUtility(L: Layout): UtilityPole[] {
   const roads = L.roads.filter((r) => r.kind !== 'stair');
   const grid = new GridHash(32);
-  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
+  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + JUNCTION)));
   const taken = new GridHash(16);
   const discs: { x: number; z: number; r: number }[] = [];
   const claim = (x: number, z: number, r: number): void => {
@@ -48,7 +49,7 @@ export function planUtility(L: Layout): UtilityPole[] {
   for (const s of L.slots)
     claim(s.x, s.z, s.kind === 'busStop' ? 3 : s.kind === 'pojangmacha' ? 2.4 : 1);
   for (const p of planStreetProps(L)) claim(p.x, p.z, Math.hypot(...SIZE[p.kind]) / 2 + 0.3);
-  const free = (x: number, z: number): boolean => {
+  const free = (x: number, z: number, own: Road): boolean => {
     const r = 0.4;
     const box = { minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r };
     if (buildingsInAabb(L, box.minX, box.minZ, box.maxX, box.maxZ).length > 0) return false;
@@ -58,7 +59,7 @@ export function planUtility(L: Layout): UtilityPole[] {
     }
     return grid.query({ minX: x, minZ: z, maxX: x, maxZ: z }).every((id) => {
       const o = roads[id] as Road;
-      return closestSegmentPoint({ x, z }, o.a, o.b).d > o.width / 2 + 0.3;
+      return closestSegmentPoint({ x, z }, o.a, o.b).d > o.width / 2 + (o === own ? 0.3 : JUNCTION);
     });
   };
   const out: UtilityPole[] = [];
@@ -79,12 +80,12 @@ export function planUtility(L: Layout): UtilityPole[] {
       const seed = rng.int(0, 1e9);
       const smart = rng.chance(0.5);
       const h = rng.range(8, 9.5);
-      const at = [0, 2, -2, 4, -4]
+      const at = [0, 3, -3, 6, -6]
         .map((d) => ({
           x: r.a.x + ux * (base + d) - uz * off,
           z: r.a.z + uz * (base + d) + ux * off,
         }))
-        .find((q) => free(q.x, q.z));
+        .find((q) => free(q.x, q.z, r));
       if (!at || out.some((q) => Math.hypot(q.x - at.x, q.z - at.z) < APART)) {
         prev = -1;
         continue;
