@@ -20,6 +20,32 @@ export const nearItems = (
 ): NearItem[] =>
   items.filter((i) => (i.x - cam.x) ** 2 + (i.y - cam.y) ** 2 + (i.z - cam.z) ** 2 < reach * reach);
 
+// nearItems와 같은 답을 낸다. 비행 중에는 매 프레임 불리므로 좌표를 배열로 풀어 두고 할당 없이 훑는다
+export function nearFinder(
+  items: readonly NearItem[],
+): (cam: { x: number; y: number; z: number }) => NearItem[] {
+  const at = new Float64Array(items.length * 3);
+  let top = -Infinity;
+  items.forEach((i, k) => {
+    at[k * 3] = i.x;
+    at[k * 3 + 1] = i.y;
+    at[k * 3 + 2] = i.z;
+    top = Math.max(top, i.y);
+  });
+  return (cam) => {
+    const out: NearItem[] = [];
+    if (cam.y - top >= REACH) return out; // 높이 뜬 카메라에서는 훑을 것도 없다
+    const { x, y, z } = cam;
+    for (let k = 0; k < items.length; k++) {
+      const dx = (at[k * 3] as number) - x;
+      const dy = (at[k * 3 + 1] as number) - y;
+      const dz = (at[k * 3 + 2] as number) - z;
+      if (dx * dx + dy * dy + dz * dz < REACH * REACH) out.push(items[k] as NearItem);
+    }
+    return out;
+  };
+}
+
 export interface NearDetail {
   add(more: readonly NearItem[]): void;
   update(cam: THREE.Vector3, on: boolean): void;
@@ -87,7 +113,12 @@ export class NearBuffer {
     this.grow(first.geo, v, i);
     const pos = this.geo.getAttribute('position') as Attr;
     const index = this.geo.getIndex() as Attr;
-    const box = (this.geo.boundingBox ??= new THREE.Box3()).makeEmpty();
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let z0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    let z1 = -Infinity;
     let vn = 0;
     let n = 0;
     for (const p of parts) {
@@ -101,7 +132,12 @@ export class NearBuffer {
         pos.array[o] = x;
         pos.array[o + 1] = y;
         pos.array[o + 2] = z;
-        box.expandByPoint(at.set(x, y, z));
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
       }
       for (const name of COPIED) {
         const a = p.geo.getAttribute(name) as Attr;
@@ -114,6 +150,9 @@ export class NearBuffer {
       for (let k = p.i0; k < p.i1; k++) index.array[n++] = (from[k] as number) + shift;
       vn += p.v1 - p.v0;
     }
+    const box = (this.geo.boundingBox ??= new THREE.Box3());
+    box.min.set(x0, y0, z0);
+    box.max.set(x1, y1, z1);
     box.getBoundingSphere((this.geo.boundingSphere ??= new THREE.Sphere()));
     for (const name of ['position', ...COPIED]) {
       const a = this.geo.getAttribute(name) as Attr;
@@ -126,8 +165,6 @@ export class NearBuffer {
     index.needsUpdate = true;
   }
 }
-
-const at = new THREE.Vector3();
 
 export function createNearBaker(): (items: readonly NearItem[]) => Baked[] {
   const baked = new Map<NearItem, Baked>();
@@ -157,6 +194,7 @@ export function createNearDetail(
   material: THREE.Material,
 ): NearDetail {
   let all = items;
+  let find = nearFinder(all);
   const last = new THREE.Vector3(Infinity, 0, 0);
   const parts = createNearBaker();
   const buffer = new NearBuffer();
@@ -169,6 +207,7 @@ export function createNearDetail(
   return {
     add(more) {
       all = [...all, ...more];
+      find = nearFinder(all);
       last.x = Infinity;
     },
     update(cam, on) {
@@ -180,7 +219,7 @@ export function createNearDetail(
       }
       if (last.distanceToSquared(cam) < STEP * STEP) return;
       last.copy(cam);
-      const next = nearItems(all, cam);
+      const next = find(cam);
       if (next.length === shown.length && next.every((v, i) => v === shown[i])) return;
       shown = next;
       buffer.fill(parts(next), cam.x, cam.z);
