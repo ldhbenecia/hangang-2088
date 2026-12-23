@@ -40,6 +40,7 @@ import {
   districtAt,
   highwaySamples,
   isNorthOfRiver,
+  buildingsAhead,
   raycastBuildings,
   ridgeHeight,
   riverSignedDistance,
@@ -828,6 +829,31 @@ describe('layout queries', () => {
     ).map((b) => b.id);
     expect(buildingsInAabb(LAYOUT, q.minX, q.minZ, q.maxX, q.maxZ)).toEqual(brute);
     expect(brute.length).toBeGreaterThan(5);
+  });
+
+  it('buildingsAhead로 추려도 거리 안의 첫 건물이 같다', () => {
+    const reach = 700;
+    let hits = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
+      const eye = { x: Math.cos(a * 5) * 900, y: 40 + i * 15, z: Math.sin(a * 5) * 900 };
+      const f = { x: Math.cos(a) * 0.95, y: -Math.sqrt(1 - 0.95 ** 2), z: Math.sin(a) * 0.95 };
+      const ahead = buildingsAhead(LAYOUT, eye, f, reach);
+      expect(ahead.length).toBeLessThan(LAYOUT.buildings.length);
+      for (const [sx, sy] of [
+        [0, 0],
+        [0.8, 0.4],
+        [-0.8, -0.4],
+      ] as const) {
+        const d = { x: f.x - f.z * sx, y: f.y + sy, z: f.z + f.x * sx };
+        const all = raycastBuildings(LAYOUT, eye, d);
+        const near = all && all.t * Math.hypot(d.x, d.y, d.z) < reach ? all : null;
+        if (!near) continue;
+        hits++;
+        expect(raycastBuildings(LAYOUT, eye, d, ahead)).toEqual(near);
+      }
+    }
+    expect(hits).toBeGreaterThan(10);
   });
 
   it('raycastBuildings hits a building straight below and misses the open sky', () => {
