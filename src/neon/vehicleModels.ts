@@ -645,7 +645,7 @@ export function carGeometry(m: CarModel): THREE.BufferGeometry {
 
 // 먼 단계: 가까운 선체 단면을 줄인 바닥 없는 육각 기둥, 위쪽 경사면은 유리.
 // 수직인 네 면 가운데 카메라를 등진 옆면과 끝면은 보일 수 없어 +x, +z 쪽만 둔다(12 삼각형). 셰이더가 카메라 쪽으로
-// 뒤집는데, 한 축만 뒤집으면 감김이 반대가 되므로 그때는 삼각형의 둘째와 셋째를 바꾼 aAlt를 쓴다.
+// 뒤집는데, 한 축만 뒤집으면 감김이 반대가 되므로 그때는 면의 꼭짓점을 거꾸로 돈 aAlt를 쓴다.
 // 단위 차(길이·높이·폭 1)에 인스턴스 iDim(길이, 높이, 폭)을 곱한다
 export function farBoxGeometry(): THREE.BufferGeometry {
   const y0 = 0.14; // 선체 바닥 높이 비율(base / (base + hgt))
@@ -663,40 +663,37 @@ export function farBoxGeometry(): THREE.BufferGeometry {
   const nor: number[] = [];
   const glass: number[] = [];
   const alt: number[] = [];
-  const center = new THREE.Vector3(0, 0.57, 0);
+  const index: number[] = [];
   const n = new THREE.Vector3();
   const e = new THREE.Vector3();
-  const m = new THREE.Vector3();
-  const tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, g: number): void => {
+  // 볼록한 면 하나. 꼭짓점은 밖에서 볼 때 반시계이고, aAlt는 첫 점만 두고 거꾸로 돈다
+  const face = (pts: readonly THREE.Vector3[], g: number): void => {
+    const [p, q, r] = pts as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
     n.subVectors(q, p).cross(e.subVectors(r, p)).normalize();
-    m.copy(p).add(q).add(r).divideScalar(3).sub(center);
-    const pts = n.dot(m) < 0 ? [p, r, q] : [p, q, r];
-    if (n.dot(m) < 0) n.negate();
-    for (const v of pts) {
+    const base = pos.length / 3;
+    pts.forEach((v, i) => {
+      const w = pts[(pts.length - i) % pts.length] as THREE.Vector3;
       pos.push(v.x, v.y, v.z);
+      alt.push(w.x, w.y, w.z);
       nor.push(n.x, n.y, n.z);
       glass.push(g);
-    }
-    for (const v of [pts[0], pts[2], pts[1]] as THREE.Vector3[]) alt.push(v.x, v.y, v.z);
+      if (i > 1) index.push(base, base + i - 1, base + i);
+    });
   };
   const ring = (x: number): THREE.Vector3[] => section.map(([z, y]) => new THREE.Vector3(x, y, z));
   const back = ring(-0.5);
   const front = ring(0.5);
-  for (let k = 0; k + 2 < section.length; k++) {
-    const g = glassEdges.includes(k) ? 1 : 0;
-    const a = back[k] as THREE.Vector3;
-    const b = front[k] as THREE.Vector3;
-    const c = front[k + 1] as THREE.Vector3;
-    const d = back[k + 1] as THREE.Vector3;
-    tri(a, b, c, g);
-    tri(a, c, d, g);
-  }
-  for (let k = 1; k + 1 < front.length; k++)
-    tri(front[0] as THREE.Vector3, front[k] as THREE.Vector3, front[k + 1] as THREE.Vector3, 0);
+  for (let k = 0; k + 2 < section.length; k++)
+    face(
+      [back[k], front[k], front[k + 1], back[k + 1]] as THREE.Vector3[],
+      glassEdges.includes(k) ? 1 : 0,
+    );
+  face([...front].reverse(), 0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('aAlt', new THREE.Float32BufferAttribute(alt, 3));
   g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
+  g.setIndex(index);
   return g;
 }

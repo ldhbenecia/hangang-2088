@@ -93,7 +93,10 @@ describe('vehicle distance levels', () => {
   };
 
   it('draws far cars as a 12-triangle hull with outward faces and a glass band', () => {
-    const g = farBoxGeometry();
+    const packed = farBoxGeometry();
+    expect(packed.getAttribute('position').count).toBe(22); // 모든 차가 매 프레임 도는 정점 수
+    const g = packed.toNonIndexed();
+    packed.dispose();
     const glass = g.getAttribute('aGlass');
     expect(glass.count / 3).toBe(12);
     let glassTris = 0;
@@ -111,7 +114,7 @@ describe('vehicle distance levels', () => {
   });
 
   it('never drops a far-car face the camera can see', () => {
-    const g = farBoxGeometry();
+    const g = farBoxGeometry().toNonIndexed();
     const key = (t: Tri): string =>
       [...t.n.toArray(), t.n.dot(t.c)]
         .map((v) => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3))
