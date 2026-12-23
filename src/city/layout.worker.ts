@@ -14,6 +14,7 @@ self.onmessage = (e: MessageEvent<{ seed: number }>) => {
       ...packedBuffers(terrain.ground),
       ...packedBuffers(terrain.channel),
       terrain.greenbelt.field.data.buffer as ArrayBuffer,
+      terrain.greenbelt.field.cells.data.buffer as ArrayBuffer,
       terrain.greenbelt.trees.buffer as ArrayBuffer,
       terrain.greenbelt.pylons.buffer as ArrayBuffer,
     ],

@@ -44,3 +44,22 @@ float canopyNight( vec3 n, float leaf ) {
   return ( 0.5 + 2.2 * up * up ) * ( 0.55 + 0.9 * leaf );
 }
 `;
+
+export const FIELD_SIZE = [110, 80] as const; // m, 필지 한 칸
+export const FIELD_AXIS = [0.94, 0.34] as const; // 필지 격자의 회전(cos, sin)
+
+// 셰이더(groundDetail.ts)가 같은 번호를 읽는다
+export const FIELD = {
+  none: 0, // 농지가 아님: 숲이나 풀밭
+  meadow: 1, // 묵은 땅
+  paddy: 2, // 논
+  dry: 3, // 밭
+  greenhouse: 4,
+  pond: 5, // 저수지
+} as const;
+
+export interface FieldCells {
+  w: number;
+  h: number;
+  data: Uint8Array; // RGBA: FIELD, 난수 셋
+}

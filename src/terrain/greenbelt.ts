@@ -5,7 +5,14 @@ import { MOUNTAIN_RANGES, isForest, terrainHeight } from '../city/mountains';
 import type { BuildingSpec, Lake, Layout, Vec2 } from '../city/types';
 import { builtDistance } from './beltClear';
 import { mastAt } from './forest';
-import { CLUMP, CLUMP_BOXES, PYLON_STRIDE, TREE_STRIDE } from './greenbeltFormat';
+import {
+  CLUMP,
+  CLUMP_BOXES,
+  FIELD,
+  PYLON_STRIDE,
+  TREE_STRIDE,
+  type FieldCells,
+} from './greenbeltFormat';
 import {
   MAP_HALF_X,
   MAP_HALF_Z,
@@ -17,6 +24,7 @@ import {
   noise2,
   outsideMap,
 } from './shape';
+import { bankTrees, fieldAt, planFields } from './fieldPlan';
 import { lakeDistance, lakeParks, type LakePark } from './lake';
 import { planTrails, trailDistance } from './trailPlan';
 
@@ -33,6 +41,7 @@ export interface BeltField {
   size: number;
   extent: number; // m, 텍스처가 덮는 반폭(-extent..extent)
   data: Uint8Array; // RGBA: 그린벨트, 공원, 숲, 0
+  cells: FieldCells;
 }
 
 // 숲 비중: 큰 잡음 덩이에 구릉 위와 지도 가장자리(완충 숲)는 숲으로 덮는다
@@ -117,10 +126,19 @@ export function buildBeltField(
       data[k * 4 + 2] = Math.round(forest * 255);
     }
   }
-  return { size, extent, data };
+  const f = { size, extent, data };
+  const cells = planFields(extent, (x, z) =>
+    Math.min(sampleBelt(f, x, z, 0), 1 - sampleBelt(f, x, z, 2)),
+  );
+  return { ...f, cells };
 }
 
-export function sampleBelt(f: BeltField, x: number, z: number, channel: 0 | 1 | 2): number {
+export function sampleBelt(
+  f: Omit<BeltField, 'cells'>,
+  x: number,
+  z: number,
+  channel: 0 | 1 | 2,
+): number {
   const u = ((x + f.extent) / (f.extent * 2)) * f.size - 0.5;
   const v = ((z + f.extent) / (f.extent * 2)) * f.size - 0.5;
   const i = Math.max(0, Math.min(f.size - 2, Math.floor(u)));
@@ -176,6 +194,10 @@ export function treeSpots(
   const rng = createRng(seed);
   const out: TreeSpot[] = [];
   const step = BELT.treeStep;
+  const blocked = (x: number, z: number, r: number): boolean =>
+    builtDistance(x, z) < r + TREE_GAP || // 지도 끝 진입로 위로 수관이 나오지 않게
+    lakes.some((l) => lakeDistance([l], x, z) < l.shoreW + r) || // 수관이 물과 산책로에 걸리지 않게
+    parks.some((p) => x > p.x0 - r && x < p.x1 + r && z > p.z0 - r && z < p.z1 + r); // 호수 공원에는 lakeside가 작은 나무를 심는다
   for (let z = -radius; z <= radius; z += step) {
     for (let x = -radius; x <= radius; x += step) {
       const px = x + rng.range(-0.45, 0.45) * step;
@@ -190,16 +212,16 @@ export function treeSpots(
       if (belt < 0.35 || wood < 0.5) continue;
       if (outsideMap(px, pz) > FAR_BELT && thin < FAR_THIN) continue;
       const c = cover(px, pz) + (wood - 0.7) * 0.5;
-      if (c < 0.4) continue;
+      if (c < 0.4 || fieldAt(f.cells, px, pz).kind !== FIELD.none) continue;
       if (terrainHeight(px, pz) > 0) continue; // 산은 slopeTreeSpots가 심는다
       const kind = pickKind(px, pz, roll, c < 0.47 || belt < 0.6 || wood < 0.66);
-      const r = clumpRadius(kind, s);
-      if (builtDistance(px, pz) < r + TREE_GAP) continue; // 지도 끝 진입로 위로 수관이 나오지 않게
-      if (lakes.some((l) => lakeDistance([l], px, pz) < l.shoreW + r)) continue; // 수관이 물과 산책로에 걸리지 않게
-      if (parks.some((p) => px > p.x0 - r && px < p.x1 + r && pz > p.z0 - r && pz < p.z1 + r))
-        continue; // 호수 공원에는 lakeside가 작은 나무를 심는다
+      if (blocked(px, pz, clumpRadius(kind, s))) continue;
       out.push({ x: px, z: pz, kind, s, shade });
     }
+  }
+  for (const t of bankTrees(f.cells)) {
+    const kind = t.roll < 0.4 ? CLUMP.shrub : t.roll < 0.8 ? CLUMP.single : CLUMP.edge;
+    if (!blocked(t.x, t.z, clumpRadius(kind, t.s))) out.push({ ...t, kind });
   }
   return out;
 }

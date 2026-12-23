@@ -420,6 +420,11 @@ export const GREENBELT_COLORS = {
   soil: 0x2b2319,
   greenhouse: 0x586064, // 비닐하우스 지붕
   scrub: 0x1c2a1a, // 묵은 땅과 풀
+  sprout: 0x34502a, // 모와 어린 잎
+  leafy: 0x3f5a2c, // 밭 채소
+  paddyWater: 0x18211f, // 물 댄 논과 저수지 바닥
+  lane: 0x34332e, // 콘크리트 농로
+  channel: 0x4a4b47, // 수로 옹벽
   path: 0x151915, // 필지 사이 둑과 농로
   lawn: 0x24432a, // 공원 잔디
   pylon: 0x5a6066,
