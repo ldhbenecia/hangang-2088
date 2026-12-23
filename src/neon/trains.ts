@@ -156,7 +156,6 @@ function trainCar(kind: 'nose' | 'middle' | 'tail'): CarModel {
       : [{ x: -HALF, ...body }, ...nose]
           .map((q) => ({ ...q, x: q.x * s }))
           .sort((a, b) => a.x - b.x);
-  const cabinEnd = kind === 'middle' ? HALF : 2.2;
   const doors = kind === 'middle' ? [-4.8, 0, 4.8] : [-4.8 * s, 0];
   const panels: Panel[] = [];
   for (const face of ['left', 'right'] as const)
