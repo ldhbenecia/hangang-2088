@@ -31,14 +31,15 @@ import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
-const paths: Path[] = [
+const base: Path[] = [
   ...groundPaths(LAYOUT.roads, (x, z) => surfaceHeight(x, z)),
   ...bridgePaths(LAYOUT.bridges),
   ...LAYOUT.highways.map((h) => highwayPath(h.id, highwaySamples(h, 6), h.closed)),
 ];
-const streams = vehicleStreams(paths, LAYOUT.highways, { fleet: FLEET });
+const streams = vehicleStreams(base, LAYOUT.highways, { fleet: FLEET });
 const busStops = LAYOUT.slots.filter((q) => q.kind === 'busStop');
-const plan = planTraffic(LAYOUT.roads, paths, streams, busStops);
+const plan = planTraffic(LAYOUT.roads, base, streams, busStops);
+const paths = plan.paths; // 도는 차의 경로까지
 const index = new Map(paths.map((p, i) => [p.id, i]));
 const roads = new Map(LAYOUT.roads.map((r) => [r.id, r]));
 const lenOf = (r: Road): number => Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
@@ -69,7 +70,7 @@ for (const [pi, g] of sim) {
 
 describe('신호 교차로', () => {
   it('같은 입력은 같은 신호와 궤적을 낸다', () => {
-    const again = planTraffic(LAYOUT.roads, paths, streams, busStops);
+    const again = planTraffic(LAYOUT.roads, base, streams, busStops);
     expect(again.junctions).toEqual(plan.junctions);
     expect(again.sched).toEqual(plan.sched);
     expect(again.vehicles.length).toBe(plan.vehicles.length);
@@ -92,8 +93,10 @@ describe('신호 교차로', () => {
   });
 
   it('지상 차가 신호에 서고 대부분의 지상 길에 차가 다닌다', () => {
-    const ground = paths.filter((p) => p.kind === 'ground').length;
-    expect(ground - sim.size).toBeLessThanOrEqual(11); // 남은 것은 대로가 낀 비스듬한 교차와 T자
+    const ground = base.filter((p) => p.kind === 'ground').length;
+    expect(ground - [...sim.keys()].filter((pi) => pi < base.length).length).toBeLessThanOrEqual(
+      11,
+    ); // 남은 것은 대로가 낀 비스듬한 교차와 T자
     let stopped = 0;
     for (const g of sim.values())
       for (let k = 0; k < g.cars.length; k++)
@@ -251,7 +254,7 @@ describe('신호 교차로', () => {
     let n = 0;
     for (const v of plan.vehicles) {
       const p = paths[v.path] as Path;
-      if (p.kind !== 'ground') continue;
+      if (p.kind !== 'ground' || v.path >= base.length) continue;
       const lanes = roadLanes(p.width ?? 0, !!p.arterial);
       expect(
         lanes.some((c) => Math.abs(c - v.lane) < 1e-9),
@@ -484,6 +487,93 @@ describe('신호 교차로', () => {
     }
   });
 
+  describe('교차로에서 도는 차', () => {
+    const shownOf = (turning: boolean): number => {
+      let n = 0;
+      for (const [pi, g] of sim)
+        if (pi >= base.length === turning) for (const s of g.s) if (!Number.isNaN(s)) n++;
+      return n / STEPS;
+    };
+    const boxes = LAYOUT.roads
+      .filter((r) => r.kind !== 'stair')
+      .map((r) => {
+        const L = lenOf(r);
+        return { r, L, dx: (r.b.x - r.a.x) / L, dz: (r.b.z - r.a.z) / L };
+      });
+    const onRoad = (x: number, z: number): boolean =>
+      boxes.some(({ r, L, dx, dz }) => {
+        const s = (x - r.a.x) * dx + (z - r.a.z) * dz;
+        const l = (z - r.a.z) * dx - (x - r.a.x) * dz;
+        return s > -0.6 && s < L + 0.6 && Math.abs(l) < r.width / 2;
+      });
+
+    it('보이는 지상 차의 15~25%가 돌고 우회전과 좌회전이 모두 있다', () => {
+      const share = shownOf(true) / (shownOf(true) + shownOf(false));
+      expect(share).toBeGreaterThan(0.15);
+      expect(share).toBeLessThan(0.25);
+      const right = plan.turns.filter((t) => t.side > 0).length;
+      expect(right).toBeGreaterThan(20);
+      expect(plan.turns.length - right).toBeGreaterThan(20);
+    });
+
+    it('도는 동안 차체 네 모서리가 차도 안에 있다', () => {
+      const off: string[] = [];
+      for (const t of plan.turns) {
+        const m = modelSize(CAR_MODELS[carModel(t.seed)]!);
+        for (let x = t.slow.x0 - 4; x <= t.slow.x1 + 4; x += 0.5) {
+          const c = pathPoint(t.path, x / t.path.length);
+          const a = pathPoint(t.path, (x - 2) / t.path.length);
+          const b = pathPoint(t.path, (x + 2) / t.path.length);
+          const l = Math.hypot(b.x - a.x, b.z - a.z);
+          const fx = (b.x - a.x) / l;
+          const fz = (b.z - a.z) / l;
+          for (const [f, w] of [
+            [0.5, 0.5],
+            [0.5, -0.5],
+            [-0.5, 0.5],
+            [-0.5, -0.5],
+          ] as const) {
+            const px = c.x + fx * f * m.len - fz * w * m.wid;
+            const pz = c.z + fz * f * m.len + fx * w * m.wid;
+            if (!onRoad(px, pz)) off.push(`${t.path.id}@${x.toFixed(1)}`);
+          }
+        }
+      }
+      expect(off.slice(0, 8)).toEqual([]);
+    });
+
+    it('호에서는 5 m/s 아래로 줄이고 방향지시등 자리가 호 가운데다', () => {
+      for (const t of plan.turns) {
+        const segs = t.built.leader.segs;
+        for (const q of segs)
+          if (q.x >= t.slow.x0 - 1e-6 && q.x < t.slow.x1 - 0.5) expect(q.v).toBeLessThan(5);
+      }
+      for (const v of plan.vehicles.filter((q) => q.path >= base.length)) {
+        const t = plan.turns[v.path - base.length]!;
+        expect(Math.sign(v.speed)).toBe(t.side);
+        const at = Math.abs(v.speed) * t.path.length;
+        expect(at).toBeGreaterThan(t.slow.x0);
+        expect(at).toBeLessThan(t.slow.x1);
+      }
+    });
+
+    it('교차로는 나오는 길의 초록에만 지난다', () => {
+      for (const t of plan.turns) {
+        const [A, B] = t.legs;
+        const L = lenOf(roads.get(A.road)!);
+        const s = A.dir > 0 ? t.slow.x0 : L - t.slow.x0;
+        const z = plan.zones.get(A.road)!.find((q) => s > q.s0 && s < q.s1)!;
+        const J = plan.junctions[z.j]!;
+        const zb = plan.zones.get(B.road)!.find((q) => q.j === z.j)!;
+        expect(zb.c).not.toBe(z.c);
+        for (const x of [t.slow.x0, t.slow.x1]) {
+          const tt = t.built.leader.tin(x);
+          expect(signalGreen(J, z.c, tt) || signalGreen(J, z.c, tt - 3)).toBe(true); // 전적색 3 s 안에는 비운다
+        }
+      }
+    });
+  });
+
   it('CPU 위치는 숨은 차를 빼고 경로 위에 있다', () => {
     const v = plan.vehicles.find((q) => q.sched) as Vehicle;
     let shown = 0;
@@ -525,6 +615,16 @@ describe('보행 신호', () => {
   it('600 s 동안 차도 위 보행자가 그 길의 차와 겹치는 시간이 0.1% 이하', () => {
     let onRoad = 0;
     let hit = 0;
+    let turnHit = 0;
+    const turnsOn = new Map<number, { path: Path; s: Float32Array; n: number; len: number }[]>();
+    plan.turns.forEach((t, k) => {
+      const g = sim.get(base.length + k)!;
+      for (const leg of t.legs) {
+        const list = turnsOn.get(leg.road) ?? [];
+        list.push({ path: t.path, s: g.s, n: g.cars.length, len: carLen(g.cars[0]!) });
+        turnsOn.set(leg.road, list);
+      }
+    });
     waits.forEach((w, i) => {
       const p = plans[i];
       const r = roads.get(w.road);
@@ -546,8 +646,22 @@ describe('보행 신호', () => {
           )
         )
           hit++;
+        for (const q of turnsOn.get(w.road) ?? [])
+          for (let c = 0; c < q.n; c++) {
+            const at = q.s[c * STEPS + step] as number;
+            if (Number.isNaN(at)) continue;
+            const u = at / q.path.length;
+            const p0 = pathPoint(q.path, u);
+            if (Math.hypot(p0.x - x, p0.z - z) > 5) continue;
+            const p1 = pathPoint(q.path, u + 1 / q.path.length);
+            const l = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
+            const f = ((x - p0.x) * (p1.x - p0.x) + (z - p0.z) * (p1.z - p0.z)) / l;
+            const side = ((z - p0.z) * (p1.x - p0.x) - (x - p0.x) * (p1.z - p0.z)) / l;
+            if (Math.abs(f) < q.len / 2 + 0.5 && Math.abs(side) < 1.3) turnHit++;
+          }
       }
     });
+    expect(turnHit / onRoad).toBeLessThanOrEqual(0.001);
     expect(onRoad).toBeGreaterThan(5000);
     expect(hit / onRoad).toBeLessThanOrEqual(0.001);
   });
