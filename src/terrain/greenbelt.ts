@@ -21,10 +21,8 @@ import {
   groundRadius,
   groundVertex,
   groundWaterDistance,
-  nearRidge,
   noise2,
   outsideMap,
-  rimBand,
 } from './shape';
 import { bankTrees, fieldAt, planFields } from './fieldPlan';
 import { lakeDistance, lakeParks, type LakePark } from './lake';
@@ -202,8 +200,6 @@ export function treeSpots(
     builtDistance(x, z) < r + TREE_GAP || // 지도 끝 진입로 위로 수관이 나오지 않게
     lakes.some((l) => lakeDistance([l], x, z) < l.shoreW + r) || // 수관이 물과 산책로에 걸리지 않게
     parks.some((p) => x > p.x0 - r && x < p.x1 + r && z > p.z0 - r && z < p.z1 + r); // 호수 공원에는 lakeside가 작은 나무를 심는다
-  const band = rimBand(nearRidge());
-  const buried = band.start + (band.end - band.start) * 0.8; // 이 밖은 땅이 안개색에 묻혀 나무도 보이지 않는다
   for (let z = -radius; z <= radius; z += step) {
     for (let x = -radius; x <= radius; x += step) {
       const px = x + rng.range(-0.45, 0.45) * step;
@@ -212,7 +208,7 @@ export function treeSpots(
       const shade = rng.next();
       const s = rng.range(0.82, 1.2);
       const thin = rng.next();
-      if (Math.hypot(px, pz) > Math.min(radius - 120, buried)) continue;
+      if (Math.hypot(px, pz) > radius - 120) continue;
       const belt = sampleBelt(f, px, pz, 0);
       const wood = sampleBelt(f, px, pz, 2);
       if (belt < 0.35 || wood < 0.5) continue;
