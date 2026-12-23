@@ -122,7 +122,7 @@ describe('neon traffic lanes', () => {
     }
   });
 
-  it('stream sizes follow 6.2 (ground 4–12 per road km up to the cap, highway 15–30 per lane km)', () => {
+  it('stream sizes follow 6.2 (ground 4–12 per road km up to the cap, highway 10–18 per lane km)', () => {
     const ground = vehicles.filter(
       (v) => paths[v.path]!.kind === 'ground' && !paths[v.path]!.lanes,
     ).length;
@@ -138,8 +138,8 @@ describe('neon traffic lanes', () => {
     const km = paths[rn]!.length / 1000;
     expect(perLane.size).toBeGreaterThan(0);
     for (const n of perLane.values()) {
-      expect(n / km).toBeGreaterThanOrEqual(15);
-      expect(n / km).toBeLessThanOrEqual(30);
+      expect(n / km).toBeGreaterThanOrEqual(10);
+      expect(n / km).toBeLessThanOrEqual(18);
     }
   });
 
