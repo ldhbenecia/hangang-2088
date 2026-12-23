@@ -8,6 +8,7 @@ import { emitKit, planKits } from './facadeKit';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
 import { emitYardFar, emitYardNear, planAptYards } from './aptYards';
 import { groundPieces, planAptGrounds } from './aptGrounds';
+import { addLateDetail } from './lateDetail';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import { band, glow, plain, rectOutline, style, walls } from './shapes';
@@ -274,6 +275,7 @@ export function createSkyworks(
     const b = L.buildings[k.id];
     if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
   }
+  if (near) addLateDetail(L, near);
   const plazas = planPlazas(L);
   for (const p of plazas) {
     const b = L.blocks[p.block];
