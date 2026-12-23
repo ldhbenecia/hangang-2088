@@ -6,6 +6,7 @@ import { Joint, TPL_ROW } from '../src/neon/robotBuilder';
 import { FAR_PICK, SLOTS, STREET_PICK, YARD_PICK } from '../src/neon/robotMesh';
 import { BigKind, ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
+import { packRobots, unpackRobots } from '../src/neon/streetLifeData';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
 
 const { walkers, robots } = planStreetLife(LAYOUT);
@@ -46,6 +47,11 @@ describe('인도 로봇', () => {
     expect(kinds.size).toBe(ROBOT_KINDS);
     expect(robots.some((r) => r.mode === RobotMode.cross)).toBe(true);
     expect(robots.length).toBeGreaterThan(6000);
+  });
+
+  it('워커에서 넘겨받은 로봇은 배치한 로봇과 같다', () => {
+    const some = robots.filter((_, i) => i % 50 === 0);
+    expect(unpackRobots(packRobots(some))).toEqual(some.map((r) => ({ ...r, size: r.size ?? 1 })));
   });
 
   it('번화가 트랙에는 사람이 늘어도 로봇이 290대 이상이고 셋에 하나가 이족이며, 궁궐에는 안내 로봇만 있다', () => {

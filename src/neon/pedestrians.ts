@@ -13,17 +13,9 @@ import {
   pedestrianGeometry,
 } from './pedestrianBody';
 import { BEHIND, BESIDE, TURN, buildRobots, type Robots } from './robotMesh';
-import { TRACK_GLSL, loopAt } from './sidewalks';
-import {
-  STAND,
-  WALK,
-  crossingAt,
-  crossingPlan,
-  crowdAt,
-  planStreetLifeLater,
-  type CrossPlan,
-  type Walker,
-} from './walkers';
+import { TRACK_GLSL, loopAt, type V3 } from './sidewalks';
+import { STAND, WAIT, WALK, crossingAt, crossingPlan, crowdAt } from './walkerMotion';
+import { At, FIELDS, FLOATS, loadStreetLife, type People } from './streetLifeData';
 
 export const PED_MAX = 1000;
 const CROWD_STEPS = 20; // 시간대에 따른 사람 수를 이 단계로 올림해 다시 고른다
@@ -220,17 +212,6 @@ export interface Pedestrians {
   dispose(): void;
 }
 
-// 한 사람의 인스턴스 값. 도시 전체를 미리 채워 두고, 고를 때는 옮겨 담기만 한다
-const FIELDS = [
-  ['iA', 4],
-  ['iB', 4],
-  ['iP', 4],
-  ['iX', 4],
-  ['iColor', 3],
-  ['iUmb', 3],
-] as const;
-const FLOATS = FIELDS.reduce((n, [, size]) => n + size, 0);
-
 interface Crowd {
   geo: THREE.InstancedBufferGeometry;
   buf: THREE.InstancedInterleavedBuffer;
@@ -250,64 +231,16 @@ function instanced(base: THREE.BufferGeometry, max: number): Crowd {
   return { geo, buf };
 }
 
-interface Packed {
-  data: Float32Array;
-  spot: Float32Array; // x, y, z, 트랙 반길이
-}
-
-function pack(walkers: readonly Walker[], plans: readonly (CrossPlan | null)[]): Packed {
-  const data = new Float32Array(walkers.length * FLOATS);
-  const spot = new Float32Array(walkers.length * 4);
-  const colors = new Map<number, THREE.Color>();
-  const linear = (hex: number): THREE.Color => {
-    let c = colors.get(hex);
-    if (!c) colors.set(hex, (c = new THREE.Color(hex)));
-    return c;
-  };
-  walkers.forEach((w, id) => {
-    const o = id * FLOATS;
-    const { a, b } = w;
-    const plan = plans[id];
-    data.set(a, o);
-    data[o + 3] = w.kind;
-    data.set(b, o + 4);
-    data[o + 7] = w.speed;
-    data[o + 8] = w.phase;
-    data[o + 9] = w.delay;
-    data[o + 10] = w.act;
-    data[o + 11] = (id % 97) / 97;
-    if (w.kind === WALK) {
-      data[o + 12] = w.side;
-      data[o + 13] = w.shift;
-    } else if (w.kind === STAND) {
-      data[o + 12] = w.yaw;
-      data[o + 13] = w.sit;
-    } else if (plan) {
-      data[o + 12] = plan.period;
-      data[o + 13] = plan.t0;
-      data[o + 14] = plan.start;
-      data[o + 15] = plan.speed;
-    }
-    linear(w.color).toArray(data, o + 16);
-    linear(w.umbrella).toArray(data, o + 19);
-    spot[id * 4] = (a[0] + b[0]) / 2;
-    spot[id * 4 + 1] = (a[1] + b[1]) / 2;
-    spot[id * 4 + 2] = (a[2] + b[2]) / 2;
-    spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + w.shift;
-  });
-  return { data, spot };
-}
-
-// 계획은 첫 프레임 뒤 나눠 계산하고, 끝나면 그때부터 그린다
+// 계획은 첫 프레임 뒤 워커에서 구하고, 끝나면 그때부터 그린다
 export function buildPedestrians(
   shared: NeonUniforms,
   L: Layout,
   windowAt: (roadId: number, s: number) => CrossingWindow,
 ): Pedestrians {
-  let walkers: readonly Walker[] = [];
-  let packed: Packed | null = null;
+  let packed: People | null = null;
   let found = new Float32Array(0); // 고르는 동안 쓰는 사람마다의 거리, 안 그리면 -1
-  let plans: (CrossPlan | null)[] = [];
+  let planned = new Uint8Array(0); // 횡단 계획을 채운 사람
+  let crossing = new Map<number, readonly [number, number]>(); // 사람 번호 → 도로 id, 건너는 자리
   let robots: Robots | null = null;
   let disposed = false;
   const group = new THREE.Group();
@@ -369,6 +302,31 @@ export function buildPedestrians(
   let splitAt = 0;
   const dir = new THREE.Vector3();
   const at = new THREE.Vector3(); // distance가 잰 사람의 지금 자리
+  const spotOf = (id: number, at: number): V3 => {
+    const o = id * FLOATS + at;
+    const d = packed?.data;
+    return [d?.[o] ?? 0, d?.[o + 1] ?? 0, d?.[o + 2] ?? 0];
+  };
+
+  // 신호 창을 찾는 일이 무거워 화면에 처음 고를 때 구한다
+  const plan = (id: number): void => {
+    const at = crossing.get(id);
+    if (!packed || !at || planned[id]) return;
+    planned[id] = 1;
+    const o = id * FLOATS;
+    const w = {
+      kind: WAIT,
+      a: spotOf(id, 0),
+      b: spotOf(id, 4),
+      speed: packed.data[o + At.speed] ?? 0,
+    } as const;
+    const p = crossingPlan(w, windowAt(...at), (packed.data[o + At.delay] ?? 0) / 6.28);
+    packed.data[o + At.x] = p.period;
+    packed.data[o + At.x + 1] = p.t0;
+    packed.data[o + At.x + 2] = p.start;
+    packed.data[o + At.x + 3] = p.speed;
+  };
+
   const write = (to: Crowd, ids: readonly number[]): void => {
     if (!packed) return;
     const out = to.buf.array as Float32Array;
@@ -408,14 +366,14 @@ export function buildPedestrians(
       const ez = (spot[o + 2] ?? 0) - eye.z;
       const half = spot[o + 3] ?? 0;
       if (Math.abs(ex) - half > PED_REACH || Math.abs(ez) - half > PED_REACH) continue;
-      if ((data[id * FLOATS + 10] ?? 0) > crowd) continue;
+      if ((data[id * FLOATS + At.act] ?? 0) > crowd) continue;
       const ey = eye.y - (spot[o + 1] ?? 0);
       const away = Math.sqrt(ex * ex + ez * ez);
       const near = Math.max(0, away - half);
       const d = Math.sqrt(near * near + ey * ey);
       if (d >= PED_REACH) continue;
       const mid = d < MID_R;
-      if (!mid && (data[id * FLOATS + 11] ?? 0) > keepAt(d - SLACK)) continue;
+      if (!mid && (data[id * FLOATS + At.hash] ?? 0) > keepAt(d - SLACK)) continue;
       if (level && near - SLACK > Math.max(BESIDE, ey)) {
         const ahead = ex * dx + ez * dz;
         if (ahead < (mid ? BEHIND : DOT_BESIDE) * away - half - SLACK) continue;
@@ -431,6 +389,7 @@ export function buildPedestrians(
     for (let id = 0; id < found.length; id++) {
       const d = found[id] ?? -1;
       if (d < 0 || d >= reach) continue;
+      plan(id);
       (d < mid ? ids : rest).push(id);
     }
     picked = ids;
@@ -440,13 +399,18 @@ export function buildPedestrians(
   };
 
   const distance = (id: number, eye: THREE.Vector3, t: number): number => {
-    const w = walkers[id];
-    if (!w) return Infinity;
+    if (!packed) return Infinity;
+    const { data } = packed;
+    const o = id * FLOATS;
+    const v = (k: number): number => data[o + k] ?? 0;
+    const w = { a: spotOf(id, 0), b: spotOf(id, 4) };
     let [x, y, z] = w.a;
-    if (w.kind === WALK) ({ x, y, z } = loopAt(w, w.phase, w.speed, t));
-    else if (w.kind !== STAND) {
-      const plan = plans[id];
-      const f = plan ? crossingAt(w, plan, t) : 0;
+    if (v(At.kind) === WALK) {
+      const loop = { ...w, side: v(At.x), shift: v(At.x + 1) };
+      ({ x, y, z } = loopAt(loop, v(At.phase), v(At.speed), t));
+    } else if (v(At.kind) !== STAND) {
+      const [period, t0, start, speed] = [v(At.x), v(At.x + 1), v(At.x + 2), v(At.x + 3)];
+      const f = crossingAt(w, { period, t0, start, speed }, t);
       x += (w.b[0] - w.a[0]) * f;
       z += (w.b[2] - w.a[2]) * f;
     }
@@ -464,10 +428,9 @@ export function buildPedestrians(
   const split = (eye: THREE.Vector3, t: number, max: number): void => {
     const hits: { id: number; d: number }[] = [];
     for (const id of picked) {
-      const w = walkers[id];
-      if (!w) continue;
-      const reach = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) / 2 + w.shift;
-      const track = Math.hypot((w.a[0] + w.b[0]) / 2 - eye.x, (w.a[2] + w.b[2]) / 2 - eye.z);
+      const o = id * 4;
+      const reach = packed?.spot[o + 3] ?? 0;
+      const track = Math.hypot((packed?.spot[o] ?? 0) - eye.x, (packed?.spot[o + 2] ?? 0) - eye.z);
       if (track - reach > NEAR_R + 2) continue;
       const d = distance(id, eye, t) - (close_?.has(id) ? 2 : 0); // 경계에서 오락가락하지 않게
       if (d < NEAR_R && ahead(eye)) hits.push({ id, d });
@@ -485,21 +448,19 @@ export function buildPedestrians(
     nearMesh.visible = next.size > 0;
   };
 
-  void planStreetLifeLater(L).then((life) => {
+  void loadStreetLife(L).then((life) => {
     if (disposed) return;
-    walkers = life.walkers;
-    plans = walkers.map((w) =>
-      w.kind === WALK || w.kind === STAND
-        ? null
-        : crossingPlan(w, windowAt(w.road, w.s), w.delay / 6.28),
+    packed = life.people;
+    const { spot, waits } = life.people;
+    found = new Float32Array(spot.length / 4);
+    planned = new Uint8Array(found.length);
+    crossing = new Map(
+      Array.from({ length: waits.length / 3 }, (_, i) => [
+        waits[i * 3] ?? 0,
+        [waits[i * 3 + 1] ?? 0, waits[i * 3 + 2] ?? 0] as const,
+      ]),
     );
-    packed = pack(walkers, plans);
-    found = new Float32Array(walkers.length);
-    robots = buildRobots(
-      shared,
-      { street: life.robots, yard: life.yard, big: life.big, sky: life.sky },
-      windowAt,
-    );
+    robots = buildRobots(shared, life.robots, windowAt);
     group.add(robots.mesh);
     lookKey = '';
   });
@@ -507,10 +468,10 @@ export function buildPedestrians(
   return {
     mesh: group,
     get count() {
-      return walkers.length;
+      return found.length;
     },
     update(view, env) {
-      robots?.update(view, env);
+      const busy = robots?.update(view, env) ?? false;
       const camera = view.position;
       const shown = camera.y < PED_REACH;
       mesh.visible = shown;
@@ -533,7 +494,8 @@ export function buildPedestrians(
         crowd,
         low,
       ].join();
-      if (key !== lookKey) {
+      // 로봇을 다시 고른 프레임은 피해 한 프레임에 몰리지 않게 한다
+      if (key !== lookKey && !(busy && lookKey)) {
         lookKey = key;
         select(camera, crowd, low);
       }
