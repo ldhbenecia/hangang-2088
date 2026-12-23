@@ -23,6 +23,7 @@ import {
   mergeIntervals,
   stairSteps,
   windowStyle,
+  FACADE,
 } from '../src/buildings/params';
 import {
   buildRoads,
@@ -265,7 +266,8 @@ describe('archetype geometry', () => {
     }
     expect([...types].sort()).toEqual(expect.arrayContaining([0, 3, 4]));
     let maxCell = 0;
-    for (let i = 0; i < win.count; i++) maxCell = Math.max(maxCell, win.getX(i));
+    for (let i = 0; i < win.count; i++)
+      if (info.getX(i) < FACADE.roof * 2) maxCell = Math.max(maxCell, win.getX(i)); // 옥상은 폭을 싣는다
     expect(maxCell).toBeGreaterThan(2);
     expect(maxCell).toBeLessThan(10);
   });
