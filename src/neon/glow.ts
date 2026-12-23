@@ -396,12 +396,12 @@ const FRAGMENT = /* glsl */ `
         vec3 c = mix(vCol, vec3(dot(vCol, vec3(0.2126, 0.7152, 0.0722))), 0.35);
         gl_FragColor = vec4(c * 0.7 * a * wetMix * vFade * uNight * uPower, 1.0);
       } else {
-        float across = exp(-vUv.x * vUv.x * 9.0);
-        float along = pow(max(1.0 - vUv.y, 0.0), 1.4) * smoothstep(0.0, 0.08, vUv.y);
+        float across = exp(-vUv.x * vUv.x * 9.0) * (1.0 - smoothstep(0.22, 0.5, abs(vUv.x))); // 판 끝에서 0이 되어야 네모 모서리가 안 보인다
+        float along = pow(max(1.0 - vUv.y, 0.0), 1.4) * smoothstep(0.0, 0.25, vUv.y);
         vec2 p = vWorld * 0.35 + vec2(0.0, uTime * 0.3 * 0.35);
         float puddle = smoothstep(0.35, 0.75, vnoise(vWorld * 0.06));
         float ripple = 0.6 + 0.4 * vnoise(p + vnoise(p * 2.3) * 0.8);
-        float a = uWet * 0.6 * mix(0.35, 1.0, puddle) * ripple * across * along * vFade * uGain * uNight * uPower;
+        float a = uWet * 0.6 * mix(0.12, 1.2, puddle) * ripple * across * along * vFade * uGain * uNight * uPower;
         gl_FragColor = vec4(vCol * a, 1.0);
       }
     }
