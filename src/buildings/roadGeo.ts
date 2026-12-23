@@ -414,7 +414,7 @@ function taxiBay(B: FlatBuilder, marks: MarkSink, r: Road, t: TaxiStand): void {
   for (const e of [-1, 1]) {
     const s = t.s + (e * t.length) / 2;
     const [inner, tip, back] = [P(s, near), P(s + e * t.taper, near), P(s, far)];
-    if (e * t.dir > 0) B.quad([inner, back, tip, tip], ROAD.asphalt);
+    if (e * t.dir > 0) B.quad([tip, inner, back, back], ROAD.asphalt);
     else B.quad([inner, tip, back, back], ROAD.asphalt);
   }
   const [nearMarks] = marks.at(t.x, t.z);
@@ -540,6 +540,11 @@ function notchedSlab(B: FlatBuilder, block: Block, r: PaveRect, cuts: readonly B
         });
       }
       if (poly.length < 3) continue;
+      const flat = poly.findIndex((a, m) => {
+        const b = poly[(m + 1) % poly.length] as P2;
+        return Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[0] - b[0]) > 1e-3;
+      });
+      if (flat > 0) poly = [...poly.slice(flat), ...poly.slice(0, flat)]; // 바닥 무늬(wetSurface.ts)가 사각형의 첫 변을 판석 방향으로 읽는다
       for (let m = 1; m < poly.length - 1; m += 2) {
         const [a, b, d] = [poly[0], poly[m], poly[m + 1]] as [P2, P2, P2];
         B.quad([V(a, H), V(b, H), V(d, H), V(poly[m + 2] ?? d, H)], ROAD.pavement);
