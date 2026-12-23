@@ -93,6 +93,9 @@ function shopSides(spec: BaseSpec, raw: string, onStreet?: StreetTest): Set<Side
   return out;
 }
 
+const byBlock = (list: readonly number[], spec: BuildingSpec): number =>
+  list[Math.floor(seeded01(spec.blockId * 53 + list.length) * list.length)] ?? 0;
+
 function facadeHex(spec: BuildingSpec, rng: Rng): number {
   const t = rng.next();
   switch (spec.archetype) {
@@ -115,7 +118,7 @@ function facadeHex(spec: BuildingSpec, rng: Rng): number {
     case 'palaceHall':
       return SEOUL_COLORS.wood;
     case 'serverBlock':
-      return mixHex(PROP.serverWall, MATERIAL.facadeDark, 0.5 * t);
+      return mixHex(byBlock(PROP.serverWalls, spec), MATERIAL.facadeDark, 0.5 * t);
     default:
       return mixHex(MATERIAL.facadeDark, MATERIAL.facadeLight, t);
   }
@@ -168,7 +171,7 @@ export function bldOf(raw: BuildingSpec, onStreet?: StreetTest): Bld {
     wall,
     roof:
       spec.archetype === 'serverBlock'
-        ? PROP.serverRoof
+        ? byBlock(PROP.serverRoofs, spec)
         : scaleHex(wall, spec.archetype === 'apartmentSlab' ? 0.7 : 0.9),
     windowY: spec.baseY + spec.groundFloorH,
     inL2: keepInLod2(spec) || spec.tags.landmark !== undefined,

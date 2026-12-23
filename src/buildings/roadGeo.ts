@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
 import { toLocal } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
-import type { Block, Layout, Road, TaxiStand } from '../city/types';
 import { planBands, type BandSpan } from './avenueBand';
+import type { Block, Layout, Road, TaxiStand, Vec2 } from '../city/types';
 import { ROAD } from './colors';
 import { laneSplit } from './laneSplit';
 import { mergeIntervals } from './params';
+import { planVerges, vergeCorners, type Verge } from './verges';
 import {
   SIDEWALK_H,
   isHill,
@@ -481,11 +482,24 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
     }
   }
   for (const s of L.taxiStands) taxiBay(B, marks, L.roads[s.roadId] as Road, s);
+  return withMarks(B, marks);
+}
+
+// 묶음 0은 늘 그리고, 나머지는 칸마다 가까이서만 그린다(roadMarks.ts)
+function withMarks(B: FlatBuilder, marks: MarkSink): THREE.BufferGeometry {
   const groups: [number, number, number][] = [[0, B.idx.length, 0]];
   marks.appendTo(B, groups);
   const g = B.build();
   for (const [start, count, m] of groups) g.addGroup(start, count, m);
   return g;
+}
+
+type V3 = [number, number, number];
+
+// 보도 턱은 0.15 m라 멀리서는 한 픽셀이 안 된다: 가까운 칸에서만 그린다
+function curb(sink: MarkSink, p: [V3, V3, V3, V3], n: V3): void {
+  const [near] = sink.at((p[0][0] + p[1][0]) / 2, (p[0][2] + p[1][2]) / 2);
+  near.quad(p, ROAD.curb, n);
 }
 
 const BAY_LINE = 0.12; // m
@@ -521,16 +535,37 @@ function taxiBay(B: FlatBuilder, marks: MarkSink, r: Road, t: TaxiStand): void {
   strip(nearMarks, r, s0, s1, edge - BAY_LINE / 2, edge + BAY_LINE / 2, lift, ROAD.markYellow);
 }
 
+function verge(B: FlatBuilder, curbs: MarkSink, v: Verge): void {
+  const [a, b, c, d] = vergeCorners(v) as [Vec2, Vec2, Vec2, Vec2]; // 차도 쪽 두 점, 바깥 두 점
+  const H = SIDEWALK_H;
+  const V = (p: Vec2, y: number): [number, number, number] => [p.x, y, p.z];
+  // 첫 변은 늘 도로 방향이고(wetSurface.ts) 위에서 볼 때 감김이 slab과 같다
+  if (v.side > 0) B.quad([V(d, H), V(c, H), V(b, H), V(a, H)], ROAD.pavement);
+  else B.quad([V(a, H), V(b, H), V(c, H), V(d, H)], ROAD.pavement);
+  const face = (p: Vec2, q: Vec2): void => {
+    const l = Math.hypot(q.x - p.x, q.z - p.z);
+    if (l < 0.05) return;
+    curb(curbs, [V(p, 0), V(q, 0), V(q, H), V(p, H)], [-(q.z - p.z) / l, 0, (q.x - p.x) / l]);
+  };
+  const edge = (p: Vec2, q: Vec2): void => (v.side > 0 ? face(q, p) : face(p, q));
+  edge(a, b);
+  if (v.back) edge(c, d);
+  if (v.capB) edge(b, c);
+  if (v.capA) edge(d, a);
+}
+
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
+  const curbs = new MarkSink();
   for (const { block, rect } of pavedBlocks(L)) {
     const cuts = L.taxiStands
       .map((t) => bayCut(block, rect, t, L.roads[t.roadId] as Road))
       .filter((c): c is BayCut => c !== null);
-    if (cuts.length) notchedSlab(B, block, rect, cuts);
-    else slab(B, block, rect);
+    if (cuts.length) notchedSlab(B, curbs, block, rect, cuts);
+    else slab(B, curbs, block, rect);
   }
-  return B.build();
+  for (const v of planVerges(L)) verge(B, curbs, v);
+  return withMarks(B, curbs);
 }
 
 interface BayCut {
@@ -588,7 +623,13 @@ function clipHalf(poly: readonly P2[], f: (p: P2) => number): P2[] {
 }
 
 // 평지의 판에서 승강장을 파낸다. 파낸 줄로 판 전체를 나눠 T자 접합 틈이 없다
-function notchedSlab(B: FlatBuilder, block: Block, r: PaveRect, cuts: readonly BayCut[]): void {
+function notchedSlab(
+  B: FlatBuilder,
+  curbs: MarkSink,
+  block: Block,
+  r: PaveRect,
+  cuts: readonly BayCut[],
+): void {
   const xs = [r.x0, r.x1];
   const zs = [r.z0, r.z1];
   for (const k of cuts) {
@@ -650,13 +691,13 @@ function notchedSlab(B: FlatBuilder, block: Block, r: PaveRect, cuts: readonly B
         const nz = (b[0] - a[0]) / l;
         if (solid((a[0] + b[0]) / 2 + nx * 0.01, (a[1] + b[1]) / 2 + nz * 0.01)) return;
         const n: [number, number, number] = [c * nx + s * nz, 0, -s * nx + c * nz];
-        B.quad([V(a, 0), V(b, 0), V(b, H), V(a, H)], ROAD.curb, n);
+        curb(curbs, [V(a, 0), V(b, 0), V(b, H), V(a, H)], n);
       });
     }
   }
 }
 
-function slab(B: FlatBuilder, block: Block, r: PaveRect): void {
+function slab(B: FlatBuilder, curbs: MarkSink, block: Block, r: PaveRect): void {
   const c = Math.cos(block.rotY);
   const s = Math.sin(block.rotY);
   const wx = (lx: number, lz: number): number => block.x + c * lx + s * lz;
@@ -723,7 +764,7 @@ function slab(B: FlatBuilder, block: Block, r: PaveRect): void {
     for (let j = 1; j < e.pts.length; j++) {
       const [ia, ka] = e.pts[j - 1] as [number, number];
       const [ib, kb] = e.pts[j] as [number, number];
-      B.quad([V(ia, ka, 0), V(ib, kb, 0), V(ib, kb, y), V(ia, ka, y)], ROAD.curb, n);
+      curb(curbs, [V(ia, ka, 0), V(ib, kb, 0), V(ib, kb, y), V(ia, ka, y)], n);
     }
   }
 }
