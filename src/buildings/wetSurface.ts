@@ -86,16 +86,25 @@ if (vLane.z > 0.5) {
 
 const ROADWAY = /* glsl */ `
 float paint = smoothstep(0.1, 0.18, diffuseColor.r);
+float pave = step(0.022, diffuseColor.r) * step(diffuseColor.r, 0.1); // 대로 띠의 판석(ROAD.band)
 float worn = smoothstep(0.42, 0.66, 0.5 * wGrain + 0.5 * wWide);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), paint * (0.1 + 0.6 * worn)); // 닳은 페인트
 vec2 q = vLane.xy;
 vec2 qw = fwidth(q);
-if (vLane.z > 1.2 && paint < 0.5) {
+if (pave > 0.5) {
+  vec2 g = q / vec2(0.8, 0.4);
+  vec2 gw = qw / vec2(0.8, 0.4);
+  float row = floor(g.y);
+  g.x += 0.5 * mod(row, 2.0);
+  float joint = max(wLine(g.x, gw.x, 0.02), wLine(g.y, gw.y, 0.04));
+  float tone = (wHash(vec2(floor(g.x), row)) - 0.5) * (1.0 - smoothstep(0.4, 1.4, max(gw.x, gw.y)));
+  diffuseColor.rgb *= (1.0 + 0.35 * tone) * (1.0 - 0.5 * joint) * (0.8 + 0.4 * wWide);
+} else if (vLane.z > 1.2 && paint < 0.5) {
   float hw = vLane.z;
   float day = 1.0 - 0.6 * uNight;
   float stone = smoothstep(0.52, 0.72, texture2D(uPuddle, vWXZ / 0.9).g); // 골재 알갱이. 멀어지면 밉맵이 고르게 편다
   float stain = texture2D(uPuddle, vWXZ.yx / 27.0, 2.0).r;
-  diffuseColor.rgb *= 1.0 + day * (0.7 * stone + 0.5 * (wGrain - 0.5) - 0.22 * stain);
+  diffuseColor.rgb *= 1.0 + day * (1.5 * stone + 0.9 * (wGrain - 0.5) - 0.22 * stain);
   float e = max(qw.x, qw.y) + 0.004;
   float n = max(1.0, floor((hw - 0.7) / 3.2));
   float lw = (hw - 0.7) / n;
@@ -103,8 +112,8 @@ if (vLane.z > 1.2 && paint < 0.5) {
   float mid = sign(q.y) * (0.2 + (lane + 0.5) * lw);
   if (hw > 2.7) {
     float t = (abs(q.y - mid) - 0.85) / 0.32;
-    float track = exp(-t * t) * smoothstep(0.38, 0.62, wWide); // 바퀴 자국: 매끈하고 조금 어둡다
-    diffuseColor.rgb *= 1.0 - 0.26 * day * track;
+    float track = exp(-t * t) * (0.45 + 0.55 * smoothstep(0.38, 0.62, wWide)); // 바퀴 자국: 매끈하고 조금 어둡다
+    diffuseColor.rgb *= 1.0 - 0.34 * day * track;
     wRough -= 0.1 * track;
   } else {
     diffuseColor.rgb *= 1.0 - 0.45 * wLine(q.x / 4.0, qw.x / 4.0, 0.006); // 골목 콘크리트 줄눈
@@ -169,6 +178,7 @@ export function createWetMaterial(
         vec2 laneDir = aLane.xy / 32767.0;
         vLane = aLane.xzw * 0.01;
         if (vLane.z > 1.0) transformed.y += 0.0004 * min(vLane.z, 10.0) + 0.002 * abs(laneDir.x); // 교차로에서 겹친 두 차도가 같은 높이면 무늬가 깜박인다
+        ${road ? 'transformed.y += 0.01 * step(0.022, color.g) * step(color.g, 0.08);' : ''} // 차도와 같은 면에 깐 색 바닥(ROAD.band, service)
         vWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
         vLane.x = dot(vWXZ, laneDir);
         ${road ? '' : 'vLane.y = dot(vWXZ, vec2(-laneDir.y, laneDir.x));'}`,
@@ -221,6 +231,6 @@ export function createWetMaterial(
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v8-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v10-${name}`;
   return m;
 }
