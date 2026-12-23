@@ -13,7 +13,7 @@ import { roofTopKind } from './roofs';
 import { sanggaProps } from './sanggaProps';
 import { plain, toWorldP } from './shapes';
 import { emitStall, stallUse } from './stalls';
-import { shopSidesOf, storefront } from './storefronts';
+import { roundLobby, shopSidesOf, storefront } from './storefronts';
 import { tree } from './trees';
 
 const OFFICES = new Set(['officeSlab', 'mediaSlab']);
@@ -102,6 +102,7 @@ function lateDetail(L: Layout, g: GeoBuilder, b: Bld, onStreet: StreetTest): voi
   } else if (arch === 'warehouse') warehouseProps(g, b);
   else if (arch === 'serverBlock') serverRoof(g, b);
   for (const side of shopSidesOf(b)) storefront(g, b, side, onStreet);
+  roundLobby(g, b);
 }
 
 // 첫 프레임에 없어도 되는 근경 디테일. 첫 묶음을 줄이려고 skyworks 청크에서 붙인다

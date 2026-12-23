@@ -381,7 +381,7 @@ export const FRAG_MAIN = /* glsl */ `
         fEmit = diffuseColor.rgb * shopRoom(f, rd, vec3(vWin.xy, lobby > 0.5 ? 9.0 : 4.5), fSeed, lobby, px) * fParam * dayDim;
 #endif
         float dw = lobby > 0.5 ? 1.8 : 1.0;
-        float dx = lobby > 0.5 ? 0.5 * (vWin.x - dw) : hs < 0.5 ? 0.3 : vWin.x - dw - 0.3;
+        float dx = lobby > 0.5 ? 0.5 * (vWin.x - dw) - 99.0 * step(1.0, fSeed) : hs < 0.5 ? 0.3 : vWin.x - dw - 0.3;
         float door = slot(f.x, dx, dx + dw, px);
         float old = step(3.5, kind) * step(kind, 4.5);
         float knee = mix(0.3, 0.75, old) * (1.0 - 0.8 * lobby);
