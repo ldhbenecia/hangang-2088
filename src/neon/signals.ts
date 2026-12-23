@@ -29,6 +29,8 @@ import {
   MOVE_BINS,
   STAND_GAP_M,
   Cover,
+  WINDOW_CELL_M,
+  eachSecond,
   build,
   hiddenStops,
   lenOf,
@@ -73,6 +75,7 @@ const TURN_SHARE = 0.25; // 도는 차 / 직진 차(보이는 수)
 const STRIDE_MAX = 6; // 드문 길은 이 주기마다 차 하나까지 비운다
 const WAVE_CARS = [5, 4, 3, 2] as const; // 긴 대로에서 차로마다 한 주기에 보내는 차
 const HEADS_S = [4, 3, 2, 1.2] as const; // 긴 대로는 무리를 길게 편다
+const STILL_WIDE = 3; // 긴 대로는 멎는 칸을 더 무겁게 본다
 const SHORT_COST = 3000; // 200 m 구간에 모자라는 차 한 대
 const STILL_COST = 150; // 움직이는 차가 없는 칸 하나. 7칸(3.5 s)쯤이 정지 한 번과 같다
 const MAX_SEGS = 255; // 셰이더 이진 탐색 8회
@@ -385,64 +388,101 @@ function cover(a: number, b: number, T: number): [start: number, len: number] {
 
 const LONG_M = 300; // m, 이보다 긴 대로는 늘 어딘가에서 차가 움직이게 오프셋을 고친다
 const FLOW_PHASES = 10;
-const FLOW_STEP_S = 10;
-const FLOW_SWEEPS = 2;
-const FLOW_OK = 0.04; // 한 방향이 멎는 몫이 이 아래면 더 찾지 않는다
+const FLOW_STEPS_S = [
+  [10, 20, 30, 40, 50, 60, 70],
+  [10, 20, 30, 40, 50, 60, 70],
+  [-5, 5],
+] as const; // 훑을 때마다 교차로를 미는 후보
+const FLOW_CARS = 4;
+const FLOW_HEAD_S = 3;
+const BARE_COST = 100; // 늘 비는 길. 늘 멎는 길은 MOVE_BINS
 
-// 길 하나의 두 방향에서, 어느 위상으로 떠나도 움직이는 차로 메울 수 없는 칸 수(정지 횟수로 동점을 가른다)
-function stillCost(
-  tzs: readonly (readonly TravelZone[])[],
-  V: number,
-  length: number,
-): { cost: number; worst: number } {
+// 길 하나의 두 방향에서 차로 수만큼 출발 위상을 골랐을 때 멎는 칸과 비는 200 m 구간
+function stillCost({ tzs, V, length, lanes }: Avenue): number {
   let cost = 0;
-  let worst = 0;
+  const cells = Math.max(2, Math.round(length / WINDOW_CELL_M));
   for (const tz of tzs) {
-    const seen = new Uint8Array(MOVE_BINS);
-    let stops = 0;
+    const list: { moves: Uint8Array; held: Uint8Array; stops: number }[] = [];
     for (let k = 0; k < FLOW_PHASES; k++) {
-      const b = build(tz, (k * CYCLE_S) / FLOW_PHASES, 1, V, length);
+      const phase = (k * CYCLE_S) / FLOW_PHASES;
+      const b =
+        build(tz, phase, FLOW_CARS, V, length, 1, undefined, undefined, FLOW_HEAD_S) ??
+        build(tz, phase, 1, V, length);
       if (!b || hiddenStops(b.leader)) continue;
-      stops += b.leader.stops();
-      movingBins(b).forEach((m, i) => (seen[i] = (seen[i] as number) | m));
+      const held = new Uint8Array(cells * CYCLE_S);
+      eachSecond(b, (t, x) => {
+        const c = Math.min(cells - 1, Math.floor((x / length) * cells));
+        for (let j = 0; j < b.n; j++) held[mod(t + j * b.head, CYCLE_S) * cells + c] = 1;
+      });
+      list.push({ moves: movingBins(b), held, stops: b.leader.stops() });
     }
-    const still = seen.reduce((a, m) => a + (m ? 0 : 1), 0);
-    cost += still + still * still * 0.05 + stops * 0.25;
-    worst = Math.max(worst, still / MOVE_BINS);
+    const moves = new Uint8Array(MOVE_BINS);
+    const held = new Uint8Array(cells * CYCLE_S);
+    let stops = 0;
+    let least = MOVE_BINS + BARE_COST;
+    for (let l = 0; l < lanes; l++) {
+      let pick: (typeof list)[number] | undefined;
+      for (const q of list) {
+        let still = 0;
+        for (let i = 0; i < MOVE_BINS; i++) if (!moves[i] && !q.moves[i]) still++;
+        let bare = 0;
+        let prev = 1;
+        for (let i = 0; i < held.length; i++) {
+          const has = (held[i] as number) | (q.held[i] as number);
+          if (i % cells && !has && !prev) bare++;
+          prev = has;
+        }
+        const c = still + (bare / (CYCLE_S * (cells - 1))) * BARE_COST;
+        if (c >= least) continue;
+        least = c;
+        pick = q;
+      }
+      if (!pick) break;
+      const { moves: m, held: h } = pick;
+      m.forEach((v, i) => (moves[i] = (moves[i] as number) | v));
+      h.forEach((v, i) => (held[i] = (held[i] as number) | v));
+      stops += pick.stops;
+    }
+    cost += least + least * least * 0.05 + stops * 0.25; // 한 방향만 나빠지지 않게
   }
-  return { cost, worst };
+  return cost;
 }
 
-// 초록 물결만 맞추면 교차로가 한꺼번에 빨강이 되어 길 전체가 선다: 교차로를 하나씩 밀어 보며 멎는 때를 줄인다
+interface Avenue {
+  tzs: readonly (readonly TravelZone[])[]; // 두 방향
+  js: readonly number[];
+  lanes: number; // 한 방향 차 차로 수
+  V: number;
+  length: number;
+}
+
+// 초록 물결만 맞추면 교차로가 한꺼번에 빨강이 되어 길 전체가 선다: 긴 대로를 모두 놓고 교차로를 하나씩 밀어 보며 멎거나 비는 때를 줄인다
 function* spreadOffsets(
-  zs: readonly Zone[],
-  length: number,
-  V: number,
+  list: readonly Avenue[],
   junctions: readonly Junction[],
-  done: Set<number>,
 ): Generator<void, void> {
-  const tzs = ([1, -1] as const).map((dir) => travelZones(zs, dir, length, junctions));
-  const ids = [...new Set(zs.map((z) => z.j))].filter((j) => !done.has(j));
-  let best = stillCost(tzs, V, length);
-  if (best.worst <= FLOW_OK) ids.length = 0;
-  for (let sweep = 0; sweep < FLOW_SWEEPS; sweep++)
+  const cost = list.map(stillCost);
+  const ids = [...new Set(list.flatMap((q) => q.js))];
+  for (const step of FLOW_STEPS_S) {
     for (const j of ids) {
       const J = junctions[j] as Junction;
+      const on = list.flatMap((q, i) => (q.js.includes(j) ? [i] : []));
       const from = J.offset;
       let pick = from;
-      for (let d = FLOW_STEP_S; d < CYCLE_S; d += FLOW_STEP_S) {
+      let best = on.reduce((a, i) => a + (cost[i] as number), 0);
+      for (const d of step) {
         yield;
         J.offset = mod(from + d, CYCLE_S);
-        const c = stillCost(tzs, V, length);
-        if (c.cost < best.cost - 1e-9) {
-          best = c;
-          pick = J.offset;
-        }
+        const c = on.map((i) => stillCost(list[i] as Avenue));
+        const sum = c.reduce((a, q) => a + q, 0);
+        if (sum >= best - 1e-9) continue;
+        best = sum;
+        pick = J.offset;
+        on.forEach((i, k) => (cost[i] = c[k] as number));
       }
       J.offset = pick;
-      if (best.worst <= FLOW_OK) sweep = FLOW_SWEEPS;
     }
-  for (const z of zs) done.add(z.j);
+  }
 }
 
 export interface Row {
@@ -616,21 +656,43 @@ function* planSteps(
     (a, b) => (byPath.get(b)?.length ?? 0) - (byPath.get(a)?.length ?? 0) || a - b,
   );
   const timed = new Set<number>();
-  const spread = new Set<number>();
   const isLong = (pi: number): boolean =>
     !!(paths[pi] as Path).lanes && (paths[pi] as Path).length >= LONG_M;
-  for (const pi of [...order.filter(isLong), ...order.filter((q) => !isLong(q))]) {
+  const wave = (pi: number): void =>
+    waveOffsets(
+      zones.get((roadOfPath.get(pi) as Road).id) ?? [],
+      (paths[pi] as Path).length,
+      speedOf(pi),
+      junctions,
+      timed,
+    );
+  const avenues = order.filter(isLong); // 긴 대로와 차가 많은 길부터 초록 물결
+  avenues.forEach(wave);
+  yield* spreadOffsets(
+    avenues.map((pi) => {
+      const zs = zones.get((roadOfPath.get(pi) as Road).id) ?? [];
+      const length = (paths[pi] as Path).length;
+      return {
+        tzs: ([1, -1] as const).map((dir) => travelZones(zs, dir, length, junctions)),
+        js: zs.map((z) => z.j),
+        lanes: laneSlots(paths[pi] as Path, new Map()).length / 2 - 1,
+        V: speedOf(pi),
+        length,
+      };
+    }),
+    junctions,
+  );
+  for (const pi of order) {
+    if (isLong(pi)) continue;
     yield;
-    const zs = zones.get((roadOfPath.get(pi) as Road).id) ?? [];
-    const len = (paths[pi] as Path).length;
-    waveOffsets(zs, len, speedOf(pi), junctions, timed); // 긴 대로와 차가 많은 길부터 초록 물결
-    if (isLong(pi)) yield* spreadOffsets(zs, len, speedOf(pi), junctions, spread);
+    wave(pi);
   }
   const texels: number[] = [];
   const rows: Row[] = [];
   const out: Vehicle[] = vehicles.filter((v) => paths[v.path]?.kind !== 'ground');
   const laneCars: LaneCars[] = [];
   const uturns: UTurn[] = [];
+  const covers = new Map<string, Cover>();
   const pack = (b: Built): number => {
     const base = texels.length / 4;
     texels.push(b.P, b.lam / b.L, b.leader.segs.length, b.B / b.L);
@@ -686,7 +748,8 @@ function* planSteps(
         const still = (b: Built): number =>
           movingBins(b).reduce((a, m, i) => a + (m || covered[i] ? 0 : 1), 0);
         const worth = (b: Built): number =>
-          still(b) * STILL_COST + (cover ? cover.short(b) * SHORT_COST : 0);
+          still(b) * STILL_COST * (cover ? STILL_WIDE : 1) +
+          (cover ? cover.short(b) * SHORT_COST : 0);
         const pick = (from: number, stride = 1, head = HEADWAY_S): Built | null => {
           let best: Built | null = null;
           let bestScore = Infinity;
@@ -745,6 +808,11 @@ function* planSteps(
       // 긴 대로는 먼저 고른 차로를 나머지에 맞춰 한 번 더 고른다
       for (let round = 0; round < (long ? 2 : 1); round++)
         lanes.forEach((lane, li) => (chosen[li] = choose(lane, li)));
+      if (long) {
+        const cover = new Cover(p.length);
+        for (const b of chosen) if (b) cover.add(b);
+        covers.set(`${r.id}:${dir}`, cover);
+      }
       lanes.forEach((lane, li) => {
         const b = chosen[li];
         if (!b) return;
@@ -803,6 +871,7 @@ function* planSteps(
     laneCars,
     straight * TURN_SHARE,
     uturns,
+    covers,
   );
   for (const q of turns) {
     const base = pack(q.built);
