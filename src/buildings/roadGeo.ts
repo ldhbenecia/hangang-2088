@@ -754,10 +754,6 @@ export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   }
   for (const v of verges) verge(B, curbs, v);
   for (const f of L.infills) infill(B, curbs, f);
-  return withMarks(B, curbs);
-}
-
-  for (const v of verges) verge(B, curbs, v);
   const g = withMarks(B, curbs);
   g.setAttribute('edge', new THREE.Float32BufferAttribute(B.edge, 4));
   return g;
