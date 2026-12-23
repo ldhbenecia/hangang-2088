@@ -1,6 +1,6 @@
 // 정점 속성은 facadeGlsl.ts와 맞춰야 함. aFace(m)는 600 m까지 가서 float32, aWin과 aInfo는 half float
 import * as THREE from 'three';
-import type { FacadeType } from './params';
+import { FACADE, type FacadeType } from './params';
 
 export interface Style {
   type: FacadeType;
@@ -175,12 +175,20 @@ export class GeoBuilder {
   geometry(g: THREE.BufferGeometry, m: THREE.Matrix4, s: Style): void {
     const P = g.getAttribute('position');
     const N = g.getAttribute('normal');
+    const uv = g === UNIT_BOX || g === BOX_NO_BOTTOM ? undefined : g.getAttribute('uv');
+    const round = Math.PI * 2 * ts.setFromMatrixScale(m).x; // 원통은 둘레 길이로 편다
     nm.getNormalMatrix(m);
     const base = this.count;
     for (let i = 0; i < P.count; i++) {
       tv.fromBufferAttribute(P, i).applyMatrix4(m);
       tn.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      this.vertex([tv.x, tv.y, tv.z], [tn.x, tn.y, tn.z], tv.y, s);
+      const u =
+        s.type === FACADE.emissive
+          ? tv.y // 발광 상자의 마디는 높이를 따라 난다
+          : uv
+            ? uv.getX(i) * round
+            : tn.x * tv.z - tn.z * tv.x; // 옆면을 따라 재지 않으면 외벽 질감이 가로 줄무늬가 된다
+      this.vertex([tv.x, tv.y, tv.z], [tn.x, tn.y, tn.z], u, s);
     }
     const I = g.getIndex();
     if (I) {
@@ -335,3 +343,6 @@ export const UNIT_SPIRE = new THREE.CylinderGeometry(0.08, 1, 1, 4, 1)
 export const UNIT_CONE8 = new THREE.ConeGeometry(1, 1, 8, 1).translate(0, 0.5, 0);
 export const UNIT_DOME = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
 export const UNIT_DOME_FINE = new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+// 물탱크: 받침과 뚜껑에 가려지는 면이 없다
+export const TANK_BODY = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0);
+export const TANK_LID = new THREE.ConeGeometry(1, 1, 8, 1, true).translate(0, 0.5, 0);
