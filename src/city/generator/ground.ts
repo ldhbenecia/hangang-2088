@@ -8,6 +8,10 @@ import { CORE_HALF_X, HALF_X } from '../constants';
 export const zoneRng = (seed: number, key: string): Rng =>
   createRng((seed ^ hashString(key)) >>> 0);
 
+// 자리에서 만든 시드: 다른 도로가 늘거나 줄어도 그 자리의 값은 그대로다
+export const spotRng = (seed: number, key: string, p: Vec2): Rng =>
+  zoneRng(seed, `${key}:${Math.round(p.x * 10)},${Math.round(p.z * 10)}`);
+
 interface Capsule {
   a: Vec2;
   b: Vec2;
