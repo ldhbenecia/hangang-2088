@@ -75,10 +75,10 @@ const BELT_GLSL = /* glsl */ `
         float h2 = groundHash( id + 17.0 );
         vec2 leafAt = off * vec2( 1.5, 0.75 ) + ( vec2( h1, h2 ) - 0.5 ) * 0.12; // m
         float reach = length( leafAt );
-        float lobe = 0.72 + 0.28 * cos( atan( leafAt.y, leafAt.x + 1e-4 ) * ( 5.0 + floor( h2 * 3.0 ) ) + h1 * 6.28 ); // 갈라진 잎
-        float size1 = ( 0.24 + 0.16 * h1 ) * lobe;
+        float lobe = 0.8 + 0.2 * cos( atan( leafAt.y, leafAt.x + 1e-4 ) * ( 5.0 + floor( h2 * 3.0 ) ) + h1 * 6.28 ); // 갈라진 잎
+        float size1 = ( 0.22 + 0.16 * h1 ) * lobe * ( near > 0.0 ? 0.7 + 0.6 * groundNoise( vGroundXZ / 0.09 ) : 1.0 ); // 고른 별 모양이 되지 않게
         float head = mix( 0.6, 1.0 - smoothstep( size1 - 0.03 - px, size1 + 0.03 + px, reach ), near );
-        float core = mix( 1.0, ( 0.5 + 0.7 * smoothstep( 0.0, 0.3, reach ) ) * ( 0.8 + 0.4 * h2 ), near ); // 포기 안쪽 그늘
+        float core = mix( 1.0, ( 0.42 + 0.6 * smoothstep( 0.0, 0.3, reach ) ) * ( 0.8 + 0.4 * h2 ), near ); // 포기 안쪽 그늘
         vec3 crop = r1 < 0.35 ? ${lin(GB.leafy)} : r1 < 0.7 ? ${lin(GB.crop)} : ${lin(GB.soil)} * 1.25;
         land = mix( ${lin(GB.soil)} * 0.8, r1 < 0.7 ? crop * core : crop, bed * ( r1 < 0.7 ? head : 1.0 ) );
       } else {
