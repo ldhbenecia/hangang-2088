@@ -311,17 +311,27 @@ export function init(ctx: Ctx): CityModuleInstance {
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
-  void import('./signals').then(async ({ planTrafficLater, crossingWindows }) => {
+  void import('./signals').then(async ({ planTrafficLater, crossingWindows, standCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
     const plan = await planTrafficLater(L.roads, paths, streams, busStops); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
     if (disposed) return;
-    traffic = buildTraffic(shared, plan.paths, plan.vehicles, ctx.camera, plan.sched);
+    const parked = standCars(L.taxiStands, L.roads, roadHeight, plan.paths.length, (q) =>
+      FLEET.seedOf('taxi', q),
+    );
+    traffic = buildTraffic(
+      shared,
+      [...plan.paths, ...parked.paths],
+      [...plan.vehicles, ...parked.vehicles],
+      ctx.camera,
+      plan.sched,
+    );
     group.add(traffic.group);
     disposables.push(traffic);
     applyQuality(env.quality);
     void import('./trafficLights').then((tl) => {
       if (disposed) return;
       const heads = tl.signalHeads(plan, L.roads, roadSurfaceY);
+      ctx.buildings?.addSignals(heads, { head: tl.HEAD_H, out: tl.POLE_OUT, arm: tl.ARM_UP });
       const lamps = tl.buildTrafficLights(shared, heads);
       const all = tl.signalPoles(heads);
       const write = streetMeshes.extraPoles(tl.NEAR_POLES * 2);

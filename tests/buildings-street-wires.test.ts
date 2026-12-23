@@ -43,11 +43,11 @@ describe('전봇대와 전선', () => {
     const heads = signalHeads(plan, roads, () => 0);
     expect(heads.length).toBeGreaterThan(100);
     const OUT = 2.1; // m, trafficLights.ts의 POLE_OUT
+    const masts = heads.map((h) => ({ x: h.x + h.ox * OUT, z: h.z + h.oz * OUT }));
     let close = Infinity;
     for (const p of poles)
-      for (const h of heads)
-        close = Math.min(close, Math.hypot(h.x + h.ox * OUT - p.x, h.z + h.oz * OUT - p.z));
-    expect(close).toBeGreaterThan(2.5);
+      for (const m of masts) close = Math.min(close, (m.x - p.x) ** 2 + (m.z - p.z) ** 2);
+    expect(Math.sqrt(close)).toBeGreaterThan(2.5);
   });
 
   it('가장 빽빽한 골목에서도 삼각형 상한을 지킨다', () => {

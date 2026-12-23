@@ -38,9 +38,20 @@ export function tileIndex(
     const big = groups[0];
     if (!big || big.length < 2) break;
     const c = range(big, cx) >= range(big, cz) ? cx : cz;
-    const sorted = big.slice().sort((a, b) => (c[a] ?? 0) - (c[b] ?? 0) || a - b);
-    const half = sorted.length >> 1;
-    groups.splice(0, 1, sorted.slice(0, half).sort(), sorted.slice(half).sort());
+    const half = big.length >> 1;
+    const mid = Float32Array.from(big, (t) => c[t] ?? 0).sort()[half] ?? 0;
+    let ties = half; // 가운데 값과 같은 것 중 앞 조각에 들어갈 수
+    for (const t of big) if ((c[t] ?? 0) < mid) ties--;
+    const low = new Uint32Array(half);
+    const high = new Uint32Array(big.length - half);
+    let l = 0;
+    let h = 0;
+    for (const t of big) {
+      const v = c[t] ?? 0;
+      if (v < mid || (v === mid && ties-- > 0)) low[l++] = t;
+      else high[h++] = t;
+    }
+    groups.splice(0, 1, low, high);
   }
   const out = new Uint32Array(n * 3);
   const box = new THREE.Box3();
