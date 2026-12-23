@@ -1,4 +1,5 @@
 import type { Road, TaxiStand } from '../city/types';
+import { boundsOverlap, segmentBounds } from '../city/spatial';
 import { createRng } from '../core/random';
 import type { Fleet, Path, Vehicle } from './lanes';
 import { findMeets, type TrafficPlan } from './signals';
@@ -8,6 +9,7 @@ const STEP_M = 3;
 const FULL = 0.7; // 칸에 차가 있는 몫
 const CURB_BAY_M = 7.5;
 const CURB_IN_M = 1.35; // 차 가운데에서 연석까지
+const NEAR_M = 10; // m, 끝이 조금 못 미쳐도 만나는 길로 친다
 const CURB_LEAST_M = 30; // 이보다 짧은 틈에는 세우지 않는다
 
 export type Row = Pick<TaxiStand, 'id' | 'roadId' | 'x' | 'z' | 'dir' | 'length' | 'bays' | 'seed'>;
@@ -15,7 +17,12 @@ export type Row = Pick<TaxiStand, 'id' | 'roadId' | 'x' | 'z' | 'dir' | 'length'
 // 신호 계획이 차를 뺀 길의 갓길: 교차로 구역 밖에서 양쪽에 한 줄씩
 export function curbRows(roads: readonly Road[], quiet: ReadonlySet<number>, first: number): Row[] {
   const out: Row[] = [];
-  const meets = findMeets(roads);
+  const boxes = roads
+    .filter((r) => quiet.has(r.id))
+    .map((r) => segmentBounds(r.a, r.b, r.width / 2 + NEAR_M));
+  const meets = findMeets(
+    roads.filter((o) => boxes.some((b) => boundsOverlap(b, segmentBounds(o.a, o.b, o.width / 2)))),
+  );
   for (const r of roads) {
     if (!quiet.has(r.id)) continue;
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
