@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
-import { toLocal } from '../city/math';
+import { closestSegmentPoint, pointInPolygon, toLocal } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
+import { planBands, type BandSpan } from './avenueBand';
 import type { Block, Layout, Road, TaxiStand, Vec2 } from '../city/types';
 import { ROAD } from './colors';
+import { QUIET } from './edgeSpan';
+import { laneSplit } from './laneSplit';
 import { mergeIntervals } from './params';
 import { planVerges, vergeCorners, type Verge } from './verges';
 import {
@@ -28,18 +31,24 @@ import {
 
 // 도시 워커(와 그 대체 경로)만 부르는 도로·보도 메시 빌더. roads.ts는 앱이 처음부터 쓰므로 여기서 거꾸로 불러오지 않는다
 
+type EdgeSpan = readonly [x0: number, x1: number, z0: number, z1: number]; // m
+const NO_EDGE: readonly EdgeSpan[] = Array.from({ length: 4 }, () => [-1, -1, -1, -1] as const);
+
 class FlatBuilder {
   pos: number[] = [];
   col: number[] = [];
   nrm: number[] = [];
   idx: number[] = [];
+  edge: number[] = []; // 보도만 쓴다: 정점마다 판의 네 변까지 거리(EdgeSpan)
   private c = new THREE.Color();
   quad(
     p: readonly (readonly [number, number, number])[],
     hex: number,
     n: readonly [number, number, number] = [0, 1, 0],
+    edge: readonly EdgeSpan[] = NO_EDGE,
   ): void {
     this.c.setHex(hex);
+    for (const e of edge) this.edge.push(...e);
     const base = this.pos.length / 3;
     for (const v of p) {
       this.pos.push(v[0], v[1], v[2]);
@@ -53,6 +62,7 @@ class FlatBuilder {
     this.pos.push(...o.pos);
     this.col.push(...o.col);
     this.nrm.push(...o.nrm);
+    this.edge.push(...o.edge);
     for (const i of o.idx) this.idx.push(base + i);
   }
   build(): THREE.BufferGeometry {
@@ -235,6 +245,82 @@ function teeEnd(B: FlatBuilder, t: TJunction, hex: number): void {
   }
 }
 
+const ICON_GAP = 45; // m
+const ICON_TALL = 2; // 눈높이에서 눌려 보이는 만큼 진행 방향으로 늘린다
+const PAINT_FLAT = 0.002; // m, 도로 칸이 이보다 덜 비틀리면 사각형 하나로 둔다
+const PAINT_STEP = 50; // m, 표시 칸(MARK_CELL)마다 나눠 담게 자르는 길이
+
+// 넓은 색 바닥. 점선처럼 가까운 칸에서만 그린다. 비틀린 칸에서는 도로 삼각형의 대각선이 지나는 곳에서 잘라 도로 면과 정확히 겹친다(깜박임은 wetSurface.ts가 몇 mm 띄워 막는다)
+function paint(
+  marks: MarkSink,
+  r: Road,
+  s0: number,
+  s1: number,
+  a: number,
+  b: number,
+  hex: number,
+): void {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const m = roadMesh(r);
+  const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
+  const put = (p: number, q: number, l0: number, l1: number): void => {
+    const t = (p + q) / 2 / len;
+    const [near] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+    strip(near, r, p, q, l0, l1, 0, hex);
+  };
+  const n = Math.max(1, Math.ceil((s1 - s0) / PAINT_STEP));
+  let from = s0; // 평평한 칸은 PAINT_STEP까지 이어 붙인다
+  const flush = (to: number): void => {
+    const k = Math.max(1, Math.ceil(((to - from) / (s1 - s0)) * n - 1e-9));
+    if (to - from > 1e-6)
+      for (let i = 0; i < k; i++)
+        put(from + ((to - from) * i) / k, from + ((to - from) * (i + 1)) / k, lo, hi);
+  };
+  const hw = r.width / 2;
+  for (let i = 1; i < m.s.length; i++) {
+    const [ca, cb] = [m.s[i - 1] as number, m.s[i] as number];
+    const [p, q] = [Math.max(s0, ca), Math.min(s1, cb)];
+    if (q - p < 1e-6) continue;
+    const e = 1e-6;
+    const twist = m.y(ca + e, -hw) + m.y(cb - e, hw) - m.y(ca + e, hw) - m.y(cb - e, -hw);
+    if (Math.abs(twist) < PAINT_FLAT) continue;
+    flush(p);
+    from = q;
+    const subs = m.sub((ca + cb) / 2);
+    for (let k = 0; k < subs; k++) {
+      const [g0, g1] = [-hw + (r.width * k) / subs, -hw + (r.width * (k + 1)) / subs];
+      const [l0, l1] = [Math.max(lo, g0), Math.min(hi, g1)];
+      if (l1 - l0 < 1e-6) continue;
+      const cut = (l: number): number => ca + (cb - ca) * (1 - (l - g0) / (g1 - g0));
+      const st = [p, ...[cut(l1), cut(l0)].filter((v) => v > p + 1e-6 && v < q - 1e-6), q];
+      for (let j = 1; j < st.length; j++) put(st[j - 1] as number, st[j] as number, l0, l1);
+    }
+  }
+  flush(s1);
+}
+
+// 서비스 차로 바닥의 로봇 그림. [진행 방향 s0, s1, 옆 l0, l1] (m)
+const ROBOT: readonly (readonly [number, number, number, number])[] = [
+  [0, 0.3, -0.7, -0.25],
+  [0, 0.3, 0.25, 0.7],
+  [0.45, 1.1, -0.7, 0.7],
+  [1.1, 1.6, -0.7, -0.42],
+  [1.1, 1.6, -0.14, 0.14],
+  [1.1, 1.6, 0.42, 0.7],
+  [1.6, 2, -0.7, 0.7],
+  [2, 2.7, -0.07, 0.07],
+];
+
+function serviceIcon(marks: MarkSink, r: Road, s: number, l: number, dir: number): void {
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const t = s / len;
+  const [near] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+  for (const [s0, s1, l0, l1] of ROBOT) {
+    const [a, b] = [s + dir * s0 * ICON_TALL, s + dir * s1 * ICON_TALL];
+    strip(near, r, Math.min(a, b), Math.max(a, b), l + l0, l + l1, 0.03, ROAD.markWhite);
+  }
+}
+
 export function buildRoads(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const marks = new MarkSink();
@@ -263,6 +349,8 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
     }
   }
+  const bands = new Map<Road, BandSpan[]>();
+  for (const s of planBands(L)) bands.set(s.road, [...(bands.get(s.road) ?? []), s]);
   for (const r of roads) {
     const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
     if (len < 0.5) continue;
@@ -373,12 +461,25 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
     }
     const lanes = roadLanes(r.width, arterial);
+    const { band, service } = laneSplit(lanes, arterial);
+    const laneHalf = lanes.length > 1 ? ((lanes[1] as number) - (lanes[0] as number)) / 2 : 0;
+    for (const s of bands.get(r) ?? [])
+      paint(marks, r, s.s0, s.s1, s.l0 * s.side, s.l1 * s.side, ROAD.band);
     for (const side of [-1, 1]) {
       for (const [f0, f1] of spans(mergeIntervals([...crossings, ...mouthIv(side)], len))) {
         const [m0, m1] = markRange(f0, f1);
         if (m1 - m0 < 2) continue;
-        for (let k = 1; k < lanes.length; k++)
-          dashes((side * ((lanes[k - 1] as number) + (lanes[k] as number))) / 2, 9, m0, m1);
+        for (let k = 1; k < lanes.length; k++) {
+          const l = ((lanes[k - 1] as number) + (lanes[k] as number)) / 2;
+          if (band && l > band[0] + 0.1 && l < band[1] - 0.1) continue; // 차가 다니지 않는 띠 안
+          dashes(side * l, 9, m0, m1);
+        }
+        if (service !== undefined) {
+          const w = laneHalf - 0.2;
+          paint(marks, r, m0, m1, side * service - w, side * service + w, ROAD.service);
+          for (let s = m0 + 12; s < m1 - 8; s += ICON_GAP)
+            serviceIcon(marks, r, s, side * service, side);
+        }
         const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
         const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
         if (e1 - e0 > 1) {
@@ -442,13 +543,36 @@ function taxiBay(B: FlatBuilder, marks: MarkSink, r: Road, t: TaxiStand): void {
   strip(nearMarks, r, s0, s1, edge - BAY_LINE / 2, edge + BAY_LINE / 2, lift, ROAD.markYellow);
 }
 
+const VERGE_CUT = 192; // m, 긴 띠를 자르는 길이. 변 거리가 Int16에 들고 무늬(24 m 주기)가 이어진다
+
 function verge(B: FlatBuilder, curbs: MarkSink, v: Verge): void {
   const [a, b, c, d] = vergeCorners(v) as [Vec2, Vec2, Vec2, Vec2]; // 차도 쪽 두 점, 바깥 두 점
   const H = SIDEWALK_H;
   const V = (p: Vec2, y: number): [number, number, number] => [p.x, y, p.z];
   // 첫 변은 늘 도로 방향이고(wetSurface.ts) 위에서 볼 때 감김이 slab과 같다
-  if (v.side > 0) B.quad([V(d, H), V(c, H), V(b, H), V(a, H)], ROAD.pavement);
-  else B.quad([V(a, H), V(b, H), V(c, H), V(d, H)], ROAD.pavement);
+  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const [ux, uz] = [(b.x - a.x) / l, (b.z - a.z) / l];
+  const n = Math.max(1, Math.ceil(l / VERGE_CUT - 1e-6));
+  const mix = (p: Vec2, q: Vec2, t: number): Vec2 => ({
+    x: p.x + (q.x - p.x) * t,
+    z: p.z + (q.z - p.z) * t,
+  });
+  for (let i = 0; i < n; i++) {
+    const [t0, t1] = [(i * VERGE_CUT) / l, i === n - 1 ? 1 : ((i + 1) * VERGE_CUT) / l];
+    const [pa, pb, pc, pd] = [mix(a, b, t0), mix(a, b, t1), mix(d, c, t1), mix(d, c, t0)];
+    const span = (p: Vec2): EdgeSpan => {
+      const along = (p.x - a.x) * ux + (p.z - a.z) * uz - i * VERGE_CUT;
+      const across = Math.abs((p.z - a.z) * ux - (p.x - a.x) * uz);
+      return [QUIET + 20 + along, QUIET + 100, across, QUIET + 100]; // 차도 쪽 변에만 경계석과 점자블록
+    };
+    const four = v.side > 0 ? [pd, pc, pb, pa] : [pa, pb, pc, pd];
+    B.quad(
+      four.map((p) => V(p, H)),
+      ROAD.pavement,
+      UP,
+      four.map(span),
+    );
+  }
   const face = (p: Vec2, q: Vec2): void => {
     const l = Math.hypot(q.x - p.x, q.z - p.z);
     if (l < 0.05) return;
@@ -461,18 +585,88 @@ function verge(B: FlatBuilder, curbs: MarkSink, v: Verge): void {
   if (v.capA) edge(d, a);
 }
 
+const UP: V3 = [0, 1, 0];
+
+// 큰길이나 거리에 닿지 않는 변에는 QUIET를 더해 셰이더가 점자블록을 빼게 한다
+function edgeSpan(r: PaveRect, off: EdgeSpan, x: number, z: number): EdgeSpan {
+  return [x - r.x0 + off[0], r.x1 - x + off[1], z - r.z0 + off[2], r.z1 - z + off[3]];
+}
+
+// 보도 띠에 붙은 변은 연석이 아니다: 띠의 폭을 더해 거리가 진짜 연석에서부터 이어지게 한다
+function quietEdges(L: Layout, verges: readonly Verge[]): (block: Block, r: PaveRect) => EdgeSpan {
+  const roads = L.roads.filter((r) => r.kind === 'arterial' || r.kind === 'street');
+  const grid = new GridHash();
+  roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + 2)));
+  const strips = verges.map((v) => vergeCorners(v));
+  const stripGrid = new GridHash();
+  strips.forEach((q, id) => {
+    const [xs, zs] = [q.map((p) => p.x), q.map((p) => p.z)];
+    stripGrid.insert(id, {
+      minX: Math.min(...xs),
+      minZ: Math.min(...zs),
+      maxX: Math.max(...xs),
+      maxZ: Math.max(...zs),
+    });
+  });
+  const stripWidth = (p: Vec2): number | null => {
+    for (const id of stripGrid.query({ minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z })) {
+      if (!pointInPolygon(p, strips[id] as Vec2[])) continue;
+      const o = (verges[id] as Verge).road;
+      return Math.max(0, closestSegmentPoint(p, o.a, o.b).d - o.width / 2);
+    }
+    return null;
+  };
+  return (block, r) => {
+    const c = Math.cos(block.rotY);
+    const s = Math.sin(block.rotY);
+    const world = (lx: number, lz: number): Vec2 => ({
+      x: block.x + c * lx + s * lz,
+      z: block.z - s * lx + c * lz,
+    });
+    const busy = (lx: number, lz: number): boolean => {
+      const p = world(lx, lz);
+      return grid.query({ minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z }).some((id) => {
+        const o = roads[id] as Road;
+        return closestSegmentPoint(p, o.a, o.b).d < o.width / 2 + 2;
+      });
+    };
+    const cx = (r.x0 + r.x1) / 2;
+    const cz = (r.z0 + r.z1) / 2;
+    const side = (x0: number, z0: number, x1: number, z1: number): number => {
+      const [ox, oz] = x0 === x1 ? [Math.sign(x0 - cx) * 0.1, 0] : [0, Math.sign(z0 - cz) * 0.1];
+      const at = (t: number): [number, number] => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+      const widths = [0.1, 0.3, 0.5, 0.7, 0.9]
+        .map((t) => stripWidth(world(at(t)[0] + ox, at(t)[1] + oz)))
+        .filter((w): w is number => w !== null);
+      if (widths.length > 2) return widths.reduce((a, w) => a + w, 0) / widths.length;
+      return [0.25, 0.5, 0.75].some((t) => busy(...at(t))) ? 0 : QUIET;
+    };
+    return [
+      side(r.x0, r.z0, r.x0, r.z1),
+      side(r.x1, r.z0, r.x1, r.z1),
+      side(r.x0, r.z0, r.x1, r.z0),
+      side(r.x0, r.z1, r.x1, r.z1),
+    ];
+  };
+}
+
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const curbs = new MarkSink();
+  const verges = planVerges(L);
+  const plain = quietEdges(L, verges);
   for (const { block, rect } of pavedBlocks(L)) {
+    const off = plain(block, rect);
     const cuts = L.taxiStands
       .map((t) => bayCut(block, rect, t, L.roads[t.roadId] as Road))
       .filter((c): c is BayCut => c !== null);
-    if (cuts.length) notchedSlab(B, curbs, block, rect, cuts);
-    else slab(B, curbs, block, rect);
+    if (cuts.length) notchedSlab(B, curbs, block, rect, off, cuts);
+    else slab(B, curbs, block, rect, off);
   }
-  for (const v of planVerges(L)) verge(B, curbs, v);
-  return withMarks(B, curbs);
+  for (const v of verges) verge(B, curbs, v);
+  const g = withMarks(B, curbs);
+  g.setAttribute('edge', new THREE.Float32BufferAttribute(B.edge, 4));
+  return g;
 }
 
 interface BayCut {
@@ -535,6 +729,7 @@ function notchedSlab(
   curbs: MarkSink,
   block: Block,
   r: PaveRect,
+  off: EdgeSpan,
   cuts: readonly BayCut[],
 ): void {
   const xs = [r.x0, r.x1];
@@ -588,7 +783,13 @@ function notchedSlab(
       if (flat > 0) poly = [...poly.slice(flat), ...poly.slice(0, flat)]; // 바닥 무늬(wetSurface.ts)가 사각형의 첫 변을 판석 방향으로 읽는다
       for (let m = 1; m < poly.length - 1; m += 2) {
         const [a, b, d] = [poly[0], poly[m], poly[m + 1]] as [P2, P2, P2];
-        B.quad([V(a, H), V(b, H), V(d, H), V(poly[m + 2] ?? d, H)], ROAD.pavement);
+        const four = [a, b, d, poly[m + 2] ?? d] as const;
+        B.quad(
+          four.map((q) => V(q, H)),
+          ROAD.pavement,
+          UP,
+          four.map((q) => edgeSpan(r, off, q[0], q[1])),
+        );
       }
       poly.forEach((a, m) => {
         const b = poly[(m + 1) % poly.length] as P2;
@@ -604,7 +805,7 @@ function notchedSlab(
   }
 }
 
-function slab(B: FlatBuilder, curbs: MarkSink, block: Block, r: PaveRect): void {
+function slab(B: FlatBuilder, curbs: MarkSink, block: Block, r: PaveRect, off: EdgeSpan): void {
   const c = Math.cos(block.rotY);
   const s = Math.sin(block.rotY);
   const wx = (lx: number, lz: number): number => block.x + c * lx + s * lz;
@@ -657,7 +858,18 @@ function slab(B: FlatBuilder, curbs: MarkSink, block: Block, r: PaveRect): void 
       const i1 = xi[a] as number;
       const k0 = zi[b - 1] as number;
       const k1 = zi[b] as number;
-      B.quad([V(i0, k1, y), V(i1, k1, y), V(i1, k0, y), V(i0, k0, y)], ROAD.pavement);
+      const four = [
+        [i0, k1],
+        [i1, k1],
+        [i1, k0],
+        [i0, k0],
+      ] as const;
+      B.quad(
+        four.map(([i, k]) => V(i, k, y)),
+        ROAD.pavement,
+        UP,
+        four.map(([i, k]) => edgeSpan(r, off, lxAt(i), lzAt(k))),
+      );
     }
   }
   const edges: { pts: [number, number][]; n: [number, number] }[] = [

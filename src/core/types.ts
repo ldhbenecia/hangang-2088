@@ -39,7 +39,6 @@ export interface Env {
   selectedBuilding: number | null; // ux. neon이 강조를 그린다
 }
 
-// buildings가 init에서 내놓는다
 // 신호등 자리(neon/trafficLights.ts). y는 등 가운데, (ox, oz)는 기둥이 서는 쪽
 export interface SignalSpot {
   x: number;
@@ -55,6 +54,7 @@ export interface SignalDims {
   arm: number; // m, 등에서 팔까지
 }
 
+// buildings가 init에서 내놓는다
 export interface BuildingsApi {
   group: THREE.Group;
   specs: readonly BuildingSpec[]; // ctx.LAYOUT.buildings와 같은 객체, 인덱스 = id

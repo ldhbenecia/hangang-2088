@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
+import { DRAW_LAST } from '../core/drawOrder';
 import { tileMesh } from '../core/tileMesh';
 import { buildingTop, type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
@@ -19,7 +20,7 @@ import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { SIZE, planStreetProps } from './streetProps';
 import { GeoBuilder } from './builder';
-import { addLanes, createWetMaterial, puddleTexture } from './wetSurface';
+import { createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
 
@@ -49,18 +50,19 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
-  addLanes(roadGeo, true);
-  addLanes(walkGeo, false);
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
+  roads.renderOrder = DRAW_LAST.road;
   const curbGeo = splitCurbs(walkGeo);
   const curbs = new THREE.Mesh(curbGeo, walkMat);
   curbs.name = 'curbs';
   curbs.receiveShadow = true;
+  curbs.renderOrder = DRAW_LAST.road;
   const walks = new THREE.Mesh(walkGeo, walkMat);
   walks.name = 'sidewalks';
   walks.receiveShadow = true;
+  walks.renderOrder = DRAW_LAST.road;
   const walkTiles = tileMesh(walks, 4); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
   return {
     meshes: [roads, walkTiles.group, curbs] as const,
@@ -194,11 +196,13 @@ export function init(ctx: Ctx): CityModuleInstance {
     materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
     addSignals: (heads, dims) => {
       if (ci) return;
-      void import('./streetSignals').then((m) => {
-        if (disposed) return;
-        signalItems = m.signalDetails(heads, dims);
-        nearDetail?.add(signalItems);
-      });
+      void import('./streetSignals')
+        .then((m) => {
+          if (disposed) return;
+          signalItems = m.signalDetails(heads, dims);
+          nearDetail?.add(signalItems);
+        })
+        .catch(() => undefined); // 없어도 기둥과 등은 neon이 그린다
     },
     lod0Pending: () => lods.pending() + sitesPending + (skyworksPending ? 1 : 0),
   };

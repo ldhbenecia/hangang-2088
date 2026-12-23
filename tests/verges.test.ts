@@ -66,4 +66,42 @@ describe('도로 옆 보도 띠', () => {
     for (let i = base.start; i < base.start + base.count; i += 3)
       expect(n.getY(g.index!.getX(i))).toBeGreaterThan(0.5);
   });
+
+  it('띠에 붙은 판의 변에는 경계석이 다시 나오지 않는다', () => {
+    const g = buildSidewalks(LAYOUT);
+    const pos = g.getAttribute('position');
+    const edge = g.getAttribute('edge');
+    const strips = verges.filter((v) => !v.back && v.w0 > 0.5 && v.w1 > 0.5);
+    const mids = strips.map((v) => {
+      const [, , c, d] = vergeCorners(v) as [Vec2, Vec2, Vec2, Vec2];
+      return { x: (c.x + d.x) / 2, z: (c.z + d.z) / 2 };
+    });
+    let seen = 0;
+    let doubled = 0;
+    for (let i = 0; i + 3 < pos.count; i += 4) {
+      if (edge.getX(i) < 0) continue;
+      const [ax, az, bx, bz, dx, dz] = [
+        pos.getX(i),
+        pos.getZ(i),
+        pos.getX(i + 1),
+        pos.getZ(i + 1),
+        pos.getX(i + 3),
+        pos.getZ(i + 3),
+      ];
+      const [ux, uz, vx, vz] = [bx - ax, bz - az, dx - ax, dz - az];
+      const [uu, vv] = [ux * ux + uz * uz, vx * vx + vz * vz];
+      if (uu < 100 || vv < 100) continue; // 판만 본다
+      for (const m of mids) {
+        const s = ((m.x - ax) * ux + (m.z - az) * uz) / uu;
+        const t = ((m.x - ax) * vx + (m.z - az) * vz) / vv;
+        const near = Math.min(Math.abs(t), Math.abs(1 - t)) * Math.sqrt(vv);
+        if (s < 0.2 || s > 0.8 || near > 0.05) continue;
+        const k = Math.abs(t) < 0.5 ? 0 : 3; // 붙은 변의 꼭짓점
+        seen++;
+        if (Math.min(edge.getZ(i + k), edge.getW(i + k)) < 0.2) doubled++;
+      }
+    }
+    expect(seen).toBeGreaterThan(50);
+    expect(doubled / seen).toBeLessThan(0.1); // 띠가 변의 절반도 못 덮는 판은 연석이 남는다
+  });
 });

@@ -47,6 +47,7 @@ const PAINT_DEFS = /* glsl */ `
   #define PAINT_BELOW ${PAINT_BELOW.toFixed(3)}
 `;
 
+// 숨은 차의 불빛과 낮의 전조등 바닥 빛은 카메라 뒤로 보내 픽셀을 칠하지 않는다
 const VERTEX = /* glsl */ `
   ${COMMON_PARS}
   ${PAINT_DEFS}
@@ -228,6 +229,7 @@ const VERTEX = /* glsl */ `
         col /= k;
       }
       col *= fade;
+      if (fade <= 0.0 || (kind > 1.5 && kind < 2.5 && uNight < 0.004)) mvPosition = vec4(0.0, 0.0, 1.0, 1.0);
       vCol = col * mix(0.35, 1.0, uNight);
       vUv = aCorner;
       vKind = aKind;

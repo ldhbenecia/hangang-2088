@@ -11,6 +11,7 @@ import { SIDEWALK_H } from './roads';
 import { Kit, METAL, TACTILE } from './streetKit';
 import { lampDetails } from './streetLamps';
 import type { NearItem } from './streetNear';
+import { bandDetails, planPlanters, planterBody } from './streetBand';
 import { planUtility, poleBody, utilityDetails } from './streetWires';
 import { SIGN, SUB_D, SUB_W, planStreetProps, type StreetProp } from './streetProps';
 
@@ -268,7 +269,11 @@ export function streetProp(g: GeoBuilder, p: StreetProp): void {
 
 // 90 m 안에서만 그리는 디테일
 export function nearDetails(L: Layout): NearItem[] {
-  const out: NearItem[] = [...lampDetails(L), ...utilityDetails(planUtility(L))];
+  const out: NearItem[] = [
+    ...lampDetails(L),
+    ...utilityDetails(planUtility(L)),
+    ...bandDetails(planPlanters(L)),
+  ];
   for (const p of planStreetProps(L)) {
     if (p.kind === 'vending') out.push({ ...p, emit: (g) => vendingNear(new Kit(g, p), p.seed) });
     else if (p.kind === 'subway') out.push({ ...p, emit: (g) => subwayNear(new Kit(g, p)) });
@@ -283,6 +288,7 @@ export function nearDetails(L: Layout): NearItem[] {
 
 export function addStreetFurniture(L: Layout, addLod0: ChunkLods['addLod0']): void {
   for (const p of planStreetProps(L)) addLod0(p.x, p.z, (b) => streetProp(b, p));
+  for (const p of planPlanters(L)) addLod0(p.x, p.z, (b) => planterBody(new Kit(b, p), p));
   for (const p of planUtility(L)) addLod0(p.x, p.z, (b) => poleBody(new Kit(b, p), p));
   for (const r of L.roads) {
     const mx = (r.a.x + r.b.x) / 2;

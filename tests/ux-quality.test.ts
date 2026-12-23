@@ -6,7 +6,9 @@ import {
   tierDprCap,
   tierFromRenderer,
   type QualityChange,
+  type QualityState,
 } from '../src/ux/quality';
+import { msaaSamplesFor } from '../src/atmosphere/tiers';
 
 /** Feeds `seconds` of frames at `ms` each; returns every change in order. */
 function run(c: QualityController, ms: number, seconds: number): NonNullable<QualityChange>[] {
@@ -16,6 +18,21 @@ function run(c: QualityController, ms: number, seconds: number): NonNullable<Qua
     if (ch) out.push(ch);
   }
   return out;
+}
+
+const shaded = (s: QualityState, device: number): number =>
+  s.dpr ** 2 * Math.max(1, msaaSamplesFor(s.dpr, device)); // 화면 1 CSS px마다 칠하는 샘플 수
+
+/** Runs a 60 Hz display whose frames cost `scene` ms at the first step and scale with the work. */
+function play(c: QualityController, device: number, scene: number, seconds: number): number {
+  const full = shaded({ tier: 'high', dpr: Math.min(1.5, device) }, device);
+  let changes = 0;
+  for (let t = 0; t < seconds;) {
+    const ms = Math.max(1000 / 60, (scene * shaded(c.state, device)) / full);
+    if (c.step(ms / 1000)) changes++;
+    t += ms / 1000;
+  }
+  return changes;
 }
 
 describe('tierFromRenderer', () => {
@@ -31,8 +48,8 @@ describe('tierFromRenderer', () => {
       'low',
     );
     expect(tierFromRenderer('Mali-G78')).toBe('low');
-    // Safari masks Apple GPUs: a Mac starts at medium, a touch device at low.
-    expect(tierFromRenderer('Apple GPU')).toBe('medium');
+    // Safari masks Apple GPUs: a Mac starts where Chrome does, a touch device at low.
+    expect(tierFromRenderer('Apple GPU')).toBe('high');
     expect(tierFromRenderer('Apple GPU', true)).toBe('low');
     expect(tierFromRenderer('')).toBe('medium');
     expect(tierFromRenderer(null)).toBe('medium');
@@ -48,6 +65,31 @@ describe('QualityController', () => {
     expect(changes.some((ch) => ch.tier === 'medium' && ch.tierChanged)).toBe(true);
     expect(c.state.tier).toBe('low');
     expect(c.state.dpr).toBe(0.75);
+  });
+
+  it('never shades more samples after a step down', () => {
+    for (const device of [1, 1.25, 1.5, 2, 3]) {
+      const c = new QualityController('high', device, false);
+      const work = [shaded(c.state, device)];
+      for (const ch of run(c, 30, 40)) work.push(shaded(ch, device));
+      expect(c.state).toEqual({ tier: 'low', dpr: 0.75 });
+      expect(work, `device ${device}`).toEqual([...work].sort((a, b) => b - a));
+    }
+  });
+
+  it('returns to full resolution once the heavy view is left', () => {
+    const c = new QualityController('high', 2, false);
+    play(c, 2, 26, 20);
+    expect(c.state.dpr).toBeLessThan(1.5);
+    play(c, 2, 11, TUNING.holdS + 20);
+    expect(c.state).toEqual({ tier: 'high', dpr: 1.5 });
+  });
+
+  it('tries again after a failed climb, ever more rarely', () => {
+    const c = new QualityController('high', 2, false);
+    expect(play(c, 2, 26, 600)).toBeLessThanOrEqual(12); // 무거운 화면에 10분
+    play(c, 2, 11, 16 * TUNING.holdS + 20);
+    expect(c.state).toEqual({ tier: 'high', dpr: 1.5 });
   });
 
   it('climbs back slowly and may pass a guessed boot tier, up to high', () => {
@@ -111,7 +153,7 @@ describe('QualityController', () => {
     expect(c.state.dpr).toBeGreaterThan(dropped.dpr);
   });
 
-  it('undoes a step up that made things worse and stops climbing', () => {
+  it('undoes a step up that made things worse and waits before climbing', () => {
     const c = new QualityController('high', 2, false);
     run(c, 30, 6);
     const low = { ...c.state };
