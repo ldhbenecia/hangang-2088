@@ -424,6 +424,7 @@ export function laneSlots(
     ([1, -1] as const).flatMap((dir) => offs.map((lane) => ({ dir, lane })));
   if (p.kind === 'flying') return both([0]);
   if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
+  if (p.kind === 'ground' && p.oneWay) return [{ dir: p.oneWay, lane: 0 }]; // 도는 차의 경로는 차로 가운데를 바로 지난다
   if (p.kind === 'ground') return both(roadLanes(p.width ?? 2 * LANE_W, !!p.arterial)); // 칠한 차선 가운데
   if (p.kind === 'bridge') return both([...(p.laneOffs ?? [LANE_W * 0.5, LANE_W * 1.5])]);
   const h = hw.get(p.id);
