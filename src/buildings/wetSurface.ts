@@ -178,6 +178,7 @@ export function createWetMaterial(
         vec2 laneDir = aLane.xy / 32767.0;
         vLane = aLane.xzw * 0.01;
         if (vLane.z > 1.0) transformed.y += 0.0004 * min(vLane.z, 10.0) + 0.002 * abs(laneDir.x); // 교차로에서 겹친 두 차도가 같은 높이면 무늬가 깜박인다
+        ${road ? 'transformed.y += 0.01 * step(0.022, color.g) * step(color.g, 0.08);' : ''} // 차도와 같은 면에 깐 색 바닥(ROAD.band, service)
         vWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
         vLane.x = dot(vWXZ, laneDir);
         ${road ? '' : 'vLane.y = dot(vWXZ, vec2(-laneDir.y, laneDir.x));'}`,
@@ -230,6 +231,6 @@ export function createWetMaterial(
         radiance *= mix(1.0, pGain, wPud);`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v9-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v10-${name}`;
   return m;
 }

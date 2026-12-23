@@ -238,9 +238,10 @@ function teeEnd(B: FlatBuilder, t: TJunction, hex: number): void {
 
 const ICON_GAP = 45; // m
 const ICON_TALL = 2; // 눈높이에서 눌려 보이는 만큼 진행 방향으로 늘린다
+const PAINT_FLAT = 0.002; // m, 도로 칸이 이보다 덜 비틀리면 사각형 하나로 둔다
 const PAINT_STEP = 50; // m, 표시 칸(MARK_CELL)마다 나눠 담게 자르는 길이
 
-// 넓은 색 바닥. 점선처럼 가까운 칸에서만 그리고, 그 위의 표시(0.03)보다 낮게 둔다
+// 넓은 색 바닥. 점선처럼 가까운 칸에서만 그린다. 비틀린 칸에서는 도로 삼각형의 대각선이 지나는 곳에서 잘라 도로 면과 정확히 겹친다(깜박임은 wetSurface.ts가 몇 mm 띄워 막는다)
 function paint(
   marks: MarkSink,
   r: Road,
@@ -251,13 +252,42 @@ function paint(
   hex: number,
 ): void {
   const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
-  const n = Math.max(1, Math.ceil((s1 - s0) / PAINT_STEP));
-  for (let i = 0; i < n; i++) {
-    const [p, q] = [s0 + ((s1 - s0) * i) / n, s0 + ((s1 - s0) * (i + 1)) / n];
+  const m = roadMesh(r);
+  const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
+  const put = (p: number, q: number, l0: number, l1: number): void => {
     const t = (p + q) / 2 / len;
     const [near] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
-    strip(near, r, p, q, Math.min(a, b), Math.max(a, b), 0.02, hex);
+    strip(near, r, p, q, l0, l1, 0, hex);
+  };
+  const n = Math.max(1, Math.ceil((s1 - s0) / PAINT_STEP));
+  let from = s0; // 평평한 칸은 PAINT_STEP까지 이어 붙인다
+  const flush = (to: number): void => {
+    const k = Math.max(1, Math.ceil(((to - from) / (s1 - s0)) * n - 1e-9));
+    if (to - from > 1e-6)
+      for (let i = 0; i < k; i++)
+        put(from + ((to - from) * i) / k, from + ((to - from) * (i + 1)) / k, lo, hi);
+  };
+  const hw = r.width / 2;
+  for (let i = 1; i < m.s.length; i++) {
+    const [ca, cb] = [m.s[i - 1] as number, m.s[i] as number];
+    const [p, q] = [Math.max(s0, ca), Math.min(s1, cb)];
+    if (q - p < 1e-6) continue;
+    const e = 1e-6;
+    const twist = m.y(ca + e, -hw) + m.y(cb - e, hw) - m.y(ca + e, hw) - m.y(cb - e, -hw);
+    if (Math.abs(twist) < PAINT_FLAT) continue;
+    flush(p);
+    from = q;
+    const subs = m.sub((ca + cb) / 2);
+    for (let k = 0; k < subs; k++) {
+      const [g0, g1] = [-hw + (r.width * k) / subs, -hw + (r.width * (k + 1)) / subs];
+      const [l0, l1] = [Math.max(lo, g0), Math.min(hi, g1)];
+      if (l1 - l0 < 1e-6) continue;
+      const cut = (l: number): number => ca + (cb - ca) * (1 - (l - g0) / (g1 - g0));
+      const st = [p, ...[cut(l1), cut(l0)].filter((v) => v > p + 1e-6 && v < q - 1e-6), q];
+      for (let j = 1; j < st.length; j++) put(st[j - 1] as number, st[j] as number, l0, l1);
+    }
   }
+  flush(s1);
 }
 
 // 서비스 차로 바닥의 로봇 그림. [진행 방향 s0, s1, 옆 l0, l1] (m)
