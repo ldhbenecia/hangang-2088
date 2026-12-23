@@ -657,7 +657,8 @@ export const FRAG_MAIN = /* glsl */ `
   if (uDetailMix > 0.0 && (fType < 4.5 || fType > 6.5) && !(fType > 7.5 && fType < 8.5)) {
     float px = max(fwidth(vDet.x), fwidth(vDet.y));
     float dm = uDetailMix * (1.0 - smoothstep(0.25, 0.9, px)); // 한 픽셀이 수십 cm면 밉맵 평균뿐이라 끈다
-    vec2 dt = facadeDetail(vDet, fType, matPick, fGlass, fSeed) * dm;
+    bool sleek = fType < 0.5 && fRough < 0.55; // 광택 있는 소품은 콘크리트 얼룩 대신 옅은 금속 결
+    vec2 dt = facadeDetail(vDet, fType, sleek ? 0.5 : matPick, fGlass, fSeed) * dm * (sleek ? 0.4 : 1.0);
     fAlbedo *= max(1.0 + 0.55 * dt.x, 0.2);
     fRough = clamp(fRough + 0.12 * dt.x * (1.0 - fGlass) + 0.6 * max(dt.y, 0.0), 0.04, 1.0);
   }

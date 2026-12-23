@@ -16,7 +16,7 @@ import {
   type Zone,
 } from './leader';
 import { laneSlots, pathPoint, serviceLane, type Path, type Vehicle } from './lanes';
-import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
+import { CAR_MODELS, carModel, modelSize } from './vehicleModels';
 
 const TURN_MS = 4.5; // 회전하는 동안의 빠르기
 const RADII = [14, 12, 10, 8, 6.5, 5.5, 4.5]; // m, 차 중심이 그리는 호. 큰 것부터 맞춰 본다
@@ -32,6 +32,8 @@ const AHEAD_M = 1.5; // 다른 차와 앞뒤 틈
 const BESIDE_M = 0.6;
 const WALK_M = 7; // 횡단보도 가운데에서 이 안에 차 중심이 있으면 보행자를 막는다
 const STEP_S = 0.5;
+const BINS = CYCLE_S / STEP_S;
+const U_STRIDE_MAX = 6;
 
 export interface TurnRoad {
   road: Road;
@@ -62,8 +64,16 @@ export interface TurnRow {
   mid: number; // m, 호 가운데
   slow: Slow;
   legs: readonly [TurnLeg, TurnLeg];
-  busy: TurnBusy;
+  busy?: TurnBusy; // 막다른 끝에서 도는 차는 없다
   seed: number;
+}
+
+// 막다른 끝에서 돌아 나오는 줄
+export interface UTurn {
+  road: number;
+  dir: 1 | -1; // 끝으로 가는 방향
+  lane: number;
+  want: number; // 길 위에 보일 차 수(평균)
 }
 
 export interface LaneCars {
@@ -150,25 +160,27 @@ export function turnShape(
     const arc = r * theta;
     const cx = pa.x + A.d.x * from + A.n.x * r * side;
     const cz = pa.z + A.d.z * from + A.n.z * r * side;
-    const at = (x: number): Vec & { hx: number; hz: number } => {
-      if (x <= from) return { x: pa.x + A.d.x * x, z: pa.z + A.d.z * x, hx: A.d.x, hz: A.d.z };
+    const at = (x: number): Vec => {
+      if (x <= from) return { x: pa.x + A.d.x * x, z: pa.z + A.d.z * x };
       if (x >= from + arc) {
-        const s = exit + x - from - arc;
-        return { x: pb.x + B.d.x * s, z: pb.z + B.d.z * s, hx: B.d.x, hz: B.d.z };
+        const k = exit + x - from - arc;
+        return { x: pb.x + B.d.x * k, z: pb.z + B.d.z * k };
       }
-      const a = (x - from) / r;
-      const c = Math.cos(a);
-      const q = Math.sin(a);
+      const c = Math.cos((x - from) / r) * r;
+      const k = Math.sin((x - from) / r) * r;
       return {
-        x: cx - A.n.x * r * side * c + A.d.x * r * q,
-        z: cz - A.n.z * r * side * c + A.d.z * r * q,
-        hx: A.d.x * c + A.n.x * side * q,
-        hz: A.d.z * c + A.n.z * side * q,
+        x: cx - A.n.x * side * c + A.d.x * k,
+        z: cz - A.n.z * side * c + A.d.z * k,
       };
     };
     let ok = true;
-    for (let x = from - 2; x <= from + arc + 2 && ok; x += 0.5) {
+    for (let x = from - 4; x <= from + arc + 4 && ok; x += 0.5) {
       const p = at(x);
+      const q0 = at(x - PATH_STEP_M); // 셰이더는 이웃 두 점으로 방향을 잡아 호 앞뒤에서 미리 돈다
+      const q1 = at(x + PATH_STEP_M);
+      const l = Math.hypot(q1.x - q0.x, q1.z - q0.z) || 1;
+      const hx = (q1.x - q0.x) / l;
+      const hz = (q1.z - q0.z) / l;
       for (const [f, s] of [
         [HALF_LEN, HALF_WID],
         [HALF_LEN, -HALF_WID],
@@ -177,8 +189,8 @@ export function turnShape(
         [0, HALF_WID],
         [0, -HALF_WID],
       ] as const) {
-        const qx = p.x + p.hx * f - p.hz * s;
-        const qz = p.z + p.hz * f + p.hx * s;
+        const qx = p.x + hx * f - hz * s;
+        const qz = p.z + hz * f + hx * s;
         if (!inRoad(A, halfA - CURB_M, qx, qz) && !inRoad(B, halfB - CURB_M, qx, qz)) ok = false;
       }
     }
@@ -198,6 +210,32 @@ export function turnShape(
     };
   }
   return null;
+}
+
+const U_MS = 3;
+const U_END_M = HALF_WID + 0.6; // 가장 멀리 나간 차 옆과 길 끝 사이
+
+// 자기 길의 맞은편 차로로 돌아 나온다
+export function uShape(A: Way, lane: number, half: number): TurnShape | null {
+  const arc0 = A.len - lane - U_END_M;
+  if (arc0 < LEAD_M || Math.hypot(lane + HALF_WID, HALF_LEN) > half - CURB_M) return null;
+  const arc = Math.PI * lane;
+  const length = 2 * arc0 + arc;
+  if (length > PATH_MAX_M) return null;
+  const n = Math.ceil(length / Math.min(PATH_STEP_M, Math.max(1, length / 500)));
+  const at = (x: number): Vec => {
+    const s =
+      x <= arc0 ? x : x >= arc0 + arc ? length - x : arc0 + lane * Math.sin((x - arc0) / lane);
+    const l = x <= arc0 ? lane : x >= arc0 + arc ? -lane : lane * Math.cos((x - arc0) / lane);
+    return { x: A.o.x + A.d.x * s + A.n.x * l, z: A.o.z + A.d.z * s + A.n.z * l };
+  };
+  return {
+    points: Array.from({ length: n + 1 }, (_, i) => at((length * i) / n)),
+    length,
+    arc0,
+    arc1: arc0 + arc,
+    exit: A.len - arc0,
+  };
 }
 
 function liftPath(
@@ -256,15 +294,13 @@ class Track {
   }
 }
 
+const HULLS = CAR_MODELS.map(modelSize);
 const hullOf = (seed: number): { len: number; wid: number } =>
-  modelSize(CAR_MODELS[carModel(seed)] as CarModel);
+  HULLS[carModel(seed)] as (typeof HULLS)[number];
 
-interface Placed {
-  row: TurnRow;
-  track: Track;
-}
+type Pose = Vec & { hx: number; hz: number };
 
-const HEAD = (p: Path, x: number): Vec & { hx: number; hz: number } => {
+const poseAt = (p: Path, x: number): Pose => {
   const c = pathPoint(p, x / p.length);
   const a = pathPoint(p, (x - 1) / p.length);
   const b = pathPoint(p, (x + 1) / p.length);
@@ -309,21 +345,36 @@ export function* planTurns(
   junctions: readonly Junction[],
   rows: readonly LaneCars[],
   want: number, // 길 위에 보일 도는 차 수(평균)
+  uturns: readonly UTurn[],
 ): Generator<void, TurnRow[]> {
   const rng = createRng(0x70c2);
-  const tracks = new Map<Built, Track>();
-  const trackOf = (b: Built): Track => {
-    let t = tracks.get(b);
-    if (!t) tracks.set(b, (t = new Track(b)));
-    return t;
+  // 주기 위 칸마다 길 위에 있는 차: 도는 차 후보를 여러 위상으로 재므로 한 번만 편다
+  const bins = <T>(): T[][] => Array.from({ length: BINS }, () => []);
+  const lanesAt = new Map<LaneCars, { y: number; half: number }[][]>();
+  const laneAt = (q: LaneCars): { y: number; half: number }[][] => {
+    const got = lanesAt.get(q);
+    if (got) return got;
+    const out = bins<{ y: number; half: number }>();
+    const T = new Track(q.built);
+    for (const v of q.cars) {
+      const sc = v.sched as NonNullable<Vehicle['sched']>;
+      const half = hullOf(v.seed).len / 2;
+      for (let k = 0; k < BINS * q.built.stride; k++) {
+        const y = T.at(k * STEP_S, sc.phase, sc.back * q.built.L);
+        if (y > -2 && y < q.built.L + 2) out[k % BINS]?.push({ y, half });
+      }
+    }
+    lanesAt.set(q, out);
+    return out;
   };
+  const placedOn = new Map<number, Pose[][][]>(); // road id → 도는 차마다 칸별 자세
   const byPath = new Map<number, LaneCars[]>();
   for (const q of rows) {
     const g = byPath.get(q.path);
     if (g) g.push(q);
     else byPath.set(q.path, [q]);
   }
-  const placed: Placed[] = [];
+  const placed: TurnRow[] = [];
   const busy = new Map<number, TurnBusy[]>();
   let shown = 0;
 
@@ -339,10 +390,12 @@ export function* planTurns(
         ways: [wayOf(tr.road, 1), wayOf(tr.road, -1)],
       };
     });
-    for (let t = t0; t <= t1; t += STEP_S) {
+    const others = [...new Set(legs.flatMap((l) => placedOn.get(l.road) ?? []))];
+    for (let k = Math.ceil(t0 / STEP_S); k * STEP_S <= t1; k++) {
+      const t = k * STEP_S;
       const x = me.at(t, b.phase, 0);
       if (x < 0 || x > p.length) continue;
-      const h = HEAD(p, x);
+      const h = poseAt(p, x);
       const turning = x > arc.x0 - 12 && x < arc.x1 + 12;
       for (const { leg, rows: list, ways } of sides) {
         if (!turning && (x < leg.x0 || x > leg.x1)) continue;
@@ -356,36 +409,31 @@ export function* planTurns(
           if (beside >= BESIDE_M) continue;
           const at = along(w, h.x, h.z);
           const reach = c * HALF_LEN + s * HALF_WID;
-          const T = trackOf(q.built);
-          for (const v of q.cars) {
-            const sc = v.sched as NonNullable<Vehicle['sched']>;
-            const half = hullOf(v.seed).len / 2;
-            for (let m = 0; m < q.built.stride; m++) {
-              const y = T.at(t + m * CYCLE_S, sc.phase, sc.back * q.built.L);
-              if (y < -2 || y > w.len + 2) continue;
-              if (Math.abs(y - at) < reach + half + AHEAD_M) return false;
-            }
-          }
+          for (const o of laneAt(q)[k % BINS] ?? [])
+            if (Math.abs(o.y - at) < reach + o.half + AHEAD_M) return false;
         }
       }
-      for (const { row, track } of placed) {
-        if (!row.legs.some((l) => legs.some((k) => k.road === l.road))) continue;
-        for (let m = 0; m < row.built.P / CYCLE_S; m++) {
-          const y = track.at(t + m * CYCLE_S, row.built.phase, 0);
-          if (y < 0 || y > row.path.length) continue;
-          const o = HEAD(row.path, y);
+      for (const row of others)
+        for (const o of row[k % BINS] ?? []) {
           const dx = o.x - h.x;
           const dz = o.z - h.z;
-          const f = Math.abs(dx * h.hx + dz * h.hz);
-          const s = Math.abs(-dx * h.hz + dz * h.hx);
-          const same = Math.abs(h.hx * o.hx + h.hz * o.hz) > 0.97;
-          if (same ? f < 2 * HALF_LEN + AHEAD_M && s < 2 * HALF_WID + BESIDE_M : f * f + s * s < 49)
+          const d2 = dx * dx + dz * dz;
+          if (d2 > 64) continue;
+          if (Math.abs(h.hx * o.hx + h.hz * o.hz) <= 0.97) {
+            if (d2 < 49) return false;
+          } else if (
+            Math.abs(dx * h.hx + dz * h.hz) < 2 * HALF_LEN + AHEAD_M &&
+            Math.abs(-dx * h.hz + dz * h.hx) < 2 * HALF_WID + BESIDE_M
+          )
             return false;
         }
-      }
-      for (let m = 1; m < b.P / CYCLE_S; m++) {
+      for (let m = b.stride; m < b.P / CYCLE_S; m += b.stride) {
         const y = me.at(t + m * CYCLE_S, b.phase, 0);
-        if (y >= 0 && y <= p.length && Math.abs(y - x) < 2 * HALF_LEN + AHEAD_M) return false;
+        if (y < 0 || y > p.length) continue;
+        if (Math.abs(y - x) < 2 * HALF_LEN + AHEAD_M) return false;
+        const o = poseAt(p, y);
+        const near = Math.abs(h.hx * o.hx + h.hz * o.hz) > 0.97 ? 0 : 7;
+        if (Math.hypot(o.x - h.x, o.z - h.z) < near) return false;
       }
     }
     return true;
@@ -492,6 +540,76 @@ export function* planTurns(
     return best;
   };
 
+  const loop = ({ road, dir, lane, want: few }: UTurn): TurnRow | null => {
+    const R = roadOf.get(road) as TurnRoad;
+    const p = paths[R.path] as Path;
+    const way = wayOf(R.road, dir);
+    const back = wayOf(R.road, dir > 0 ? -1 : 1);
+    const shape = uShape(way, lane, R.road.width / 2);
+    if (!shape) return null;
+    const out = travelZones(zones.get(road) ?? [], dir, p.length, junctions);
+    if (out.some((z) => z.x1 > shape.arc0 - 2)) return null;
+    const shift = shape.exit - shape.arc1;
+    const tz = [
+      ...out,
+      ...travelZones(zones.get(road) ?? [], back.dir, p.length, junctions).map((z) => ({
+        ...z,
+        x0: z.x0 - shift,
+        x1: z.x1 - shift,
+      })),
+    ];
+    const path: Path = {
+      id: `uturn-${road}${dir > 0 ? 'f' : 'r'}`,
+      ...liftPath(shape, way, p, back, p),
+      length: shape.length,
+      closed: false,
+      kind: 'ground',
+      fade: 10,
+      oneWay: 1,
+    };
+    const slow: Slow = { x0: shape.arc0, x1: shape.arc1, v: U_MS };
+    const legs: TurnRow['legs'] = [
+      { road, dir, x0: 0, x1: shape.arc0, shift: 0 },
+      { road, dir: back.dir, x0: shape.arc1, x1: shape.length, shift },
+    ];
+    const from = rng.int(0, PHASES - 1);
+    let best: TurnRow | null = null;
+    let bestScore = Infinity;
+    for (let k = 0; k < PHASES; k++) {
+      const phase = (((from + k) % PHASES) * CYCLE_S) / PHASES;
+      const one = build(tz, phase, 1, R.V, path.length, 1, undefined, slow);
+      if (!one || hiddenStops(one.leader)) continue;
+      const time = one.leader.tin(path.length) - one.leader.tin(0);
+      const score = one.leader.stops() * 1000 + time;
+      if (score >= bestScore) continue;
+      const stride = Math.min(U_STRIDE_MAX, Math.max(1, Math.round(time / CYCLE_S / few)));
+      const b = stride > 1 ? build(tz, phase, 1, R.V, path.length, stride, undefined, slow) : one;
+      if (!b || !clear(path, b, legs, slow)) continue;
+      best = { path, built: b, side: -1, mid: (shape.arc0 + shape.arc1) / 2, slow, legs, seed: 0 };
+      bestScore = score;
+    }
+    return best;
+  };
+  const paint = (row: TurnRow): void => {
+    let seed = rng.int(0, 1e6);
+    while (hullOf(seed).len / 2 > HALF_LEN + 0.06) seed = rng.int(0, 1e6);
+    row.seed = seed;
+    placed.push(row);
+    const at = bins<Pose>();
+    const T = new Track(row.built);
+    for (let k = 0; k < Math.round(row.built.P / STEP_S); k++) {
+      const x = T.at(k * STEP_S, row.built.phase, 0);
+      if (x >= 0 && x <= row.path.length) at[k % BINS]?.push(poseAt(row.path, x));
+    }
+    for (const road of new Set(row.legs.map((l) => l.road)))
+      placedOn.set(road, [...(placedOn.get(road) ?? []), at]);
+  };
+  for (const u of uturns) {
+    yield;
+    const row = loop(u);
+    if (row) paint(row);
+  }
+
   const order = meets
     .filter((m) => !m.tee && roadOf.has(m.r.id) && roadOf.has(m.o.id))
     .map((m) => ({ m, k: rng.next() * (120 / Math.max(m.r.width + m.o.width, 1)) }))
@@ -518,16 +636,17 @@ export function* planTurns(
         c[3],
       );
       if (!row) continue;
-      let seed = rng.int(0, 1e6);
-      while (hullOf(seed).len / 2 > HALF_LEN + 0.06) seed = rng.int(0, 1e6);
-      row.seed = seed;
-      placed.push({ row, track: new Track(row.built) });
-      const list = busy.get(row.busy.road);
-      if (list) list.push(row.busy);
-      else busy.set(row.busy.road, [row.busy]);
+      paint(row);
+      if (row.busy) busy.set(row.busy.road, [...(busy.get(row.busy.road) ?? []), row.busy]);
       shown += (row.built.leader.tin(row.path.length) - row.built.leader.tin(0)) / CYCLE_S;
       n++;
     }
   }
-  return placed.map((q) => q.row);
+  return placed;
+}
+
+export function uTurnFits(r: Road, zs: readonly Zone[], u: Pick<UTurn, 'dir' | 'lane'>): boolean {
+  const shape = uShape(wayOf(r, u.dir), u.lane, r.width / 2);
+  const L = lenOf(r);
+  return !!shape && zs.every((z) => (u.dir > 0 ? z.s1 : L - z.s0) <= shape.arc0 - 2);
 }
