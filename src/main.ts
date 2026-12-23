@@ -13,6 +13,7 @@ import * as neon from './neon/index';
 import * as atmosphere from './atmosphere/index';
 import { bindTrack } from './ux/track';
 import { createGui } from './ux/gui';
+import { watchIdle } from './ux/idlePace';
 import { createLoader, initUx, nextFrame, parseUxQuery, type Ux } from './ux/index';
 import { QUALITY_STORAGE_KEY, storedTier, tierFromRenderer } from './ux/quality';
 import { initialWeather } from './core/weather';
@@ -165,7 +166,9 @@ function createFrameLoop(
     lod0Pending: 0,
   };
   let bootGone = false;
-  return (timestamp?: number): void => {
+  const pace = watchIdle();
+  return (timestamp = performance.now()): void => {
+    if (pace && !pace.draw(timestamp)) return;
     timer.update(timestamp);
     const raw = timer.getDelta();
     const dt = Math.min(raw, 0.1);
@@ -180,7 +183,7 @@ function createFrameLoop(
     }
     ux.afterUpdate(dt, t);
     ctx.render();
-    ux.frameEnd(raw);
+    ux.frameEnd(raw, pace?.idle(timestamp) ?? false);
 
     cityState.frames++;
     bootGone ||= !document.getElementById('boot'); // 부팅 오버레이는 한 번 사라지면 돌아오지 않는다
