@@ -79,13 +79,13 @@ const BELT_GLSL = /* glsl */ `
 const CITY_GLSL = /* glsl */ `
 if ( uGroundCity > 0.5 ) {
   float slope = smoothstep( 1.5, 14.0, vGroundY );
-  float cement = smoothstep( 0.44, 0.52, 0.6 * n9 + 0.4 * n37 + 0.12 - 0.35 * slope ) * ( 1.0 - smoothstep( 14.0, 24.0, vGroundY ) );
+  float cement = smoothstep( 0.44, 0.52, 0.6 * n9 + 0.4 * n37 + 0.22 - 0.42 * slope ) * ( 1.0 - smoothstep( 14.0, 24.0, vGroundY ) );
   vec3 dirt = diffuseColor.rgb;
   vec3 slab = ${lin(TC.groundCement)} * ( 0.75 + 0.5 * n2 );
   float near = 1.0 - smoothstep( 0.12, 0.5, gpx );
   if ( near > 0.0 ) {
     float mid = groundNoise( vGroundXZ / 0.7 + 31.0 );
-    float fine = mix( 0.5, groundNoise( vGroundXZ / 0.09 + 77.0 ), 1.0 - smoothstep( 0.03, 0.1, gpx ) );
+    float fine = mix( 0.5, groundNoise( vGroundXZ / 0.045 + 77.0 ), 1.0 - smoothstep( 0.012, 0.045, gpx ) );
     float weed = groundNoise( vGroundXZ / 1.6 + 113.0 );
     vec2 j = abs( fract( vGroundXZ / 3.0 + 0.5 ) - 0.5 ) * 3.0;
     float seam = min( j.x, j.y );
@@ -94,12 +94,12 @@ if ( uGroundCity > 0.5 ) {
     float vein = abs( 0.65 * n2 + 0.35 * mid - 0.5 );
     float crack = ( 1.0 - smoothstep( 0.006, 0.006 + 0.25 * gpx + 0.006, vein ) ) * min( 1.0, 0.03 / w );
     slab *= mix( 1.0, ( 0.82 + 0.36 * mid ) * ( 0.88 + 0.24 * fine ) * ( 1.0 - 0.6 * max( joint, 0.7 * crack ) ), near );
-    float stone = smoothstep( 0.68, 0.8, fine );
-    dirt *= mix( 1.0, ( 0.7 + 0.6 * mid ) * ( 0.85 + 0.3 * fine + 0.9 * stone ), near );
-    float tuft = smoothstep( 0.55, 0.75, weed + 0.25 * ( fine - 0.5 ) + 0.2 * slope );
-    vec3 green = ${lin(TC.groundWeed)} * ( 0.6 + 1.1 * fine );
+    float stone = smoothstep( 0.74, 0.86, fine );
+    dirt *= mix( 1.0, ( 0.78 + 0.44 * mid ) * ( 0.88 + 0.24 * fine + 0.4 * stone ), near );
+    float tuft = smoothstep( 0.6, 0.9, 0.75 * weed + 0.25 * mid + 0.2 * ( fine - 0.5 ) + 0.2 * slope );
+    vec3 green = ${lin(TC.groundWeed)} * ( 0.7 + 0.6 * fine );
     dirt = mix( dirt, green, 0.85 * near * tuft );
-    slab = mix( slab, green, near * step( 0.6, weed ) * ( 1.0 - smoothstep( 0.03, 0.1 + gpx, seam + 0.1 * ( fine - 0.5 ) ) ) ); // 줄눈에 난 풀
+    slab = mix( slab, green, 0.7 * near * smoothstep( 0.6, 0.75, weed ) * ( 1.0 - smoothstep( 0.03, 0.1 + gpx, seam + 0.1 * ( fine - 0.5 ) ) ) ); // 줄눈에 난 풀
   }
   diffuseColor.rgb = mix( dirt, slab, cement );
 }
