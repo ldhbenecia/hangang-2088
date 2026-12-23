@@ -86,14 +86,15 @@ describe('geometry from the city worker', () => {
     vi.doMock('three', () => import('../src/city/three-lite'));
     const w = {
       layout: await import('../src/city/layout'),
-      roads: await import('../src/buildings/roads'),
+      roads: await import('../src/buildings/roadGeo'),
+      puddle: await import('../src/buildings/puddle'),
       pack: await import('../src/core/packedGeometry'),
     };
     w.layout.setLayout(layout);
     const packed = {
       roads: w.pack.packGeometry(w.roads.buildRoads(layout)),
       walks: w.pack.packGeometry(w.roads.buildSidewalks(layout)),
-      puddle: w.roads.puddleData(layout.seed, w.roads.PUDDLE_SIZE),
+      puddle: w.puddle.puddleData(layout.seed, w.puddle.PUDDLE_SIZE),
     };
     const cloned = structuredClone(packed, {
       transfer: [
@@ -107,7 +108,8 @@ describe('geometry from the city worker', () => {
     vi.resetModules();
     const m = {
       layout: await import('../src/city/layout'),
-      roads: await import('../src/buildings/roads'),
+      roads: await import('../src/buildings/roadGeo'),
+      puddle: await import('../src/buildings/puddle'),
       wet: await import('../src/buildings/wetSurface'),
       pack: await import('../src/core/packedGeometry'),
     };
@@ -131,9 +133,9 @@ describe('geometry from the city worker', () => {
       expect(got.groups).toStrictEqual(direct.groups);
     }
     expect(bytes(cloned.puddle)).toStrictEqual(
-      bytes(m.roads.puddleData(layout.seed, m.roads.PUDDLE_SIZE)),
+      bytes(m.puddle.puddleData(layout.seed, m.puddle.PUDDLE_SIZE)),
     );
     const tex = m.wet.puddleTexture(layout.seed, cloned.puddle);
-    expect(tex.image.width).toBe(m.roads.PUDDLE_SIZE);
+    expect(tex.image.width).toBe(m.puddle.PUDDLE_SIZE);
   }, 120_000);
 });

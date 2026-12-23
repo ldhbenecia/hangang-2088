@@ -7,6 +7,7 @@ export const HEADWAY_S = 0.6; // 뒤차는 앞차가 지난 자리를 이만큼 
 export const LANE_LAG_S = 0.8; // 차로마다 무리 전체를 늦추는 최대 시간
 export const STAND_GAP_M = 2.5; // 멈춘 차 사이
 export const EXIT_MARGIN_S = 0.5;
+const TAIL_S = 5; // 줄 끝 차가 떠난 뒤 다음 무리가 그 자리에 닿기까지
 export const ACC = 1.8; // m/s²
 export const DEC = 3;
 export const MOVE_BIN_S = 0.5;
@@ -218,6 +219,7 @@ export interface Built {
   lam: number;
   n: number;
   stride: number;
+  head: number; // s, 앞뒤 차가 같은 자리를 지나는 간격
 }
 
 export function zoneOk(L: Leader, z: TravelZone, back: number, lag: number): boolean {
@@ -236,16 +238,13 @@ export function build(
   stride = 1, // 무리를 이 주기마다 하나씩
   dwell?: Dwell,
   slow?: Slow,
+  head = HEADWAY_S,
 ): Built | null {
   const back = (n - 1) * (LEN_MAX + STAND_GAP_M);
-  const lag = (n - 1) * HEADWAY_S + LANE_LAG_S;
+  const lag = (n - 1) * head + LANE_LAG_S;
   const brake = (V * V) / (2 * DEC) + 5;
   const B = Math.max(0, -(zones[0]?.x0 ?? 0)) + brake;
-  const xEnd =
-    Math.max(length, zones[zones.length - 1]?.x1 ?? 0) +
-    back +
-    V * ((n - 1) * HEADWAY_S + LANE_LAG_S) +
-    10;
+  const xEnd = Math.max(length, zones[zones.length - 1]?.x1 ?? 0) + back + V * lag + 10;
   const forced = new Set<number>();
   for (let iter = 0; iter <= zones.length + 1; iter++) {
     const L = new Leader(phase, -B, V);
@@ -289,10 +288,15 @@ export function build(
     L.pass(xEnd, V, slow);
     const bad = zones.findIndex((z) => !zoneOk(L, z, back, lag));
     if (bad < 0) {
+      const most = stride * CYCLE_S - lag - back / V - TAIL_S;
+      const stuck = L.segs.some(
+        (q, i) => q.v === 0 && q.a === 0 && (L.segs[i + 1]?.t ?? L.t) - q.t > most,
+      );
+      if (n > 1 && stuck) return null; // 줄 끝 차가 떠나기 전에 다음 주기의 맨 앞 차가 닿는다
       const T = L.t - phase;
       const P = stride * CYCLE_S * Math.max(1, Math.ceil((T + 0.5) / (stride * CYCLE_S)));
       L.go(xEnd + V * (P - T), V);
-      return { leader: L, phase, P, B, L: length, lam: L.x + B, n, stride };
+      return { leader: L, phase, P, B, L: length, lam: L.x + B, n, stride, head };
     }
     if (forced.has(bad)) return null;
     forced.add(bad);
@@ -327,8 +331,70 @@ export function movingBins(b: Built): Uint8Array {
     const t0 = Math.max(q.t, b.leader.tin(0));
     const t1 = Math.min(end, b.leader.tin(b.L));
     for (let j = 0; j < b.n; j++)
-      for (let k = Math.ceil((t0 + j * HEADWAY_S) / MOVE_BIN_S); k * MOVE_BIN_S < t1; k++)
+      for (let k = Math.ceil((t0 + j * b.head) / MOVE_BIN_S); k * MOVE_BIN_S < t1; k++)
         out[mod(k, MOVE_BINS)] = 1;
   });
   return out;
+}
+
+const WINDOW_CELL_M = 100; // 두 칸(200 m)이 한 화면에 드는 구간
+const WINDOW_CARS = 3;
+const WINDOW_MANY = 4;
+const EMPTY_COST = 5; // 한 대도 없는 구간
+const MANY_COST = 0.3;
+
+// 길을 100 m 칸으로 나눠 주기의 초마다 보이는 차 수를 센다
+export class Cover {
+  private cells: number;
+  private have: Uint8Array;
+  private mine: Uint8Array;
+  constructor(private L: number) {
+    this.cells = Math.max(2, Math.round(L / WINDOW_CELL_M));
+    this.have = new Uint8Array(this.cells * CYCLE_S);
+    this.mine = new Uint8Array(this.cells * CYCLE_S);
+  }
+
+  private spread(b: Built, out: Uint8Array): void {
+    const segs = b.leader.segs;
+    const step = (LEN_MAX + STAND_GAP_M) * 0.6; // 차 길이 평균쯤
+    const from = Math.floor(b.leader.tin(0));
+    let i = 0;
+    for (let t = from; t < b.leader.t; t++) {
+      while (i + 1 < segs.length && (segs[i + 1] as Seg).t <= t) i++;
+      const q = segs[i] as Seg;
+      const dt = Math.max(0, t - q.t);
+      const x = q.x + (q.v + (q.a * dt) / 2) * dt;
+      if (x - (b.n - 1) * step > this.L) break;
+      for (let j = 0; j < b.n; j++) {
+        const y = x - j * step;
+        if (y < 0 || y >= this.L) continue;
+        const k = mod(Math.round(t + j * b.head), CYCLE_S);
+        const o = k * this.cells + Math.floor((y / this.L) * this.cells);
+        out[o] = (out[o] as number) + 1;
+      }
+    }
+  }
+
+  // 200 m 구간마다 모자라거나 넘치는 차 수의 평균
+  short(b: Built): number {
+    this.mine.set(this.have);
+    this.spread(b, this.mine);
+    let sum = 0;
+    for (let k = 0; k < CYCLE_S; k++)
+      for (let c = 0; c + 1 < this.cells; c++) {
+        const o = k * this.cells + c;
+        const n = (this.mine[o] as number) + (this.mine[o + 1] as number);
+        sum +=
+          n < WINDOW_CARS
+            ? n
+              ? WINDOW_CARS - n
+              : EMPTY_COST
+            : Math.max(0, n - WINDOW_MANY) * MANY_COST;
+      }
+    return sum / (CYCLE_S * (this.cells - 1));
+  }
+
+  add(b: Built): void {
+    this.spread(b, this.have);
+  }
 }
