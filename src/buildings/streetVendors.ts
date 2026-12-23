@@ -7,7 +7,8 @@ import { GridHash, segmentBounds } from '../city/spatial';
 import type { GeoBuilder, Style } from './builder';
 import { PROP_STREET as C } from './colors';
 import { FACADE } from './params';
-import { glyphRects, type Rect4 } from './streetKit';
+import { Kit, METAL, glyphRects, type Rect4 } from './streetKit';
+import type { NearItem } from './streetNear';
 
 export { glyphRects };
 
@@ -168,7 +169,8 @@ export function emitVendorRow(g: GeoBuilder, row: VendorRow): void {
     const tarp = tarps[rng.int(0, tarps.length - 1)] ?? C.tarpOrange;
     box(x, 0.12, -0.2, 1.9, 0.86, 1.1, body);
     box(x, 0.98, -0.2, 1.95, 0.05, 1.15, metal);
-    box(x, 1.03, -0.25, 1.5, 0.05, 0.8, glow(NEON.neonOrange.hex, 0.45)); // 철판, 떡볶이 판
+    box(x, 1.03, -0.25, 1.5, 0.05, 0.8, plain(0x24211f, 0.45)); // 철판
+    box(x + 0.3, 1.075, -0.25, 0.8, 0.02, 0.66, glow(0xa8240c, 0.22)); // 떡볶이 양념
     box(x, 0.62, 0.36, 1.6, 0.3, 0.02, glow(NEON.neonAmber.hex, 1.1, true)); // 손님 쪽 진열 불빛
     for (const sx of [-0.9, 0.9]) {
       for (const sz of [-0.7, 0.55]) box(x + sx, 1.0, sz, 0.05, 1.32, 0.05, metal);
@@ -183,7 +185,12 @@ export function emitVendorRow(g: GeoBuilder, row: VendorRow): void {
   }
 }
 
-// 천막 아래 전구 빛, 앞 전구 줄, 김 나는 솥, 차도 쪽 메뉴판. 위 수레 rng 흐름을 밀지 않게 따로 뽑는다
+function cartPlan(row: VendorRow, k: number): { pot: boolean; menu: number; amber: boolean } {
+  const rng = createRng((row.seed ^ Math.imul(k + 1, 0x2c1b3c6d)) >>> 0);
+  return { pot: rng.chance(0.7), menu: rng.int(0, MENUS.length - 1), amber: rng.chance(0.5) };
+}
+
+// 천막 아래 전구 빛, 앞 전구 줄, 솥, 차도 쪽 메뉴판. 위 수레 rng 흐름을 밀지 않게 따로 뽑는다
 function lightCart(g: GeoBuilder, row: VendorRow, x: number, k: number): void {
   const c = Math.cos(row.yaw);
   const sn = Math.sin(row.yaw);
@@ -199,7 +206,7 @@ function lightCart(g: GeoBuilder, row: VendorRow, x: number, k: number): void {
     st: Style,
     yaw = 0,
   ) => g.box(wx(lx, lz), row.y + ly, wz(lx, lz), w, h, d, row.yaw + yaw, st);
-  const rng = createRng((row.seed ^ Math.imul(k + 1, 0x2c1b3c6d)) >>> 0);
+  const { pot: hasPot, menu, amber } = cartPlan(row, k);
   const under = [
     [x - 1.05, -0.9],
     [x - 1.05, 0.75],
@@ -209,16 +216,12 @@ function lightCart(g: GeoBuilder, row: VendorRow, x: number, k: number): void {
   g.cap(under, row.y + 2.31, glow(NEON.windowWarm.hex, 1.4), true); // 천막 안쪽이 전구에 밝다
   for (const bx of [-0.75, 0, 0.75])
     box(x + bx, 2.18, -0.86, 0.09, 0.09, 0.09, glow(NEON.neonAmber.hex, 2.6));
-  if (rng.chance(0.7)) {
+  if (hasPot) {
     const pot = plain(C.metal, 0.35);
     for (const yaw of [0, Math.PI / 4]) box(x - 0.5, 1.08, -0.25, 0.4, 0.3, 0.4, pot, yaw);
-    const steam = glow(0xd8d2c8, 0.35);
-    [0.2, 0.28, 0.34].forEach((sz, i) =>
-      box(x - 0.5 + (i - 1) * 0.06, 1.48 + i * 0.26, -0.25, sz, sz * 0.8, sz, steam, i * 0.6),
-    );
   }
-  const word = MENU_RECTS[rng.int(0, MENU_RECTS.length - 1)] ?? [];
-  const ink = glow(rng.chance(0.5) ? NEON.neonAmber.hex : NEON.neonWhite.hex, 1.6);
+  const word = MENU_RECTS[menu] ?? [];
+  const ink = glow(amber ? NEON.neonAmber.hex : NEON.neonWhite.hex, 1.6);
   const bh = 10 * DOT;
   box(x, 2.36, -0.9, MENU_W + 0.2, bh, 0.04, plain(0x1a1410, 0.6)); // 메뉴판 바탕
   const z = -0.93;
@@ -240,6 +243,80 @@ function lightCart(g: GeoBuilder, row: VendorRow, x: number, k: number): void {
   }
 }
 
+// 메뉴마다 다른 음식. 윗판 높이 1.03 m, 차도 쪽 앞전 z -0.75
+function food(K: Kit, x: number, menu: number, pot: boolean, seed: number): void {
+  const rng = createRng(seed);
+  for (let i = 0; i < 12; i++) {
+    const [a, b] = [i % 4, Math.floor(i / 4)];
+    K.box(
+      x + 0.03 + a * 0.18 + rng.range(-0.03, 0.03),
+      1.09,
+      -0.46 + b * 0.2 + rng.range(-0.03, 0.03),
+      rng.chance(0.5) ? 0.13 : 0.05,
+      0.035,
+      0.05,
+      i % 5 === 4 ? FISH_CAKE : RICE_CAKE,
+    );
+  }
+  const left = x - 0.5;
+  if (menu === 0) {
+    // 어묵: 솥이나 통에 꽂은 꼬치
+    if (!pot) K.box(left, 1.08, -0.25, 0.44, 0.16, 0.56, METAL);
+    const top = pot ? 1.38 : 1.24;
+    for (let i = 0; i < 6; i++) {
+      const sx = left - 0.12 + (i % 3) * 0.12;
+      const sz = -0.36 + Math.floor(i / 3) * 0.2;
+      K.box(sx, top, sz, 0.012, 0.2, 0.012, STICK);
+      K.box(sx, top, sz, 0.05, 0.07, 0.03, FISH_CAKE);
+    }
+  } else if (menu === 1) {
+    if (!pot) K.box(left, 1.08, -0.25, 0.5, 0.03, 0.6, BOARD);
+    const y = pot ? 1.38 : 1.11;
+    K.post(left, y, -0.25, 0.17, 0.17, 0.05, 8, SAUSAGE);
+    K.post(left, y + 0.05, -0.25, 0.1, 0.1, 0.05, 6, SAUSAGE);
+  } else {
+    const y = pot ? 1.38 : 1.08;
+    for (let i = 0; i < 6; i++) {
+      const row2 = i > 3 ? 1 : 0;
+      const rx = left - 0.18 + (row2 ? i - 3.5 : i) * 0.12;
+      K.box(rx, y + row2 * 0.08, -0.25, 0.085, 0.08, 0.32, SEAWEED);
+      K.panel(rx, y + 0.015 + row2 * 0.08, -0.412, 0.055, 0.05, RICE);
+    }
+  }
+}
+
+function cartNear(K: Kit, row: VendorRow, k: number): void {
+  const x = (k - (row.carts - 1) / 2) * CART_GAP;
+  const { pot, menu } = cartPlan(row, k);
+  food(K, x, menu, pot, row.seed + k);
+  K.box(x, 0.98, -0.785, 1.95, 0.03, 0.02, METAL, 'front');
+  for (const px of [-0.62, 0, 0.62]) K.box(x + px, 0.18, -0.76, 0.03, 0.74, 0.02, METAL); // 몸통 판의 세로 이음
+  K.panel(x - 0.31, 0.42, -0.765, 0.44, 0.34, PAPER); // 값 종이
+  K.text(x - 0.16, 0.52, -0.77, 0.022, ['3000', '5000', '4000'][menu] ?? '3000', INK);
+  for (const wx of [-0.7, 0.7]) {
+    K.box(x + wx, 0, -0.62, 0.26, 0.12, 0.08, RUBBER);
+    K.box(x + wx, 0, -0.62, 0.12, 0.2, 0.06, RUBBER);
+  }
+  // 종이컵, 양념통, 휴지
+  K.post(x + 0.86, 1.03, -0.55, 0.035, 0.045, 0.26, 6, RICE);
+  K.post(x + 0.86, 1.03, -0.36, 0.035, 0.02, 0.2, 5, plain(0xb01c14, 0.4));
+  K.post(x + 0.86, 1.03, -0.24, 0.035, 0.02, 0.2, 5, plain(0xd0a018, 0.4));
+  K.box(x + 0.85, 1.03, 0.02, 0.14, 0.1, 0.2, RICE);
+  K.post(x - 0.86, 0, 0.62, 0.14, 0.14, 0.62, 7, plain(0x6a7276, 0.5)); // 가스통
+  K.post(x - 0.86, 0.62, 0.62, 0.06, 0.05, 0.12, 5, METAL);
+  for (let i = 0; i < 5; i++) K.panel(x - 0.88 + i * 0.44, 2.0, -0.935, 0.22, 0.32, STRIPE); // 가림막 줄무늬
+  K.box(x, 2.27, -0.86, 2.2, 0.012, 0.012, RUBBER); // 전구 줄
+}
+
+export const vendorDetails = (rows: readonly VendorRow[]): NearItem[] =>
+  rows.map((row) => ({
+    ...row,
+    emit: (g) => {
+      const K = new Kit(g, row);
+      for (let k = 0; k < row.carts; k++) cartNear(K, row, k);
+    },
+  }));
+
 const style = (type: Style['type'], hex: number, param: number, storefront = false): Style => ({
   type,
   color: new THREE.Color(hex),
@@ -256,6 +333,18 @@ const style = (type: Style['type'], hex: number, param: number, storefront = fal
 const plain = (hex: number, rough: number): Style => style(FACADE.plain, hex, rough);
 const glow = (hex: number, hdr: number, shop = false): Style =>
   style(FACADE.emissive, hex, hdr, shop);
+
+const RICE_CAKE = glow(0xe0602a, 0.3);
+const FISH_CAKE = plain(0xc89a5a, 0.7);
+const STICK = plain(0xb89a68, 0.8);
+const SAUSAGE = plain(0x3a1c18, 0.4);
+const SEAWEED = plain(0x141a14, 0.6);
+const RICE = plain(0xe8e4d8, 0.8);
+const BOARD = plain(0x9a7a4e, 0.8);
+const PAPER = glow(0xfff0d8, 0.3);
+const RUBBER = plain(0x141414, 0.9);
+const INK = plain(0x8a1410, 0.8);
+const STRIPE = glow(0xffe8c8, 0.4);
 
 // 메뉴판 한글: 7×8 점 글자를 가로 줄로 합친 사각형(열, 행, 너비, 높이). 텍스처 없이 같은 재질로 그린다
 export const GLYPH: Readonly<Record<string, readonly string[]>> = {
@@ -278,6 +367,7 @@ const MENU_W = 16 * DOT; // 두 글자와 사이 칸
 const CELL = 200; // m
 
 export interface StreetVendors {
+  details: NearItem[];
   update(camera: THREE.Vector3, maxDistance: number): void;
   dispose(): void;
 }
@@ -290,7 +380,8 @@ export function createStreetVendors(
   Builder: typeof GeoBuilder,
 ): StreetVendors {
   const cells = new Map<string, { x: number; z: number; rows: VendorRow[] }>();
-  for (const row of planVendors(L, taken)) {
+  const rows = planVendors(L, taken);
+  for (const row of rows) {
     const i = Math.floor(row.x / CELL);
     const k = Math.floor(row.z / CELL);
     const key = `${i},${k}`;
@@ -314,6 +405,7 @@ export function createStreetVendors(
   }
   const reach = CELL * Math.SQRT1_2;
   return {
+    details: vendorDetails(rows),
     update(cam, maxDistance) {
       for (const m of meshes) {
         const d = Math.hypot(m.position.x - cam.x, m.position.z - cam.z);
