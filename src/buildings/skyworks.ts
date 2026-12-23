@@ -4,7 +4,7 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
-import { emitKit, planKits } from './facadeKit';
+import { emitKit, emitKitNear, planKits } from './facadeKit';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
 import { aptYardSteps, emitYardFar, emitYardNear } from './aptYards';
 import { aptGroundSteps, groundPieces, type GroundPiece } from './aptGrounds';
@@ -303,6 +303,10 @@ export function* skyworksSteps(
   // 여기부터 근경을 붙이는 일은 한 조각으로 끝낸다
   attach?.();
   if (near) addLateDetail(L, near);
+  for (const k of kits) {
+    const b = L.buildings[k.id];
+    if (b && k.kind === 'green') near?.(b.x, b.z, (g) => emitKitNear(g, b, k));
+  }
   for (const y of works.yards) near?.(y.x, y.z, (g) => emitWorksNear(g, y));
   for (const p of works.posts) near?.(p.x, p.z, (g) => emitPost(g, p));
   for (const p of plazas) {
