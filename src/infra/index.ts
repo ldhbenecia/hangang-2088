@@ -24,7 +24,7 @@ export { riverSites } from './riverworks';
 
 // 아래면, 교각, 고가 노면은 가로등과 창 빛을 못 받아 1배면 해질녘에 검게 떨어진다. 3배도 지상 도로보다 밝지 않다.
 const INFRA_FILL = 3;
-const UNDER_BOUNCE = 0.1; // 낮 땅 반사광, env.skyFill에 곱해 아래를 보는 면에 더한다(밤에는 skyFill이 0)
+const UNDER_BOUNCE = 0.1; // 낮 땅 반사광, env.skyFill에 곱해 아래를 보는 면에 더한다(밤 몫은 아주 작다)
 const BOUNCE_FRAGMENT = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += uInfraBounce * max( 0.0, -dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );`;
