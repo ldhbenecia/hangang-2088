@@ -23,6 +23,22 @@ import { addLanes, createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
 
+// 늘 그리는 윗면(묶음 0)은 walks에 남겨 조각으로 나누고, 칸마다 가까이서만 그리는 턱은 따로 뗀다
+function splitCurbs(walks: THREE.BufferGeometry): THREE.BufferGeometry {
+  const index = walks.getIndex();
+  const top = walks.groups.find((g) => g.materialIndex === 0);
+  if (!index || !top || top.start !== 0) throw new Error('buildings: sidewalk groups are missing');
+  const curbs = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(walks.attributes)) curbs.setAttribute(name, a);
+  curbs.setIndex(new THREE.BufferAttribute(index.array.slice(top.count), 1));
+  for (const g of walks.groups)
+    if (g !== top) curbs.addGroup(g.start - top.count, g.count, g.materialIndex);
+  curbs.boundingSphere = walks.boundingSphere;
+  walks.setIndex(new THREE.BufferAttribute(index.array.slice(0, top.count), 1));
+  walks.clearGroups();
+  return curbs;
+}
+
 function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const pre = takePrebuilt('buildings', LAYOUT);
   if (!pre) throw new Error('buildings: no prebuilt roads (main awaits awaitPrebuilt before init)');
@@ -38,13 +54,17 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
+  const curbGeo = splitCurbs(walkGeo);
+  const curbs = new THREE.Mesh(curbGeo, walkMat);
+  curbs.name = 'curbs';
+  curbs.receiveShadow = true;
   const walks = new THREE.Mesh(walkGeo, walkMat);
   walks.name = 'sidewalks';
   walks.receiveShadow = true;
   const walkTiles = tileMesh(walks, 4); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
   return {
-    meshes: [roads, walkTiles.group] as const,
-    marks: createRoadMarks(roadGeo),
+    meshes: [roads, walkTiles.group, curbs] as const,
+    marks: [createRoadMarks(roadGeo), createRoadMarks(curbGeo)],
     roadMat,
     walkMat,
     wet,
@@ -53,6 +73,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
       walkTiles.dispose();
       roadGeo.dispose();
       walkGeo.dispose();
+      curbGeo.dispose();
       roadMat.dispose();
       walkMat.dispose();
       puddle.dispose();
@@ -208,7 +229,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
       vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       nearDetail?.update(ctx.camera.position, lodDistancesFor(env.quality)[1] > 0);
-      street.marks.update(ctx.camera);
+      for (const m of street.marks) m.update(ctx.camera);
       info['LOD0 chunks'] = lods.lod0Count();
     },
     dispose() {
