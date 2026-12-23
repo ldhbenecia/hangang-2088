@@ -36,7 +36,18 @@ const MAX_SPAN = 40; // m, 이보다 멀면 전선을 잇지 않는다
 const JUNCTION = 9; // m, 다른 길의 가장자리에서 이만큼은 비운다(신호등 기둥과 횡단보도)
 const OFFSET = 0.7; // m, 차도 가장자리에서 보도 안쪽으로
 
+const planCache = new WeakMap<Layout, UtilityPole[]>();
+
 export function planUtility(L: Layout): UtilityPole[] {
+  let out = planCache.get(L);
+  if (!out) {
+    out = computeUtility(L);
+    planCache.set(L, out);
+  }
+  return out;
+}
+
+function computeUtility(L: Layout): UtilityPole[] {
   const roads = L.roads.filter((r) => r.kind !== 'stair');
   const grid = new GridHash(32);
   roads.forEach((r, id) => grid.insert(id, segmentBounds(r.a, r.b, r.width / 2 + JUNCTION)));
