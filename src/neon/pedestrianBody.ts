@@ -195,6 +195,7 @@ export function nearPedestrianGeometry(): THREE.BufferGeometry {
     [1.29, 0.186, 0.122],
     [1.41, 0.176, 0.098],
     [1.47, 0.075, 0.066],
+    [1.48, 0, 0],
   ]);
   loft(B, 8, Part.coat, [
     [0.56, 0.215, 0.17],

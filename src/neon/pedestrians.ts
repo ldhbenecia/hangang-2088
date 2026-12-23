@@ -25,7 +25,7 @@ const CROWD_STEPS = 20; // 시간대에 따른 사람 수를 이 단계로 올�
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
 const RADIUS = 170; // m
 const CELL = 40; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
-export const NEAR_MAX = 48; // 다듬은 몸으로 그리는 사람
+export const NEAR_MAX = 55; // 다듬은 몸으로 그리는 사람
 const NEAR_LOW = 12;
 const NEAR_R = 24; // m
 const NEAR_EVERY = 0.25; // s, 걸어 들어오고 나가는 사람을 다시 가르는 간격
@@ -155,7 +155,7 @@ float lit = uNight * uPower;
 vGlow = vPed * 0.06 * lit; // 밤에는 실루엣 위주
 if (aPart > 1.5 && aPart < 2.5 && position.y < 2.0) vGlow = uRimGlow * lit;
 if (aPart > 6.5) {
-  vec3 hair = uHair[int(rnd.z * rnd.z * 4.99)];
+  vec3 hair = uHair[rnd.z > 0.95 ? 4 : rnd.z > 0.88 ? 3 : int(rnd.z * 3.4)];
   vPed = iColor;
   if (aPart > 7.5) vPed = vec3(0.36, 0.23, 0.165) * (0.75 + 0.4 * rnd.x);
   if (aPart > 8.5) vPed = hair;
@@ -276,6 +276,7 @@ export function buildPedestrians(
   let close_: ReadonlySet<number> | null = null; // null이면 다시 나눈다
   let splitAt = 0;
   const dir = new THREE.Vector3();
+  const at = new THREE.Vector3(); // distance가 잰 사람의 지금 자리
   const select = (x: number, z: number, crowd: number): void => {
     if (!index) return;
     const level = Math.hypot(dir.x, dir.z) > 0.5;
@@ -331,7 +332,14 @@ export function buildPedestrians(
       x += (w.b[0] - w.a[0]) * f;
       z += (w.b[2] - w.a[2]) * f;
     }
+    at.set(x, y, z);
     return Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z);
+  };
+
+  // 카메라 뒤에 있으면 다듬은 몸의 몫을 쓰지 않는다. 걷는 사람은 트랙이 길어 자리로 본다
+  const ahead = (eye: THREE.Vector3): boolean => {
+    const [ex, ez] = [at.x - eye.x, at.z - eye.z];
+    return Math.hypot(ex, ez) < 3 || Math.hypot(dir.x, dir.z) < 0.5 || ex * dir.x + ez * dir.z > 0;
   };
 
   // picked는 가까운 트랙부터라 앞쪽만 본다. 지금 있는 자리로 재야 걸어오는 사람이 제때 바뀐다
@@ -344,7 +352,7 @@ export function buildPedestrians(
       const track = Math.hypot((w.a[0] + w.b[0]) / 2 - eye.x, (w.a[2] + w.b[2]) / 2 - eye.z);
       if (track - reach > NEAR_R + 2) continue;
       const d = distance(id, eye, t) - (close_?.has(id) ? 2 : 0); // 경계에서 오락가락하지 않게
-      if (d < NEAR_R) hits.push({ id, d });
+      if (d < NEAR_R && ahead(eye)) hits.push({ id, d });
     }
     hits.sort((p, q) => p.d - q.d || p.id - q.id);
     const next = new Set(hits.slice(0, max).map((h) => h.id));
