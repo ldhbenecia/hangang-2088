@@ -23,7 +23,7 @@ export interface TrailWorks {
 const STEP = 12; // m
 const MAX_STEPS = 44;
 const FOOT = 0.2; // 봉우리 높이에 대한 비율, 여기까지 내려오면 끝난다
-const WIDTH = 3.2; // m, 실제보다 넓어야 원경에서 선으로 읽힌다
+const WIDTH = 2.4; // m, 실제보다 넓어야 원경에서 선으로 읽힌다
 const TURN = Math.PI / 4;
 const CONE = 1.1; // rad, 첫 방향에서 벗어나는 한도. 양쪽 길이 서로 넘지 않는다
 const PYLON_H = 30;
