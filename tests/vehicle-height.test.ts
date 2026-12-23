@@ -9,7 +9,7 @@ import { auditVehicleHeights, vehiclePaths, type HeightDefect } from './vehicleH
 
 // 남은 표본 수(2 m 간격, 차로마다). 줄이면 같이 내리고 늘리지 않는다
 const ALLOWED: Record<string, Record<HeightDefect, number>> = {
-  ground: { buried: 29, floating: 49 }, // 지도 가장자리, taper 조각, 가로 기울기가 바뀌는 비탈의 바깥 차로 끝, road-103이 road-7에 닿는 T자 끝(자른 면과 큰길 면 사이 0.3 m 턱, 차는 신호 계획이 뺀다)
+  ground: { buried: 27, floating: 48 }, // 묻힘은 road-4와 road-7의 비탈(9 cm 아래), 뜸은 road-102가 비탈진 road-7 옆면에 닿는 끝(두 면이 비틀려 곧은 차판이 맞지 않는다)
   bridge: { buried: 0, floating: 0 },
   highway: { buried: 0, floating: 0 },
 };

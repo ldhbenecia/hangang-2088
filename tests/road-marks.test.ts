@@ -26,14 +26,14 @@ describe('road markings near/far', () => {
       out,
       plan.cells.map(() => false),
     );
-    expect(allFar).toBe(plan.base[1] + sum('far'));
+    expect(allFar.end).toBe(plan.base[1] + sum('far'));
     const allNear = fillIndex(
       plan,
       src,
       out,
       plan.cells.map(() => true),
     );
-    expect(allNear).toBe(plan.base[1] + sum('near'));
+    expect(allNear.end).toBe(plan.base[1] + sum('near'));
     expect(Array.from(out.subarray(0, plan.base[1]))).toEqual(
       Array.from(src).slice(0, plan.base[1]),
     );
@@ -56,8 +56,34 @@ describe('road markings near/far', () => {
       cells: [{ x: 0, z: 0, near: [0, 0] as [number, number], far: [0, 0] as [number, number] }],
     };
     const d = MARK_NEAR * 1.05;
-    expect(pickNear(one, -d, 0, 0, [false])[0]).toBe(false);
-    expect(pickNear(one, -d, 0, 0, [true])[0]).toBe(true);
-    expect(pickNear(one, -MARK_NEAR * 1.2, 0, 0, [true])[0]).toBe(false);
+    const after = (x: number, was: boolean): boolean | undefined => {
+      const near = [was];
+      pickNear(one, x, 0, 0, near);
+      return near[0];
+    };
+    expect(after(-d, false)).toBe(false);
+    expect(after(-d, true)).toBe(true);
+    expect(after(-MARK_NEAR * 1.2, true)).toBe(false);
+  });
+
+  it('바뀐 칸부터만 채워도 통째로 채운 것과 같다', () => {
+    const near = plan.cells.map(() => false);
+    const out = new Uint32Array(src.length);
+    fillIndex(plan, src, out, near);
+    let uploads = 0;
+    let saved = 0;
+    for (let d = 0; d <= 600; d += 5) {
+      const first = pickNear(plan, 400 + d * 0.93, 20, 650 - d * 0.37, near);
+      if (first < 0) continue;
+      const { from, end } = fillIndex(plan, src, out, near, first);
+      const full = new Uint32Array(src.length);
+      expect(fillIndex(plan, src, full, near).end).toBe(end);
+      expect(out.subarray(0, end).every((v, i) => v === full[i])).toBe(true);
+      uploads++;
+      saved += from;
+    }
+    expect(uploads).toBeGreaterThan(5);
+    expect(saved).toBeGreaterThan(0);
+    expect(pickNear(plan, 958, 20, 428, near)).toBe(-1); // 제자리에서는 다시 올리지 않는다
   });
 });
