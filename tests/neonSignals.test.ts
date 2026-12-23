@@ -27,7 +27,14 @@ import {
 import { carModel, CAR_MODELS, modelSize } from '../src/neon/vehicleModels';
 import { FLEET } from '../src/neon/traffic';
 import { roadLanes } from '../src/buildings/roads';
-import { HEAD_H, NEAR_POLES, nearPoles, signalHeads, signalPoles } from '../src/neon/trafficLights';
+import {
+  HEAD_H,
+  NEAR_POLES,
+  POLE_R,
+  nearPoleFinder,
+  signalHeads,
+  signalPoles,
+} from '../src/neon/trafficLights';
 import { carPosition, schedU } from '../src/neon/vehicleLod';
 import { WAIT, crossingAt, crossingPlan, planWalkers } from '../src/neon/walkers';
 
@@ -811,11 +818,26 @@ describe('신호등', () => {
 
   it('기둥은 카메라 가까운 등만 정해진 수까지 그린다', () => {
     const poles = signalPoles(heads);
-    const h = heads[0] as (typeof heads)[number];
-    const near = nearPoles(heads, poles, h.x, h.z);
-    expect(near.length).toBeGreaterThan(0);
-    expect(near.length).toBeLessThanOrEqual(NEAR_POLES * 2);
-    expect(near[0]).toBe(poles[0]);
-    expect(nearPoles(heads, poles, 1e6, 1e6)).toHaveLength(0);
+    const find = nearPoleFinder(heads, poles);
+    const nearest = (x: number, z: number): number[] =>
+      heads
+        .map((q, i) => ({ i, d: (q.x - x) ** 2 + (q.z - z) ** 2 }))
+        .filter((q) => q.d < POLE_R ** 2)
+        .sort((p, q) => p.d - q.d)
+        .slice(0, NEAR_POLES)
+        .map((q) => q.i)
+        .sort((p, q) => p - q);
+    let full = 0;
+    for (let k = 0; k < heads.length; k += 211) {
+      const h = heads[k] as (typeof heads)[number];
+      const want = nearest(h.x + 3.1, h.z - 7.3).flatMap((i) => [poles[i * 2], poles[i * 2 + 1]]);
+      const got = find(h.x + 3.1, h.z - 7.3);
+      expect(got).toHaveLength(want.length);
+      expect(new Set(got)).toEqual(new Set(want));
+      if (want.length === NEAR_POLES * 2) full++;
+      expect(find(h.x + 3.1, h.z - 7.3)).toBeNull();
+    }
+    expect(full).toBeGreaterThan(0);
+    expect(find(1e6, 1e6)).toHaveLength(0);
   });
 });
