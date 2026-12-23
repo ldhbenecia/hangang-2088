@@ -49,8 +49,10 @@ function lateDetail(L: Layout, g: GeoBuilder, b: Bld, onStreet: StreetTest): voi
   if ((b.tower || OFFICES.has(arch)) && roofTopKind(b.spec) !== 'wedge') roofMechanical(g, b); // 경사 유리면을 뚫지 않게
   if (arch === 'cylinderTower') helipad(g, b);
   else if (arch === 'apartmentSlab') apartment(g, b);
-  else if (arch === 'sangga') sanggaProps(g, b, (side) => wallOpen(L, b, side));
-  else if (arch === 'warehouse') warehouseProps(g, b);
+  else if (arch === 'sangga') {
+    const shops = shopSidesOf(b);
+    sanggaProps(g, b, (side) => !shops.has(side) && wallOpen(L, b, side));
+  } else if (arch === 'warehouse') warehouseProps(g, b);
   else if (arch === 'serverBlock') serverRoof(g, b);
   for (const side of shopSidesOf(b)) storefront(g, b, side, onStreet);
 }
