@@ -104,7 +104,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       ridgeEnv.dayFactor = env.dayFactor;
       ridgeEnv.rain = env.rain;
       ridgeEnv.clear = env.clear;
-      water.update(elapsed, env.nightFactor, env.skyColor, env.horizonColor);
+      water.update(elapsed, env);
       ridges.update(elapsed, ridgeEnv, renderer.getPixelRatio());
       rim.update(ridgeEnv);
     },
