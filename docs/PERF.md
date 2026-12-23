@@ -491,16 +491,15 @@ try waits 30 s, doubling after every failure. At most one step per 3 s. Hidden t
 **MSAA** (`msaaSamplesFor`). Only when drawing at the screen's own ratio (4 samples at DPR ≤ 1, 2
 below 1.5, 0 above). Drawing below it uses none: with MSAA every step down used to cost more than
 it saved. An FXAA-style blend in the final pass was tried instead and dropped, because it smeared
-small sign text at DPR 1. M4, 1728×1117 CSS px, DPR 2, back-to-back frames, ms (592eb21):
+small sign text at DPR 1. M4, 1728×1117 CSS px, DPR 2,
+back-to-back frames, before → after, ms (median of 3, two alternating runs averaged):
 
-| DPR / samples | night | Hongdae noon | Teheran-ro night | topdown night |
-| ------------- | ----- | ------------ | ---------------- | ------------- |
-| 1.5 / 0       | 10.2  | 11.2         | 10.6             | 17.1          |
-| 1.25 / 2      | 10.5  | 12.7         | 14.1             | 21.7          |
-| 1 / 4         | 10.0  | 12.3         | 13.2             | 24.0          |
-| 1.25 / 0      | 7.4   | 8.4          | 7.4              | 12.6          |
-| 1 / 0         | 5.4   | 5.7          | 5.4              | 9.8           |
-| 0.75 / 0      | 3.7   | 4.1          | 3.7              | 6.8           |
+| DPR  | night      | Hongdae noon | topdown night |
+| ---- | ---------- | ------------ | ------------- |
+| 1.5  | 8.9 → 8.9  | 9.2 → 9.1    | 15.2 → 15.3   |
+| 1.25 | 10.2 → 6.9 | 11.3 → 7.1   | 19.8 → 12.3   |
+| 1    | 9.6 → 5.1  | 10.9 → 5.2   | 21.7 → 9.3    |
+| 0.75 | 6.4 → 3.6  | 7.0 → 3.7    | 15.8 → 6.6    |
 
 **DPR caps** (`tierDprCap`). high 1.5, medium 1, low 0.75 on a 1440×900 CSS-px screen and on
 anything larger. A smaller screen gets the DPR that gives the same pixel count, rounded to 0.25,
