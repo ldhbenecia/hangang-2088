@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingsInAabb, surfaceHeight } from '../src/city/layout';
 import { footprintObb, obbBounds, obbOverlap, obbSegmentDistance, toLocal } from '../src/city/math';
 import { TAXI_BAY, standBox } from '../src/city/generator/taxiStands';
-import { SIDEWALK_H, buildRoads, buildSidewalks } from '../src/buildings/roads';
+import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
+import { SIDEWALK_H } from '../src/buildings/roads';
 import type { BufferGeometry } from 'three';
 
 const stands = LAYOUT.taxiStands;

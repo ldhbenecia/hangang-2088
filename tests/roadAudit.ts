@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildRoads, joint, tJunction, type TJunction } from '../src/buildings/roads';
+import { buildRoads } from '../src/buildings/roadGeo';
+import { joint, tJunction, type TJunction } from '../src/buildings/roads';
 import { ROAD } from '../src/buildings/colors';
 import { zoneAt } from '../src/city/districts';
 import { roadBox, roadEndKinds, type EndContext } from '../src/city/generate';
