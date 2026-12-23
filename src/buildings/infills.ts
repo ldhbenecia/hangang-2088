@@ -65,8 +65,10 @@ const size = (p: readonly Vec2[]): number => (p.length < 3 ? 0 : signedArea(p));
 
 function intersect(a: readonly Vec2[], b: readonly Vec2[]): Vec2[] {
   let p = [...a];
-  for (let i = 0; i < b.length && p.length >= 3; i++)
-    p = half(p, b[i] as Vec2, b[(i + 1) % b.length] as Vec2, 1);
+  for (const e of sides(b)) {
+    if (p.length < 3) break;
+    if (lengthOf([e]) > 1e-4) p = half(p, e.a, e.b, 1); // 뾰족한 보도 띠에는 길이 0인 변이 있다
+  }
   return p;
 }
 
