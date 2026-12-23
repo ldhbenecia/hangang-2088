@@ -4,7 +4,7 @@ import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
 import { GeoBuilder } from './builder';
 import { formSpec } from './futureForm';
-import { emitKit, planKits } from './facadeKit';
+import { emitKit, emitKitNear, planKits } from './facadeKit';
 import { emitPlazaFar, emitPlazaNear, planPlazas } from './plazas';
 import { emitYardFar, emitYardNear, planAptYards } from './aptYards';
 import { groundPieces, planAptGrounds } from './aptGrounds';
@@ -280,7 +280,9 @@ export function createSkyworks(
   }
   for (const k of kits) {
     const b = L.buildings[k.id];
-    if (b) put(b.x, b.z, (g) => emitKit(g, b, k));
+    if (!b) continue;
+    put(b.x, b.z, (g) => emitKit(g, b, k));
+    if (k.kind === 'green') near?.(b.x, b.z, (g) => emitKitNear(g, b, k));
   }
   if (near) addLateDetail(L, near);
   const works = planZoneWorks(L);

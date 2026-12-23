@@ -1,7 +1,7 @@
 import { NEON } from '../core/palette';
 import { buildingContaining } from '../city/layout';
 import type { BuildingSpec, Layout, Tier } from '../city/types';
-import type { GeoBuilder, V3 } from './builder';
+import { UNIT_ICO, type GeoBuilder, type V3 } from './builder';
 import { PROP } from './colors';
 import { formSpec } from './futureForm';
 import { FACADE, seeded01 } from './params';
@@ -10,6 +10,8 @@ import { face, frame } from './seoul';
 import { band, glow, plain, rectOutline, style, toWorldP } from './shapes';
 
 const GREEN_BACK = 0x2c3a2c;
+const LEAVES = [0x2a4a24, 0x36582a, 0x445c2a, 0x24402a];
+const NEAR_TOP = 80; // m, 거리에서 덤불이 읽히는 높이
 const SOLAR_BLUE = 0x141c2c;
 
 // 외벽 부가물: 외골격, 모서리 빛 이음매, 바깥 엘리베이터, 덕트, 수직 정원, 태양광 차양(ART_DIRECTION 4.6). 모두 모서리 쪽에 둬 면 가운데 간판을 피한다
@@ -203,6 +205,44 @@ function greenWall(g: GeoBuilder, s: BuildingSpec): void {
         seed: seeded01(s.seed + 633),
       });
       g.wall(a.x, a.z, b.x, b.z, y0, y0 + h, -w / 2, leaf);
+    }
+  }
+}
+
+// 가까이서는 띠 위에 층마다 화분 선반과 덤불을 내민다. 없으면 칠한 줄로 보인다
+export function emitKitNear(g: GeoBuilder, raw: BuildingSpec, k: Kit): void {
+  if (k.kind !== 'green') return;
+  const s = formSpec(raw);
+  const side = seeded01(s.seed + 631) < 0.5 ? 1 : -1;
+  const tray = plain(PROP.greyMetal, 0.7);
+  for (const t of boxTiers(s)) {
+    const strip = greenStrip(s, t);
+    if (!strip) continue;
+    const { y0, h, w } = strip;
+    for (const out of [1, -1]) {
+      const lx = side * out * (t.w / 2 - cut(t) - w / 2 - 0.6);
+      for (
+        let y = y0 + 0.4, i = 0;
+        y < Math.min(y0 + h - 1.6, s.baseY + NEAR_TOP);
+        y += s.floorH * 2, i++
+      ) {
+        const c = toWorldP(t.x, t.z, s.rotY, lx, out * (t.d / 2 + 0.75));
+        g.box(c.x, y, c.z, w, 0.3, 0.7, s.rotY, tray);
+        const q = seeded01(s.seed + 643 + i * 13 + out);
+        const b = toWorldP(t.x, t.z, s.rotY, lx + (q - 0.5) * w * 0.3, out * (t.d / 2 + 0.8));
+        const leaf = plain(LEAVES[Math.floor(q * LEAVES.length)] ?? GREEN_BACK, 0.95);
+        g.place(
+          UNIT_ICO,
+          b.x,
+          y + 0.75,
+          b.z,
+          w * (0.3 + q * 0.12),
+          0.8 + q * 0.6,
+          0.65,
+          s.rotY,
+          leaf,
+        );
+      }
     }
   }
 }
