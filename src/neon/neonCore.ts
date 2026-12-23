@@ -18,10 +18,10 @@ import { createNeonUniforms } from './glsl';
 import { linearRgb } from '../core/color';
 import {
   bridgePaths,
-  groundPaths,
+  groundPathSteps,
   highwayPath,
+  later,
   vehicleStreams,
-  type Path,
   railPaths,
   skyPaths,
 } from './lanes';
@@ -297,23 +297,24 @@ export function init(ctx: Ctx): CityModuleInstance {
   group.add(streetMeshes.group);
   disposables.push(streetMeshes);
 
-  const paths: Path[] = groundPaths(L.roads, (x, z, r) => roadHeight(r, x, z));
-  if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
-  for (const hw of infra ? L.highways : []) {
-    const s = curveSamples(hw.id);
-    if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
-  }
-  paths.push(...skyPaths(L.skyLanes));
-  const tracks = ctx.infra?.railTracks;
-  if (tracks) paths.push(...railPaths(tracks));
-  const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
+  const sky = skyPaths(L.skyLanes);
   let traffic: Traffic | null = null;
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
   void import('./signals').then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
-    const plan = await planTrafficLater(L.roads, paths, streams, busStops); // 신호 궤적은 첫 프레임 뒤에 나눠 계산한다
+    const paths = await later(groundPathSteps(L.roads, (x, z, r) => roadHeight(r, x, z))); // 첫 프레임 뒤에 나눠 계산한다
+    if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
+    for (const hw of infra ? L.highways : []) {
+      const s = curveSamples(hw.id);
+      if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
+    }
+    paths.push(...sky);
+    const tracks = ctx.infra?.railTracks;
+    if (tracks) paths.push(...railPaths(tracks));
+    const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
+    const plan = await planTrafficLater(L.roads, paths, streams, busStops);
     if (disposed) return;
     const parked = parkedCars(plan, L.taxiStands, L.roads, roadHeight, FLEET.seedOf);
     traffic = buildTraffic(
@@ -360,7 +361,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let ribbons: THREE.Mesh | null = null;
   void import('./skyRibbons').then(({ buildSkyRibbons }) => {
     if (disposed) return;
-    ribbons = buildSkyRibbons(shared, paths);
+    ribbons = buildSkyRibbons(shared, sky);
     if (!ribbons) return;
     group.add(ribbons);
     disposables.push(ribbons.geometry, ribbons.material as THREE.Material);
