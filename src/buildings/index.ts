@@ -17,7 +17,7 @@ import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { SIZE, planStreetProps } from './streetProps';
 import { GeoBuilder } from './builder';
-import { createWetMaterial, puddleTexture } from './wetSurface';
+import { addLanes, createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
 
@@ -31,6 +31,8 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
+  addLanes(roadGeo, true);
+  addLanes(walkGeo, false);
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
@@ -117,9 +119,10 @@ export function init(ctx: Ctx): CityModuleInstance {
       });
   }
   const loadSkyworks = (): void => {
-    import('./skyworks')
-      .then((m) => {
+    Promise.all([import('./skyworks'), import('./streetFurniture')])
+      .then(([m, furniture]) => {
         if (disposed) return;
+        furniture.addStreetFurniture(LAYOUT, lods.addLod0);
         skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
         ctx.requestShadowUpdate();
       })
