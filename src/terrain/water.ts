@@ -96,7 +96,7 @@ const RIVER_LIGHTS = /* glsl */ `{
   float lamp = mix(smoothstep(0.55, 0.85, vnoise(hit * 0.17)), 0.2, smoothstep(2.0, 9.0, blur));
   vec3 tint = mix(${vec3(BANK_WARM)}, ${vec3(BANK_COOL)}, smoothstep(0.5, 0.7, vnoise(hit * 0.02 + 9.0)));
   float nvR = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
-  reflectedLight.indirectSpecular += tint * lamp * exp(-hy / 30.0) * 1.4 * smoothstep(8.0, 90.0, reach) * (0.02 + 0.98 * pow(1.0 - nvR, 5.0)) * uNight * (1.0 - vLake);
+  reflectedLight.indirectSpecular += tint * lamp * exp(-hy / 30.0) * 1.4 * smoothstep(8.0, 90.0, reach) * (0.02 + 0.98 * pow(max(1.0 - nvR, 0.0), 5.0)) * uNight * (1.0 - vLake);
 }`;
 const SUN_KNEE = 1.1; // 선형, 낮 햇빛 반사가 다가가는 상한. 이보다 크면 블룸이 강을 덮는다
 // 픽셀보다 잘아지는 거리에서는 평균값으로 흐려 깜빡이지 않는다
