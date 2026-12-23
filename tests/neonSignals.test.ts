@@ -533,6 +533,23 @@ describe('신호 교차로', () => {
     }
   });
 
+  it('대로의 정류장 차로에는 버스 뒤로 셔틀이나 배송 밴이 간격을 두고 따라온다', () => {
+    let pairs = 0;
+    let rows = 0;
+    for (const row of plan.rows.filter((r) => r.dwell)) {
+      const r = LAYOUT.roads.find((q) => `road-${q.id}` === (paths[row.path] as Path).id)!;
+      const cars = plan.vehicles.filter((v) => v.sched?.base === row.base);
+      if (serviceLane(r) === undefined || Math.abs(cars[0]!.lane) !== serviceLane(r)) continue;
+      rows++;
+      const names = cars.map((v) => CAR_MODELS[carModel(v.seed)]!.name);
+      for (const [i, v] of cars.entries())
+        expect(v.sched!.back === 0 ? ['bus'] : ['shuttle', 'van']).toContain(names[i]);
+      if (row.built.n === 2) pairs++;
+    }
+    expect(rows).toBeGreaterThan(5);
+    expect(pairs / rows).toBeGreaterThan(0.6);
+  });
+
   describe('교차로에서 도는 차', () => {
     const crossing = plan.turns.filter((t) => t.busy); // 나머지는 막다른 끝에서 돌아 나온다
     const shownOf = (turning: boolean): number => {
