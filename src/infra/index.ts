@@ -29,6 +29,12 @@ const BOUNCE_FRAGMENT = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += uInfraBounce * max( 0.0, -dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );`;
 
+// 폭 0.15 m 점선은 멀리서 한 픽셀씩 찍혀 빽빽한 차처럼 보인다. 멀어지면 상판 색에 섞는다
+const PAINT_FADE = [500, 1200] as const; // m
+const PAINT_FRAGMENT = /* glsl */ `
+#include <color_fragment>
+diffuseColor.rgb = mix( diffuseColor.rgb, uInfraFar.rgb, uInfraFar.a * smoothstep( ${PAINT_FADE[0].toFixed(1)}, ${PAINT_FADE[1].toFixed(1)}, length( vViewPosition ) ) );`;
+
 function toGeometry(m: MeshData, pulse = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   if (pulse) g.setAttribute('pulse', new THREE.Float32BufferAttribute(m.pulses, 1));
@@ -444,8 +450,15 @@ export function init(ctx: Ctx): CityModuleInstance {
   for (const m of filled) {
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uInfraBounce = bounce;
+      shader.uniforms.uInfraFar = {
+        value: new THREE.Vector4(...infraColors().asphalt, m === paintMat ? 1 : 0),
+      };
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', 'uniform vec3 uInfraBounce;\nvoid main() {')
+        .replace(
+          'void main() {',
+          'uniform vec3 uInfraBounce;\nuniform vec4 uInfraFar;\nvoid main() {',
+        )
+        .replace('#include <color_fragment>', PAINT_FRAGMENT)
         .replace('#include <emissivemap_fragment>', BOUNCE_FRAGMENT);
     };
     m.customProgramCacheKey = () => 'infra-bounce';
