@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { createRng } from '../src/core/random';
 import type { Path, Vehicle } from '../src/neon/lanes';
 import { carPosition, nearCars } from '../src/neon/vehicleLod';
 import { farBoxGeometry } from '../src/neon/vehicleModels';
@@ -39,6 +40,38 @@ describe('vehicle distance levels', () => {
     expect(nearCars(list, [road], 0, cam, 250, list.length, 10)).toEqual([2, 3, 4]);
     expect(nearCars(list, [road], 0, cam, 250, 3, 10)).toEqual([2]);
     expect(nearCars(list, [road], 0, cam, 250, list.length, 2)).toEqual([3, 4]);
+  });
+
+  it('먼 경로를 먼저 걸러도 모든 차를 훑은 것과 같은 차를 고른다', () => {
+    const rng = createRng(7);
+    const at = (): { x: number; y: number; z: number } => ({
+      x: rng.next() * 2000 - 1000,
+      y: rng.next() * 60,
+      z: rng.next() * 2000 - 1000,
+    });
+    const paths = Array.from({ length: 60 }, (_, i): Path => ({
+      ...road,
+      id: `p${i}`,
+      points: Array.from({ length: 2 + (i % 4) }, at),
+    }));
+    const list = Array.from({ length: 1500 }, (_, i) => ({
+      ...car(rng.next(), rng.next() < 0.5 ? 1 : -1, i),
+      path: i % paths.length,
+      lift: rng.next() * 40,
+    }));
+    let picked = 0;
+    for (let k = 0; k < 40; k++) {
+      const cam = at();
+      const r = 60 + 10 * k;
+      const all = list.flatMap((v, i) => {
+        const q = carPosition(v, paths[v.path]!, k);
+        const d = q ? (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2 : Infinity;
+        return d < r * r ? [i] : [];
+      });
+      picked += all.length;
+      expect(nearCars(list, paths, k, cam, r, list.length, Infinity)).toEqual(all);
+    }
+    expect(picked).toBeGreaterThan(100);
   });
 
   // traffic.ts 정점 셰이더와 같은 뒤집기. 삼각형마다 [바깥 법선, 무게중심]
