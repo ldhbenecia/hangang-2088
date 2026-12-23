@@ -19,7 +19,8 @@ const LOOK_MAX = 900; // m, 높은 카메라가 보는 지면까지 수평 거�
 const GROW_FROM = 200; // m, 높은 화면에서 이 거리부터 거리에 비례해 키운다
 export const NEAR_LOD = 36; // m, 이 안은 다듬은 몸, 밖은 먼 몸
 
-export const SLOTS = 620;
+const THIN_FROM = 120; // m
+export const SLOTS = 1700;
 const BOT_TEXELS = 7;
 
 export interface RobotPick {
@@ -27,16 +28,49 @@ export interface RobotPick {
   low: number; // low 품질의 상한
   radius: number; // m
   near?: number; // m, 다듬은 몸을 쓰는 거리(기본 NEAR_LOD)
+  dots?: number; // max에 더해 상자 몸으로 그리는 수(low 품질은 1/4)
+  dotAt?: number; // m, 이 밖은 상자 몸
+  thin?: boolean; // 멀수록 솎는다
   grow?: number; // GROW_FROM 밖에서 거리에 비례해 키우는 상한(기본 1)
 }
-export const STREET_PICK: RobotPick = { max: 170, low: 80, radius: 170 };
+export const STREET_PICK: RobotPick = {
+  max: 170,
+  low: 80,
+  radius: 700,
+  dots: 400,
+  dotAt: 60,
+  thin: true,
+};
+export const FAR_STREET: RobotPick = {
+  ...STREET_PICK,
+  max: 0,
+  low: 0,
+  radius: 600,
+  dots: 650,
+  grow: 1.4,
+};
 export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 260 };
-export const BIG_PICK: RobotPick = { max: 90, low: 40, radius: 450, near: 60, grow: 1.6 };
+export const BIG_PICK: RobotPick = {
+  max: 90,
+  low: 40,
+  radius: 700,
+  near: 45,
+  dots: 250,
+  dotAt: 120,
+  grow: 1.6,
+};
 export const SKY_PICK: RobotPick = { max: 250, low: 80, radius: 1900, near: 90, grow: 3.6 };
 const DRONE_BODY = 900; // m, 이 밖의 화물 드론은 점만 그린다
 export const DRONE_GROW = 1.5; // 화물 드론은 멀리서 robotsSite의 점이 대신 보인다
 export const FAR_PICK: RobotPick = { max: 200, low: 60, radius: 600, grow: 3 };
-export const FAR_BIG: RobotPick = { max: 150, low: 60, radius: 800, grow: 2.4 };
+export const FAR_BIG: RobotPick = {
+  max: 150,
+  low: 60,
+  radius: 800,
+  dots: 250,
+  dotAt: 500,
+  grow: 1.25,
+};
 
 const VERT_PARS = /* glsl */ `
 uniform float uTime;
@@ -201,7 +235,9 @@ vec3 iAccent = rTint.rgb;
 float aPart = rT0.w;
 vec3 rP; vec2 rF2; float rMove; float rTravel; float rShow;
 robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove, rTravel, rShow);
-float rEdge = uEdge[int(rShell.a + 0.5)];
+float rEdge = uEdge[int(rShell.a)];
+float rThin = fract(rShell.a) * 1000.0; // 이 로봇을 솎아 내는 거리
+if (rThin < 998.0) rEdge = min(rEdge, rThin);
 rShow *= 1.0 - smoothstep(rEdge * 0.85, rEdge, distance(rP.xz, uFocus)); // 고르는 경계에서 갑자기 나타나지 않게
 if (iK.x == ${BigKind.cargoDrone.toFixed(1)}) rShow *= 1.0 - smoothstep(${(DRONE_BODY * 0.7).toFixed(1)}, ${DRONE_BODY.toFixed(1)}, distance(cameraPosition, rP));
 vec3 rF = vec3(rF2.x, 0.0, rF2.y);
@@ -212,7 +248,7 @@ vec3 lNormal = rT1.xyz;
 if (rT2.w > -0.5) robotJoint(local, lNormal, rT2, rT1.w, rTravel / iK.z, rMove, iT.w);
 float lit = uGain * uPower;
 float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
-vCol = iShell;
+vCol = iShell * 0.72; // 흰 도장이 정오 햇빛에 번지지 않게
 vGlow = iShell * 0.07 * uNight * uPower; // 밤에 흰 몸체가 사람 실루엣과 갈리게
 if (aPart > ${Part.dark}.5 - 1.0 && aPart < ${Part.dark}.5) { vCol = iShell * 0.12 + 0.012; vGlow = vec3(0.0); }
 if (aPart > ${Part.accent}.5 - 1.0 && aPart < ${Part.accent}.5) { vCol = iAccent * 0.3; vGlow = iAccent * 1.6 * pulse * lit; }
@@ -237,6 +273,11 @@ vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
   vec3 objectTangent = vec3(tangent.xyz);
 #endif
 `;
+
+// 멀수록 솎을 때 이 로봇이 사라지는 거리. 400 m에서 셋에 하나가 남는다
+function thinEdge(seed: number): number {
+  return THIN_FROM + 580 * (1 - seed) * (1 - seed);
+}
 
 export interface Robots {
   mesh: THREE.Mesh;
@@ -275,7 +316,7 @@ export function buildRobots(
     { robots: life.big, low: BIG_PICK, high: FAR_BIG },
     { robots: life.sky, low: SKY_PICK, high: SKY_PICK },
     { robots: life.yard, low: YARD_PICK, high: FAR_PICK },
-    { robots: life.street, low: STREET_PICK, high: null }, // 높은 화면에서는 한 점보다 작다
+    { robots: life.street, low: STREET_PICK, high: FAR_STREET },
   ];
   const sets = kinds.map(({ robots, low, high }) => ({
     low,
@@ -362,15 +403,18 @@ export function buildRobots(
     const slots: { r: Robot; range: readonly [number, number] }[] = [];
     for (const [set, { robots, index, plans, ...picks }] of sets.entries()) {
       const pick = high ? picks.high : picks.low;
-      if (!pick) continue;
-      let left = low ? pick.low : pick.max;
+      const full = low ? pick.low : pick.max; // 제 모양으로 그리는 수
+      let left = full + Math.floor((pick.dots ?? 0) / (low ? 4 : 1));
+      const bodies = left - full;
       const [ox, oz] = [focus.x - eye.x, focus.z - eye.z];
-      const behind = (dx: number, dz: number, _d: number, reach: number): boolean => {
+      const skip = (id: number, dx: number, dz: number, gone: number, reach: number): boolean => {
+        if (pick.thin && gone - reach > thinEdge(robots[id]?.seed ?? 0) + cell) return true;
+        if (!level) return false;
         const [ex, ez] = [dx + ox, dz + oz];
         const d = Math.hypot(ex, ez);
         return d - reach > Math.max(BESIDE, cell) && ex * dir.x + ez * dir.z < BEHIND * d - reach;
       };
-      const ids = index.near(focus.x, focus.z, pick.radius, left, level ? behind : undefined);
+      const ids = index.near(focus.x, focus.z, pick.radius, left, skip);
       const last = ids.length < left ? pick.radius : index.gapOf(ids[ids.length - 1]);
       goal[set] = Math.max(last - cell / 2, 0); // 다시 고르기 전에 다가올 수 있는 거리를 뺀다
       for (const id of ids) {
@@ -382,9 +426,14 @@ export function buildRobots(
         const d = Math.hypot(ex, ez);
         const reach = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) / 2;
         if (r.kind === BigKind.cargoDrone && d - reach > DRONE_BODY + cell) continue;
-        const range = (!high && d - reach < (pick.near ?? NEAR_LOD) ? tpl.near : tpl.far).get(
-          r.kind,
-        );
+        const gap = Math.hypot(Math.max(d - reach, 0), eye.y - r.a[1]);
+        const lod =
+          left <= bodies || gap > (pick.dotAt ?? Infinity)
+            ? tpl.dot
+            : !high && gap < (pick.near ?? NEAR_LOD)
+              ? tpl.near
+              : tpl.far;
+        const range = lod.get(r.kind);
         if (!range) continue;
         left--;
         const p = planOf(plans, r);
@@ -406,7 +455,7 @@ export function buildRobots(
         bots[o + 18] = r.size ?? 1;
         bots[o + 19] = r.kind === BigKind.cargoDrone ? DRONE_GROW : (pick.grow ?? 1);
         color.setHex(r.shell).toArray(bots, o + 20);
-        bots[o + 23] = set;
+        bots[o + 23] = set + (pick.thin ? thinEdge(r.seed) : 999) / 1000;
         color.setHex(r.accent).toArray(bots, o + 24);
         bots[o + 27] = range[0];
         slots.push({ r, range });

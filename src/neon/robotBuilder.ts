@@ -242,6 +242,27 @@ export interface Templates {
   rows: number;
   near: ReadonlyMap<number, readonly [start: number, count: number]>;
   far: ReadonlyMap<number, readonly [start: number, count: number]>;
+  dot: ReadonlyMap<number, readonly [start: number, count: number]>; // 몇 픽셀로 보일 때
+}
+
+// 먼 몸을 감싸는 상자와 발광 띠. 종류마다 키와 폭이 달라 멀리서도 사람 점과 갈린다
+function dotBody(far: Builder): Builder {
+  // 뻗은 팔이 상자를 부풀리지 않게 양 끝 정점을 뺀다
+  const end = (axis: number, q: number): number => {
+    const v = far.pos.filter((_, i) => i % 3 === axis).sort((p, r) => p - r);
+    return v[Math.round((v.length - 1) * q)] ?? 0;
+  };
+  const lo = [end(0, 0.1), 0, end(2, 0.1)] as const;
+  const hi = [end(0, 0.9), end(1, 0.94), end(2, 0.9)] as const;
+  const B = new Builder(false);
+  const box = (k: number, y0: number, y1: number, p: number, faces?: readonly Face[]): void => {
+    const y = (f: number): number => lo[1] + (hi[1] - lo[1]) * f;
+    B.box(lo[0] * k, hi[0] * k, y(y0), y(y1), lo[2] * k, hi[2] * k, p, faces);
+  };
+  box(0.7, 0, 0.36, Part.dark, SIDES);
+  box(0.95, 0.36, 1, Part.shell, [...SIDES, 'py']);
+  box(1, 0.68, 0.82, Part.ring, SIDES);
+  return B;
 }
 
 export function packTemplates(
@@ -250,13 +271,15 @@ export function packTemplates(
 ): Templates {
   const near = new Map<number, readonly [number, number]>();
   const far = new Map<number, readonly [number, number]>();
+  const dot = new Map<number, readonly [number, number]>();
   const out: number[] = [];
   for (const [lod, map] of [
     [true, near],
     [false, far],
+    [null, dot],
   ] as const) {
     for (const k of kinds) {
-      const B = build(k, lod);
+      const B = lod === null ? dotBody(build(k, false)) : build(k, lod);
       const n = B.part.length;
       map.set(k, [out.length / 12, n]);
       for (let i = 0; i < n; i++) {
@@ -270,5 +293,5 @@ export function packTemplates(
   const rows = Math.ceil(verts / TPL_ROW);
   const data = new Float32Array(rows * TPL_ROW * 12);
   data.set(out);
-  return { data, rows, near, far };
+  return { data, rows, near, far, dot };
 }

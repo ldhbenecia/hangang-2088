@@ -167,9 +167,8 @@ describe('큰 로봇', () => {
     const people = life.walkers
       .filter((w) => w.kind === WALK || w.kind === STAND)
       .map((w) => ({ ...w, mode: w.kind === WALK ? RobotMode.track : RobotMode.stay }));
-    // 홍대는 카메라 앞 모서리가 맨땅이라 아직 적다. 그 자리에 보도 띠가 깔리면 10, 4로 올린다
     for (const [cam, all, large] of [
-      ['hongdae', 8, 2],
+      ['hongdae', 10, 4],
       ['teheran', 10, 4],
     ] as const) {
       for (const t of [30, 140]) {
