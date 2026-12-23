@@ -10,6 +10,7 @@ import { WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion'
 
 const CELL = 20; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
 export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 지면 둘레에서 큰 로봇만 고른다
+export const LOFT = 40; // m, 이 위에서는 몇십 m 차이가 보이지 않아 칸을 넓힌다. 궤도를 돌 때 매 프레임 다시 고르지 않게
 const MAX_CAM_Y = 900; // m
 export const TURN = Math.PI / 9; // rad, 이만큼 돌 때마다 화면 뒤쪽 로봇을 다시 뺀다
 export const BEHIND = Math.cos((78 * Math.PI) / 180); // 21:9 화면의 반각 50°에 TURN과 여유를 더한 각
@@ -343,7 +344,7 @@ export function buildRobots(
   const focus = new THREE.Vector3();
   let key = '';
 
-  const select = (eye: THREE.Vector3, high: boolean, low: boolean): void => {
+  const select = (eye: THREE.Vector3, high: boolean, low: boolean, cell: number): void => {
     const level = Math.hypot(dir.x, dir.z) > 0.5; // 거의 내려다볼 때는 앞뒤가 없다
     const slots: { r: Robot; range: readonly [number, number] }[] = [];
     for (const { robots, index, plans, ...picks } of sets) {
@@ -354,7 +355,7 @@ export function buildRobots(
       const behind = (dx: number, dz: number, _d: number, reach: number): boolean => {
         const [ex, ez] = [dx + ox, dz + oz];
         const d = Math.hypot(ex, ez);
-        return d - reach > BESIDE && ex * dir.x + ez * dir.z < BEHIND * d - reach;
+        return d - reach > Math.max(BESIDE, cell) && ex * dir.x + ez * dir.z < BEHIND * d - reach;
       };
       const ids = index.near(focus.x, focus.z, pick.radius, left, level ? behind : undefined);
       for (const id of ids) {
@@ -403,12 +404,9 @@ export function buildRobots(
       geo.setAttribute('position', attr);
     }
     let k = 0;
-    slots.forEach(({ range: [, count] }, slot) => {
-      for (let i = 0; i < count; i++) {
-        verts[k++] = slot;
-        verts[k++] = i;
-      }
-    });
+    const pairs = new Uint32Array(verts.buffer); // (칸, 정점)을 한 번에 쓴다
+    for (const [slot, { range }] of slots.entries())
+      for (let i = 0; i < range[1]; i++) pairs[k++] = slot | (i << 16);
     geo.setDrawRange(0, n);
     const attr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (attr) {
@@ -436,11 +434,11 @@ export function buildRobots(
       camera.getWorldDirection(dir);
       const heading = Math.round(Math.atan2(dir.x, dir.z) / TURN);
       const low = env.quality === 'low';
-      const cell = high ? CELL * 3 : CELL;
-      const now = `${high}${low}${heading}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
+      const cell = eye.y > LOFT ? CELL * 3 : CELL;
+      const now = `${high}${low}${heading}:${cell}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
       if (now === key) return false;
       key = now;
-      select(eye, high, low);
+      select(eye, high, low, cell);
       return true;
     },
     dispose() {
