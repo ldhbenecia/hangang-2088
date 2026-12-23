@@ -3,7 +3,7 @@ import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { Joint, Part, TPL_ROW, VERT_SPAN } from './robotBuilder';
+import { Joint, Part, TPL_ROW } from './robotBuilder';
 import { robotTemplates } from './robotBodies';
 import { RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
@@ -14,20 +14,24 @@ export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 �
 const MAX_CAM_Y = 900; // m
 const LOOK_MAX = 900; // m, 높은 카메라가 보는 지면까지 수평 거리 상한
 const GROW_FROM = 200; // m, 높은 화면에서 이 거리부터 거리에 비례해 키운다
-const GROW_MAX = 3;
 export const NEAR_LOD = 60; // m, 이 안은 다듬은 몸, 밖은 먼 몸
 
-export const SLOTS = 400;
+export const SLOTS = 620;
 const BOT_TEXELS = 7;
 
 export interface RobotPick {
   max: number;
   low: number; // low 품질의 상한
   radius: number; // m
+  near?: number; // m, 다듬은 몸을 쓰는 거리(기본 NEAR_LOD)
+  grow?: number; // GROW_FROM 밖에서 거리에 비례해 키우는 상한(기본 1)
 }
 export const STREET_PICK: RobotPick = { max: 230, low: 80, radius: 170 };
-export const YARD_PICK: RobotPick = { max: 90, low: 40, radius: 260 };
-export const FAR_PICK: RobotPick = { max: 220, low: 60, radius: 600 };
+export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 260 };
+export const BIG_PICK: RobotPick = { max: 70, low: 40, radius: 450, near: 110, grow: 1.6 };
+export const SKY_PICK: RobotPick = { max: 230, low: 80, radius: 1900, near: 110, grow: 3.6 };
+export const FAR_PICK: RobotPick = { max: 200, low: 60, radius: 600, grow: 3 };
+export const FAR_BIG: RobotPick = { max: 150, low: 60, radius: 800, grow: 2.4 };
 
 const VERT_PARS = /* glsl */ `
 uniform float uTime;
@@ -43,10 +47,12 @@ uniform highp sampler2D uBot;
 varying vec3 vCol;
 varying vec3 vGlow;
 ${TRACK_GLSL}
-void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec2 F, out float moving) {
+void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec2 F, out float moving, out float travel, out float show) {
   vec3 a = iA.xyz;
   vec3 b = iB.xyz;
   moving = 0.0;
+  show = 1.0;
+  travel = uTime * (iA.w > 0.5 && iX.w > 0.0 ? iX.w : iB.w);
   if (iA.w < 0.5) {
     trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, uTime, P, F);
     moving = 1.0;
@@ -67,6 +73,21 @@ void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec
     }
     P = mix(a, b, s);
     F = (b.xz - a.xz) / len * fwd;
+  } else if (iA.w > 3.5) {
+    float h = b.y - a.y;
+    float f = fract(uTime * iB.w / (2.0 * h + 30.0) + iT.w); // 위아래 끝에서 멈춰 일한다
+    travel = (smoothstep(0.03, 0.47, f) - smoothstep(0.53, 0.97, f)) * h;
+    P = vec3(a.x, a.y + travel, a.z);
+    F = vec2(sin(iK.y), cos(iK.y));
+    moving = 1.0;
+  } else if (iA.w > 2.5) {
+    float len = max(length(b.xz - a.xz), 0.01);
+    float d = fract(iT.z + iB.w * uTime / len) * len;
+    P = mix(a, b, d / len);
+    F = (b.xz - a.xz) / len;
+    moving = 1.0;
+    show = iT.x == 0.0 ? 1.0 : smoothstep(0.0, 2.5, d) * smoothstep(0.0, 2.5, len - d);
+    if (iK.x > 27.5) P.y += sin(uTime * 0.6 + iT.w * 6.28) * 0.8; // 화물 드론
   } else {
     float yaw = iK.y;
     float ph = iT.w * 6.28;
@@ -139,18 +160,24 @@ void robotJoint(inout vec3 v, inout vec3 n, vec4 pv, float len, float travel, fl
     float a = mod(uTime * len, 6.28318);
     v = pv.xyz + turnY(v - pv.xyz, a);
     n = turnY(n, a);
+  } else if (w < ${Joint.crawl.toFixed(1)} + 0.99) {
+    float q = fract(travel / len + fract(w) + seed);
+    v.y += q < 0.6 ? mix(0.3, -0.3, q / 0.6) * len : mix(-0.3, 0.3, smoothstep(0.6, 1.0, q)) * len;
+    v.z += q < 0.6 ? 0.0 : sin((q - 0.6) / 0.4 * 3.14159) * 0.25;
   } else {
     float t = uTime * 0.9 + ph;
-    vec2 to = len * vec2(1.3 + 0.35 * sin(t), -0.35 + 0.5 * sin(t * 2.0 + 0.8)); // 집고, 옮기고, 내려놓는다
-    twoLink(v, n, pv.xyz, len, to, 1.0, w - ${Joint.reach.toFixed(1)});
+    float l = abs(len);
+    vec2 to = len > 0.0
+      ? l * vec2(1.3 + 0.35 * sin(t), -0.35 + 0.5 * sin(t * 2.0 + 0.8)) // 집고, 옮기고, 내려놓는다
+      : l * vec2(1.05 + 0.3 * sin(t * 0.6), 1.15 + 0.3 * sin(t * 0.37 + 1.0)); // 위로 뻗어 훑는다
+    twoLink(v, n, pv.xyz, l, to, 1.0, w - ${Joint.reach.toFixed(1)});
   }
 }
 `;
 
 const VERT_BODY = /* glsl */ `
-int rVert = int(position.x + 0.5);
-int rSlot = rVert / ${VERT_SPAN};
-rVert -= rSlot * ${VERT_SPAN};
+int rSlot = int(position.x + 0.5); // position은 좌표가 아니라 (칸, 몸 정점)이다
+int rVert = int(position.y + 0.5);
 ivec2 rAt = ivec2((rVert % ${TPL_ROW}) * 3, rVert / ${TPL_ROW});
 vec4 rT0 = texelFetch(uTpl, rAt, 0);
 vec4 rT1 = texelFetch(uTpl, rAt + ivec2(1, 0), 0);
@@ -163,15 +190,14 @@ vec4 iK = texelFetch(uBot, ivec2(4, rSlot), 0);
 vec3 iShell = texelFetch(uBot, ivec2(5, rSlot), 0).rgb;
 vec3 iAccent = texelFetch(uBot, ivec2(6, rSlot), 0).rgb;
 float aPart = rT0.w;
-vec3 rP; vec2 rF2; float rMove;
-robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove);
+vec3 rP; vec2 rF2; float rMove; float rTravel; float rShow;
+robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove, rTravel, rShow);
 vec3 rF = vec3(rF2.x, 0.0, rF2.y);
 vec3 rR = vec3(rF2.y, 0.0, -rF2.x);
-float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}, 1.0, iK.w);
+float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}, 1.0, iK.w) * rShow;
 vec3 local = rT0.xyz;
 vec3 lNormal = rT1.xyz;
-float rSpeed = iA.w > 0.5 && iX.w > 0.0 ? iX.w : iB.w;
-if (rT2.w > -0.5) robotJoint(local, lNormal, rT2, rT1.w, uTime * rSpeed / iK.z, rMove, iT.w);
+if (rT2.w > -0.5) robotJoint(local, lNormal, rT2, rT1.w, rTravel / iK.z, rMove, iT.w);
 float lit = uGain * uPower;
 float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
 vCol = iShell;
@@ -221,12 +247,24 @@ const FREE: CrossingWindow = { period: 0, open: [0, 0] }; // 도로가 아닌 �
 // 종류마다 필요한 정점만 넣으므로 종류를 늘려도 삼각형이 접혀 낭비되지 않는다
 export function buildRobots(
   shared: NeonUniforms,
-  street: readonly Robot[],
-  yard: readonly Robot[],
+  life: {
+    street: readonly Robot[];
+    yard: readonly Robot[];
+    big: readonly Robot[];
+    sky: readonly Robot[];
+  },
   windowAt: (roadId: number, s: number) => CrossingWindow,
 ): Robots {
   const tpl = robotTemplates();
-  const sets = [street, yard].map((robots) => ({
+  const kinds = [
+    { robots: life.big, low: BIG_PICK, high: FAR_BIG },
+    { robots: life.sky, low: SKY_PICK, high: SKY_PICK },
+    { robots: life.yard, low: YARD_PICK, high: FAR_PICK },
+    { robots: life.street, low: STREET_PICK, high: null }, // 높은 화면에서는 한 점보다 작다
+  ];
+  const sets = kinds.map(({ robots, low, high }) => ({
+    low,
+    high,
     robots,
     index: new WalkerIndex(robots),
     plans: robots.map((r) =>
@@ -297,15 +335,17 @@ export function buildRobots(
 
   const select = (eye: THREE.Vector3, high: boolean, low: boolean): void => {
     const slots: { r: Robot; range: readonly [number, number] }[] = [];
-    sets.forEach(({ robots, index, plans }, k) => {
-      if (high && k === 0) return;
-      const pick = high ? FAR_PICK : k === 0 ? STREET_PICK : YARD_PICK;
+    for (const { robots, index, plans, ...picks } of sets) {
+      const pick = high ? picks.high : picks.low;
+      if (!pick) continue;
       for (const id of index.near(focus.x, focus.z, pick.radius, low ? pick.low : pick.max)) {
         const r = robots[id];
         if (!r || slots.length >= SLOTS) continue;
         const d = Math.hypot((r.a[0] + r.b[0]) / 2 - eye.x, (r.a[2] + r.b[2]) / 2 - eye.z);
         const reach = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) / 2;
-        const range = (!high && d - reach < NEAR_LOD ? tpl.near : tpl.far).get(r.kind);
+        const range = (!high && d - reach < (pick.near ?? NEAR_LOD) ? tpl.near : tpl.far).get(
+          r.kind,
+        );
         if (!range) continue;
         const p = plans[id];
         const o = slots.length * BOT_TEXELS * 4;
@@ -313,30 +353,32 @@ export function buildRobots(
         bots.set([r.b[0], r.b[1], r.b[2], r.speed], o + 4);
         bots.set([r.side, r.shift, r.phase, r.seed], o + 8);
         bots.set(p ? [p.period, p.t0, p.start, p.speed] : [0, 0, 0, 0], o + 12);
-        bots.set([r.kind, r.yaw, r.size ?? 1, high ? GROW_MAX : 1], o + 16);
+        bots.set([r.kind, r.yaw, r.size ?? 1, pick.grow ?? 1], o + 16);
         color.setHex(r.shell).toArray(bots, o + 20);
         color.setHex(r.accent).toArray(bots, o + 24);
         slots.push({ r, range });
       }
-    });
+    }
     const n = slots.reduce((m, s) => m + s.range[1], 0);
-    if (n > verts.length) {
-      verts = new Float32Array(Math.ceil(n * 1.3));
-      const attr = new THREE.BufferAttribute(verts, 1);
+    if (n * 2 > verts.length) {
+      verts = new Float32Array(Math.ceil(n * 1.3) * 2);
+      const attr = new THREE.BufferAttribute(verts, 2);
       attr.setUsage(THREE.DynamicDrawUsage);
       geo.dispose(); // 옛 버퍼를 놓는다
       geo.setAttribute('position', attr);
     }
     let k = 0;
     slots.forEach(({ range: [start, count] }, slot) => {
-      const base = slot * VERT_SPAN + start;
-      for (let i = 0; i < count; i++) verts[k++] = base + i;
+      for (let i = 0; i < count; i++) {
+        verts[k++] = slot;
+        verts[k++] = start + i;
+      }
     });
     geo.setDrawRange(0, n);
     const attr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (attr) {
       attr.clearUpdateRanges();
-      attr.addUpdateRange(0, n);
+      attr.addUpdateRange(0, n * 2);
       attr.needsUpdate = true;
     }
     botTex.needsUpdate = true;
@@ -345,7 +387,7 @@ export function buildRobots(
 
   return {
     mesh,
-    count: street.length + yard.length,
+    count: kinds.reduce((n, k) => n + k.robots.length, 0),
     update(camera, env) {
       const eye = camera.position;
       if (eye.y >= MAX_CAM_Y) {

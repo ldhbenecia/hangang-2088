@@ -34,11 +34,30 @@ export const YardKind = {
 } as const;
 export type YardKind = (typeof YardKind)[keyof typeof YardKind];
 
-export const RobotMode = { track: 0, cross: 1, stay: 2 } as const;
+// 멀리서도 실루엣이 읽히는 큰 로봇(robotsBig.ts)
+export const BigKind = {
+  sweeper: 21, // 차 한 대 크기 거리 청소
+  collector: 22, // 무인 수거
+  hauler: 23, // 여섯 다리 화물 보행, 3.6 m
+  pruner: 24, // 가로수 가지치기 긴 팔
+  paver: 25, // 도로 보수 중장비
+  sentinel: 26, // 교차로와 광장의 안내·경비, 3.1 m
+  spider: 27, // 외벽 청소·정비, 5 m
+  cargoDrone: 28, // 화물 드론, 날개 폭 9 m
+} as const;
+export type BigKind = (typeof BigKind)[keyof typeof BigKind];
+
+export const RobotMode = {
+  track: 0,
+  cross: 1,
+  stay: 2,
+  sweep: 3, // a에서 b로만 가고, 끝에서 작아져 사라졌다가 a에서 다시 나온다(역주행하지 않게)
+  climb: 4, // a.y와 b.y 사이를 오르내린다
+} as const;
 export type RobotMode = (typeof RobotMode)[keyof typeof RobotMode];
 
 export interface Robot {
-  kind: RobotKind | YardKind;
+  kind: RobotKind | YardKind | BigKind;
   mode: RobotMode;
   a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
   b: V3;
@@ -96,18 +115,18 @@ const BUSY: RobotMix = {
   delivery: 0.12,
   quad: 0.05,
   cleaner: 0.35,
-  patrol: 0.6,
-  per100: 4,
-  shop: 0.3,
+  patrol: 0.8,
+  per100: 5,
+  shop: 0.42,
 };
 const MID: RobotMix = {
   biped: 0.09,
   delivery: 0.09,
   quad: 0.04,
   cleaner: 0.3,
-  patrol: 0.4,
-  per100: 3,
-  shop: 0.22,
+  patrol: 0.55,
+  per100: 4,
+  shop: 0.35,
 };
 const HOME: RobotMix = {
   biped: 0.04,
@@ -115,7 +134,7 @@ const HOME: RobotMix = {
   quad: 0.06,
   cleaner: 0.2,
   patrol: 0.15,
-  per100: 1.5,
+  per100: 2.5,
   shop: 0.15,
 };
 const WORK: RobotMix = {
@@ -124,7 +143,7 @@ const WORK: RobotMix = {
   quad: 0.08,
   cleaner: 0.4,
   patrol: 0.7,
-  per100: 3,
+  per100: 5,
   shop: 0.3,
 };
 
@@ -133,7 +152,7 @@ const MIX: Partial<Record<DistrictKind, RobotMix>> = {
   midtown: MID,
   megacore: BUSY,
   corridor: BUSY,
-  nightlife: { ...BUSY, delivery: 0.16, per100: 5 },
+  nightlife: { ...BUSY, delivery: 0.16, per100: 6 },
   sangga: { ...MID, delivery: 0.13 },
   oldtown: { ...HOME, biped: 0.02 },
   brick: HOME,

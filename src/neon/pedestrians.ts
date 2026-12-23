@@ -262,7 +262,11 @@ export function buildPedestrians(
         ? null
         : crossingPlan(w, windowAt(w.road, w.s), w.delay / 6.28),
     );
-    robots = buildRobots(shared, life.robots, life.yard, windowAt);
+    robots = buildRobots(
+      shared,
+      { street: life.robots, yard: life.yard, big: life.big, sky: life.sky },
+      windowAt,
+    );
     group.add(robots.mesh);
     cellX = Number.NaN;
   });
