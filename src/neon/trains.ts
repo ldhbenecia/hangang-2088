@@ -5,7 +5,17 @@ import { SCHED_W, type NeonUniforms } from './glsl';
 import { toInstanced } from './geom';
 import { resample, type Path, type Vehicle } from './lanes';
 import { attach, bodyMaterial, pack, pathTexture, schedTexture } from './traffic';
-import { LITE, box, carGeometry, panel, upright, type CarModel, type Panel } from './vehicleModels';
+import {
+  LITE,
+  PLAIN,
+  box,
+  carGeometry,
+  panel,
+  upright,
+  type CarModel,
+  type HullSpec,
+  type Panel,
+} from './vehicleModels';
 
 type Tracks = ReadonlyMap<
   string,
@@ -130,70 +140,74 @@ export function planTrains(lines: readonly RailLine[]): { cars: Vehicle[]; sched
 const WID = 3.1; // m, 튜브와 승강장 사이에 드는 폭(tests/infra-maglev)
 const HGT = 3.3;
 const WALL = upright(0.1, 0.36, 0.78);
-const PLAIN = [
-  [0.5, 0],
-  [0.5, 1],
-  [-0.5, 1],
-  [-0.5, 0],
-] as const; // 깎지 않은 상자(12 삼각형)
 const HALF = CAR_PITCH / 2 - 0.25;
 
 function trainCar(kind: 'nose' | 'middle' | 'tail'): CarModel {
   const s = kind === 'tail' ? -1 : 1;
-  const nose = [
-    { x: 2.2, w: 1, h: 1, lift: 0 },
-    { x: 4.6, w: 0.95, h: 0.9, lift: 0.01 },
-    { x: 6.4, w: 0.8, h: 0.66, lift: 0.04 },
-    { x: HALF, w: 0.5, h: 0.3, lift: 0.1 },
+  const middle = kind === 'middle';
+  const wall = middle ? HALF : 2.2; // 곧은 벽이 끝나는 자리
+  const span = (a: number, b: number): [number, number] => [
+    Math.min(a * s, b * s),
+    Math.max(a * s, b * s),
   ];
-  const body = { w: 1, h: 1, lift: 0 };
-  const stations =
-    kind === 'middle'
-      ? [
-          { x: -HALF, ...body },
-          { x: HALF, ...body },
-        ]
-      : [{ x: -HALF, ...body }, ...nose]
-          .map((q) => ({ ...q, x: q.x * s }))
-          .sort((a, b) => a.x - b.x);
-  const doors = kind === 'middle' ? [-4.8, 0, 4.8] : [-4.8 * s, 0];
+  const [x0, x1] = span(-HALF, wall);
+  const cabin: HullSpec = {
+    len: x1 - x0,
+    wid: WID,
+    hgt: HGT,
+    base: 0.08,
+    stations: [
+      { x: x0, w: 1, h: 1, lift: 0 },
+      { x: x1, w: 1, h: 1, lift: 0 },
+    ],
+    section: WALL,
+    glass: [2, 6],
+    pane: 1.6,
+  };
+  const nose: HullSpec = {
+    ...cabin,
+    stations: [
+      { x: 2.2, w: 1, h: 1, lift: 0 },
+      { x: 4.2, w: 0.96, h: 0.93, lift: 0.01 },
+      { x: 6.3, w: 0.8, h: 0.62, lift: 0.04 },
+      { x: HALF, w: 0.5, h: 0.3, lift: 0.1 },
+    ]
+      .map((q) => ({ ...q, x: q.x * s }))
+      .sort((p, q) => p.x - q.x),
+    glass: [3, 4, 5], // 앞 유리
+    glassFrom: 1,
+    glassTo: 2,
+  };
+  delete nose.pane;
+  const [lampA, lampB] = span(HALF - 0.05, HALF + 0.05);
   const panels: Panel[] = [];
   for (const face of ['left', 'right'] as const)
-    for (const c of doors) panels.push(panel(face, WID / 2 + 0.015, c, 1.4, 0.4, 2.62, LITE.door));
-  const ends =
-    kind === 'middle'
-      ? []
-      : [
-          box(s > 0 ? 6.9 : -7, s > 0 ? 7 : -6.9, 1.9, 0.12, 0.95, {
-            lite: kind === 'nose' ? LITE.head : LITE.tail,
-          }),
-        ];
-  const joint =
-    kind === 'tail'
-      ? []
-      : [box(-HALF - 0.5, -HALF, 2.4, 2.6, 0.35, { lite: LITE.tire, section: PLAIN })];
+    for (const c of middle ? [-4.8, 0, 4.8] : [-4.8 * s, 0])
+      panels.push(panel(face, WID / 2 + 0.015, c, 1.4, 0.4, 2.62, LITE.door));
+  const plain = { section: PLAIN };
   return {
     name: 'bus',
     share: 0,
     lightY: 0,
     wheels: { x: [], r: 0 },
     hulls: [
-      {
-        len: 2 * HALF,
-        wid: WID,
-        hgt: HGT,
-        base: 0.08,
-        stations,
-        section: WALL,
-        glass: [2, 6],
-        pane: 1.6,
-        ...(kind === 'nose' ? { glassTo: 1 } : kind === 'tail' ? { glassFrom: 3 } : {}),
-      },
-      ...[-1.15, 1.15].map((z) =>
-        box(-HALF * 0.86, HALF * 0.86, 0.5, 0.5, -0.4, { z, section: PLAIN }),
-      ), // 가이드웨이를 감싸는 치마
-      ...ends,
-      ...joint,
+      cabin,
+      ...[-1.15, 1.15].map((z) => box(-HALF * 0.86, HALF * 0.86, 0.5, 0.5, -0.4, { z, ...plain })), // 가이드웨이를 감싸는 치마
+      ...[-1, 1].map((z) =>
+        box(x0, x1, 0.04, 0.07, 1.06, { z: z * (WID / 2 + 0.02), lite: LITE.head, ...plain }),
+      ),
+      ...(middle
+        ? []
+        : [
+            nose,
+            box(lampA, lampB, 1.5, 0.16, 0.86, {
+              lite: kind === 'nose' ? LITE.head : LITE.tail,
+              ...plain,
+            }),
+          ]),
+      ...(kind === 'tail'
+        ? []
+        : [box(-HALF - 0.5, -HALF, 2.4, 2.6, 0.35, { lite: LITE.tire, ...plain })]),
     ],
     panels,
   };
