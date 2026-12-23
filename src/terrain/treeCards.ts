@@ -84,14 +84,22 @@ varying vec3 vCardRight;
 varying vec3 vCardUp;
 varying vec3 vLeaf;
 varying float vBlob;
+float leafHash( vec2 p ) {
+  return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+}
 `;
 
 const FRAGMENT_COLOR = /* glsl */ `
 #include <color_fragment>
 vec4 card = texture2D( uTrees, vCardUv );
 if ( vBlob > 0.5 ) {
-  float dither = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-  if ( 0.85 * ( 1.0 - smoothstep( 0.25, 1.0, length( vCardUv ) ) ) < dither ) discard;
+  // 잎 사이로 볕이 드는 얼룩으로 옅어진다
+  vec2 q = vCardUv * 7.0;
+  vec2 i = floor( q );
+  vec2 e = smoothstep( 0.0, 1.0, fract( q ) );
+  float spot = mix( mix( leafHash( i ), leafHash( i + vec2( 1.0, 0.0 ) ), e.x ),
+    mix( leafHash( i + vec2( 0.0, 1.0 ) ), leafHash( i + 1.0 ), e.x ), e.y );
+  if ( 1.05 - 1.1 * smoothstep( 0.35, 1.0, length( vCardUv ) ) < spot ) discard;
   diffuseColor.rgb = ${lin(GB.path)} * 0.35;
 } else {
   vec2 px = fwidth( vCardUv ) * vec2( textureSize( uTrees, 0 ) );

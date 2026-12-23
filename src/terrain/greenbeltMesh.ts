@@ -12,6 +12,46 @@ const ARMS = [
 ] as const;
 const SAG = 5; // m, 전선 가운데 처짐
 
+// aLeaf가 없는 지오메트리(송전탑, 전선)는 0으로 읽혀 그대로 지나간다
+const LEAF_VERTEX = /* glsl */ `
+attribute float aLeaf;
+varying float vLeaf;
+varying vec3 vLeafAt;
+`;
+
+const LEAF_PARS = /* glsl */ `
+uniform vec3 uGreenFill;
+varying float vLeaf;
+varying vec3 vLeafAt;
+float leafHash( vec3 p ) {
+  p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
+  p += dot( p, p.yxz + 33.33 );
+  return fract( ( p.x + p.y ) * p.z );
+}
+float leafNoise( vec3 p ) {
+  vec3 i = floor( p );
+  vec3 f = smoothstep( 0.0, 1.0, fract( p ) );
+  vec4 a = vec4( leafHash( i ), leafHash( i + vec3( 1, 0, 0 ) ), leafHash( i + vec3( 0, 1, 0 ) ), leafHash( i + vec3( 1, 1, 0 ) ) );
+  i.z += 1.0;
+  vec4 b = vec4( leafHash( i ), leafHash( i + vec3( 1, 0, 0 ) ), leafHash( i + vec3( 0, 1, 0 ) ), leafHash( i + vec3( 1, 1, 0 ) ) );
+  vec4 m = mix( a, b, f.z );
+  return mix( mix( m.x, m.y, f.x ), mix( m.z, m.w, f.x ), f.y );
+}
+`;
+
+// 매끈한 덩어리를 잎 뭉치로: 밝기 얼룩, 흩어진 법선, 해진 가장자리
+const LEAF_NORMAL = /* glsl */ `
+#include <normal_fragment_begin>
+if ( vLeaf > 0.5 ) {
+  float tuft = leafNoise( vLeafAt * 1.7 );
+  float leaf = leafNoise( vLeafAt * 5.5 );
+  float rim = dot( normal, normalize( vViewPosition ) );
+  if ( rim + ( tuft * 0.55 + leaf * 0.45 - 0.5 ) * 1.1 < 0.2 ) discard;
+  diffuseColor.rgb *= ( 0.45 + 0.75 * tuft ) * ( 0.6 + 0.75 * leaf );
+  normal = normalize( normal + ( vec3( leaf, tuft, leafNoise( vLeafAt * 5.5 + 40.0 ) ) - 0.5 ) * 1.1 );
+}
+`;
+
 interface Tower {
   x: number;
   y: number;
@@ -129,14 +169,26 @@ export function createGreenbeltMesh(data: GreenbeltData): GreenbeltMesh {
   const fill = new THREE.Color(0, 0, 0); // 지면처럼 그늘에도 하늘빛이 든다
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGreenFill = { value: fill };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${LEAF_VERTEX}`)
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vLeaf = aLeaf;
+vLeafAt = transformed;
+#ifdef USE_INSTANCING
+vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
+#endif`,
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uGreenFill;')
+      .replace('#include <common>', `#include <common>\n${LEAF_PARS}`)
+      .replace('#include <normal_fragment_begin>', LEAF_NORMAL)
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill;',
       );
   };
-  material.customProgramCacheKey = () => 'hangang-greenbelt-v1';
+  material.customProgramCacheKey = () => 'hangang-greenbelt-v2';
   let trees: GreenbeltTrees | null = null;
   let disposed = false;
   import('./treesNear')

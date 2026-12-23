@@ -1,5 +1,6 @@
 import { smoothstep } from '../city/math';
 import { createRng } from '../core/random';
+import { LAYOUT } from '../city/layout';
 import { MOUNTAIN_RANGES, isForest, terrainHeight } from '../city/mountains';
 import type { BuildingSpec, Lake, Layout, Vec2 } from '../city/types';
 import { builtDistance } from './beltClear';
@@ -18,6 +19,7 @@ import {
 } from './shape';
 import { lakeDistance, lakeParks, type LakePark } from './lake';
 import { bakeTreeAtlas } from './treeForms';
+import { planTrails, trailDistance } from './trailPlan';
 
 export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
@@ -207,6 +209,7 @@ export function treeSpots(
 export function slopeTreeSpots(seed = 8803): TreeSpot[] {
   const rng = createRng(seed);
   const mast = mastAt();
+  const trail = trailDistance(planTrails(LAYOUT));
   const out: TreeSpot[] = [];
   for (const m of MOUNTAIN_RANGES) {
     for (let z = m.z0; z <= m.z1; z += SLOPE_STEP) {
@@ -219,8 +222,11 @@ export function slopeTreeSpots(seed = 8803): TreeSpot[] {
         if (terrainHeight(px, pz) < FOREST_LOW) continue;
         const c = cover(px, pz);
         if (c < 0.27) continue;
-        const kind = pickKind(px, pz, roll, c < 0.32);
+        const clear = trail(px, pz);
+        let kind = pickKind(px, pz, roll, c < 0.32);
+        if (clear < clumpRadius(kind, s)) kind = roll < 0.5 ? CLUMP.shrub : CLUMP.single; // 길가는 작은 것으로
         const r = clumpRadius(kind, s);
+        if (clear < r) continue;
         if (!isForest(px, pz) || builtDistance(px, pz) < r + TREE_GAP) continue;
         if (mast && Math.hypot(px - mast.x, pz - mast.z) < MAST_CLEAR) continue;
         out.push({ x: px, z: pz, kind, s, shade });

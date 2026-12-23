@@ -29,6 +29,13 @@ function geometryOf(f: TreeForm, leaf: THREE.Color): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(f.nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  g.setAttribute(
+    'aLeaf',
+    new THREE.Float32BufferAttribute(
+      f.shade.map((s) => (s < 0.05 ? 0 : 1)),
+      1,
+    ),
+  );
   return g;
 }
 

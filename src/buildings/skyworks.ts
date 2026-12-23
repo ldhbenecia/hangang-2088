@@ -16,7 +16,8 @@ import {
   emitYardWorks,
   planZoneWorks,
 } from './zoneWorks';
-import { emitPavilion, emitPylon, emitPylonNear, emitTrail, emitWires, planTrails } from './trails';
+import { planTrails } from '../terrain/trailPlan';
+import { emitPavilion, emitPylon, emitPylonNear, emitTrail, emitWires } from './trails';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import type { Steps } from './slices';
