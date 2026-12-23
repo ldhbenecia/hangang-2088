@@ -1,7 +1,7 @@
 // init 때만 굽는다(시각 4키와 맑은 낮). scene.environment는 lighting 소유.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NEON, type NeonName, type PaletteKey } from '../core/palette';
+import { CLEAR_DAY, NEON, type NeonName, type PaletteKey } from '../core/palette';
 import { weighted } from '../city/archetypes';
 import { createRng } from '../core/random';
 import { ENV_KEY_PALETTE, type EnvKey } from './sun';
@@ -54,6 +54,12 @@ void main() {
 
 function srgb(hex: number, scale = 1): THREE.Color {
   return new THREE.Color().setHex(hex).multiplyScalar(scale);
+}
+
+// 휘도를 지키고 채도만 뺀다
+function greyed(c: THREE.Color, k: number): THREE.Color {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return c.lerp(new THREE.Color().setScalar(l), k);
 }
 
 interface PanelSpec {
@@ -138,7 +144,9 @@ export function createEnvMaps(renderer: THREE.WebGLRenderer, size = 256): EnvMap
     const domeGeo = new THREE.SphereGeometry(DOME_RADIUS, 32, 16);
     const domeMat = new THREE.ShaderMaterial({
       uniforms: {
-        uZenith: { value: srgb(key.skyColor) },
+        uZenith: {
+          value: key === CLEAR_DAY ? greyed(srgb(key.skyColor), 0.6) : srgb(key.skyColor),
+        }, // 위를 보는 그늘 면의 확산광이 새파래지지 않게
         uHorizon: { value: srgb(key.horizonAntiSun).lerp(srgb(key.horizonColor), 0.5) },
         uGlow: { value: srgb(key.cityGlow, key.cityGlowIntensity) },
         uGround: { value: srgb(key.hemiGround, 0.6) },

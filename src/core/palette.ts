@@ -190,9 +190,9 @@ export const CLEAR_DAY: PaletteKey = {
   fogColor: 0xaec8de,
   fogSunColor: 0xe6dcc6,
   fogDensity: 0.00011,
-  hemiSky: 0x8fbcec,
+  hemiSky: 0xabb9cd, // 하늘색 그대로면 그늘진 도로와 횡단보도가 남색으로 물든다. 휘도는 0x8fbcec와 같다
   hemiGround: 0xb0a796, // 햇빛 받은 콘크리트 바닥의 반사광. 환경맵 아랫면도 이 색이라 구름다리 아랫면이 검게 꺼지지 않는다
-  hemiIntensity: 1.0,
+  hemiIntensity: 1.08,
   sunColor: 0xfff1de, // 노란 해는 밝은 바닥을 모래색으로 물들인다
   sunIntensity: 10, // 알베도가 밤 기준으로 어둡고 벽은 고도 62°의 해를 cos 0.47로만 받는다. 양지 벽은 그늘의 약 2.5배
   toneMappingExposure: 1.05,
