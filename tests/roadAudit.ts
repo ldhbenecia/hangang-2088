@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { buildRoads, joint, tJunction, type TJunction } from '../src/buildings/roads';
+import { buildRoads } from '../src/buildings/roadGeo';
+import { joint, tJunction, type TJunction } from '../src/buildings/roads';
 import { ROAD } from '../src/buildings/colors';
 import { zoneAt } from '../src/city/districts';
 import { roadBox, roadEndKinds, type EndContext } from '../src/city/generate';
 import { highwaySamples } from '../src/city/highways';
-import { toLocal } from '../src/city/math';
+import { standBox } from '../src/city/generator/taxiStands';
+import { toLocal, type Obb } from '../src/city/math';
 import { terrainHeight, waterClear } from '../src/city/river';
 import { GridHash, segmentBounds } from '../src/city/spatial';
 import { EXTENT_X, EXTENT_Z } from '../src/city/constants';
@@ -175,6 +177,11 @@ export function auditRoads(
       return t.end === 'b' ? p.s > edge + 0.05 : p.s < edge - 0.05;
     });
 
+  const stands = L.taxiStands.map(standBox);
+  const inStand = (o: Obb, x: number, z: number): boolean => {
+    const p = toLocal(x - o.x, z - o.z, o.rotY);
+    return Math.abs(p.x) <= o.hw && Math.abs(p.z) <= o.hd;
+  };
   const geo = draw.buildRoads(L);
   const pos = geo.getAttribute('position');
   const col = geo.getAttribute('color');
@@ -194,6 +201,7 @@ export function auditRoads(
         x += pos.getX(idx.getX(t + k)) / 3;
         z += pos.getZ(idx.getX(t + k)) / 3;
       }
+      if (stands.some((o) => inStand(o, x, z))) continue; // 승강장 칸 선은 파낸 아스팔트 위다(taxi-stands.test.ts가 바닥을 본다)
       const on = segs
         .at(x, z)
         .filter(

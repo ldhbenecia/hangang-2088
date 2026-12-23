@@ -25,15 +25,9 @@ import {
   windowStyle,
   FACADE,
 } from '../src/buildings/params';
-import {
-  buildRoads,
-  buildSidewalks,
-  clipToRoads,
-  crossingHalf,
-  paveRect,
-  puddleData,
-  tJunction,
-} from '../src/buildings/roads';
+import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
+import { clipToRoads, crossingHalf, paveRect, tJunction } from '../src/buildings/roads';
+import { puddleData } from '../src/buildings/puddle';
 import { alleyRetaining, stair } from '../src/buildings/street';
 import { circleOutline, plain, rectOutline, shoelace } from '../src/buildings/shapes';
 import { WINDOW_LIT } from '../src/core/palette';

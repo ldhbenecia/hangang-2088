@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, terrainHeight } from '../src/city/layout';
-import {
-  ROAD_Y,
-  SIDEWALK_H,
-  TERRAIN_STEP,
-  buildRoads,
-  buildSidewalks,
-} from '../src/buildings/roads';
+import { buildRoads, buildSidewalks } from '../src/buildings/roadGeo';
+import { ROAD_Y, SIDEWALK_H, TERRAIN_STEP } from '../src/buildings/roads';
 import { groundMeshHeight } from '../src/terrain/groundMesh';
 
 function positions(g: {

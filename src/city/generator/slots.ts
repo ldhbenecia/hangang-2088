@@ -11,11 +11,13 @@ import type {
   Road,
   SlotKind,
   StreetSlot,
+  TaxiStand,
   Vec2,
 } from '../types';
 import { edgeFactor } from './drafts';
 import { spotRng, buildableGround, inKeepout, riverSweep } from './ground';
 import type { LotsResult } from './lots';
+import { standBox } from './taxiStands';
 
 const LANE_CLEAR: Partial<Record<SlotKind, number>> & { busStop: number; other: number } = {
   busStop: 2.5, // m, 차로 끝에서 정류장 쉼터 뒤끝까지
@@ -32,6 +34,8 @@ const BUS_SPOTS = [
 ] as const;
 
 export const BUS_GAP = 170; // m, 이 안에서 추첨값이 가장 큰 후보 도로에만 정류장이 선다
+const STAND_CLEAR = 1; // m, 로보택시 정차 칸과 거리 소품 사이
+const STAND_BUS_CLEAR = 30; // m, 승강장 가운데와 버스 정류장 사이
 const SIGN_GAP = 110; // m, 간판 기둥 평균 간격
 
 const SIGN_STREETS = new Set<DistrictZone['kind']>(['sangga', 'nightlife', 'oldtown']);
@@ -44,17 +48,21 @@ export function buildSlots(
   alleys: LotsResult['alleys'],
   keepout: readonly Obb[],
   seam: readonly Block[] = [],
+  stands: readonly TaxiStand[] = [],
 ): StreetSlot[] {
   const hash = new GridHash();
   const footprints = buildings.map(footprintObb);
   footprints.forEach((o, id) => hash.insert(id, obbBounds(o)));
   const slots: StreetSlot[] = [];
+  const bays = stands.map(standBox);
+  const nearStand = (p: Vec2): boolean =>
+    bays.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < STAND_BUS_CLEAR);
   const free = (p: Vec2): boolean => {
     const probe: Obb = { x: p.x, z: p.z, hw: 0.8, hd: 0.8, rotY: 0 };
     for (const id of hash.query(obbBounds(probe))) {
       if (obbOverlap(footprints[id] as Obb, probe)) return false;
     }
-    if (inKeepout(keepout, p.x, p.z, 1)) return false;
+    if (inKeepout(keepout, p.x, p.z, 1) || inKeepout(bays, p.x, p.z, STAND_CLEAR)) return false;
     const zone = zoneAt(p.x, p.z);
     return (
       Math.abs(p.x) < edgeHalfX(zone.id) &&
@@ -139,7 +147,7 @@ export function buildSlots(
     if (len <= 80) continue;
     for (const [t, side] of BUS_SPOTS) {
       const p = along(r, t, side, curb + 0.6);
-      if (!offLanes('busStop', p, r) || !free(p)) continue;
+      if (nearStand(p) || !offLanes('busStop', p, r) || !free(p)) continue;
       stops.push({ p, yaw, rank: spotRng(seed, 'busRank', p).next() });
       break;
     }

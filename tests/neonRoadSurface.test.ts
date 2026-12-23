@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, roadSurfaceY, surfaceHeight, terrainHeight } from '../src/city/layout';
 import { pointSegmentDistance } from '../src/city/math';
-import { buildRoads, roadHeight } from '../src/buildings/roads';
+import { buildRoads } from '../src/buildings/roadGeo';
+import { roadHeight } from '../src/buildings/roads';
 import { groundPaths } from '../src/neon/lanes';
 import { SurfaceGrid } from './surfaceAudit';
 import { SIGN_ROAD_REACH, nearestRoadIndex, roadGapIndex } from '../src/neon/placement';
