@@ -3,8 +3,8 @@ import { riverNearest, riverSignedDistance, riverWidthAt, riverZ } from '../src/
 import { createRng } from '../src/core/random';
 
 it('강까지의 거리가 중심선을 1 m마다 훑은 최솟값과 같다', () => {
-  const line = Array.from({ length: 4901 }, (_, i) => {
-    const x = i - 2450;
+  const line = Array.from({ length: 4961 }, (_, i) => {
+    const x = i - 2480; // 중심선의 양 끝
     return { x, z: riverZ(x), half: riverWidthAt(x) / 2 };
   });
   const rng = createRng(7);
