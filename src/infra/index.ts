@@ -1,4 +1,5 @@
 // draw call 12(예산 12): 병합 메시 6 + InstancedMesh 3 + 다리 세부 BatchedMesh 3('ci'는 없음). 실제 조명 없음.
+import { STATIC_TILE, tileMesh } from '../core/tileMesh';
 import * as THREE from 'three';
 import { deckHeightAt, type Vec2, type Vec3 } from '../city/layout';
 import { MATERIAL, NIGHT_FILL_AMBIENT } from '../core/palette';
@@ -330,7 +331,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     markings: paintMat,
   });
 
-  group.add(concrete, steel, paint, columns, beams, glow, wash, tube, points);
+  const tiled = [concrete, steel].map((m) => tileMesh(m, STATIC_TILE));
+  group.add(...tiled.map((t) => t.group), paint, columns, beams, glow, wash, tube, points);
   if (detail) group.add(...detail.meshes);
 
   // 'low'도 세부를 만들고 숨기기만 하므로 품질을 올릴 때 다시 만들 필요가 없다.
@@ -444,6 +446,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     },
     dispose() {
       ctx.scene.remove(group);
+      for (const t of tiled) t.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const im of [columns, beams, points]) im.dispose();
