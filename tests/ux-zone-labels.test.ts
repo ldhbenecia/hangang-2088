@@ -11,6 +11,11 @@ describe('zone labels', () => {
     expect(labelAlpha(3000)).toBe(1);
   });
 
+  it('라벨이 서는 구역 중심은 그 구역 시점이 보는 자리와 같다', () => {
+    for (const z of labelZones())
+      expect([z.id, z.target.x, z.target.z]).toEqual([z.id, z.at.x, z.at.z]);
+  });
+
   it('label 8 to 14 main quarters, each once', () => {
     const zones = labelZones();
     expect(zones.length).toBeGreaterThanOrEqual(8);

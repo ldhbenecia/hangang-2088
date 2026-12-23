@@ -5,6 +5,9 @@ export class NullBuilder extends GeoBuilder {
   override vertex(): number {
     return 0;
   }
+  protected override put(): number {
+    return 0;
+  }
   override tri(): void {}
   override geometry(): void {}
 }
