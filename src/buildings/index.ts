@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
+import { DRAW_LAST } from '../core/drawOrder';
 import { tileMesh } from '../core/tileMesh';
 import { buildingTop, type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
@@ -54,13 +55,16 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const roads = new THREE.Mesh(roadGeo, roadMat);
   roads.name = 'roads';
   roads.receiveShadow = true;
+  roads.renderOrder = DRAW_LAST.road;
   const curbGeo = splitCurbs(walkGeo);
   const curbs = new THREE.Mesh(curbGeo, walkMat);
   curbs.name = 'curbs';
   curbs.receiveShadow = true;
+  curbs.renderOrder = DRAW_LAST.road;
   const walks = new THREE.Mesh(walkGeo, walkMat);
   walks.name = 'sidewalks';
   walks.receiveShadow = true;
+  walks.renderOrder = DRAW_LAST.road;
   const walkTiles = tileMesh(walks, 4); // 도로는 roadMarks가 인덱스 순서와 그룹을 쓰므로 나누지 않는다
   return {
     meshes: [roads, walkTiles.group, curbs] as const,
