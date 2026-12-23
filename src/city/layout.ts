@@ -80,6 +80,7 @@ export {
 export {
   buildingsInAabb,
   buildingContaining,
+  buildingsAhead,
   raycastBuildings,
   buildingFaces,
   buildingTop,

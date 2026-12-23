@@ -5,7 +5,7 @@ import { FACADE, seeded01 } from './params';
 import { plain, style, type P2 } from './shapes';
 
 // 옥상 바닥 쓰임. 셰이더(facadeGlsl roofPaint)와 가까운 소품(roofProps)이 같은 치수를 읽는다
-export const ROOF = { bare: 0, solar: 1, garden: 2, port: 3, plant: 4 } as const;
+export const ROOF = { bare: 0, solar: 1, garden: 2, port: 3, plant: 4, chiller: 5 } as const;
 export const ROOF_EDGE = 1.6; // m, 가장자리 통로
 export const UNIT_PITCH = 3.6; // m, 실외기 줄 간격
 export const SOLAR_PITCH = 3.2; // m, 태양광 줄 간격
@@ -47,7 +47,12 @@ export function roofPlan(b: Bld, t: Tier): RoofPlan | null {
   const top = isTop(b, t);
   const p = seeded01(spec.seed + 611);
   const split = (seeded01(spec.seed + 613) - 0.5) * 0.3 * t.w;
-  if (spec.archetype === 'serverBlock' || t.shape === 'cylinder') return { a: 0, b: 0, split };
+  if (t.shape === 'cylinder') return { a: 0, b: 0, split };
+  if (spec.archetype === 'serverBlock') {
+    const q = seeded01(spec.blockId * 71 + 9); // 필지마다 같은 옥상
+    const k = q < 0.6 ? ROOF.chiller : q < 0.8 ? ROOF.solar : ROOF.plant;
+    return { a: k, b: k === ROOF.plant ? ROOF.solar : k, split: k === ROOF.plant ? split : t.w };
+  }
   if (spec.archetype === 'apartmentSlab')
     return { a: ROOF.garden, b: p < 0.5 ? ROOF.garden : ROOF.bare, split };
   if (!top) return { a: ROOF.garden, b: p < 0.5 ? ROOF.garden : ROOF.bare, split };
@@ -80,7 +85,10 @@ export function roofCap(g: GeoBuilder, b: Bld, t: Tier, pts: readonly P2[]): voi
     winW: plan.a + 8 * plan.b,
     winH: plan.split,
     seed: b.seed01,
-    param: plan.a > 0 && spec.archetype !== 'apartmentSlab' && isTop(b, t) ? 1 : 0,
+    param:
+      plan.a > 0 && plan.split < t.w / 2 && spec.archetype !== 'apartmentSlab' && isTop(b, t)
+        ? 1
+        : 0,
     storefront: t.shape === 'cylinder',
   });
   g.roof(pts, t.y1, s, t.x, t.z, spec.rotY);

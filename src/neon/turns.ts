@@ -2,6 +2,8 @@ import { crossingHalf } from '../buildings/roads';
 import type { Road } from '../city/types';
 import { createRng } from '../core/random';
 import {
+  Cover,
+  eachSecond,
   ALL_RED_S,
   CYCLE_S,
   build,
@@ -28,6 +30,8 @@ const PATH_MAX_M = 1000; // 경로 텍스처 폭 512점
 const LEAD_M = 25; // 호 앞뒤로 남아야 하는 직선
 const PHASES = 16;
 const TRY_PER_MEET = 2;
+const FILL_LEAST = 8; // 구간·초, 이만큼은 메워야 먼저 놓는다
+const FILL_GAIN = 100; // 10 구간·초가 정지 한 번과 같다
 const AHEAD_M = 1.5; // 다른 차와 앞뒤 틈
 const BESIDE_M = 0.6;
 const WALK_M = 7; // 횡단보도 가운데에서 이 안에 차 중심이 있으면 보행자를 막는다
@@ -308,6 +312,7 @@ const poseAt = (p: Path, x: number): Pose => {
   return { x: c.x, z: c.z, hx: (b.x - a.x) / l, hz: (b.z - a.z) / l };
 };
 
+const CLEAR_LAPS = 8; // 부딪히는 후보를 일찍 거르려고 성기게 여러 번 훑는다
 const PED_MS = 1.5;
 const pedNeed = (width: number): number => (width + 3.2) / PED_MS + 2;
 
@@ -346,6 +351,7 @@ export function* planTurns(
   rows: readonly LaneCars[],
   want: number, // 길 위에 보일 도는 차 수(평균)
   uturns: readonly UTurn[],
+  covers: ReadonlyMap<string, Cover>, // 긴 대로의 `길:방향`마다 보이는 차
 ): Generator<void, TurnRow[]> {
   const rng = createRng(0x70c2);
   // 주기 위 칸마다 길 위에 있는 차: 도는 차 후보를 여러 위상으로 재므로 한 번만 편다
@@ -391,55 +397,80 @@ export function* planTurns(
       };
     });
     const others = [...new Set(legs.flatMap((l) => placedOn.get(l.road) ?? []))];
-    for (let k = Math.ceil(t0 / STEP_S); k * STEP_S <= t1; k++) {
-      const t = k * STEP_S;
-      const x = me.at(t, b.phase, 0);
-      if (x < 0 || x > p.length) continue;
-      const h = poseAt(p, x);
-      const turning = x > arc.x0 - 12 && x < arc.x1 + 12;
-      for (const { leg, rows: list, ways } of sides) {
-        if (!turning && (x < leg.x0 || x > leg.x1)) continue;
-        for (const q of list) {
-          if (!turning && q.dir !== leg.dir) continue;
-          const w = ways[q.dir > 0 ? 0 : 1] as Way;
-          const c = Math.abs(h.hx * w.d.x + h.hz * w.d.z);
-          const s = Math.sqrt(Math.max(0, 1 - c * c));
-          const beside =
-            Math.abs(across(w, h.x, h.z) - q.lane) - (s * HALF_LEN + c * HALF_WID) - 1.3;
-          if (beside >= BESIDE_M) continue;
-          const at = along(w, h.x, h.z);
-          const reach = c * HALF_LEN + s * HALF_WID;
-          for (const o of laneAt(q)[k % BINS] ?? [])
-            if (Math.abs(o.y - at) < reach + o.half + AHEAD_M) return false;
+    for (let lap = 0; lap < CLEAR_LAPS; lap++)
+      for (let k = Math.ceil(t0 / STEP_S) + lap; k * STEP_S <= t1; k += CLEAR_LAPS) {
+        const t = k * STEP_S;
+        const x = me.at(t, b.phase, 0);
+        if (x < 0 || x > p.length) continue;
+        const h = poseAt(p, x);
+        const turning = x > arc.x0 - 12 && x < arc.x1 + 12;
+        for (const { leg, rows: list, ways } of sides) {
+          if (!turning && (x < leg.x0 || x > leg.x1)) continue;
+          for (const q of list) {
+            if (!turning && q.dir !== leg.dir) continue;
+            const w = ways[q.dir > 0 ? 0 : 1] as Way;
+            const c = Math.abs(h.hx * w.d.x + h.hz * w.d.z);
+            const s = Math.sqrt(Math.max(0, 1 - c * c));
+            const beside =
+              Math.abs(across(w, h.x, h.z) - q.lane) - (s * HALF_LEN + c * HALF_WID) - 1.3;
+            if (beside >= BESIDE_M) continue;
+            const at = along(w, h.x, h.z);
+            const reach = c * HALF_LEN + s * HALF_WID;
+            for (const o of laneAt(q)[k % BINS] ?? [])
+              if (Math.abs(o.y - at) < reach + o.half + AHEAD_M) return false;
+          }
+        }
+        for (const row of others)
+          for (const o of row[k % BINS] ?? []) {
+            const dx = o.x - h.x;
+            const dz = o.z - h.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > 64) continue;
+            if (Math.abs(h.hx * o.hx + h.hz * o.hz) <= 0.97) {
+              if (d2 < 49) return false;
+            } else if (
+              Math.abs(dx * h.hx + dz * h.hz) < 2 * HALF_LEN + AHEAD_M &&
+              Math.abs(-dx * h.hz + dz * h.hx) < 2 * HALF_WID + BESIDE_M
+            )
+              return false;
+          }
+        for (let m = b.stride; m < b.P / CYCLE_S; m += b.stride) {
+          const y = me.at(t + m * CYCLE_S, b.phase, 0);
+          if (y < 0 || y > p.length) continue;
+          if (Math.abs(y - x) < 2 * HALF_LEN + AHEAD_M) return false;
+          const o = poseAt(p, y);
+          const near = Math.abs(h.hx * o.hx + h.hz * o.hz) > 0.97 ? 0 : 7;
+          if (Math.hypot(o.x - h.x, o.z - h.z) < near) return false;
         }
       }
-      for (const row of others)
-        for (const o of row[k % BINS] ?? []) {
-          const dx = o.x - h.x;
-          const dz = o.z - h.z;
-          const d2 = dx * dx + dz * dz;
-          if (d2 > 64) continue;
-          if (Math.abs(h.hx * o.hx + h.hz * o.hz) <= 0.97) {
-            if (d2 < 49) return false;
-          } else if (
-            Math.abs(dx * h.hx + dz * h.hz) < 2 * HALF_LEN + AHEAD_M &&
-            Math.abs(-dx * h.hz + dz * h.hx) < 2 * HALF_WID + BESIDE_M
-          )
-            return false;
-        }
-      for (let m = b.stride; m < b.P / CYCLE_S; m += b.stride) {
-        const y = me.at(t + m * CYCLE_S, b.phase, 0);
-        if (y < 0 || y > p.length) continue;
-        if (Math.abs(y - x) < 2 * HALF_LEN + AHEAD_M) return false;
-        const o = poseAt(p, y);
-        const near = Math.abs(h.hx * o.hx + h.hz * o.hz) > 0.97 ? 0 : 7;
-        if (Math.hypot(o.x - h.x, o.z - h.z) < near) return false;
-      }
-    }
     return true;
   };
 
-  const place = (A: TurnRoad, dA: 1 | -1, B: TurnRoad, dB: 1 | -1): TurnRow | null => {
+  // 긴 대로의 빈 200 m 구간을 메우는 정도(구간·초)
+  const fill = (b: Built, legs: TurnRow['legs'], put: boolean): number => {
+    const on = legs.flatMap((l) => {
+      const cover = covers.get(`${l.road}:${l.dir}`);
+      return cover ? [{ l, cover }] : [];
+    });
+    let sum = 0;
+    if (on.length)
+      eachSecond(b, (t, x) => {
+        for (const { l, cover } of on) {
+          if (x < l.x0 || x > l.x1) continue;
+          if (put) cover.mark(t, x + l.shift);
+          else sum += cover.fills(t, x + l.shift);
+        }
+      });
+    return sum;
+  };
+
+  const place = (
+    A: TurnRoad,
+    dA: 1 | -1,
+    B: TurnRoad,
+    dB: 1 | -1,
+    least: number,
+  ): TurnRow | null => {
     const pA = paths[A.path] as Path;
     const pB = paths[B.path] as Path;
     const wA = wayOf(A.road, dA);
@@ -480,15 +511,18 @@ export function* planTurns(
           x1: z.x1 - shift,
         })),
     ];
-    const path: Path = {
-      id: `turn-${A.road.id}${dA > 0 ? 'f' : 'r'}-${B.road.id}${dB > 0 ? 'f' : 'r'}`,
-      ...liftPath(shape, wA, pA, wB, pB),
-      length: shape.length,
-      closed: false,
-      kind: 'ground',
-      fade: 10,
-      oneWay: 1,
-    };
+    let made: Path | undefined;
+    const pathOf = (): Path =>
+      // 높이를 읽는 값이 커서 위상이 맞을 때만 만든다
+      (made ??= {
+        id: `turn-${A.road.id}${dA > 0 ? 'f' : 'r'}-${B.road.id}${dB > 0 ? 'f' : 'r'}`,
+        ...liftPath(shape, wA, pA, wB, pB),
+        length: shape.length,
+        closed: false,
+        kind: 'ground',
+        fade: 10,
+        oneWay: 1,
+      });
     const slow: Slow = { x0: shape.arc0, x1: shape.arc1, v: TURN_MS };
     const legs: TurnRow['legs'] = [
       { road: A.road.id, dir: dA, x0: 0, x1: shape.arc0, shift: 0 },
@@ -507,9 +541,14 @@ export function* planTurns(
     let bestScore = Infinity;
     for (let k = 0; k < PHASES; k++) {
       const phase = (((from + k) % PHASES) * CYCLE_S) / PHASES;
-      const b = build(tz, phase, 1, V, path.length, 1, undefined, slow);
+      const b = build(tz, phase, 1, V, shape.length, 1, undefined, slow);
       if (!b || hiddenStops(b.leader)) continue;
-      const score = b.leader.stops() * 1000 + (b.leader.tin(path.length) - b.leader.tin(0));
+      const filled = fill(b, legs, false);
+      if (filled < least) continue;
+      const score =
+        b.leader.stops() * 1000 +
+        (b.leader.tin(shape.length) - b.leader.tin(0)) -
+        filled * FILL_GAIN;
       if (score >= bestScore) continue;
       const t0 = b.leader.tin(walk - WALK_M - shift);
       const t1 = b.leader.tin(walk + WALK_M - shift);
@@ -524,9 +563,9 @@ export function* planTurns(
       const near = taken.filter((q) => q.s0 < mine.s1 && q.s1 > mine.s0);
       const gap = longestGap(w0, W, [...near, mine]);
       if (gap[1] - gap[0] < pedNeed(B.road.width)) continue;
-      if (!clear(path, b, legs, slow)) continue;
+      if (!clear(pathOf(), b, legs, slow)) continue;
       best = {
-        path,
+        path: pathOf(),
         built: b,
         side: right ? 1 : -1,
         mid: (shape.arc0 + shape.arc1) / 2,
@@ -558,15 +597,18 @@ export function* planTurns(
         x1: z.x1 - shift,
       })),
     ];
-    const path: Path = {
-      id: `uturn-${road}${dir > 0 ? 'f' : 'r'}`,
-      ...liftPath(shape, way, p, back, p),
-      length: shape.length,
-      closed: false,
-      kind: 'ground',
-      fade: 10,
-      oneWay: 1,
-    };
+    let made: Path | undefined;
+    const pathOf = (): Path =>
+      // 높이를 읽는 값이 커서 위상이 맞을 때만 만든다
+      (made ??= {
+        id: `uturn-${road}${dir > 0 ? 'f' : 'r'}`,
+        ...liftPath(shape, way, p, back, p),
+        length: shape.length,
+        closed: false,
+        kind: 'ground',
+        fade: 10,
+        oneWay: 1,
+      });
     const slow: Slow = { x0: shape.arc0, x1: shape.arc1, v: U_MS };
     const legs: TurnRow['legs'] = [
       { road, dir, x0: 0, x1: shape.arc0, shift: 0 },
@@ -577,15 +619,23 @@ export function* planTurns(
     let bestScore = Infinity;
     for (let k = 0; k < PHASES; k++) {
       const phase = (((from + k) % PHASES) * CYCLE_S) / PHASES;
-      const one = build(tz, phase, 1, R.V, path.length, 1, undefined, slow);
+      const one = build(tz, phase, 1, R.V, shape.length, 1, undefined, slow);
       if (!one || hiddenStops(one.leader)) continue;
-      const time = one.leader.tin(path.length) - one.leader.tin(0);
+      const time = one.leader.tin(shape.length) - one.leader.tin(0);
       const score = one.leader.stops() * 1000 + time;
       if (score >= bestScore) continue;
       const stride = Math.min(U_STRIDE_MAX, Math.max(1, Math.round(time / CYCLE_S / few)));
-      const b = stride > 1 ? build(tz, phase, 1, R.V, path.length, stride, undefined, slow) : one;
-      if (!b || !clear(path, b, legs, slow)) continue;
-      best = { path, built: b, side: -1, mid: (shape.arc0 + shape.arc1) / 2, slow, legs, seed: 0 };
+      const b = stride > 1 ? build(tz, phase, 1, R.V, shape.length, stride, undefined, slow) : one;
+      if (!b || !clear(pathOf(), b, legs, slow)) continue;
+      best = {
+        path: pathOf(),
+        built: b,
+        side: -1,
+        mid: (shape.arc0 + shape.arc1) / 2,
+        slow,
+        legs,
+        seed: 0,
+      };
       bestScore = score;
     }
     return best;
@@ -595,6 +645,7 @@ export function* planTurns(
     while (hullOf(seed).len / 2 > HALF_LEN + 0.06) seed = rng.int(0, 1e6);
     row.seed = seed;
     placed.push(row);
+    fill(row.built, row.legs, true);
     const at = bins<Pose>();
     const T = new Track(row.built);
     for (let k = 0; k < Math.round(row.built.P / STEP_S); k++) {
@@ -614,7 +665,14 @@ export function* planTurns(
     .filter((m) => !m.tee && roadOf.has(m.r.id) && roadOf.has(m.o.id))
     .map((m) => ({ m, k: rng.next() * (120 / Math.max(m.r.width + m.o.width, 1)) }))
     .sort((a, b) => a.k - b.k);
-  for (const { m } of order) {
+  const onLong = (r: Road): boolean => covers.has(`${r.id}:1`);
+  // 먼저 긴 대로가 비는 때를 메우는 차, 그다음 나머지
+  for (const { m, least } of [
+    ...order
+      .filter((q) => onLong(q.m.r) || onLong(q.m.o))
+      .map((q) => ({ ...q, least: FILL_LEAST })),
+    ...order.map((q) => ({ ...q, least: 0 })),
+  ]) {
     if (shown >= want) break;
     const combos = ([1, -1] as const)
       .flatMap((dA) =>
@@ -627,13 +685,14 @@ export function* planTurns(
       .sort((a, b) => a.k - b.k);
     let n = 0;
     for (const { c } of combos) {
-      if (n >= TRY_PER_MEET || shown >= want) break;
+      if (n >= (least ? 4 : TRY_PER_MEET) || shown >= want) break;
       yield;
       const row = place(
         roadOf.get(c[0].id) as TurnRoad,
         c[1],
         roadOf.get(c[2].id) as TurnRoad,
         c[3],
+        least,
       );
       if (!row) continue;
       paint(row);

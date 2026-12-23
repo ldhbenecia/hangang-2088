@@ -89,6 +89,7 @@ vec4 pathSample(float row, float u) { // xyz, 노면 가로 기울기(packW)
 }
 vec3 pathAt(float row, float u) { return pathSample(row, u).xyz; }
 vec4 schedTexel(int k) { return texelFetch(uSched, ivec2(k % ${SCHED_W}, k / ${SCHED_W}), 0); }
+float vehDist = 0.0; // m, 경로를 달린 거리(바퀴 회전)
 float vehBrake = 0.0; // 줄이거나 서 있으면 1
 float vehBlink = 0.0; // 방향지시등이 켜진 순간 도는 쪽(오른쪽 +1)
 float schedU(int base, float phase, float back) {
@@ -126,6 +127,7 @@ void vehicleFrame(out vec3 P, out vec3 F, out vec3 R, out float fade) {
   vec3 p0 = pathAt(iPath.x, wrapU(uu - du, iPath.y));
   vec3 p1 = pathAt(iPath.x, wrapU(uu + du, iPath.y));
   vec3 d = (p1 - p0) * iMotion.z;
+  vehDist = u * length(d) / (iPath.y > 0.5 ? 2.0 * du : max(wrapU(uu + du, 0.0) - wrapU(uu - du, 0.0), 1e-4));
   F = length(d) > 1e-4 ? normalize(d) : vec3(1.0, 0.0, 0.0);
   vec3 r = vec3(-F.z, 0.0, F.x); // 수직 접선은 오른쪽 벡터가 없음
   R = dot(r, r) > 1e-12 ? normalize(r) : vec3(0.0, 0.0, 1.0);
