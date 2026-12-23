@@ -3,14 +3,14 @@ import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { Joint, Part, TPL_ROW } from './robotBuilder';
-import { robotTemplates } from './robotBodies';
+import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
 import { RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
-import { WAIT, WalkerIndex, crossingPlan } from './walkers';
+import { WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion';
 
 const CELL = 20; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
 export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 지면 둘레에서 큰 로봇만 고른다
+export const LOFT = 40; // m, 이 위에서는 몇십 m 차이가 보이지 않아 칸을 넓힌다. 궤도를 돌 때 매 프레임 다시 고르지 않게
 const MAX_CAM_Y = 900; // m
 export const TURN = Math.PI / 9; // rad, 이만큼 돌 때마다 화면 뒤쪽 로봇을 다시 뺀다
 export const BEHIND = Math.cos((78 * Math.PI) / 180); // 21:9 화면의 반각 50°에 TURN과 여유를 더한 각
@@ -179,8 +179,9 @@ void robotJoint(inout vec3 v, inout vec3 n, vec4 pv, float len, float travel, fl
 `;
 
 const VERT_BODY = /* glsl */ `
-int rSlot = int(position.x + 0.5); // position은 좌표가 아니라 (칸, 몸 정점)이다
-int rVert = int(position.y + 0.5);
+int rSlot = int(position.x + 0.5); // position은 좌표가 아니라 (칸, 그 몸의 몇째 정점)이다
+vec4 rTint = texelFetch(uBot, ivec2(6, rSlot), 0);
+int rVert = int(position.y + 0.5) + int(rTint.a + 0.5);
 ivec2 rAt = ivec2((rVert % ${TPL_ROW}) * 3, rVert / ${TPL_ROW});
 vec4 rT0 = texelFetch(uTpl, rAt, 0);
 vec4 rT1 = texelFetch(uTpl, rAt + ivec2(1, 0), 0);
@@ -191,7 +192,7 @@ vec4 iT = texelFetch(uBot, ivec2(2, rSlot), 0);
 vec4 iX = texelFetch(uBot, ivec2(3, rSlot), 0);
 vec4 iK = texelFetch(uBot, ivec2(4, rSlot), 0);
 vec3 iShell = texelFetch(uBot, ivec2(5, rSlot), 0).rgb;
-vec3 iAccent = texelFetch(uBot, ivec2(6, rSlot), 0).rgb;
+vec3 iAccent = rTint.rgb;
 float aPart = rT0.w;
 vec3 rP; vec2 rF2; float rMove; float rTravel; float rShow;
 robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove, rTravel, rShow);
@@ -232,7 +233,7 @@ vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
 export interface Robots {
   mesh: THREE.Mesh;
   count: number;
-  update(camera: THREE.Camera, env: Env): void;
+  update(camera: THREE.Camera, env: Env): boolean; // 이번 프레임에 다시 골랐는지
   dispose(): void;
 }
 
@@ -260,8 +261,8 @@ export function buildRobots(
     sky: readonly Robot[];
   },
   windowAt: (roadId: number, s: number) => CrossingWindow,
+  tpl: Templates,
 ): Robots {
-  const tpl = robotTemplates();
   const kinds = [
     { robots: life.big, low: BIG_PICK, high: FAR_BIG },
     { robots: life.sky, low: SKY_PICK, high: SKY_PICK },
@@ -273,16 +274,20 @@ export function buildRobots(
     high,
     robots,
     index: new WalkerIndex(robots),
-    plans: robots.map((r) =>
-      r.mode === RobotMode.cross
-        ? crossingPlan(
-            { kind: WAIT, a: r.a, b: r.b, speed: r.speed },
-            r.road < 0 ? FREE : windowAt(r.road, r.s),
-            r.seed,
-          )
-        : null,
-    ),
+    plans: new Map<Robot, CrossPlan>(),
   }));
+
+  // 신호 창을 찾는 일이 무거워 화면에 처음 고를 때 구한다
+  const planOf = (plans: Map<Robot, CrossPlan>, r: Robot): CrossPlan | undefined => {
+    if (r.mode !== RobotMode.cross) return undefined;
+    let p = plans.get(r);
+    if (!p) {
+      const win = r.road < 0 ? FREE : windowAt(r.road, r.s);
+      p = crossingPlan({ kind: WAIT, a: r.a, b: r.b, speed: r.speed }, win, r.seed);
+      plans.set(r, p);
+    }
+    return p;
+  };
 
   const tplTex = new THREE.DataTexture(
     tpl.data,
@@ -298,7 +303,7 @@ export function buildRobots(
 
   const geo = new THREE.BufferGeometry();
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); // position이 좌표가 아니라 three가 계산하면 NaN이다
-  let verts = new Float32Array(0);
+  let verts = new Uint16Array(0);
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.2 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -339,14 +344,21 @@ export function buildRobots(
   const focus = new THREE.Vector3();
   let key = '';
 
-  const select = (eye: THREE.Vector3, high: boolean, low: boolean): void => {
+  const select = (eye: THREE.Vector3, high: boolean, low: boolean, cell: number): void => {
     const level = Math.hypot(dir.x, dir.z) > 0.5; // 거의 내려다볼 때는 앞뒤가 없다
     const slots: { r: Robot; range: readonly [number, number] }[] = [];
     for (const { robots, index, plans, ...picks } of sets) {
       const pick = high ? picks.high : picks.low;
       if (!pick) continue;
       let left = low ? pick.low : pick.max;
-      for (const id of index.near(focus.x, focus.z, pick.radius, Infinity)) {
+      const [ox, oz] = [focus.x - eye.x, focus.z - eye.z];
+      const behind = (dx: number, dz: number, _d: number, reach: number): boolean => {
+        const [ex, ez] = [dx + ox, dz + oz];
+        const d = Math.hypot(ex, ez);
+        return d - reach > Math.max(BESIDE, cell) && ex * dir.x + ez * dir.z < BEHIND * d - reach;
+      };
+      const ids = index.near(focus.x, focus.z, pick.radius, left, level ? behind : undefined);
+      for (const id of ids) {
         const r = robots[id];
         if (left === 0 || slots.length >= SLOTS) break;
         if (!r) continue;
@@ -354,39 +366,47 @@ export function buildRobots(
         const ez = (r.a[2] + r.b[2]) / 2 - eye.z;
         const d = Math.hypot(ex, ez);
         const reach = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) / 2;
-        if (level && d - reach > BESIDE && ex * dir.x + ez * dir.z < BEHIND * d - reach) continue;
         const range = (!high && d - reach < (pick.near ?? NEAR_LOD) ? tpl.near : tpl.far).get(
           r.kind,
         );
         if (!range) continue;
         left--;
-        const p = plans[id];
+        const p = planOf(plans, r);
         const o = slots.length * BOT_TEXELS * 4;
-        bots.set([r.a[0], r.a[1], r.a[2], r.mode], o);
-        bots.set([r.b[0], r.b[1], r.b[2], r.speed], o + 4);
-        bots.set([r.side, r.shift, r.phase, r.seed], o + 8);
-        bots.set(p ? [p.period, p.t0, p.start, p.speed] : [0, 0, 0, 0], o + 12);
-        bots.set([r.kind, r.yaw, r.size ?? 1, pick.grow ?? 1], o + 16);
+        bots.set(r.a, o);
+        bots[o + 3] = r.mode;
+        bots.set(r.b, o + 4);
+        bots[o + 7] = r.speed;
+        bots[o + 8] = r.side;
+        bots[o + 9] = r.shift;
+        bots[o + 10] = r.phase;
+        bots[o + 11] = r.seed;
+        bots[o + 12] = p?.period ?? 0;
+        bots[o + 13] = p?.t0 ?? 0;
+        bots[o + 14] = p?.start ?? 0;
+        bots[o + 15] = p?.speed ?? 0;
+        bots[o + 16] = r.kind;
+        bots[o + 17] = r.yaw;
+        bots[o + 18] = r.size ?? 1;
+        bots[o + 19] = pick.grow ?? 1;
         color.setHex(r.shell).toArray(bots, o + 20);
         color.setHex(r.accent).toArray(bots, o + 24);
+        bots[o + 27] = range[0];
         slots.push({ r, range });
       }
     }
     const n = slots.reduce((m, s) => m + s.range[1], 0);
     if (n * 2 > verts.length) {
-      verts = new Float32Array(Math.ceil(n * 1.3) * 2);
+      verts = new Uint16Array(Math.ceil(n * 1.3) * 2);
       const attr = new THREE.BufferAttribute(verts, 2);
       attr.setUsage(THREE.DynamicDrawUsage);
       geo.dispose(); // 옛 버퍼를 놓는다
       geo.setAttribute('position', attr);
     }
     let k = 0;
-    slots.forEach(({ range: [start, count] }, slot) => {
-      for (let i = 0; i < count; i++) {
-        verts[k++] = slot;
-        verts[k++] = start + i;
-      }
-    });
+    const pairs = new Uint32Array(verts.buffer); // (칸, 정점)을 한 번에 쓴다
+    for (const [slot, { range }] of slots.entries())
+      for (let i = 0; i < range[1]; i++) pairs[k++] = slot | (i << 16);
     geo.setDrawRange(0, n);
     const attr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (attr) {
@@ -406,7 +426,7 @@ export function buildRobots(
       if (eye.y >= MAX_CAM_Y) {
         mesh.visible = false;
         key = '';
-        return;
+        return false;
       }
       const high = eye.y >= FAR_VIEW_Y;
       if (high) lookPoint(camera, focus);
@@ -414,11 +434,12 @@ export function buildRobots(
       camera.getWorldDirection(dir);
       const heading = Math.round(Math.atan2(dir.x, dir.z) / TURN);
       const low = env.quality === 'low';
-      const cell = high ? CELL * 3 : CELL;
-      const now = `${high}${low}${heading}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
-      if (now === key) return;
+      const cell = eye.y > LOFT ? CELL * 3 : CELL;
+      const now = `${high}${low}${heading}:${cell}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
+      if (now === key) return false;
       key = now;
-      select(eye, high, low);
+      select(eye, high, low, cell);
+      return true;
     },
     dispose() {
       geo.dispose();

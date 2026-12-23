@@ -6,6 +6,7 @@ import { Joint, TPL_ROW } from '../src/neon/robotBuilder';
 import { FAR_PICK, SLOTS, STREET_PICK, YARD_PICK } from '../src/neon/robotMesh';
 import { BigKind, ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
+import { packRobots, unpackRobots } from '../src/neon/streetLifeData';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
 
 const { walkers, robots } = planStreetLife(LAYOUT);
@@ -48,17 +49,23 @@ describe('인도 로봇', () => {
     expect(robots.length).toBeGreaterThan(6000);
   });
 
-  it('번화가 트랙의 셋에 하나 이상이 로봇이고 이족은 10~18%, 궁궐에는 안내 로봇만 있다', () => {
+  it('워커에서 넘겨받은 로봇은 배치한 로봇과 같다', () => {
+    const some = robots.filter((_, i) => i % 50 === 0);
+    expect(unpackRobots(packRobots(some))).toEqual(some.map((r) => ({ ...r, size: r.size ?? 1 })));
+  });
+
+  it('번화가 트랙에는 사람이 늘어도 로봇이 290대 이상이고 셋에 하나가 이족이며, 궁궐에는 안내 로봇만 있다', () => {
     const hot = new Set(['nightlife', 'megacore', 'corridor']);
     const busy = agents.filter((a) => hot.has(districtAt(a.a[0], a.a[2])));
     const biped = busy.filter((a) =>
       [RobotKind.biped, RobotKind.ballbot].some((k) => a.tag === `robot${k}`),
     ).length;
     const bots = busy.filter((a) => a.tag !== 'ped').length;
-    expect(bots / busy.length).toBeGreaterThan(0.3);
+    expect(bots).toBeGreaterThanOrEqual(290);
+    expect(bots / busy.length).toBeGreaterThan(0.2);
     expect(bots / busy.length).toBeLessThan(0.55);
-    expect(biped / busy.length).toBeGreaterThan(0.1);
-    expect(biped / busy.length).toBeLessThan(0.18);
+    expect(biped / bots).toBeGreaterThan(0.25);
+    expect(biped / bots).toBeLessThan(0.4);
     const palace = robots.filter((r) => districtAt(r.a[0], r.a[2]) === 'palace');
     for (const r of palace)
       expect([RobotKind.guide, RobotKind.dock, RobotKind.delivery]).toContain(r.kind);

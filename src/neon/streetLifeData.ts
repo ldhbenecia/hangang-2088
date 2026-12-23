@@ -1,0 +1,165 @@
+import type { Layout } from '../city/layout';
+import type { Robot } from './robots';
+import { STAND, WALK, type Walker } from './walkerMotion';
+import type { StreetLife } from './walkers';
+
+// 사람 한 명의 인스턴스 값. 셰이더 속성 순서 그대로라 고를 때 옮겨 담기만 한다
+export const FIELDS = [
+  ['iA', 4],
+  ['iB', 4],
+  ['iP', 4],
+  ['iX', 4],
+  ['iColor', 3],
+  ['iUmb', 3],
+] as const;
+export const FLOATS = FIELDS.reduce((n, [, size]) => n + size, 0);
+export const At = { kind: 3, speed: 7, phase: 8, delay: 9, act: 10, hash: 11, x: 12 } as const;
+
+export interface People {
+  data: Float32Array<ArrayBuffer>;
+  spot: Float32Array<ArrayBuffer>; // 사람마다 트랙 가운데 x, y, z와 반길이
+  waits: Float32Array<ArrayBuffer>; // 횡단 대기: 사람 번호, 도로 id, 도로 a에서 건너는 자리까지(m)
+}
+
+const linear = (v: number): number =>
+  v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); // THREE.Color가 sRGB 16진수에 하는 변환
+
+// 가운데 x 순서로 담는다. 고를 때 카메라 둘레만 훑기 위해서다
+export function packPeople(all: readonly Walker[]): People {
+  const walkers = [...all].sort((p, q) => p.a[0] + p.b[0] - q.a[0] - q.b[0]);
+  const data = new Float32Array(walkers.length * FLOATS);
+  const spot = new Float32Array(walkers.length * 4);
+  const waits: number[] = [];
+  const colors = new Map<number, readonly number[]>();
+  const rgb = (hex: number): readonly number[] => {
+    let c = colors.get(hex);
+    if (!c) colors.set(hex, (c = [16, 8, 0].map((k) => linear(((hex >> k) & 255) / 255))));
+    return c;
+  };
+  walkers.forEach((w, id) => {
+    const o = id * FLOATS;
+    const { a, b } = w;
+    data.set(a, o);
+    data[o + At.kind] = w.kind;
+    data.set(b, o + 4);
+    data[o + At.speed] = w.speed;
+    data[o + At.phase] = w.phase;
+    data[o + At.delay] = w.delay;
+    data[o + At.act] = w.act;
+    data[o + At.hash] = (id % 97) / 97;
+    if (w.kind === WALK) {
+      data[o + At.x] = w.side;
+      data[o + At.x + 1] = w.shift;
+    } else if (w.kind === STAND) {
+      data[o + At.x] = w.yaw;
+      data[o + At.x + 1] = w.sit;
+    } else waits.push(id, w.road, w.s);
+    data.set(rgb(w.color), o + 16);
+    data.set(rgb(w.umbrella), o + 19);
+    spot[id * 4] = (a[0] + b[0]) / 2;
+    spot[id * 4 + 1] = (a[1] + b[1]) / 2;
+    spot[id * 4 + 2] = (a[2] + b[2]) / 2;
+    spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + w.shift;
+  });
+  return { data, spot, waits: new Float32Array(waits) };
+}
+
+const ROBOT_FLOATS = 19;
+
+export function packRobots(robots: readonly Robot[]): Float64Array<ArrayBuffer> {
+  const out = new Float64Array(robots.length * ROBOT_FLOATS);
+  robots.forEach((r, i) => {
+    const rest = [r.kind, r.mode, r.speed, r.phase, r.side, r.shift, r.yaw, r.road, r.s, r.seed];
+    out.set([...r.a, ...r.b, ...rest, r.shell, r.accent, r.size ?? 1], i * ROBOT_FLOATS);
+  });
+  return out;
+}
+
+export function unpackRobots(rows: Float64Array): Robot[] {
+  const out: Robot[] = [];
+  for (let o = 0; o < rows.length; o += ROBOT_FLOATS) {
+    const v = (k: number): number => rows[o + k] ?? 0;
+    out.push({
+      a: [v(0), v(1), v(2)],
+      b: [v(3), v(4), v(5)],
+      kind: v(6) as Robot['kind'],
+      mode: v(7) as Robot['mode'],
+      speed: v(8),
+      phase: v(9),
+      side: v(10),
+      shift: v(11),
+      yaw: v(12),
+      road: v(13),
+      s: v(14),
+      seed: v(15),
+      shell: v(16),
+      accent: v(17),
+      size: v(18),
+    });
+  }
+  return out;
+}
+
+type RobotSet = 'street' | 'yard' | 'big' | 'sky';
+export type RobotSets = Record<RobotSet, Robot[]>;
+export interface PackedLife {
+  people: People;
+  robots: Record<RobotSet, Float64Array<ArrayBuffer>>;
+}
+
+export function packLife(life: StreetLife): PackedLife {
+  return {
+    people: packPeople(life.walkers),
+    robots: {
+      street: packRobots(life.robots),
+      yard: packRobots(life.yard),
+      big: packRobots(life.big),
+      sky: packRobots(life.sky),
+    },
+  };
+}
+
+const WORKER_TIMEOUT_MS = 30000;
+
+function fromWorker(layout: Layout): Promise<PackedLife> {
+  return new Promise((ok, no) => {
+    const worker = new Worker(new URL('./streetLife.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    const timer = setTimeout(() => {
+      worker.terminate();
+      no(new Error('street life worker: no answer in time'));
+    }, WORKER_TIMEOUT_MS);
+    const end = (): void => {
+      clearTimeout(timer);
+      worker.terminate();
+    };
+    worker.onmessage = (e: MessageEvent<PackedLife>) => {
+      end();
+      ok(e.data);
+    };
+    worker.onerror = (e) => {
+      end();
+      no(new Error(e.message || 'street life worker failed'));
+    };
+    worker.postMessage(layout); // 복제에 12 ms. 워커에서 다시 만들면 1초 넘게 걸린다
+  });
+}
+
+// 사람과 로봇 배치는 1초 넘게 걸려 워커에서 구한다. 워커가 없으면 메인 스레드에서 나눠 계산한다
+export async function loadStreetLife(L: Layout): Promise<{ people: People; robots: RobotSets }> {
+  const { people, robots } = await fromWorker(L).catch(async (err: unknown) => {
+    console.warn('[neon] street life worker unavailable, planning on the main thread', err);
+    const { planStreetLifeLater } = await import('./walkers');
+    return packLife(await planStreetLifeLater(L));
+  });
+  return {
+    people,
+    robots: {
+      street: unpackRobots(robots.street),
+      yard: unpackRobots(robots.yard),
+      big: unpackRobots(robots.big),
+      sky: unpackRobots(robots.sky),
+    },
+  };
+}
