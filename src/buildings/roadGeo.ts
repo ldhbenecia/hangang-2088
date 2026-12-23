@@ -798,8 +798,6 @@ function bayCut(block: Block, r: PaveRect, t: TaxiStand, road: Road): BayCut | n
 
 type P2 = [x: number, z: number];
 
-// 볼록 다각형에서 f >= 0인 쪽만 남긴다
-
 // 평지의 판에서 승강장을 파낸다. 파낸 줄로 판 전체를 나눠 T자 접합 틈이 없다
 function notchedSlab(
   B: FlatBuilder,
