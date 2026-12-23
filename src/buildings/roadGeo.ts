@@ -318,11 +318,14 @@ function serviceIcon(marks: MarkSink, r: Road, s: number, l: number, dir: number
   }
 }
 
+const LINE_STEP = 100; // m, 긴 선을 가까운 칸에 나눠 담는 길이
+
 export function buildRoads(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const marks = new MarkSink();
   const zebraFar = mixHex(ROAD.asphalt, ROAD.markWhite, 0.5); // 0.6 m 줄, 1.2 m 간격
   const dashFar = mixHex(ROAD.asphalt, ROAD.markWhite, 0.35); // 3 m 점선, 8~9 m 간격
+  const yellowFar = mixHex(ROAD.asphalt, ROAD.markYellow, 0.43); // 0.7 m에 0.15 m 두 줄
   const roads = L.roads.filter((r) => r.kind !== 'stair');
   const crossBounds = (r: Road): Bounds =>
     segmentBounds(r.a, r.b, 0.03 * Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) + 1);
@@ -427,6 +430,16 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
       flush();
     };
+    const line = (m0: number, m1: number, at: number[], hex: number, farHex?: number): void => {
+      const n = Math.ceil((m1 - m0) / LINE_STEP);
+      for (let i = 0; i < n; i++) {
+        const [s0, s1] = [m0 + ((m1 - m0) * i) / n, m0 + ((m1 - m0) * (i + 1)) / n];
+        const t = (s0 + s1) / 2 / len;
+        const [near, far] = marks.at(r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t);
+        for (const l of at) strip(near, r, s0, s1, l - 0.075, l + 0.075, lift, hex);
+        if (farHex !== undefined) strip(far, r, s0, s1, -0.35, 0.35, lift, farHex);
+      }
+    };
     const arterial = r.kind === 'arterial';
     const all = [...crossings, ...mouthIv(-1), ...mouthIv(1)];
     for (const [f0, f1] of spans(mergeIntervals(all, len))) {
@@ -451,8 +464,7 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       const [m0, m1] = markRange(f0, f1);
       if (m1 - m0 < 2) continue;
       if (arterial) {
-        strip(B, r, m0, m1, -0.35, -0.2, lift, ROAD.markYellow);
-        strip(B, r, m0, m1, 0.2, 0.35, lift, ROAD.markYellow);
+        line(m0, m1, [-0.275, 0.275], ROAD.markYellow, yellowFar);
       } else {
         dashes(0, 8, m0, m1);
       }
@@ -480,8 +492,8 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
         const e0 = Math.max(m0, f0 === 0 ? edgeA : 0); // 벌어지는 구간에는 가장자리 선을 긋지 않는다
         const e1 = Math.min(m1, f1 === len ? len - edgeB : len);
         if (e1 - e0 > 1) {
-          if (side > 0) strip(B, r, e0, e1, hw - 0.55, hw - 0.4, lift, ROAD.markWhite);
-          else strip(B, r, e0, e1, -hw + 0.4, -hw + 0.55, lift, ROAD.markWhite);
+          const l = side * (hw - 0.475);
+          line(e0, e1, [l], ROAD.markWhite); // 0.15 m라 300 m 밖에서는 반 픽셀이 안 되어 먼 칸 몫은 없다
         }
       }
     }
