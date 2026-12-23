@@ -1,7 +1,7 @@
 // 중심선은 x에 대해 단조 증가한다: riverZ(x)가 함수이고, 여러 스캔이 x 정렬에 기댄다
-import { CatmullRomCurve3, Vector3 } from 'three';
 import { CALLS } from './calls';
 import { clamp, closestSegmentT, pointInPolygon, pointSegmentDistance } from './math';
+import { spline } from './spline';
 import type { Island, River, SideChannel, Vec2 } from './types';
 import { HALF_X, HALF_Z } from './constants';
 import { terrainHeight } from './mountains';
@@ -54,13 +54,11 @@ const CONTROL: readonly (readonly [number, number, number, number])[] = [
 const SAMPLE_STEP = 10;
 
 function sampleCenterline(): Vec2[] {
-  const curve = new CatmullRomCurve3(
-    CONTROL.map(([x, z]) => new Vector3(x, 0, z)),
+  const curve = spline(
+    CONTROL.map(([x, z]) => ({ x, y: 0, z })),
     false,
-    'centripetal',
   );
-  const n = Math.ceil(curve.getLength() / SAMPLE_STEP);
-  return curve.getSpacedPoints(n).map((v) => ({ x: v.x, z: v.z }));
+  return curve.spaced(Math.ceil(curve.length / SAMPLE_STEP)).map((v) => ({ x: v.x, z: v.z }));
 }
 
 const WEST_END: Vec2 = { x: -2480, z: -1100 }; // 가양대교 너머 방화대교 쪽

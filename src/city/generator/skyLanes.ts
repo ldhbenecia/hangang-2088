@@ -1,10 +1,10 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
 import { TEHERAN } from '../districts';
 import { SKYLINE_PEAK } from '../constants';
 import { footprintObb, obbBounds, pointSegmentDistance } from '../math';
 import { HALF_Z, RIVER } from '../river';
 import { CORE_HALF_X } from '../constants';
 import { GridHash, segmentBounds } from '../spatial';
+import { spline } from '../spline';
 import type { BuildingSpec, SkyLane, Vec2 } from '../types';
 import { MEGA } from './megaPlan';
 
@@ -52,14 +52,13 @@ export function makeSkyLanes(buildings: readonly BuildingSpec[], hash: GridHash)
 }
 
 function laneSamples(points: readonly Vec2[], closed: boolean): Vec2[] {
-  const curve = new CatmullRomCurve3(
-    points.map((p) => new Vector3(p.x, 0, p.z)),
+  const curve = spline(
+    points.map((p) => ({ x: p.x, y: 0, z: p.z })),
     closed,
-    'centripetal',
   );
-  const n = Math.max(8, Math.ceil(curve.getLength() / SKY_LANE_STEP));
-  // 닫힌 곡선이면 getSpacedPoints가 첫 점을 끝에 한 번 더 넣는다
-  return curve.getSpacedPoints(n).map((v) => ({ x: v.x, z: v.z }));
+  return curve
+    .spaced(Math.max(8, Math.ceil(curve.length / SKY_LANE_STEP)))
+    .map((v) => ({ x: v.x, z: v.z }));
 }
 
 export function buildingHash(buildings: readonly BuildingSpec[]): GridHash {

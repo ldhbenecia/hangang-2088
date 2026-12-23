@@ -12,6 +12,7 @@ import {
   riverWidthAt,
   riverZ,
 } from './river';
+import { spline } from './spline';
 import type {
   Bridge,
   BridgeKind,
@@ -551,9 +552,8 @@ export function highwayCurve(hw: Pick<Highway, 'points' | 'closed'>): CatmullRom
 }
 
 export function highwaySamples(hw: Pick<Highway, 'points' | 'closed'>, step = 8): Vec3[] {
-  const curve = highwayCurve(hw);
-  const n = Math.max(2, Math.ceil(curve.getLength() / step));
-  return curve.getSpacedPoints(n).map((v) => ({ x: v.x, y: v.y, z: v.z }));
+  const curve = spline(hw.points, hw.closed);
+  return curve.spaced(Math.max(2, Math.ceil(curve.length / step)));
 }
 
 export function onBridge(bridges: readonly Bridge[], p: Vec2, margin = 0): boolean {
@@ -564,14 +564,13 @@ export function makeHighways(bridges: readonly Bridge[]): Highway[] {
   return hwDefs().map((d) => {
     const pillars: Vec3[] = [];
     if (d.pillarSpacing > 0) {
-      const curve = highwayCurve(d);
-      const len = curve.getLength();
-      const n = Math.floor(len / d.pillarSpacing);
-      const pts = curve.getSpacedPoints(d.closed ? n : Math.max(1, n));
+      const curve = spline(d.points, d.closed);
+      const n = Math.floor(curve.length / d.pillarSpacing);
+      const pts = curve.spaced(d.closed ? n : Math.max(1, n));
       const skipEnds = d.kind === 'ramp' ? 1 : 0;
       for (let i = skipEnds; i < pts.length - skipEnds; i++) {
         if (d.closed && i === pts.length - 1) break;
-        const v = pts[i] as Vector3;
+        const v = pts[i] as Vec3;
         if (Math.abs(v.x) > HALF_X || Math.abs(v.z) > HALF_Z) continue;
         if (onBridge(bridges, { x: v.x, z: v.z }, 4)) continue;
         pillars.push({ x: v.x, y: v.y, z: v.z });
