@@ -2,6 +2,7 @@ import {
   CITY,
   LAYOUT,
   buildingContaining,
+  buildingsAhead,
   raycastBuildings,
   riverWidthAt,
   surfaceHeight,
@@ -289,6 +290,7 @@ export function viewBlocked(
   const ty = Math.tan((fovDeg / 2) * DEG);
   const tx = ty * aspect;
   let blocked = 0;
+  const ahead = buildingsAhead(L, p, f, near ?? fl * Math.max(VIEW_FOREIGN, VIEW_NEAR));
   for (const ny of VIEW_ROWS) {
     for (const nx of VIEW_COLS) {
       const d = {
@@ -296,7 +298,7 @@ export function viewBlocked(
         y: f.y + r.y * nx * tx + u.y * ny * ty,
         z: f.z + r.z * nx * tx + u.z * ny * ty,
       };
-      const hit = raycastBuildings(L, p, d);
+      const hit = raycastBuildings(L, p, d, ahead);
       if (!hit) continue;
       const at = hit.t * Math.hypot(d.x, d.y, d.z);
       const foreign = zoneId !== undefined && L.buildings[hit.id]?.zoneId !== zoneId;
