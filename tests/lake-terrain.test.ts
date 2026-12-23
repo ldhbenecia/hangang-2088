@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
 import { buildGround } from '../src/terrain/ground';
-import { buildGreenbeltData } from '../src/terrain/greenbelt';
+import { buildGreenbeltData, clumpRadius } from '../src/terrain/greenbelt';
 import { TREE_STRIDE } from '../src/terrain/greenbeltFormat';
 import {
   buildLakeShore,
@@ -98,7 +98,7 @@ describe('석촌호수 지형', () => {
     for (let i = 0; i < d.trees.length; i += TREE_STRIDE) {
       const x = d.trees[i]!;
       const z = d.trees[i + 2]!;
-      const r = d.trees[i + 3]!;
+      const r = clumpRadius(d.trees[i + 3]!, d.trees[i + 4]!);
       for (const l of LAYOUT.lakes) expect(lakeDistance([l], x, z)).toBeGreaterThan(l.shoreW + r);
     }
   });

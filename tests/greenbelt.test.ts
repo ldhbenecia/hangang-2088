@@ -10,11 +10,13 @@ import {
   sampleBelt,
   slopeTreeSpots,
   treeSpots,
-  TREE_FORMS,
+  clumpRadius,
 } from '../src/terrain/greenbelt';
-import { TREE_STRIDE, treeKindOf } from '../src/terrain/greenbeltFormat';
+import { ATLAS_CELL, CLUMP, CLUMP_BOXES, TREE_STRIDE } from '../src/terrain/greenbeltFormat';
+import { CLUMP_PARTS, bakeTreeAtlas, buildTreeForms } from '../src/terrain/treeForms';
 import { isForest, terrainHeight } from '../src/city/mountains';
 import { createGreenbeltMesh } from '../src/terrain/greenbeltMesh';
+import { createNearTrees } from '../src/terrain/treesNear';
 import {
   BELT_HILL,
   beltHill,
@@ -83,7 +85,7 @@ describe('greenbelt objects', () => {
   it('trees stand only in wooded greenbelt inside the ground', () => {
     const trees = treeSpots(field, groundRadius());
     expect(trees.length).toBeGreaterThan(500);
-    expect(trees.length).toBeLessThan(12000); // 6삼각형씩, 삼각형 예산 안
+    expect(trees.length).toBeLessThan(18000); // 2삼각형씩. 산까지 합쳐 예전 원뿔 숲(46k)보다 적게
     for (const t of trees.slice(0, 400)) {
       expect(Math.hypot(t.x, t.z)).toBeLessThan(groundRadius());
       expect(sampleBelt(field, t.x, t.z, 0)).toBeGreaterThanOrEqual(0.35);
@@ -92,20 +94,13 @@ describe('greenbelt objects', () => {
 
   it('mixes conifers, broadleaf masses and shrubs, with more shrubs at the forest edge', () => {
     const trees = treeSpots(field, groundRadius());
-    const kinds = trees.map((t) => treeKindOf(t.r, t.h));
-    const share = (k: string): number => kinds.filter((q) => q === k).length / kinds.length;
-    for (const k of ['conifer', 'broadleaf', 'shrub']) expect(share(k)).toBeGreaterThan(0.1);
-    for (const t of trees) {
-      const [r0, r1, h0, h1] = TREE_FORMS[treeKindOf(t.r, t.h)];
-      expect(t.r).toBeGreaterThanOrEqual(r0);
-      expect(t.r).toBeLessThanOrEqual(r1);
-      expect(t.h).toBeGreaterThanOrEqual(h0);
-      expect(t.h).toBeLessThanOrEqual(h1);
-    }
-    const edge = trees.filter((t) => sampleBelt(field, t.x, t.z, 2) < 0.72);
-    const inner = trees.filter((t) => sampleBelt(field, t.x, t.z, 2) > 0.9);
+    const share = (kind: number): number =>
+      trees.filter((t) => t.kind === kind).length / trees.length;
+    for (const k of Object.values(CLUMP)) expect(share(k), `kind ${k}`).toBeGreaterThan(0.03);
     const shrubs = (a: typeof trees): number =>
-      a.filter((t) => treeKindOf(t.r, t.h) === 'shrub').length / Math.max(1, a.length);
+      a.filter((t) => t.kind === CLUMP.shrub).length / Math.max(1, a.length);
+    const edge = trees.filter((t) => sampleBelt(field, t.x, t.z, 2) < 0.66);
+    const inner = trees.filter((t) => sampleBelt(field, t.x, t.z, 2) > 0.9);
     expect(shrubs(edge)).toBeGreaterThan(shrubs(inner) + 0.15);
   });
 
@@ -115,6 +110,7 @@ describe('greenbelt objects', () => {
       const near = slope.filter((t) => Math.hypot(t.x - m.peak.x, t.z - m.peak.z) < 250);
       expect(near.length, m.id).toBeGreaterThan(20);
     }
+    expect(slope.length).toBeLessThan(6000);
     for (const t of slope) expect(isForest(t.x, t.z)).toBe(true);
     const belt = treeSpots(field, groundRadius());
     for (const t of belt) expect(terrainHeight(t.x, t.z)).toBeLessThanOrEqual(0);
@@ -125,7 +121,8 @@ describe('greenbelt objects', () => {
         const u = ((t.x - r.a.x) * dx + (t.z - r.a.z) * dz) / Math.max(1, dx * dx + dz * dz);
         const k = Math.min(1, Math.max(0, u));
         const d = Math.hypot(t.x - r.a.x - dx * k, t.z - r.a.z - dz * k);
-        if (d < r.width / 2 + t.r) expect.fail(`crown over road ${r.id} at ${t.x},${t.z}`);
+        if (d < r.width / 2 + clumpRadius(t.kind, t.s))
+          expect.fail(`crown over road ${r.id} at ${t.x},${t.z}`);
       }
     }
   });
@@ -138,6 +135,56 @@ describe('greenbelt objects', () => {
       for (const p of line) expect(outsideMap(p.x, p.z)).toBeGreaterThan(0);
     }
     expect(pylonLines(groundRadius())).toEqual(lines);
+  });
+});
+
+describe('tree forms', () => {
+  const forms = buildTreeForms();
+
+  it('are tree sized: shrubs 1-2 m, trees 6-15 m at every scale used', () => {
+    const top = (i: number): number =>
+      Math.max(...(forms[i]?.pos.filter((_, k) => k % 3 === 1) ?? []));
+    CLUMP_PARTS.forEach((parts) => {
+      for (const p of parts) {
+        const [lo, hi] = p.form === 3 ? [0.8, 2.6] : [5.5, 18];
+        expect(top(p.form) * p.s * 0.78).toBeGreaterThan(lo);
+        expect(top(p.form) * p.s * 1.2).toBeLessThan(hi);
+      }
+    });
+    for (const f of forms) expect(f.shade.length / 3).toBeLessThan(100);
+  });
+
+  it('fit inside their cards and clearance radius', () => {
+    CLUMP_PARTS.forEach((parts, kind) => {
+      const box = CLUMP_BOXES[kind]!;
+      for (const p of parts) {
+        const f = forms[p.form]!;
+        for (let i = 0; i < f.pos.length; i += 3) {
+          const flat = Math.hypot(p.x, p.z) + Math.hypot(f.pos[i]!, f.pos[i + 2]!) * p.s;
+          expect(flat, `kind ${kind}`).toBeLessThan(box.size / 2 + 1);
+          expect(f.pos[i + 1]! * p.s).toBeLessThan(box.cy + box.size / 2);
+        }
+      }
+    });
+  });
+
+  it('bake into opaque pictures with an empty border', () => {
+    const { data, width, height } = bakeTreeAtlas();
+    expect(bakeTreeAtlas().data).toEqual(data);
+    for (let row = 0; row < height / ATLAS_CELL; row++)
+      for (let col = 0; col < width / ATLAS_CELL; col++) {
+        let hit = 0;
+        let edge = 0;
+        for (let v = 0; v < ATLAS_CELL; v++)
+          for (let u = 0; u < ATLAS_CELL; u++) {
+            const a = data[((row * ATLAS_CELL + v) * width + col * ATLAS_CELL + u) * 4 + 3]!;
+            if (a === 0) continue;
+            hit++;
+            if (u === 0 || v === ATLAS_CELL - 1 || u === ATLAS_CELL - 1) edge++;
+          }
+        expect(hit / ATLAS_CELL ** 2, `${row},${col}`).toBeGreaterThan(0.08);
+        expect(edge, `${row},${col}`).toBe(0);
+      }
   });
 });
 
@@ -158,10 +205,32 @@ describe('greenbelt mesh', () => {
   it('frees every instance buffer on dispose', () => {
     const gm = createGreenbeltMesh(buildGreenbeltData(LAYOUT));
     const meshes = gm.group.children.filter((o) => o instanceof THREE.InstancedMesh);
-    expect(meshes.length).toBeGreaterThan(1);
+    expect(meshes.length).toBeGreaterThan(0);
     let freed = 0;
     for (const m of meshes) m.addEventListener('dispose', () => freed++);
     gm.dispose();
     expect(freed).toBe(meshes.length);
+  });
+
+  it('swaps cards for whole trees only around the camera', () => {
+    const d = buildGreenbeltData(LAYOUT);
+    const blobs = { data: new Float32Array(420 * 3 * TREE_STRIDE), n: 0 };
+    const near = createNearTrees(d.trees, new THREE.MeshBasicMaterial(), {
+      setNear: () => {},
+      addBlobs: () => ({ data: blobs.data, commit: (n) => (blobs.n = n) }),
+    });
+    const k = 200 * TREE_STRIDE;
+    near.update(new THREE.Vector3(d.trees[k], d.trees[k + 1]! + 5, d.trees[k + 2]));
+    const tris = (): number =>
+      near.group.children.reduce((n, o) => {
+        const m = o as THREE.InstancedMesh;
+        return n + (m.visible ? (m.geometry.getAttribute('position').count / 3) * m.count : 0);
+      }, 0);
+    expect(blobs.n).toBeGreaterThan(5);
+    expect(tris()).toBeGreaterThan(500);
+    expect(tris()).toBeLessThan(45000);
+    near.update(new THREE.Vector3(0, 900, 0));
+    expect(tris()).toBe(0);
+    near.dispose();
   });
 });

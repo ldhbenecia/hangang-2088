@@ -1,0 +1,142 @@
+import * as THREE from 'three';
+import { GREENBELT_COLORS as GB } from '../core/palette';
+import { TREE_STRIDE } from './greenbeltFormat';
+import { BLOB_KIND, type TreeCards } from './treeCards';
+import { CLUMP_PARTS, FORM, buildTreeForms, type TreeForm } from './treeForms';
+
+export const NEAR_R = 110; // m, 이 안의 무리는 카드 대신 줄기와 수관이 있는 나무로 그린다
+const REFRESH = 14; // m, 카메라가 이만큼 움직이면 다시 고른다
+const CELL = 120; // m
+const MAX_TREES = 420; // 형태마다
+const BLOB_R = [3.6, 4.4, 3.2, 1.9]; // m, 형태마다 발밑 그림자 반경
+
+export interface NearTrees {
+  group: THREE.Group;
+  update(camera: THREE.Vector3): void;
+  dispose(): void;
+}
+
+// 줄기 색은 인스턴스 잎 색에 곱해 나무껍질이 되도록 잎 색으로 나눠 둔다
+function geometryOf(f: TreeForm, leaf: THREE.Color): THREE.BufferGeometry {
+  const bark = new THREE.Color().setHex(GB.bark);
+  const color = new Float32Array(f.shade.length * 3);
+  f.shade.forEach((s, i) => {
+    if (s < 0.05) color.set([bark.r / leaf.r, bark.g / leaf.g, bark.b / leaf.b], i * 3);
+    else color.fill(0.25 + 1.15 * s, i * 3, i * 3 + 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(f.nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  return g;
+}
+
+export function createNearTrees(
+  trees: Float32Array,
+  material: THREE.Material,
+  cards: Pick<TreeCards, 'setNear' | 'addBlobs'>,
+): NearTrees {
+  const group = new THREE.Group();
+  group.name = 'greenbelt-trees-near';
+  const leaf = [GB.tree, GB.tree, GB.conifer, GB.shrub].map((h) => new THREE.Color().setHex(h));
+  const meshes = buildTreeForms().map((f, i) => {
+    const m = new THREE.InstancedMesh(geometryOf(f, leaf[i] as THREE.Color), material, MAX_TREES);
+    m.name = `greenbelt-tree-${i}`;
+    m.setColorAt(0, new THREE.Color());
+    m.count = 0;
+    m.visible = false;
+    group.add(m);
+    return m;
+  });
+  const blobs = cards.addBlobs(MAX_TREES * 3);
+
+  const cells = new Map<string, number[]>();
+  for (let k = 0; k < trees.length; k += TREE_STRIDE) {
+    const key = `${Math.floor((trees[k] ?? 0) / CELL)},${Math.floor((trees[k + 2] ?? 0) / CELL)}`;
+    const list = cells.get(key);
+    if (list) list.push(k);
+    else cells.set(key, [k]);
+  }
+
+  const at = new THREE.Vector3(Infinity, 0, 0);
+  const p = new THREE.Vector3();
+  const s = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const m4 = new THREE.Matrix4();
+  const c = new THREE.Color();
+  const count = [0, 0, 0, 0];
+
+  const plant = (k: number, n: number): number => {
+    const t = (i: number): number => trees[k + i] ?? 0;
+    const [scale, shade, gx, gz] = [t(4), t(5), t(6), t(7)];
+    const yaw = shade * Math.PI * 2;
+    const co = Math.cos(yaw);
+    const si = Math.sin(yaw);
+    const warm = ((shade * 13) % 1) * 0.7;
+    for (const part of CLUMP_PARTS[t(3)] ?? []) {
+      const i = count[part.form] ?? 0;
+      const mesh = meshes[part.form];
+      if (!mesh || i >= MAX_TREES) continue;
+      const dx = (part.x * co + part.z * si) * scale;
+      const dz = (part.z * co - part.x * si) * scale;
+      const y = t(1) + gx * dx + gz * dz;
+      const size = part.s * scale;
+      p.set(t(0) + dx, y, t(2) + dz);
+      mesh.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(up, yaw + part.yaw), s.setScalar(size)));
+      const v = 0.72 + 0.56 * shade;
+      c.copy(leaf[part.form] as THREE.Color);
+      c.setRGB(
+        c.r * v * (1 + 0.28 * warm),
+        c.g * v * (1 + 0.08 * warm),
+        c.b * v * (1 - 0.28 * warm),
+      );
+      mesh.setColorAt(i, c);
+      count[part.form] = i + 1;
+      if ((n + 1) * TREE_STRIDE <= blobs.data.length) {
+        const r = (BLOB_R[part.form] ?? BLOB_R[FORM.round] ?? 0) * size;
+        blobs.data.set([p.x, y, p.z, BLOB_KIND, r, 0, gx, gz], n * TREE_STRIDE);
+        n++;
+      }
+    }
+    return n;
+  };
+
+  return {
+    group,
+    update(camera) {
+      if (camera.distanceTo(at) < REFRESH) return;
+      at.copy(camera);
+      count.fill(0);
+      let n = 0;
+      const i0 = Math.floor((at.x - NEAR_R) / CELL);
+      const i1 = Math.floor((at.x + NEAR_R) / CELL);
+      const j0 = Math.floor((at.z - NEAR_R) / CELL);
+      const j1 = Math.floor((at.z + NEAR_R) / CELL);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          for (const k of cells.get(`${i},${j}`) ?? []) {
+            p.set(trees[k] ?? 0, trees[k + 1] ?? 0, trees[k + 2] ?? 0);
+            if (p.distanceTo(at) < NEAR_R) n = plant(k, n);
+          }
+        }
+      }
+      cards.setNear(at, NEAR_R);
+      blobs.commit(n);
+      meshes.forEach((m, i) => {
+        m.count = count[i] ?? 0;
+        m.visible = m.count > 0;
+        if (!m.visible) return;
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.computeBoundingSphere();
+      });
+    },
+    dispose() {
+      for (const m of meshes) {
+        m.geometry.dispose();
+        m.dispose();
+      }
+    },
+  };
+}

@@ -103,6 +103,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       water.update(elapsed, env.nightFactor, env.skyColor, env.horizonColor);
       ridges.update(elapsed, ridgeEnv, renderer.getPixelRatio());
       rim.update(ridgeEnv);
+      greenbelt?.update(ctx.camera.position);
     },
     dispose() {
       disposed = true;

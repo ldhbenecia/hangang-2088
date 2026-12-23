@@ -411,9 +411,10 @@ export const RIDGE_COLORS = {
 // 지도 밖 그린벨트(src/terrain/greenbelt.ts). 지면 반사율이라 도시 지면처럼 어둡게 둔다
 export const GREENBELT_COLORS = {
   forest: 0x17351f, // 숲 지면(수관 아래 그늘)
-  tree: 0x16341f, // 활엽수 덩이
-  conifer: 0x123426, // 침엽수: 조금 더 어둡고 푸르게
-  shrub: 0x20381c, // 덤불: 옅은 풀빛
+  tree: 0x22401f, // 활엽수
+  conifer: 0x17382a, // 침엽수: 조금 더 어둡고 푸르게
+  shrub: 0x2c4220, // 관목: 옅은 풀빛
+  bark: 0x3a2f26,
   crop: 0x2a3a1c, // 논밭: 작물, 익은 곡식, 갈아엎은 흙
   ripe: 0x3d3b1f,
   soil: 0x2b2319,
