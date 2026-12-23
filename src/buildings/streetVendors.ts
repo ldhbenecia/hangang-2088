@@ -224,39 +224,29 @@ function lightCart(g: GeoBuilder, row: VendorRow, x: number, k: number): void {
   const ink = glow(amber ? NEON.neonAmber.hex : NEON.neonWhite.hex, 1.6);
   const bh = 10 * DOT;
   box(x, 2.36, -0.9, MENU_W + 0.2, bh, 0.04, plain(0x1a1410, 0.6)); // 메뉴판 바탕
-  const z = -0.93;
-  const y1 = 2.36 + bh - DOT;
-  for (const [col, r, w, h] of word) {
-    const l0 = x + MENU_W / 2 - col * DOT; // 차도에서 보면 로컬 +x가 왼쪽이라 글자는 -x로 읽힌다
-    const l1 = l0 - w * DOT;
-    // wall의 바깥 법선이 차도 쪽(-z)을 보도록 l0(로컬 +x 쪽)에서 l1로 잇는다
-    g.wall(
-      wx(l0, z),
-      wz(l0, z),
-      wx(l1, z),
-      wz(l1, z),
-      row.y + y1 - (r + h) * DOT,
-      row.y + y1 - r * DOT,
-      0,
+  const K = new Kit(g, row);
+  // 차도에서 보면 로컬 +x가 왼쪽이라 글자는 -x로 읽힌다
+  for (const [col, r, w, h] of word)
+    K.panel(
+      x + MENU_W / 2 - (col + w / 2) * DOT,
+      2.36 + bh - (1 + r + h) * DOT,
+      -0.93,
+      w * DOT,
+      h * DOT,
       ink,
     );
-  }
 }
 
 // 메뉴마다 다른 음식. 윗판 높이 1.03 m, 차도 쪽 앞전 z -0.75
 function food(K: Kit, x: number, menu: number, pot: boolean, seed: number): void {
   const rng = createRng(seed);
   for (let i = 0; i < 12; i++) {
-    const [a, b] = [i % 4, Math.floor(i / 4)];
-    K.box(
-      x + 0.03 + a * 0.18 + rng.range(-0.03, 0.03),
-      1.09,
-      -0.46 + b * 0.2 + rng.range(-0.03, 0.03),
-      rng.chance(0.5) ? 0.13 : 0.05,
-      0.035,
-      0.05,
-      i % 5 === 4 ? FISH_CAKE : RICE_CAKE,
-    );
+    const cx = x + 0.03 + (i % 4) * 0.18 + rng.range(-0.03, 0.03);
+    const cz = -0.46 + Math.floor(i / 4) * 0.2 + rng.range(-0.03, 0.03);
+    const w = rng.chance(0.5) ? 0.13 : 0.05;
+    const st = i % 5 === 4 ? FISH_CAKE : RICE_CAKE;
+    K.mat(cx, 1.125, cz, w, 0.05, st);
+    K.panel(cx, 1.09, cz - 0.025, w, 0.035, st);
   }
   const left = x - 0.5;
   if (menu === 0) {
@@ -266,7 +256,7 @@ function food(K: Kit, x: number, menu: number, pot: boolean, seed: number): void
     for (let i = 0; i < 6; i++) {
       const sx = left - 0.12 + (i % 3) * 0.12;
       const sz = -0.36 + Math.floor(i / 3) * 0.2;
-      K.box(sx, top, sz, 0.012, 0.2, 0.012, STICK);
+      K.panel(sx, top, sz, 0.014, 0.2, STICK);
       K.box(sx, top, sz, 0.05, 0.07, 0.03, FISH_CAKE);
     }
   } else if (menu === 1) {
@@ -290,22 +280,22 @@ function cartNear(K: Kit, row: VendorRow, k: number): void {
   const { pot, menu } = cartPlan(row, k);
   food(K, x, menu, pot, row.seed + k);
   K.box(x, 0.98, -0.785, 1.95, 0.03, 0.02, METAL, 'front');
-  for (const px of [-0.62, 0, 0.62]) K.box(x + px, 0.18, -0.76, 0.03, 0.74, 0.02, METAL); // 몸통 판의 세로 이음
+  for (const px of [-0.62, 0, 0.62]) K.box(x + px, 0.18, -0.76, 0.03, 0.74, 0.02, METAL, 'front'); // 몸통 판의 세로 이음
   K.panel(x - 0.31, 0.42, -0.765, 0.44, 0.34, PAPER); // 값 종이
   K.text(x - 0.16, 0.52, -0.77, 0.022, ['3000', '5000', '4000'][menu] ?? '3000', INK);
   for (const wx of [-0.7, 0.7]) {
-    K.box(x + wx, 0, -0.62, 0.26, 0.12, 0.08, RUBBER);
-    K.box(x + wx, 0, -0.62, 0.12, 0.2, 0.06, RUBBER);
+    K.panel(x + wx, 0, -0.66, 0.26, 0.12, RUBBER);
+    K.panel(x + wx, 0, -0.665, 0.12, 0.2, RUBBER);
   }
   // 종이컵, 양념통, 휴지
-  K.post(x + 0.86, 1.03, -0.55, 0.035, 0.045, 0.26, 6, RICE);
-  K.post(x + 0.86, 1.03, -0.36, 0.035, 0.02, 0.2, 5, plain(0xb01c14, 0.4));
-  K.post(x + 0.86, 1.03, -0.24, 0.035, 0.02, 0.2, 5, plain(0xd0a018, 0.4));
+  K.post(x + 0.86, 1.03, -0.55, 0.035, 0.045, 0.26, 5, RICE);
+  K.post(x + 0.86, 1.03, -0.36, 0.035, 0.02, 0.2, 4, plain(0xb01c14, 0.4));
+  K.post(x + 0.86, 1.03, -0.24, 0.035, 0.02, 0.2, 4, plain(0xd0a018, 0.4));
   K.box(x + 0.85, 1.03, 0.02, 0.14, 0.1, 0.2, RICE);
-  K.post(x - 0.86, 0, 0.62, 0.14, 0.14, 0.62, 7, plain(0x6a7276, 0.5)); // 가스통
-  K.post(x - 0.86, 0.62, 0.62, 0.06, 0.05, 0.12, 5, METAL);
+  K.post(x - 0.86, 0, 0.62, 0.14, 0.14, 0.62, 6, plain(0x6a7276, 0.5)); // 가스통
+  K.post(x - 0.86, 0.62, 0.62, 0.06, 0.05, 0.12, 4, METAL);
   for (let i = 0; i < 5; i++) K.panel(x - 0.88 + i * 0.44, 2.0, -0.935, 0.22, 0.32, STRIPE); // 가림막 줄무늬
-  K.box(x, 2.27, -0.86, 2.2, 0.012, 0.012, RUBBER); // 전구 줄
+  K.box(x, 2.27, -0.86, 2.2, 0.012, 0.012, RUBBER, 'front'); // 전구 줄
 }
 
 export const vendorDetails = (rows: readonly VendorRow[]): NearItem[] =>

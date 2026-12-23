@@ -82,14 +82,14 @@ describe('노점 줄', () => {
     expect(tris / carts).toBeLessThan(260);
   });
 
-  it('가까운 디테일은 수레마다 삼각형 900개 안이고 줄 둘레를 벗어나지 않는다', () => {
+  it('가까운 디테일은 수레마다 삼각형 340개 안이고 줄 둘레를 벗어나지 않는다', () => {
     const items = vendorDetails(rows);
     items.forEach((item, i) => {
       const g = new GeoBuilder(item.x, item.z);
       item.emit(g);
       const geo = g.build();
       const row = rows[i]!;
-      expect((geo?.index?.count ?? 0) / 3 / row.carts).toBeLessThan(900);
+      expect((geo?.index?.count ?? 0) / 3 / row.carts).toBeLessThan(340);
       const pos = geo!.getAttribute('position');
       const c = Math.cos(row.yaw);
       const s = Math.sin(row.yaw);
