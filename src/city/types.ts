@@ -429,6 +429,11 @@ export interface TaxiStand {
   name: string; // 앞 건물이나 시설 이름
 }
 
+export interface VergeStrip {
+  poly: Vec2[]; // 볼록 사각형, Infill.pieces와 같은 방향
+  y: number; // m, 바닥 윗면
+}
+
 export type InfillKind = 'plaza' | 'green' | 'parking';
 
 export interface Segment {
@@ -492,6 +497,7 @@ export interface Layout {
   slots: StreetSlot[];
   taxiStands: TaxiStand[]; // 로보택시 승강장. 인덱스 = id
   infills: Infill[]; // 인덱스 = id
+  verges: VergeStrip[]; // 필지가 빠진 길가의 보도 띠. slots의 가로등, 가로수, 정류장이 이 위에 선다
   islands: Island[];
   mountains: Mountain[];
   namedRoads: NamedRoad[];

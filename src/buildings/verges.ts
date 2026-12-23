@@ -4,8 +4,8 @@ import { obbCorners, pointInPolygon, pointSegmentDistance } from '../city/math';
 import { onRange } from '../city/generator/ground';
 import { waterClear } from '../city/river';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
-import type { Bridge, Lake, Road, TaxiStand, Vec2 } from '../city/types';
-import { joint, pavedBlocks, taperLength } from './roads';
+import type { Bridge, Lake, Road, TaxiStand, Vec2, VergeStrip } from '../city/types';
+import { SIDEWALK_H, joint, pavedBlocks, taperLength } from './roads';
 
 // 필지가 빠진 자리에는 보도 판이 없어 차도가 맨땅과 바로 맞닿고 가로등이 흙 위에 선다.
 // 도로 양쪽 가장자리를 훑어 판, 다른 차도, 먼저 놓은 띠 사이의 빈 곳을 보도 띠로 채운다
@@ -312,6 +312,11 @@ export function vergeCorners(v: Verge): Vec2[] {
     [v.s1, (h + Math.max(CURB, v.i1, v.w1)) * v.side],
     [v.s0, (h + Math.max(CURB, v.i0, v.w0)) * v.side],
   ]);
+}
+
+export function vergeStrip(v: Verge): VergeStrip {
+  const c = vergeCorners(v);
+  return { poly: v.side > 0 ? c : c.reverse(), y: SIDEWALK_H };
 }
 
 // 줄 가운데에서 u만큼 떨어진 곳의 승강장 깊이(테이퍼에서 얕아진다)

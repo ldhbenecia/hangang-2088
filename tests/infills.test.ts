@@ -67,6 +67,17 @@ describe('블록 안쪽 맨땅을 채운 바닥', () => {
     });
   });
 
+  it('보도 띠도 infills와 같은 방향의 볼록 사각형으로 낸다', () => {
+    expect(LAYOUT.verges.length).toBeGreaterThan(2000);
+    for (const v of LAYOUT.verges) {
+      expect(v.poly).toHaveLength(4);
+      expect(v.y).toBe(SIDEWALK_H);
+      expect(area(v.poly)).toBeGreaterThan(0);
+    }
+    const corner = LAYOUT.verges.some((v) => pointInPolygon({ x: -1203, z: -649 }, v.poly));
+    expect(corner).toBe(true);
+  });
+
   it('차도와 건물을 덮지 않는다', () => {
     const roads = new SurfaceGrid();
     roads.addGeometry(buildRoads(LAYOUT), 'road');
