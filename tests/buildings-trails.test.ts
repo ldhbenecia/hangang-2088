@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, terrainHeight } from '../src/city/layout';
 import { GeoBuilder } from '../src/buildings/builder';
-import { emitPavilion, emitPylon, emitTrail, emitWires, planTrails } from '../src/buildings/trails';
+import {
+  emitPavilion,
+  emitPylon,
+  emitPylonNear,
+  emitTrail,
+  emitWires,
+  planTrails,
+} from '../src/buildings/trails';
 
 const works = planTrails(LAYOUT);
 
@@ -34,11 +41,14 @@ describe('mountain trails', () => {
     const g = new GeoBuilder(0, 0);
     works.trails.forEach((t) => emitTrail(g, t));
     works.pavilions.forEach((p) => emitPavilion(g, p));
+    works.pylons.forEach((p) => emitPylon(g, p));
+    expect((g.build()?.index?.count ?? 0) / 3).toBeLessThan(1750); // 밤 전경에 늘 그려진다
+    const near = new GeoBuilder(0, 0);
     works.pylons.forEach((p, i) => {
-      emitPylon(g, p);
+      emitPylonNear(near, p);
       const q = works.pylons[i + 1];
-      if (q?.mountain === p.mountain) emitWires(g, p, q);
+      if (q?.mountain === p.mountain) emitWires(near, p, q);
     });
-    expect((g.build()?.index?.count ?? 0) / 3).toBeLessThan(4000);
+    expect((near.build()?.index?.count ?? 0) / 3 / works.pylons.length).toBeLessThan(260);
   });
 });

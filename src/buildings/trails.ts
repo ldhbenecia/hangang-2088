@@ -183,13 +183,29 @@ export function emitPylon(g: GeoBuilder, p: TrailWorks['pylons'][number]): void 
     [-1, 1],
   ] as const)
     g.beam(P(u * 3, y - 1, v * 3), P(u * 0.5, y + PYLON_H, v * 0.5), 0.35, 0.35, s, steel);
+  const arm = PYLON_H * 0.68;
+  g.beam(P(0, y + arm, -7), P(0, y + arm, 7), 0.5, 0.4, [0, 1, 0], steel);
+  g.box(p.x, y + PYLON_H, p.z, 0.6, 0.6, 0.6, 0, glow(NEON.neonRed.hex, 2));
+}
+
+// 멀리서는 안 보이는 위쪽 가로대와 몸통 띠. 가까이서만 붙인다
+export function emitPylonNear(g: GeoBuilder, p: TrailWorks['pylons'][number]): void {
+  const y = groundMeshHeight(p.x, p.z);
+  const P = frame(p.x, p.z, p.rotY);
+  const steel = plain(PROP.pylonSteel, 0.5);
   for (const [h, w] of [
-    [PYLON_H * 0.68, 7],
     [PYLON_H * 0.82, 5.6],
     [PYLON_H * 0.95, 4.2],
   ] as const)
     g.beam(P(0, y + h, -w), P(0, y + h, w), 0.5, 0.4, [0, 1, 0], steel);
-  g.box(p.x, y + PYLON_H, p.z, 0.6, 0.6, 0.6, 0, glow(NEON.neonRed.hex, 2));
+  for (const k of [0.2, 0.42, 0.62]) {
+    const r = 3 - 2.5 * k;
+    const h = y + PYLON_H * k;
+    const c = [P(-r, h, -r), P(r, h, -r), P(r, h, r), P(-r, h, r)] as const;
+    c.forEach((a, i) => {
+      g.beam(a, c[(i + 1) % 4] as V3, 0.16, 0.16, [0, 1, 0], steel);
+    });
+  }
 }
 
 // 이웃한 두 탑의 가로대 끝을 잇는다. 처짐은 가운데 한 번 꺾어 낸다

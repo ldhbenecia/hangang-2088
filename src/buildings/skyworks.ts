@@ -16,7 +16,7 @@ import {
   emitYardWorks,
   planZoneWorks,
 } from './zoneWorks';
-import { emitPavilion, emitPylon, emitTrail, emitWires, planTrails } from './trails';
+import { emitPavilion, emitPylon, emitPylonNear, emitTrail, emitWires, planTrails } from './trails';
 import { emitPodium, emitRoof, planPodiums, planRoofs } from './megaworks';
 import { FACADE, fitCells, scaleHex, seeded01 } from './params';
 import type { Steps } from './slices';
@@ -300,11 +300,7 @@ export function* skyworksSteps(
     if (c) put(c.x, c.z, (g) => emitTrail(g, t));
   }
   for (const p of hills.pavilions) put(p.x, p.z, (g) => emitPavilion(g, p));
-  hills.pylons.forEach((p, i) => {
-    put(p.x, p.z, (g) => emitPylon(g, p));
-    const q = hills.pylons[i + 1];
-    if (q && q.mountain === p.mountain) put(p.x, p.z, (g) => emitWires(g, p, q));
-  });
+  for (const p of hills.pylons) put(p.x, p.z, (g) => emitPylon(g, p));
   yield;
   const plazas = planPlazas(L);
   const yards = yield* aptYardSteps(L);
@@ -322,6 +318,11 @@ export function* skyworksSteps(
   }
   for (const y of works.yards) near?.(y.x, y.z, (g) => emitWorksNear(g, y));
   for (const p of works.posts) near?.(p.x, p.z, (g) => emitPost(g, p));
+  hills.pylons.forEach((p, i) => {
+    near?.(p.x, p.z, (g) => emitPylonNear(g, p));
+    const q = hills.pylons[i + 1];
+    if (q && q.mountain === p.mountain) near?.(p.x, p.z, (g) => emitWires(g, p, q));
+  });
   for (const p of plazas) {
     const b = L.blocks[p.block];
     if (!b) continue;
