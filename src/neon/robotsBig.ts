@@ -230,7 +230,7 @@ function droneRoutes(L: Layout, rng: Rng): Robot[] {
         y,
         r.a.z + dz * s + dx * l * side,
       ];
-      const n = Math.max(1, Math.round(len / 320));
+      const n = Math.max(1, Math.round(len / 200));
       const p0 = rng.next();
       for (let i = 0; i < n; i++)
         out.push(
@@ -263,7 +263,8 @@ function riverRoute(L: Layout, rng: Rng): Robot[] {
       return [f.p.x + f.south.x * o, RIVER_Y + side * 7, f.p.z + f.south.z * o];
     };
     const phase = rng.next();
-    for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n * 2; k++) {
+      const i = k >> 1;
       const [p, q] = [at(i), at(i + 1)];
       const [a, b] = side > 0 ? [p, q] : [q, p];
       out.push(
@@ -272,7 +273,7 @@ function riverRoute(L: Layout, rng: Rng): Robot[] {
           b,
           side: 0, // 끝에서 사라지지 않는다
           speed: Math.hypot(b[0] - a[0], b[2] - a[2]) / (RIVER_STEP / 11),
-          phase,
+          phase: (phase + (k % 2) / 2) % 1, // 마디마다 두 대
         }),
       );
     }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, terrainHeight } from '../src/city/layout';
+import { BigKind, type Robot } from '../src/neon/robots';
 import {
+  cargoLights,
+  type SiteGeometry,
   flightAt,
   planClimbers,
   planDeliveries,
@@ -122,6 +125,25 @@ describe('배송 드론과 드론 택시', () => {
       expect(f.home[1] + f.cruise).toBeLessThanOrEqual(450);
       for (const [x, z] of f.via ?? []) expect(waterSignedDistance(x, z)).toBeLessThan(0);
     }
+  });
+
+  it('배송 드론, 드론 택시, 화물 드론은 멀리서 대신할 점을 하나씩 가진다', () => {
+    const a = [0, 90, 0] as const;
+    const b = [260, 90, 0] as const;
+    const drone = { kind: BigKind.cargoDrone, a, b, side: 0, speed: 11, phase: 0.5, accent: 1 };
+    const spider = { ...drone, kind: BigKind.spider };
+    const dots = (G: SiteGeometry): number => {
+      const seen = new Set<string>();
+      for (let i = 0; i < G.move.length / 4; i++)
+        if ((G.move[i * 4] ?? 0) > 9.5)
+          seen.add([...G.pivot.slice(i * 3, i * 3 + 3), G.move[i * 4 + 3]].join());
+      return seen.size;
+    };
+    expect(dots(siteGeometry(LAYOUT))).toBe(deliveries.length + taxis.length);
+    const G = cargoLights([drone, spider] as unknown as Robot[]);
+    expect(dots(G)).toBe(1);
+    expect(G.triangles).toBeLessThanOrEqual(6);
+    expect(G.nrm.every(Number.isFinite)).toBe(true);
   });
 
   it('드론 택시는 한강 드론 군집 대형을 지나가지 않는다', () => {

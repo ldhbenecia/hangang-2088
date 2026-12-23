@@ -1,3 +1,4 @@
+import type { SiteRobots } from './robotsSite';
 import * as THREE from 'three';
 import { MATERIAL, NEON } from '../core/palette';
 import { mixHex } from '../core/color';
@@ -256,6 +257,7 @@ export function buildPedestrians(
   let planned = new Uint8Array(0); // 횡단 계획을 채운 사람
   let crossing = new Map<number, readonly [number, number]>(); // 사람 번호 → 도로 id, 건너는 자리
   let robots: Robots | null = null;
+  let cargo: SiteRobots | null = null;
   let disposed = false;
   const group = new THREE.Group();
   group.name = 'neon-street-life';
@@ -490,6 +492,11 @@ export function buildPedestrians(
     if (gone()) return;
     robots = buildRobots(shared, life.robots, windowAt, bodies);
     group.add(robots.mesh);
+    await pause();
+    const { buildCargoLights } = await import('./robotsSite');
+    if (gone()) return;
+    cargo = buildCargoLights(shared, life.robots.sky);
+    group.add(cargo.mesh);
   };
   void start();
 
@@ -538,6 +545,7 @@ export function buildPedestrians(
       dots.geo.dispose();
       mat.dispose();
       robots?.dispose();
+      cargo?.dispose();
     },
   };
 }
