@@ -3,6 +3,7 @@ import type { Road } from '../city/types';
 import { createRng } from '../core/random';
 import {
   groundDensity,
+  later,
   laneSlots,
   serviceLane,
   WIDE_ROAD_M,
@@ -46,7 +47,7 @@ import {
 } from './leader';
 import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
 
-export { standCars } from './stands';
+export { parkedCars } from './stands';
 export {
   ALL_RED_S,
   CYCLE_S,
@@ -110,7 +111,7 @@ interface Meet {
   tee: Road | undefined; // 끝이 상대 차도 안 깊이 들어와 멈춘 길
 }
 
-function findMeets(live: readonly Road[]): Meet[] {
+export function findMeets(live: readonly Road[]): Meet[] {
   const box = live.map((r) => {
     const pad = Math.max(0.03 * lenOf(r), r.width / 2); // t, u 여유(T자 포함)를 덮는다
     return [
@@ -631,14 +632,7 @@ export async function planTrafficLater(
   stops: readonly BusStopAt[] = [],
   sliceMs = 6,
 ): Promise<TrafficPlan> {
-  const steps = planSteps(roads, paths, vehicles, stops);
-  for (;;) {
-    const t0 = performance.now();
-    let r = steps.next();
-    while (!r.done && performance.now() - t0 < sliceMs) r = steps.next();
-    if (r.done) return r.value;
-    await new Promise((done) => setTimeout(done, 0));
-  }
+  return later(planSteps(roads, paths, vehicles, stops), sliceMs);
 }
 
 // 지상 경로마다 방향별로 선두 차 궤적 하나를 계산하고, 차는 무리(주기마다 하나)와 자리 번호에 따라 시간과 거리를 밀어 읽는다

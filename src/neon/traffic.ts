@@ -325,6 +325,69 @@ function lightMaterial(
   });
 }
 
+// 가까운 차의 창틀, 문, 번호판, 화물칸 골. base는 바탕색, glass는 유리인 정도, glow는 더할 빛.
+// 유리창은 머리 가운데를 원점으로 m 단위로 승객을 그리고, 유리가 낮은 승용차는 실내를 버스보다 어둡게 둔다. 셰이더 문자열은 줄여지지 않아 주석을 밖에 둔다
+const DETAIL_PARS = /* glsl */ `
+float segBar(vec2 p, vec2 c, vec2 h, float w) {
+  vec2 d = abs(p - c) - h;
+  return 1.0 - smoothstep(-w, w, max(d.x, d.y));
+}
+const int SEG[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
+float seg7(vec2 p, int d, float w) {
+  float a = 0.0;
+  for (int i = 0; i < 7; i++) {
+    if ((SEG[d] >> i & 1) == 0) continue;
+    bool flatBar = i % 3 == 0;
+    vec2 c = flatBar ? vec2(0.2, i == 6 ? 0.32 : i == 0 ? 0.64 : 0.0) : vec2(i < 3 ? 0.36 : 0.04, i == 1 || i == 5 ? 0.48 : 0.16);
+    a = max(a, segBar(p, c, flatBar ? vec2(0.13, 0.035) : vec2(0.035, 0.12), w));
+  }
+  return a;
+}
+float cellHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void carDetail(int k, inout vec3 base, inout float glass, inout vec3 glow) {
+  vec2 q = vMark.xy;
+  vec2 w = max(fwidth(q), vec2(1e-4));
+  float seed = floor(vMark.z + 0.5);
+  if (k < ${LITE.sign}) {
+    bool door = k == ${LITE.door};
+    float edge = door ? abs(abs(q.x) - 0.5) + 0.045 : abs(fract(q.x) - 0.5);
+    float open = (1.0 - smoothstep(0.465 - w.x, 0.465 + w.x, edge)) * segBar(q, vec2(q.x, 0.5), vec2(1.0, 0.45), w.y);
+    float head = min(0.44, vGlass * 0.5);
+    vec2 s = vec2((fract(q.x * 2.0) - 0.5) * 0.7, q.y * vGlass - head);
+    float body = 1.0 - smoothstep(0.0, 0.03, min(length(s * vec2(1.0, 0.85)) - 0.1, length((s + vec2(0.0, 0.46)) * vec2(1.0, 0.65)) - 0.21));
+    if (door || cellHash(floor(q.x * 2.0) + seed * 7.0) < 0.45) body = 0.0;
+    glass = open;
+    base = mix(vec3(0.02), uGlass, open);
+    glow = uCabin * uNight * open * (1.0 - 0.85 * body) * (1.0 + 3.0 * smoothstep(0.55, 1.0, q.y)) * mix(0.35, 1.0, smoothstep(0.7, 0.9, vGlass));
+  } else if (k == ${LITE.sign}) {
+    int route = 100 + int(cellHash(seed) * (cellHash(seed + 3.0) > 0.5 ? 899.0 : 7899.0));
+    bool local = route > 999;
+    float x = (q.x - 1.5) / 0.6;
+    int at = int(floor(x));
+    int left = (local ? 3 : 2) - at;
+    float px = max(w.x, w.y);
+    float lit = 0.0;
+    if (at >= 0 && left >= 0) {
+      for (int i = 0; i < left; i++) route /= 10;
+      lit = seg7(vec2(fract(x) * 0.6 - 0.1, q.y - 0.18), route % 10, px);
+    }
+    vec3 line = (local ? uLites[6] : uLites[3]) * segBar(q, vec2(0.75, 0.5), vec2(0.5, 0.3), px);
+    glass = 0.0;
+    base = vec3(0.01);
+    glow = (uLites[4] * lit + line * 0.5) * mix(0.55, 0.8, uNight);
+  } else if (k == ${LITE.rib}) {
+    float groove = smoothstep(0.25 - w.x, 0.4 + w.x, abs(fract(q.x / 0.32) - 0.5));
+    base = vPaint * (1.0 - 0.45 * groove * segBar(q, vec2(q.x, 0.5), vec2(1.0, 0.46), w.y));
+  } else if (k == ${LITE.hazard}) {
+    float t = abs(fract((q.x + q.y) * 0.5) - 0.5);
+    base = mix(vec3(0.02), uLites[4] * 0.35, smoothstep(0.25 - w.x, 0.25 + w.x, t));
+  } else {
+    vec2 e = min(abs(q), 1.0 - abs(q));
+    base = vPaint * mix(0.25, 1.0, smoothstep(0.015, 0.015 + w.y, min(e.x * 0.6, e.y)));
+  }
+}
+`;
+
 // lod 0: 늘 그림, 1: NEAR_R 안만, 2: NEAR_R 밖만
 export function bodyMaterial(
   shared: NeonUniforms,
@@ -356,7 +419,7 @@ export function bodyMaterial(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nuniform vec3 uLites[${lites.length}];\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;`,
+        `#include <common>\nuniform vec3 uGlass;\nuniform vec3 uCabin;\nuniform float uNight;\nuniform vec2 uLod;\nuniform vec3 uLites[${lites.length}];\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\nvarying vec3 vMark;\n${DETAIL_PARS}`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -371,33 +434,38 @@ export function bodyMaterial(
       )
       .replace(
         '#include <color_fragment>',
-        `diffuseColor.rgb = mix(vPaint, uGlass, vGlass);\nif (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.2) : liteK > ${LITE.hub} ? vec3(0.0) : vec3(0.04);`,
+        `float paneK = vGlass;
+        vec3 panelGlow = vec3(0.0);
+        diffuseColor.rgb = mix(vPaint, uGlass, vGlass);
+        if (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.13) : liteK == ${LITE.shadow} ? vec3(0.0) : vec3(0.04);
+        if (liteK > ${LITE.shadow}) carDetail(liteK, diffuseColor.rgb, paneK, panelGlow);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, liteK == 0 ? vGlass : 1.0);',
+        `#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, liteK == 0 ? vGlass : liteK > ${LITE.shadow} ? paneK : 1.0);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, liteK > ${LITE.hub} ? 1.0 : 0.08, liteK > ${LITE.hub} ? 1.0 : vGlass);`,
+        `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, liteK == ${LITE.shadow} ? 1.0 : 0.08, liteK == ${LITE.shadow} ? 1.0 : paneK);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (liteK < ${LITE.shadow}) totalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등
-        if (liteK > 0 && liteK < ${LITE.tire}) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight); // 낮에는 낮춰 블룸을 넘지 않게`,
+        if (liteK < ${LITE.shadow}) totalEmissiveRadiance += uCabin * vGlass * uNight;
+        totalEmissiveRadiance += panelGlow;
+        if (liteK > 0 && liteK < ${LITE.tire}) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight);`, // 경광등과 LED는 낮에 낮춰 블룸을 넘지 않게
       );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      `if (liteK == ${LITE.shadow}) outgoingLight = vec3(0.0); // 반사가 남으면 어두운 노면보다 밝다\n#include <opaque_fragment>`,
+      `if (liteK == ${LITE.shadow}) outgoingLight = vec3(0.0);\n#include <opaque_fragment>`, // 그늘에 반사가 남으면 어두운 노면보다 밝다
     );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute vec3 aWheel;\nattribute vec3 aAlt;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
+        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute vec3 aWheel;\nattribute vec3 aAlt;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\nvarying vec3 vMark;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
       )
       .replace(
-        '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
+        '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨. 길 끝에서는 vKeep 디더로 옅어지고 0이면 한 점으로 모인다. 먼 상자(uLod.x 2)는 카메라 쪽 면으로 뒤집는다
         `vec3 vP = vec3(0.0); vec3 vF = vec3(1.0, 0.0, 0.0); vec3 vR = vec3(0.0, 0.0, 1.0); float vFade = 0.0;
         vehicleFrame(vP, vF, vR, vFade);
         vec3 hullP = position;
@@ -411,6 +479,7 @@ export function bodyMaterial(
         vKeep = 1.0;
         vLite = aLite;
         vBlink = vehBlink * position.z;
+        vMark = vec3(aWheel.xy, iExtra.y);
         float flash = step(0.5, fract(uTime * 1.2 + iExtra.y * 0.37));
         vFlash = aLite > ${(LITE.patrolRed - 0.5).toFixed(1)} && aLite < ${(LITE.patrolRed + 0.5).toFixed(1)} ? flash
           : aLite > ${(LITE.patrolBlue - 0.5).toFixed(1)} && aLite < ${(LITE.patrolBlue + 0.5).toFixed(1)} ? 1.0 - flash
@@ -421,11 +490,11 @@ export function bodyMaterial(
           float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
           vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
         }
-        vKeep *= vFade; // 길 끝에서는 줄어들지 않고 디더로 옅어진다
-        vFade = step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
+        vKeep *= vFade;
+        vFade = step(1e-3, vKeep);
         vPaint = iPaint;
         vGlass = aGlass;
-        if (uLod.x > 1.5) { // farBoxGeometry: 카메라 쪽 옆면과 끝면으로 뒤집는다
+        if (uLod.x > 1.5) {
           vec2 toCam = cameraPosition.xz - vP.xz;
           vec2 flip = vec2(dot(toCam, vF.xz) < 0.0 ? -1.0 : 1.0, dot(toCam, vR.xz) < 0.0 ? -1.0 : 1.0);
           if (flip.x * flip.y < 0.0) hullP = aAlt;
@@ -581,6 +650,7 @@ export function buildTraffic(
   const last = new THREE.Vector3(Infinity, 0, 0);
   const cam = new THREE.Vector3();
   let since = Infinity;
+  let shown: number[] = [];
   const refreshNear = (limit: number): void => {
     if (!lightsAll || !bodiesAll) return;
     const pick = nearCars(
@@ -593,6 +663,8 @@ export function buildTraffic(
       NEAR_MAX,
       sched,
     );
+    if (pick.length === shown.length && pick.every((i, k) => i === shown[k])) return;
+    shown = pick;
     for (const nm of nearMeshes) {
       let k = 0;
       for (const i of pick) {
@@ -603,13 +675,14 @@ export function buildTraffic(
           k++;
         }
       }
+      nm.geo.instanceCount = k;
+      if (!k) continue; // 길이 0인 범위는 WebGL2에서 버퍼 끝까지 올린다
       for (const name of Object.keys(SIZES)) {
         const a = nm.geo.getAttribute(name) as THREE.InstancedBufferAttribute;
         a.clearUpdateRanges();
         a.addUpdateRange(0, k * a.itemSize);
         a.needsUpdate = true;
       }
-      nm.geo.instanceCount = k;
     }
   };
 
