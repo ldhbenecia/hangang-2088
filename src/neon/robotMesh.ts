@@ -12,6 +12,7 @@ const ROBOT_LOW = 70;
 const RADIUS = 140; // m
 const CELL = 40; // m
 const MAX_CAM_Y = 160; // m
+const LOOK_MAX = 900; // m, 높은 카메라가 보는 지면까지 수평 거리 상한
 
 export const Part = { shell: 0, dark: 1, accent: 2, beacon: 3, screen: 4, ring: 5 } as const;
 
@@ -100,6 +101,16 @@ export class Builder {
   }
 }
 
+export function robotBuffers(B: Builder): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nrm, 3));
+  g.setAttribute('aKind', new THREE.Float32BufferAttribute(B.kind, 1));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(B.part, 1));
+  g.setAttribute('aPivot', new THREE.Float32BufferAttribute(B.pivot, 4));
+  return g;
+}
+
 // 종류마다 몸을 한 지오메트리에 모은다. 셰이더가 인스턴스 종류가 아닌 부분을 접어서 드로콜 하나로 그린다
 export function robotGeometry(): THREE.BufferGeometry {
   const B = new Builder();
@@ -171,13 +182,7 @@ export function robotGeometry(): THREE.BufferGeometry {
   B.k = RobotKind.dock;
   B.ring(10, 0.45, 0.6, 0.03, ring);
 
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nrm, 3));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(B.kind, 1));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(B.part, 1));
-  g.setAttribute('aPivot', new THREE.Float32BufferAttribute(B.pivot, 4));
-  return g;
+  return robotBuffers(B);
 }
 
 const VERT_PARS = /* glsl */ `
@@ -185,6 +190,7 @@ uniform float uTime;
 uniform float uGain;
 uniform float uPower;
 uniform float uNight;
+uniform vec2 uGrow;
 uniform vec3 uBeaconA;
 uniform vec3 uBeaconB;
 uniform vec3 uBeaconC;
@@ -233,7 +239,10 @@ void robotFrame(out vec3 P, out vec2 F, out float moving) {
     if (iK.x == 12.0 || iK.x == 13.0) yaw += uTime * (iK.x == 12.0 ? 0.08 : 0.3);
     P = a;
     if (iK.x == 12.0) P.y += sin(uTime * 1.1 + iT.w * 6.28) * 0.05; // 물결에 뜬다
-    if (iK.x == 13.0) P.y += sin(uTime * 0.7 + iT.w * 6.28) * 0.5;
+    if (iK.x == 13.0) {
+      P.y += sin(uTime * 0.7 + iT.w * 6.28) * 0.5;
+      P.xz += 2.5 * vec2(sin(uTime * 0.31 + iT.w * 6.28), cos(uTime * 0.23 + iT.w * 17.0)); // 설비 위를 훑는다
+    }
     F = vec2(sin(yaw), cos(yaw));
   }
 }
@@ -242,7 +251,7 @@ void robotFrame(out vec3 P, out vec2 F, out float moving) {
 export interface Robots {
   mesh: THREE.Mesh;
   count: number;
-  update(camera: THREE.Vector3, env: Env): void;
+  update(camera: THREE.Camera, env: Env): void;
   dispose(): void;
 }
 
@@ -252,6 +261,10 @@ export interface RobotSet {
   max: number;
   low: number;
   radius: number; // m
+  minY?: number; // m, 카메라가 이보다 낮으면 그리지 않는다
+  maxY?: number;
+  look?: boolean; // 카메라 자리 대신 바라보는 지면 둘레에서 고른다
+  grow?: readonly [number, number]; // 이 거리(m)부터 거리에 비례해 키우고, 배율은 둘째 값까지
 }
 
 const STREET: RobotSet = {
@@ -262,6 +275,17 @@ const STREET: RobotSet = {
   radius: RADIUS,
 };
 const FREE: CrossingWindow = { period: 0, open: [0, 0] }; // 도로가 아닌 왕복(road < 0)
+
+const dir = new THREE.Vector3();
+// 화면 가운데가 닿는 지면. 수평선을 보면 LOOK_MAX 앞
+export function lookPoint(camera: THREE.Camera, out: THREE.Vector3): THREE.Vector3 {
+  camera.getWorldDirection(dir);
+  const flat = Math.hypot(dir.x, dir.z);
+  const down = Math.max(-dir.y, 1e-3);
+  const reach = Math.min((camera.position.y / down) * flat, LOOK_MAX);
+  const k = flat > 1e-6 ? reach / flat : 0;
+  return out.set(camera.position.x + dir.x * k, 0, camera.position.z + dir.z * k);
+}
 
 // 같은 셰이더라 세트를 더해도 프로그램은 하나다(드로콜만 하나씩)
 export function buildRobots(
@@ -308,6 +332,7 @@ export function buildRobots(
       uGain: shared.uGain,
       uPower: shared.uPower,
       uNight: shared.uNight,
+      uGrow: { value: new THREE.Vector2(...(set.grow ?? [1e6, 1])) },
       uBeaconA: { value: new THREE.Color(NEON.neonRed.hex) },
       uBeaconB: { value: new THREE.Color(NEON.neonCyan.hex) },
       uBeaconC: { value: new THREE.Color(NEON.neonAmber.hex) },
@@ -334,6 +359,7 @@ export function buildRobots(
           lNormal = vec3(lNormal.x, lNormal.y * c - lNormal.z * s, lNormal.y * s + lNormal.z * c);
         }
         if (iK.x == 5.0) rP.y += rMove * abs(sin(uTime * 3.5 * iB.w + iT.w * 6.28)) * 0.03;
+        float grow = clamp(distance(cameraPosition, rP) / uGrow.x, 1.0, uGrow.y);
         float lit = uGain * uPower;
         float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
         vCol = aPart < 0.5 ? iShell : (aPart < 1.5 || aPart > 2.5 && aPart < 3.5 ? iShell * 0.16 + 0.015 : iAccent * 0.3);
@@ -352,7 +378,7 @@ export function buildRobots(
       )
       .replace(
         '#include <begin_vertex>',
-        'vec3 transformed = rP + (rR * local.x + vec3(0.0, local.y, 0.0) + rF * local.z) * rShow;',
+        'vec3 transformed = rP + (rR * local.x + vec3(0.0, local.y, 0.0) + rF * local.z) * rShow * grow;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;')
@@ -369,6 +395,7 @@ export function buildRobots(
   mesh.frustumCulled = false;
 
   const color = new THREE.Color();
+  const focus = new THREE.Vector3();
   let cellX = Number.NaN;
   let cellZ = Number.NaN;
   let cap = max;
@@ -398,16 +425,19 @@ export function buildRobots(
     mesh,
     count: robots.length,
     update(camera, env) {
-      mesh.visible = camera.y < MAX_CAM_Y;
+      const eye = camera.position;
+      mesh.visible = eye.y < (set.maxY ?? MAX_CAM_Y) && eye.y >= (set.minY ?? -Infinity);
       if (!mesh.visible) return;
-      const cx = Math.floor(camera.x / CELL);
-      const cz = Math.floor(camera.z / CELL);
+      focus.copy(eye);
+      if (set.look) lookPoint(camera, focus);
+      const cx = Math.floor(focus.x / CELL);
+      const cz = Math.floor(focus.z / CELL);
       const want = env.quality === 'low' ? set.low : max;
       if (cx === cellX && cz === cellZ && want === cap) return;
       cap = want;
       cellX = cx;
       cellZ = cz;
-      select(camera.x, camera.z);
+      select(focus.x, focus.z);
     },
     dispose() {
       geo.dispose();

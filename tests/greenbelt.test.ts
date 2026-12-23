@@ -3,16 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { CITY, LAYOUT } from '../src/city/layout';
 import {
   BELT,
-  TREE_STRIDE,
   buildBeltField,
   buildGreenbeltData,
   forestShare,
   pylonLines,
   sampleBelt,
+  slopeTreeSpots,
   treeSpots,
-  treeKindOf,
   TREE_FORMS,
 } from '../src/terrain/greenbelt';
+import { TREE_STRIDE, treeKindOf } from '../src/terrain/greenbeltFormat';
+import { isForest, terrainHeight } from '../src/city/mountains';
 import { createGreenbeltMesh } from '../src/terrain/greenbeltMesh';
 import {
   BELT_HILL,
@@ -106,6 +107,27 @@ describe('greenbelt objects', () => {
     const shrubs = (a: typeof trees): number =>
       a.filter((t) => treeKindOf(t.r, t.h) === 'shrub').length / Math.max(1, a.length);
     expect(shrubs(edge)).toBeGreaterThan(shrubs(inner) + 0.15);
+  });
+
+  it('covers every mountain with slope trees and keeps all crowns off roads and buildings', () => {
+    const slope = slopeTreeSpots();
+    for (const m of LAYOUT.mountains) {
+      const near = slope.filter((t) => Math.hypot(t.x - m.peak.x, t.z - m.peak.z) < 250);
+      expect(near.length, m.id).toBeGreaterThan(20);
+    }
+    for (const t of slope) expect(isForest(t.x, t.z)).toBe(true);
+    const belt = treeSpots(field, groundRadius());
+    for (const t of belt) expect(terrainHeight(t.x, t.z)).toBeLessThanOrEqual(0);
+    for (const t of [...slope, ...belt]) {
+      for (const r of LAYOUT.roads) {
+        const dx = r.b.x - r.a.x;
+        const dz = r.b.z - r.a.z;
+        const u = ((t.x - r.a.x) * dx + (t.z - r.a.z) * dz) / Math.max(1, dx * dx + dz * dz);
+        const k = Math.min(1, Math.max(0, u));
+        const d = Math.hypot(t.x - r.a.x - dx * k, t.z - r.a.z - dz * k);
+        if (d < r.width / 2 + t.r) expect.fail(`crown over road ${r.id} at ${t.x},${t.z}`);
+      }
+    }
   });
 
   it('pylon lines run outside the map and are deterministic', () => {

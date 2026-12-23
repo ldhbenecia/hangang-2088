@@ -5,7 +5,14 @@ import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES, buildRobots, type Robots } from './robotMesh';
-import { YARD_LOW, YARD_MAX, yardGeometry } from './robotsDistrict';
+import {
+  YARD_FAR_MAX,
+  YARD_FAR_Y,
+  YARD_LOW,
+  YARD_MAX,
+  yardFarGeometry,
+  yardGeometry,
+} from './robotsDistrict';
 import { TRACK_GLSL } from './sidewalks';
 import {
   STAND,
@@ -153,7 +160,7 @@ export interface Pedestrians {
   mesh: THREE.Object3D; // 보행자와 인도 로봇
   people: THREE.Mesh;
   count: number;
-  update(camera: THREE.Vector3, env: Env): void;
+  update(camera: THREE.Camera, env: Env): void;
   dispose(): void;
 }
 
@@ -168,6 +175,7 @@ export function buildPedestrians(
   let plans: (CrossPlan | null)[] = [];
   let robots: Robots | null = null;
   let yard: Robots | null = null;
+  let yardFar: Robots | null = null;
   let disposed = false;
   const group = new THREE.Group();
   group.name = 'neon-street-life';
@@ -271,8 +279,21 @@ export function buildPedestrians(
       max: YARD_MAX,
       low: YARD_LOW,
       radius: 180,
+      maxY: YARD_FAR_Y,
     });
     group.add(yard.mesh);
+    yardFar = buildRobots(shared, life.yard, windowAt, {
+      name: 'neon-yard-robots-far',
+      geometry: yardFarGeometry,
+      max: YARD_FAR_MAX,
+      low: YARD_LOW,
+      radius: 600,
+      minY: YARD_FAR_Y,
+      maxY: 900,
+      look: true,
+      grow: [200, 3],
+    });
+    group.add(yardFar.mesh);
     cellX = Number.NaN;
   });
 
@@ -282,9 +303,11 @@ export function buildPedestrians(
     get count() {
       return walkers.length;
     },
-    update(camera, env) {
-      robots?.update(camera, env);
-      yard?.update(camera, env);
+    update(view, env) {
+      robots?.update(view, env);
+      yard?.update(view, env);
+      yardFar?.update(view, env);
+      const camera = view.position;
       mesh.visible = camera.y < MAX_CAM_Y;
       if (!mesh.visible) return;
       uRain.value = env.rain;
@@ -305,6 +328,7 @@ export function buildPedestrians(
       mat.dispose();
       robots?.dispose();
       yard?.dispose();
+      yardFar?.dispose();
     },
   };
 }

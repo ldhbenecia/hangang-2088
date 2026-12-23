@@ -315,7 +315,13 @@ export function buildScreens(
             float w = (ha - 1.2) * 0.9;
             if (w > 0.3) col = mix(col, vec3(0.8), smoothstep(0.3, 0.6, textAt(vInfo, vMeta.y, p, vec2(0.5, 0.0), min(w, 0.5 * vMeta.y), 0.0)));
           } else {
-            col = compose(which, vec2(cuv.x, (y - footH) / bodyH), vec2(vSize.x, bodyH), hue, hue2, seed, lt, period, t);
+            // 몸통이 길면 폭의 두 배쯤 되는 칸으로 나눠 칸마다 다른 장면을 튼다
+            float n = max(1.0, floor(bodyH / (vSize.x * 2.0) + 0.5));
+            float by = (y - footH) / bodyH * n;
+            float panel = min(floor(by), n - 1.0);
+            col = compose(mod(which + panel, 4.0), vec2(cuv.x, by - panel), vec2(vSize.x, bodyH / n), hue, hue2, seed, lt, period, t);
+            float cut = min(by - panel, panel + 1.0 - by) * bodyH / n;
+            if (n > 1.5) col = mix(col, hue2 * 1.6, step(cut, 0.15));
           }
           float yb = min(abs(y - footH), abs(y - (vSize.y - headH)));
           col = mix(col, hue2 * 1.6, step(yb, 0.15));

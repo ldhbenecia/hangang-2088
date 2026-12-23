@@ -146,7 +146,7 @@ function drawVerticalGlyphs(
   framed: boolean,
 ): void {
   const col = NEON[c.color].hex;
-  const lightbox = rng.chance(0.3);
+  const lightbox = !!c.light;
   board(g, c.pw, c.ph, col, lightbox);
   if (framed) {
     roundRect(g, 4, 4, c.pw - 8, c.ph - 8, 6);
@@ -211,9 +211,9 @@ function drawCrown(g: G, c: Cell, rng: Rng): void {
   }
 }
 
-function drawPanel(g: G, c: Cell, rng: Rng): void {
+function drawPanel(g: G, c: Cell): void {
   const col = NEON[c.color].hex;
-  const lightbox = rng.chance(0.5);
+  const lightbox = !!c.light;
   board(g, c.pw, c.ph, col, lightbox);
   roundRect(g, 4, 4, c.pw - 8, c.ph - 8, 6);
   tube(g, col, 2);
@@ -542,7 +542,7 @@ function bake(g: G, catalog: Catalog, seed: number): void {
         drawCrown(g, c, rng);
         break;
       case 'panel':
-        drawPanel(g, c, rng);
+        drawPanel(g, c);
         break;
       case 'ring':
         drawRing(g, c);
