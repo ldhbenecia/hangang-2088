@@ -10,7 +10,7 @@ import { face, frame } from './seoul';
 import { band, glow, plain, rectOutline, style, toWorldP } from './shapes';
 
 const GREEN_BACK = 0x2c3a2c;
-const LEAVES = [0x2a4a24, 0x36582a, 0x445c2a, 0x24402a];
+const LEAVES = [0x16281a, 0x1c3018, 0x24301a, 0x142418];
 const NEAR_TOP = 80; // m, 거리에서 덤불이 읽히는 높이
 const SOLAR_BLUE = 0x141c2c;
 
@@ -236,7 +236,7 @@ export function emitKitNear(g: GeoBuilder, raw: BuildingSpec, k: Kit): void {
           b.x,
           y + 0.75,
           b.z,
-          w * (0.3 + q * 0.12),
+          w * (0.42 + q * 0.1),
           0.8 + q * 0.6,
           0.65,
           s.rotY,
