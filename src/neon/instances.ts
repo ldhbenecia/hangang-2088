@@ -200,9 +200,9 @@ export function lightCandidates(P: Placement, street: StreetPlan): LightCandidat
   for (const st of street.stalls) {
     out.push({
       group: st.river ? 'river' : 'stall',
-      x: st.x,
-      y: st.y + 1.6,
-      z: st.z,
+      x: st.x - Math.sin(st.yaw) * 4, // 천막 안에 두면 가까운 조리대가 하얗게 탄다
+      y: st.y + 2.4,
+      z: st.z - Math.cos(st.yaw) * 4,
       color: linearRgb(NEON.neonOrange.hex, 1),
       intensity: 70,
       distance: 18,

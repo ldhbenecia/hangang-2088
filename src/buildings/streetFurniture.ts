@@ -14,6 +14,7 @@ import type { NearItem } from './streetNear';
 import { bandDetails, planPlanters, planterBody } from './streetBand';
 import { planUtility, poleBody, utilityDetails } from './streetWires';
 import { SIGN, SUB_D, SUB_W, planStreetProps, type StreetProp } from './streetProps';
+import { stallDetails } from './streetStalls';
 
 // 거리 소품과 계단의 형태. 자리(streetProps.ts)는 부팅에 필요하지만 형태는 첫 프레임 뒤에 근경 청크에 붙인다
 
@@ -273,6 +274,7 @@ export function nearDetails(L: Layout): NearItem[] {
     ...lampDetails(L),
     ...utilityDetails(planUtility(L)),
     ...bandDetails(planPlanters(L)),
+    ...stallDetails(L),
   ];
   for (const p of planStreetProps(L)) {
     if (p.kind === 'vending') out.push({ ...p, emit: (g) => vendingNear(new Kit(g, p), p.seed) });
