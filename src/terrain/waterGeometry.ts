@@ -113,11 +113,14 @@ export function buildWaterGeometry(): THREE.BufferGeometry {
       (x, z) => sideStripDistance(i, x, z),
     );
   });
+  const bands = pos.length / 3;
   for (const m of islandMoats()) appendFan(pos, idx, grow(m, MOAT_WATER_UNDER));
   const river = pos.length / 3;
   for (const l of LAYOUT.lakes) appendRings(pos, idx, grow(l.poly, LAKE_WATER_UNDER), l.waterY);
   const lake = new Uint8Array(pos.length / 3).fill(255, river); // 1 = 석촌호수: water.ts가 반사와 물결을 줄인다
-  const shore = new Uint8Array(pos.length / 3).fill(255); // 0 = 호수 물가, 1 = LAKE_SHORE_FADE 이상 떨어짐
+  // 호수: 0 = 물가, 1 = LAKE_SHORE_FADE 이상 떨어짐. 강: 0 = 북쪽 물가, 1 = 남쪽 물가
+  const shore = new Uint8Array(pos.length / 3).fill(255);
+  for (let v = 0; v < bands; v += 2) shore[v] = 0;
   for (let v = river; v < shore.length; v++) {
     const d = -lakeDistance(LAYOUT.lakes, pos[v * 3] as number, pos[v * 3 + 2] as number);
     shore[v] = Math.round(255 * Math.min(1, Math.max(0, d / LAKE_SHORE_FADE)));

@@ -1,3 +1,4 @@
+import { roofCap } from './roofPlan';
 import { MATERIAL } from '../core/palette';
 import type { Side, Tier } from '../city/types';
 import type { GeoBuilder, Style } from './builder';
@@ -75,7 +76,7 @@ export function shell(
     top,
     (i, len) => cs ?? faceStyle(b, o.sides[i] ?? null, len, tierIdx),
   );
-  g.cap(o.pts, top, plain(b.roof, 0.92));
+  roofCap(g, b, t, o.pts);
 }
 
 export function lowBox(b: Bld, g: GeoBuilder): void {

@@ -19,6 +19,7 @@ export const FACADE = {
   corrugated: 7,
   awning: 8,
   brick: 9,
+  roof: 10, // aFace가 로컬 xz(m), aWin이 (폭, 깊이, 쓰임 a + 8b, 나눔선)
 } as const;
 
 export type FacadeType = (typeof FACADE)[keyof typeof FACADE];
