@@ -1,5 +1,5 @@
 import { Builder, Joint, Part, SIDES, packTemplates, type Templates } from './robotBuilder';
-import { RobotKind, YardKind } from './robots';
+import { BigKind, RobotKind, YardKind } from './robots';
 
 const { shell, dark, accent, beacon, screen, ring, metal, trim, lamp } = Part;
 
@@ -763,6 +763,376 @@ const BODY: Record<number, (B: Builder) => void> = {
     );
     B.box(-0.14, 0.14, 0.34, 1.4, -0.84, -0.68, shell);
     B.box(-0.09, 0.09, 1.2, 1.32, -0.679, -0.679, screen, ['pz']);
+  },
+
+  // 차 한 대 크기의 거리 청소 로봇: 앞 솔 둘, 뒤 흡입 탱크, 지붕 경광등
+  [BigKind.sweeper](B) {
+    for (const x of [-0.86, 0.86])
+      for (const z of [-1.4, 1.1]) B.wheel(x, 0.42, z, 0.42, 0.24, dark, accent);
+    B.shell(
+      [
+        { y: 0.28, x: 0.8, z0: -2.2, z1: 2.1, c: 0.15 },
+        { y: 0.9, x: 0.98, z0: -2.3, z1: 2.3, c: 0.2 },
+        { y: 1.3, x: 0.96, z0: -2.3, z1: 1.9, c: 0.2 },
+      ],
+      shell,
+      { cap: dark },
+    );
+    B.shell(
+      [
+        { y: 0.86, x: 0.99, z0: -2.31, z1: 2.31, c: 0.2 },
+        { y: 0.96, x: 0.99, z0: -2.31, z1: 2.26, c: 0.2 },
+      ],
+      accent,
+    );
+    B.shell(
+      [
+        { y: 1.3, x: 0.9, z0: -2.2, z1: 0.5, c: 0.15 },
+        { y: 2.0, x: 0.86, z0: -2.1, z1: 0.3, c: 0.25 },
+        { y: 2.25, x: 0.6, z0: -1.9, z1: 0.1, c: 0.25 },
+      ],
+      trim,
+    );
+    B.shell(
+      [
+        { y: 1.3, x: 0.8, z0: 0.6, z1: 1.75, c: 0.15 },
+        { y: 1.85, x: 0.62, z0: 0.7, z1: 1.3, c: 0.15 },
+      ],
+      dark,
+    );
+    B.box(-0.55, 0.55, 1.02, 1.14, 2.29, 2.29, screen, ['pz']);
+    for (const x of [-0.7, 0.7]) B.box(x - 0.14, x + 0.14, 0.6, 0.76, 2.22, 2.24, lamp, ['pz']);
+    for (const x of [-0.72, 0.72])
+      B.joint([x, 0, 2.25], Joint.spin, x > 0 ? 5 : -5, () => {
+        B.prism(B.near ? 8 : 4, 0.55, 0.2, 0.03, 0.24, metal, dark, 1, 1, x, 2.25);
+        if (B.near)
+          for (const k of [-0.3, 0.3])
+            B.box(x + k - 0.05, x + k + 0.05, 0.12, 0.2, 2.2, 2.3, accent);
+      });
+    B.box(-0.55, 0.55, 2.25, 2.4, -0.35, -0.2, beacon);
+    if (B.near) {
+      B.box(-0.5, 0.5, 1.0, 1.9, -2.32, -2.32, dark, ['nz']);
+      B.bar([0.7, 2.1, 0], [0.75, 1.0, 1.9], 0.14, dark);
+    }
+  },
+  // 무인 수거: 큰 통과 앞에서 집어 올리는 팔
+  [BigKind.collector](B) {
+    for (const x of [-0.86, 0.86])
+      for (const z of B.near ? [-1.7, -0.7, 1.4] : [-1.4, 1.4])
+        B.wheel(x, 0.44, z, 0.44, 0.26, dark, metal);
+    B.shell(
+      [
+        { y: 0.35, x: 0.85, z0: -2.4, z1: 2.1, c: 0.1 },
+        { y: 0.75, x: 0.98, z0: -2.5, z1: 2.2, c: 0.15 },
+      ],
+      dark,
+    );
+    B.shell(
+      [
+        { y: 0.75, x: 0.98, z0: -2.5, z1: 0.6, c: 0.12 },
+        { y: 2.3, x: 0.98, z0: -2.6, z1: 0.5, c: 0.2 },
+        { y: 2.75, x: 0.7, z0: -2.3, z1: 0.2, c: 0.2 },
+      ],
+      shell,
+      { cap: trim },
+    );
+    for (const z of B.near ? [-1.9, -1.0, -0.1] : [-1])
+      B.box(-1.0, 1.0, 0.85, 2.3, z - 0.07, z + 0.07, trim, ['px', 'nx']);
+    B.box(-0.99, 0.99, 1.5, 1.6, -2.4, 0.4, accent, ['px', 'nx']);
+    B.box(-0.6, 0.6, 1.1, 2.1, -2.62, -2.62, dark, ['nz']);
+    B.box(-0.7, 0.7, 2.15, 2.25, -2.63, -2.63, accent, ['nz']);
+    B.shell(
+      [
+        { y: 0.75, x: 0.9, z0: 0.8, z1: 2.15, c: 0.15 },
+        { y: 1.35, x: 0.8, z0: 0.9, z1: 1.8, c: 0.15 },
+      ],
+      shell,
+      { cap: dark },
+    );
+    B.box(-0.6, 0.6, 0.85, 0.97, 2.13, 2.13, screen, ['pz']);
+    for (const x of [-0.7, 0.7]) B.box(x - 0.13, x + 0.13, 0.5, 0.64, 2.19, 2.21, lamp, ['pz']);
+    workArm(B, 0, 2.0, 1.2, 1.15, 0.26, trim, (y) => {
+      for (const x of [-0.25, 0.25])
+        B.box(x - 0.05, x + 0.05, y - 0.55, y + 0.05, 1.1, 1.3, metal, [...SIDES, 'ny']);
+      B.box(-0.3, 0.3, y - 0.05, y + 0.08, 1.05, 1.35, dark);
+    });
+    B.box(-0.35, 0.35, 1.35, 2.0, 1.05, 1.35, dark);
+    B.box(-0.12, 0.12, 2.75, 2.95, -0.3, -0.1, beacon);
+  },
+  // 여섯 다리로 짐을 지고 걷는 화물 보행 로봇
+  [BigKind.hauler](B) {
+    const L = 1.75;
+    [-1.35, 0, 1.35].forEach((z, i) => {
+      for (const x of [-0.8, 0.8])
+        leg(B, x, L, z, (i % 2 === 0) === x > 0 ? 0 : 0.5, 0.3, z > 0.5 ? -1 : 1, shell);
+    });
+    B.shell(
+      [
+        { y: 1.45, x: 0.5, z0: -1.7, z1: 1.7, c: 0.15 },
+        { y: 1.75, x: 0.82, z0: -1.95, z1: 1.95, c: 0.3 },
+        { y: 2.05, x: 0.74, z0: -1.85, z1: 1.8, c: 0.3 },
+      ],
+      shell,
+      { cap: dark, floor: true },
+    );
+    B.box(-0.825, 0.825, 1.7, 1.8, -1.6, 1.6, accent, ['px', 'nx']);
+    B.shell(
+      [
+        { y: 2.05, x: 0.78, z0: -1.75, z1: -0.1 },
+        { y: 3.5, x: 0.78, z0: -1.75, z1: -0.1 },
+      ],
+      trim,
+    );
+    B.shell(
+      [
+        { y: 2.05, x: 0.74, z0: 0, z1: 1.15 },
+        { y: 3.0, x: 0.74, z0: 0, z1: 1.15 },
+      ],
+      metal,
+    );
+    B.box(-0.09, 0.09, 2.05, 3.506, -1.756, -0.094, accent, ['pz', 'nz', 'py']);
+    if (B.near) {
+      for (const z of [-1.4, -0.45])
+        B.box(-0.79, 0.79, 2.05, 3.51, z - 0.05, z + 0.05, dark, ['px', 'nx', 'py']);
+      B.box(-0.75, 0.75, 2.4, 2.46, 0.05, 1.156, dark, ['px', 'nx', 'pz']);
+    }
+    B.joint([0, 1.9, 1.95], Joint.turn, 0, () => {
+      B.shell(
+        [
+          { y: 1.6, x: 0.26, z0: 1.8, z1: 2.3, c: 0.06 },
+          { y: 1.82, x: 0.4, z0: 1.75, z1: 2.5, c: 0.12 },
+          { y: 2.05, x: 0.3, z0: 1.8, z1: 2.25, c: 0.1 },
+        ],
+        shell,
+        { floor: true },
+      );
+      B.box(-0.28, 0.28, 1.78, 1.88, 2.505, 2.505, screen, ['pz']);
+    });
+    for (const x of [-0.5, 0.5]) B.box(x - 0.1, x + 0.1, 1.5, 1.62, 1.76, 1.78, lamp, ['pz']);
+    B.box(-0.1, 0.1, 3.0, 3.2, 0.5, 0.7, beacon);
+  },
+  // 가로수를 다듬는 긴 팔
+  [BigKind.pruner](B) {
+    for (const x of [-0.75, 0.75])
+      B.shell(
+        [
+          { y: 0, x: 0.2, z0: -1.0, z1: 1.0, c: 0.05 },
+          { y: 0.35, x: 0.2, z0: -1.3, z1: 1.3, c: 0.05 },
+          { y: 0.65, x: 0.2, z0: -1.05, z1: 1.05, c: 0.05 },
+        ],
+        dark,
+        { dx: x },
+      );
+    if (B.near)
+      for (const x of [-0.92, 0.92])
+        for (const z of [-0.75, 0, 0.75]) B.wheel(x, 0.33, z, 0.24, 0.08, metal, accent);
+    B.shell(
+      [
+        { y: 0.45, x: 0.62, z0: -1.1, z1: 1.1 },
+        { y: 0.95, x: 0.85, z0: -1.2, z1: 1.15, c: 0.2 },
+        { y: 1.2, x: 0.7, z0: -1.1, z1: 0.9, c: 0.2 },
+      ],
+      shell,
+      { cap: dark },
+    );
+    B.box(-0.855, 0.855, 0.86, 0.94, -0.9, 0.9, accent, ['px', 'nx']);
+    B.prism(B.near ? 8 : 4, 0.5, 0.38, 1.2, 2.3, shell, dark);
+    const l = 2.5;
+    const at = [0, 2.3, 0] as const;
+    B.joint(at, Joint.reach, -l, () => {
+      B.box(-0.2, 0.2, 2.3 - l, 2.45, -0.24, 0.24, shell, [...SIDES, 'py']);
+      B.box(-0.205, 0.205, 2.3 - l * 0.8, 2.3 - l * 0.3, -0.05, 0.05, accent, ['px', 'nx']);
+      if (B.near) B.box(-0.27, 0.27, 2.12 - l, 2.48 - l, -0.2, 0.2, dark, [...SIDES, 'py', 'ny']);
+    });
+    B.joint(at, Joint.reach + 1, -l, () => {
+      B.box(-0.13, 0.13, 2.3 - 2 * l, 2.3 - l, -0.15, 0.15, trim, SIDES);
+    });
+    B.joint(at, Joint.reach + 2, -l, () => {
+      const y = 2.3 - 2 * l;
+      B.box(-0.16, 0.16, y - 0.15, y + 0.2, -0.16, 0.16, dark, [...SIDES, 'py', 'ny']);
+      B.box(-0.03, 0.03, y - 0.35, y + 0.45, 0.16, 0.95, metal, ['px', 'nx', 'py', 'ny', 'pz']);
+      B.box(-0.035, 0.035, y - 0.02, y + 0.12, 0.3, 0.98, accent, ['px', 'nx', 'pz']);
+      B.box(-0.1, 0.1, y + 0.2, y + 0.3, -0.1, 0.1, lamp);
+    });
+    B.box(-0.12, 0.12, 1.2, 1.45, -0.95, -0.7, beacon);
+  },
+  // 도로 보수 중장비: 앞 붐이 노면을 다지고, 조명탑과 안전 고깔이 둘러선다
+  [BigKind.paver](B) {
+    for (const x of [-0.78, 0.78])
+      B.shell(
+        [
+          { y: 0, x: 0.22, z0: -1.6, z1: 0.9, c: 0.05 },
+          { y: 0.45, x: 0.22, z0: -1.95, z1: 1.25, c: 0.05 },
+          { y: 0.85, x: 0.22, z0: -1.65, z1: 0.95, c: 0.05 },
+        ],
+        dark,
+        { dx: x },
+      );
+    if (B.near)
+      for (const x of [-0.97, 0.97])
+        for (const z of [-1.4, -0.7, 0, 0.7]) B.wheel(x, 0.43, z, 0.3, 0.08, metal, dark);
+    B.shell(
+      [
+        { y: 0.6, x: 0.7, z0: -1.8, z1: 1.0, c: 0.1 },
+        { y: 1.1, x: 0.95, z0: -2.0, z1: 0.9, c: 0.2 },
+        { y: 1.9, x: 0.85, z0: -1.9, z1: 0.2, c: 0.25 },
+      ],
+      shell,
+      { cap: dark },
+    );
+    B.box(-0.955, 0.955, 1.12, 1.24, -1.7, 0.6, accent, ['px', 'nx']);
+    B.box(-0.6, 0.6, 1.3, 1.6, -1.96, -1.96, accent, ['nz']);
+    workArm(B, 0, 2.1, 0.5, 1.75, 0.42, shell, (y) => {
+      B.box(-0.5, 0.5, y - 0.35, y + 0.1, 0.2, 0.8, dark, [...SIDES, 'py', 'ny']);
+      B.box(-0.51, 0.51, y - 0.35, y - 0.25, 0.19, 0.81, screen, SIDES);
+    });
+    B.box(-0.4, 0.4, 1.7, 2.25, 0.2, 0.8, dark);
+    B.box(-0.05, 0.05, 1.9, 4.3, -1.5, -1.4, metal, SIDES);
+    B.box(-0.6, 0.6, 4.1, 4.5, -1.46, -1.4, dark, [...SIDES, 'py']);
+    B.box(-0.55, 0.55, 4.15, 4.45, -1.39, -1.39, lamp, ['pz']);
+    B.box(-0.5, 0.5, 1.9, 2.05, -0.6, -0.45, beacon);
+    if (B.near)
+      for (const [x, z] of [
+        [-0.9, 3.9],
+        [0, 4.2],
+        [0.9, 3.9],
+        [-0.8, -3.4],
+        [0.8, -3.4],
+      ] as const) {
+        B.prism(4, 0.2, 0.2, 0, 0.04, dark, dark, 1, 1, x, z);
+        B.prism(6, 0.15, 0.03, 0.04, 0.7, accent, dark, 1, 1, x, z);
+      }
+  },
+  // 세 다리로 선 안내·경비 로봇. 넓은 머리가 천천히 둘러본다
+  [BigKind.sentinel](B) {
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + Math.PI;
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      B.bar([s * 0.16, 1.05, c * 0.16], [s * 0.52, 0.62, c * 0.52], 0.16, shell);
+      B.bar([s * 0.52, 0.66, c * 0.52], [s * 0.66, 0.06, c * 0.66], 0.12, metal);
+      B.prism(B.near ? 6 : 4, 0.13, 0.1, 0, 0.09, dark, dark, 1, 1, s * 0.66, c * 0.66);
+    }
+    B.prism(B.near ? 10 : 6, 0.2, 0.3, 0.9, 1.15, dark, dark);
+    B.shell(
+      [
+        { y: 1.12, x: 0.22, z0: -0.2, z1: 0.22, c: 0.07 },
+        { y: 1.7, x: 0.36, z0: -0.26, z1: 0.32, c: 0.1 },
+        { y: 2.2, x: 0.42, z0: -0.26, z1: 0.26, c: 0.12 },
+        { y: 2.36, x: 0.24, z0: -0.18, z1: 0.18, c: 0.08 },
+      ],
+      shell,
+      { cap: dark },
+    );
+    B.box(-0.2, 0.2, 1.6, 2.0, 0.325, 0.325, dark, ['pz']);
+    B.box(-0.16, 0.16, 1.72, 1.92, 0.33, 0.33, screen, ['pz']);
+    B.box(-0.43, 0.43, 2.0, 2.08, -0.16, 0.16, accent, ['px', 'nx']);
+    if (B.near) B.box(-0.3, 0.3, 1.3, 1.34, 0.27, 0.275, accent, ['pz']);
+    B.joint([0, 2.5, 0], Joint.turn, 0, () => {
+      B.prism(B.near ? 8 : 4, 0.09, 0.09, 2.3, 2.56, metal);
+      B.shell(
+        [
+          { y: 2.52, x: 0.34, z0: -0.16, z1: 0.2, c: 0.08 },
+          { y: 2.7, x: 0.52, z0: -0.2, z1: 0.3, c: 0.12 },
+          { y: 2.88, x: 0.42, z0: -0.16, z1: 0.18, c: 0.1 },
+        ],
+        shell,
+        { cap: dark, floor: true },
+      );
+      B.box(-0.38, 0.38, 2.66, 2.76, 0.303, 0.303, screen, ['pz']);
+      B.box(-0.3, 0.3, 2.55, 2.6, 0.24, 0.24, lamp, ['pz']);
+      B.box(-0.06, 0.06, 2.88, 3.1, -0.06, 0.06, beacon);
+    });
+  },
+  // 외벽에 붙는 여덟 다리 청소·정비 로봇. +z가 벽 바깥, y가 위
+  [BigKind.spider](B) {
+    B.shell(
+      [
+        { y: -1.0, x: 0.45, z0: 0.35, z1: 1.0, c: 0.15 },
+        { y: -0.3, x: 0.8, z0: 0.3, z1: 1.3, c: 0.25 },
+        { y: 0.6, x: 0.75, z0: 0.3, z1: 1.25, c: 0.25 },
+        { y: 1.2, x: 0.35, z0: 0.35, z1: 0.9, c: 0.12 },
+      ],
+      shell,
+      { cap: trim, floor: true },
+    );
+    if (B.near) B.box(-0.55, 0.55, 0.0, 0.22, 1.31, 1.31, accent, ['pz']);
+    else B.box(-0.7, 0.7, -0.5, 0.5, 1.31, 1.31, screen, ['pz']); // 멀리서는 등판 전체가 빛난다
+    B.box(-0.35, 0.35, 0.45, 0.6, 1.27, 1.27, screen, ['pz']);
+    [1.7, 0.6, -0.6, -1.7].forEach((y, i) => {
+      for (const x of [-1, 1]) {
+        B.joint([0, 0, 0], Joint.crawl + ((i % 2 === 0) === x > 0 ? 0 : 0.5), 1.1, () => {
+          const hip = [x * 0.6, y * 0.35, 0.8] as const;
+          const knee = [x * 1.55, y * 0.75, 1.25] as const;
+          const foot = [x * 2.3, y, 0.1] as const;
+          if (!B.near) {
+            B.bar(knee, foot, 0.3, shell);
+            return;
+          }
+          B.bar(hip, knee, 0.2, shell);
+          B.bar(knee, foot, 0.14, metal);
+          B.box(foot[0] - 0.2, foot[0] + 0.2, y - 0.2, y + 0.2, 0.02, 0.14, accent, [
+            ...SIDES,
+            'py',
+          ]);
+        });
+      }
+    });
+    B.box(-2.1, 2.1, -2.35, -2.15, 0.08, 0.34, dark, ['px', 'nx', 'pz', 'py', 'ny']); // 유리창 닦개
+    B.box(-2.0, 2.0, B.near ? -2.3 : -2.5, B.near ? -2.2 : -2.0, 0.345, 0.345, lamp, ['pz']);
+    for (const x of B.near ? [-0.4, 0.4] : [])
+      B.bar([x, -0.9, 0.6], [x * 2.4, -2.2, 0.2], 0.12, metal);
+    B.box(-0.14, 0.14, 1.2, 1.5, 0.5, 0.78, beacon);
+  },
+  // 컨테이너를 매단 여섯 날개 화물 드론
+  [BigKind.cargoDrone](B) {
+    B.shell(
+      [
+        { y: -0.1, x: 0.7, z0: -2.6, z1: 2.6, c: 0.3 },
+        { y: 0.5, x: 1.0, z0: -3.0, z1: 3.1, c: 0.5 },
+        { y: 1.0, x: 0.6, z0: -2.5, z1: 2.2, c: 0.3 },
+      ],
+      shell,
+      { cap: dark, floor: true },
+    );
+    B.box(-1.005, 1.005, 0.44, 0.56, -2.4, 2.4, accent, ['px', 'nx']);
+    B.box(-0.55, 0.55, 0.35, 0.55, 3.11, 3.11, screen, ['pz']);
+    for (const z of [-2.6, 0, 2.6])
+      for (const x of [-3.4, 3.4]) {
+        if (B.near || z === 0) B.bar([Math.sign(x) * 0.8, 0.6, z * 0.8], [x, 0.8, z], 0.22, metal);
+        const n = B.near ? 12 : 4;
+        B.prism(n, 1.12, 1.12, 0.7, 0.98, B.near ? trim : accent, -1, 1, 1, x, z);
+        B.ring(n, 0.98, 1.13, 0.98, accent, x, z);
+        for (let i = 0; B.near && i < n; i++) {
+          const [a, b] = [(i / n) * 6.28319, ((i + 1) / n) * 6.28319];
+          B.quad(
+            [x + Math.sin(a) * 0.95, 0.69, z + Math.cos(a) * 0.95],
+            [x + Math.sin(a) * 1.13, 0.69, z + Math.cos(a) * 1.13],
+            [x + Math.sin(b) * 1.13, 0.69, z + Math.cos(b) * 1.13],
+            [x + Math.sin(b) * 0.95, 0.69, z + Math.cos(b) * 0.95],
+            accent,
+          ); // 아래에서 보이는 고리
+        }
+        if (B.near)
+          B.joint([x, 0.85, z], Joint.spin, 23, () => {
+            B.box(x - 0.95, x + 0.95, 0.85, 0.85, z - 0.09, z + 0.09, dark, ['py', 'ny']);
+            B.box(x - 0.09, x + 0.09, 0.85, 0.85, z - 0.95, z + 0.95, dark, ['py', 'ny']);
+          });
+      }
+    for (const x of [-0.8, 0.8])
+      for (const z of B.near ? [-1.6, 1.6] : []) B.bar([x * 0.7, 0, z], [x, -0.75, z], 0.1, metal);
+    B.shell(
+      [
+        { y: -2.7, x: 1.1, z0: -2.1, z1: 2.1 },
+        { y: -0.7, x: 1.1, z0: -2.1, z1: 2.1 },
+      ],
+      trim,
+      { floor: true },
+    );
+    for (const z of B.near ? [-1.4, 0, 1.4] : [])
+      B.box(-1.11, 1.11, -2.7, -0.7, z - 0.06, z + 0.06, dark, ['px', 'nx', 'py']);
+    B.box(-1.112, 1.112, -1.8, -1.6, -2.0, 2.0, accent, ['px', 'nx']);
+    B.box(-0.5, 0.5, -2.71, -2.71, -1.2, 1.2, lamp, ['ny']);
+    B.box(-0.15, 0.15, 1.0, 1.3, -0.15, 0.15, beacon);
   },
 };
 

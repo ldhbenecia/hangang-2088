@@ -25,12 +25,13 @@ import {
   type Robot,
   type RobotMix,
 } from './robots';
-import type { DistrictKind } from '../city/types';
+import type { DistrictKind, TaxiStand } from '../city/types';
 import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
 import type { CrossingWindow } from './signals';
 import { yardSteps } from './robotsDistrict';
+import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 
 export const WALK = 0; // 인도 트랙을 돈다(sidewalks.ts)
 export const WAIT = 1; // 횡단보도 끝에서 기다리다 그 자리의 차량 빈틈 창(crossing.ts)에만 건넌다
@@ -149,7 +150,9 @@ function crossT(r: Road, o: Road): number | null {
 export interface StreetLife {
   walkers: Walker[];
   robots: Robot[];
-  yard: Robot[]; // 구역 로봇(robotsDistrict.ts 지오메트리)
+  yard: Robot[]; // 구역 로봇(robotsDistrict.ts)
+  big: Robot[]; // 큰 로봇(robotsBig.ts)
+  sky: Robot[]; // 외벽과 하늘
 }
 
 const TRACK_PITCH = 1.3; // m, 트랙(왕복 두 차선) 하나의 폭
@@ -160,9 +163,10 @@ const WAIT_L = [0.65, 1.15, 1.65]; // m, 연석에서 인도 쪽으로
 const PED_R = 0.22; // m, 몸 반지름(테스트와 같다)
 const ROBOT_R = 0.3;
 const BODY_GAP = 0.02;
-const ROBOT_CROSS_S = 3.1; // m, 로봇은 횡단보도(가장자리에서 0.6~3.6 m) 바깥쪽 줄에서 건넌다
+const ROBOT_CROSS_S = [3.1, 3.9]; // m, 로봇은 횡단보도(가장자리에서 0.6~3.6 m) 바깥쪽 두 줄에서 건넌다
 const PATROL_S = 3.6; // m, 간선 교차로 모서리 순찰 로봇 자리
-const TRACK_FROM = 4.3; // m, 트랙은 대기 자리와 정지 로봇 바깥에서 시작한다
+const CORNER_S = 5.6; // m, 큰 안내·경비 로봇 자리: 횡단 대기 칸 바깥
+const TRACK_FROM = 5.1; // m, 트랙은 대기 자리와 정지 로봇 바깥에서 시작한다
 const AGENT_GAP = 0.55; // m, 트랙 위 앞뒤 몸 사이 최소 틈
 const CONVOY_GAP = 0.3; // m
 
@@ -216,6 +220,22 @@ export async function planStreetLifeLater(L: Layout, sliceMs = 5): Promise<Stree
 const SEED = 0x9ed;
 const LOBBY_MIN_H = 80; // m, 로비 앞 안내·경비·도어맨 로봇을 세우는 타워
 const LOBBY_REACH = 40; // m
+// 보도를 파낸 택시 승강장 자리. 사람과 로봇이 차 자리에 서지 않게 원으로 덮는다
+export function taxiDiscs(L: Layout, t: TaxiStand): { x: number; z: number; r: number }[] {
+  const r = L.roads[t.roadId];
+  if (!r) return [];
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;
+  const dx = (r.b.x - r.a.x) / len;
+  const dz = (r.b.z - r.a.z) / len;
+  const l = t.dir * (r.width / 2 + t.depth / 2);
+  const half = t.length / 2 + t.taper;
+  const n = Math.ceil(half);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const s = t.s - half + (2 * half * i) / n;
+    return { x: r.a.x + dx * s - dz * l, z: r.a.z + dz * s + dx * l, r: t.depth / 2 + 0.3 };
+  });
+}
+
 const CAMERA_CLEAR = 3; // m, 거리 높이 프리셋 카메라 둘레에는 사람과 로봇을 두지 않는다
 
 function streetCameras(): { x: number; z: number }[] {
@@ -280,6 +300,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     cams.some((c) => Math.hypot((p[0] ?? 0) - c.x, (p[2] ?? 0) - c.z) < CAMERA_CLEAR);
   const paved = (p: readonly number[]): boolean => pave.on(p[0] ?? 0, p[2] ?? 0);
   const obstacles = new Obstacles(L, all);
+  for (const t of L.taxiStands) for (const d of taxiDiscs(L, t)) obstacles.add(d);
   for (const c of cams) obstacles.add({ x: c.x, z: c.z, r: CAMERA_CLEAR }); // 정지한 사람·로봇·트랙이 카메라에 붙지 않게
   yield;
   const clear = (w: Pick<Walker, 'a'>): boolean => {
@@ -344,8 +365,8 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     umbrella: rng.pick(UMBRELLAS),
   });
 
-  const still = (x: number, z: number, y: number, yaw: number, sit: number): void => {
-    if (!pave.on(x, z)) return; // 인도 밖 정류장·벤치
+  const still = (x: number, z: number, y: number, yaw: number, sit: number, lot = false): void => {
+    if (!lot && !pave.on(x, z)) return; // 인도 밖 정류장·벤치
     if (sit === 0) {
       if (!bodyFree([x, y, z], PED_R)) return;
       claimBody([x, y, z], PED_R);
@@ -468,6 +489,57 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     (x, z, r) => obstacles.add({ x, z, r }),
   );
   robots.push(...yardLife.street);
+
+  const crossCuts = (r: Road, pad: number): [number, number][] => {
+    const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+    const cuts: [number, number][] = [];
+    for (const id of grid.query(segmentBounds(r.a, r.b, 2))) {
+      const o = all[id];
+      const t = o && o !== r ? crossT(r, o) : null;
+      if (!o || t === null) continue;
+      const h = crossingHalf(r, o) + pad;
+      cuts.push([t * len - h, t * len + h]);
+    }
+    return cuts;
+  };
+  yield;
+  const corners: Corner[] = [];
+  for (const r of roads) {
+    const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+    if (len < 24) continue;
+    const d = districtAt((r.a.x + r.b.x) / 2, (r.a.z + r.b.z) / 2);
+    const walk = SIDEWALK[d] ?? 2;
+    const dx = (r.b.x - r.a.x) / len;
+    const dz = (r.b.z - r.a.z) / len;
+    for (const [f0, f1] of freeSpans(0, len, crossCuts(r, 0), 16)) {
+      for (const [edge, dir] of [
+        [f0, 1],
+        [f1, -1],
+      ] as const) {
+        if (edge <= 0.01 || edge >= len - 0.01) continue;
+        const side = look1(r.a.x + edge, r.a.z) < 0.5 ? 1 : -1;
+        const s = edge + dir * CORNER_S;
+        const l = side * (r.width / 2 + Math.max(walk - 1, 0.9));
+        const x = r.a.x + dx * s - dz * l;
+        const z = r.a.z + dz * s + dx * l;
+        if (!pave.on(x, z, 0.6) || nearCam([x, 0, z])) continue;
+        corners.push({
+          p: [x, terrainHeight(x, z) + SIDEWALK_H, z],
+          yaw: Math.atan2(dz * side - dx * dir, -dx * side - dz * dir), // 교차로 가운데를 비스듬히 본다
+          d,
+        });
+      }
+    }
+  }
+  const large = yield* bigSteps(L, corners, serviceSpans(L, crossCuts, freeSpans), {
+    walk: (d) => SIDEWALK[d] ?? 2,
+    paved: (x, z, r) => pave.on(x, z, r),
+    free: (x, z, r) => obstacles.freeAt(x, z, r) && bodyFree([x, 0, z], r),
+    claim: (x, z, r) => obstacles.add({ x, z, r }),
+    near: (x, z, r) => cams.some((c) => Math.hypot(x - c.x, z - c.z) < r),
+  });
+  robots.push(...large.street);
+  for (const q of large.people) still(q.p[0], q.p[2], q.p[1], q.yaw, 0, true);
 
   interface Plan {
     r: Road;
@@ -634,18 +706,20 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             ...look(),
           });
         }
-        if (!bot.chance(Math.min(0.85, (mix.delivery + mix.biped) * 4))) continue;
-        const s = edge + dir * ROBOT_CROSS_S;
-        const start = bot.chance(0.5) ? -1 : 1;
-        const a = P(s, start * (hw + 0.7));
-        const b = P(s, -start * (hw + 0.7));
-        if (!clear({ a }) || !clear({ a: b }) || !paved(a) || !paved(b)) continue;
-        if (nearCam(a) || nearCam(b) || !bodyFree(a, ROBOT_R) || !bodyFree(b, ROBOT_R)) continue;
-        const kind = robotVariant(
-          bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped,
-          look1(a[0], a[2]),
-        );
-        robot(kind, RobotMode.cross, district, { a, b, speed: 1.2, road: r.id, s });
+        for (const ds of ROBOT_CROSS_S) {
+          if (!bot.chance(Math.min(0.85, (mix.delivery + mix.biped) * 4))) continue;
+          const s = edge + dir * ds;
+          const start = bot.chance(0.5) ? -1 : 1;
+          const a = P(s, start * (hw + 0.7));
+          const b = P(s, -start * (hw + 0.7));
+          if (!clear({ a }) || !clear({ a: b }) || !paved(a) || !paved(b)) continue;
+          if (nearCam(a) || nearCam(b) || !bodyFree(a, ROBOT_R) || !bodyFree(b, ROBOT_R)) continue;
+          const kind = robotVariant(
+            bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped,
+            look1(a[0], a[2]),
+          );
+          robot(kind, RobotMode.cross, district, { a, b, speed: 1.2, road: r.id, s });
+        }
       }
     }
   }
@@ -662,7 +736,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     for (const e of ends) claimBody(e, PED_R);
     return true;
   });
-  return { walkers: kept, robots, yard: yardLife.yard };
+  return { walkers: kept, robots, yard: yardLife.yard, big: large.ground, sky: large.sky };
 
   function fillTrack(
     loop: Loop,

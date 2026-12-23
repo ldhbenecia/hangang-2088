@@ -249,14 +249,37 @@ function rayTier(b: BuildingSpec, t: Tier, o: Vec3Like, d: Vec3Like): number {
   return t0;
 }
 
+// 눈에서 reach(m) 안이고 forward 앞쪽에 걸친 건물. 같은 눈에서 여러 광선을 쏠 때 raycastBuildings에 넘긴다
+export function buildingsAhead(
+  L: Layout,
+  eye: Vec3Like,
+  forward: Vec3Like,
+  reach: number,
+): BuildingSpec[] {
+  const { boxes } = buildingIndex(L);
+  return L.buildings.filter((b) => {
+    const at = (k: number): number => boxes[b.id * 6 + k] as number;
+    const dx = Math.max(at(0) - eye.x, 0, eye.x - at(3));
+    const dy = Math.max(at(1) - eye.y, 0, eye.y - at(4));
+    const dz = Math.max(at(2) - eye.z, 0, eye.z - at(5));
+    if (dx * dx + dy * dy + dz * dz > reach * reach) return false;
+    const front =
+      (at(forward.x > 0 ? 3 : 0) - eye.x) * forward.x +
+      (at(forward.y > 0 ? 4 : 1) - eye.y) * forward.y +
+      (at(forward.z > 0 ? 5 : 2) - eye.z) * forward.z;
+    return front >= 0;
+  });
+}
+
 export function raycastBuildings(
   L: Layout,
   origin: Vec3Like,
   dir: Vec3Like,
+  among: readonly BuildingSpec[] = L.buildings,
 ): { id: number; t: number } | null {
   const { boxes } = buildingIndex(L);
   let best: { id: number; t: number } | null = null;
-  for (const b of L.buildings) {
+  for (const b of among) {
     if (!rayMayHitBox(boxes, b.id, origin, dir)) continue;
     for (const t of buildingVolumes(b)) {
       const k = rayTier(b, t, origin, dir);
