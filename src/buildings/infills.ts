@@ -26,6 +26,7 @@ const MIN_THICK = 0.2; // m, 보도 판과 차도 사이 틈(0.05)처럼 가느�
 const MIN_AREA = 2; // ㎡
 const STAND_AREA = 25; // ㎡, 이보다 작으면 틈을 메운 바닥일 뿐이라 아무도 세우지 않는다
 const MAX_AREA = 13_000; // ㎡, 이보다 크면 도시 바깥 들판이다
+const FIELD = 0.97; // 칸이 이만큼 비었으면 도시 바깥 들판이다
 const SAMPLE = 4; // m
 const COARSE = 1500; // ㎡, 이보다 큰 조각은 표본 칸을 두 배로 잡는다
 const ROAD_GAP = 0.05; // m, 보도 판처럼 차도와 띄우는 틈
@@ -263,6 +264,8 @@ function merge(pieces: Vec2[][]): Vec2[][] {
 
 type Piece = { poly: Vec2[]; zone: DistrictZone; box: Bounds };
 
+const spread = (b: Bounds): number => (b.maxX - b.minX) * (b.maxZ - b.minZ);
+
 const boxed = (poly: Vec2[]): Cover => ({ poly, box: polyBounds(poly) });
 
 function cut(p: Cover, by: readonly Vec2[]): Cover[] {
@@ -291,12 +294,18 @@ function barePieces(L: Layout): Piece[] {
         );
         if (![...cell, center(cell)].some((p) => zoneAt(p.x, p.z).id === zone.id)) continue;
         let left = [boxed(cell)];
-        for (const k of C.grid.query(polyBounds(cell))) {
-          const s = C.list[k] as Cover;
+        const box = polyBounds(cell);
+        const near = C.grid
+          .query(box)
+          .map((k) => C.list[k] as Cover)
+          .filter((s) => boundsOverlap(box, s.box))
+          .sort((p, q) => spread(q.box) - spread(p.box)); // 큰 모양부터 빼야 조각이 적다
+        for (const s of near) {
           if (!left.some((p) => boundsOverlap(p.box, s.box))) continue;
           left = left.flatMap((p) => (boundsOverlap(p.box, s.box) ? cut(p, s.poly) : [p]));
           if (left.length === 0) break;
         }
+        if (left.reduce((n, p) => n + size(p.poly), 0) > size(cell) * FIELD) continue;
         for (const p of merge(
           merge(left.map((p) => p.poly))
             .filter(thick)
