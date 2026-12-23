@@ -69,11 +69,12 @@ export function roofKit(
   const { spec, rng } = b;
   const y = t.y1;
   const P = (u: number, v: number): { x: number; z: number } => toWorldP(t.x, t.z, spec.rotY, u, v);
-  const ph = penthouse(t, plan.split);
+  const single = plan.split >= t.w / 2; // 기계실 없이 한 쓰임으로 덮은 옥상
+  const ph = single ? { x: 0, z: 0, w: 0, d: 0 } : penthouse(t, plan.split);
   const c = P(ph.x, ph.z);
-  const top = rng.range(3, 5.5);
-  g.box(c.x, y, c.z, ph.w, top, ph.d, spec.rotY, plain(scaleHex(b.roof, 1.05), 0.7));
-  if (spec.archetype !== 'sangga' && rng.chance(0.4))
+  const top = single ? 0 : rng.range(3, 5.5);
+  if (!single) g.box(c.x, y, c.z, ph.w, top, ph.d, spec.rotY, plain(scaleHex(b.roof, 1.05), 0.7));
+  if (!single && spec.archetype !== 'sangga' && rng.chance(0.4))
     for (const s of [-1, 1]) {
       const q = P(ph.x + s * ph.w * 0.22, ph.z);
       const r = Math.min(2, ph.w * 0.2, ph.d * 0.4);
@@ -81,7 +82,7 @@ export function roofKit(
       fan(g, q.x, y + top + 2.22, q.z, r * 0.8);
     }
   for (const [kind, x0, x1] of [
-    [plan.a, -t.w / 2 + ROOF_EDGE, plan.split - ROOF_EDGE],
+    [plan.a, -t.w / 2 + ROOF_EDGE, Math.min(plan.split, t.w / 2) - ROOF_EDGE],
     [plan.b, plan.split + ROOF_EDGE, t.w / 2 - ROOF_EDGE],
   ] as const) {
     const w = x1 - x0;
@@ -160,6 +161,23 @@ export function warehouseProps(g: GeoBuilder, b: Bld): void {
   }
 }
 
+function serverFans(g: GeoBuilder, b: Bld, t: Tier): void {
+  const nu = Math.floor((t.w - 4) / FAN_PITCH); // 셰이더 roofPaint의 격자와 같다
+  const nv = Math.floor((t.d - 4) / FAN_PITCH);
+  for (let i = 0; i < nu; i++)
+    for (let j = 0; j < nv; j++) {
+      const p = toWorldP(
+        t.x,
+        t.z,
+        b.spec.rotY,
+        (i - (nu - 1) / 2) * FAN_PITCH,
+        (j - (nv - 1) / 2) * FAN_PITCH,
+      );
+      g.place(UNIT_CYL8, p.x, t.y1, p.z, 2.6, 1.3, 2.6, 0, plain(scaleHex(b.roof, 1.1), 0.6));
+      fan(g, p.x, t.y1 + 1.32, p.z, 2.1);
+    }
+}
+
 // 옥상: 서버 블록은 냉각 팬 격자와 가끔 냉각탑, 벽을 따라 배관. 변전 설비는 변압기 줄
 export function serverRoof(g: GeoBuilder, b: Bld): void {
   const { spec, rng } = b;
@@ -176,15 +194,8 @@ export function serverRoof(g: GeoBuilder, b: Bld): void {
     }
     return;
   }
-  const fan = plain(PROP.serverFan, 0.5);
-  const nu = Math.min(6, Math.floor((t.w - 4) / FAN_PITCH));
-  const nv = Math.min(4, Math.floor((t.d - 4) / FAN_PITCH));
-  for (let i = 0; i < nu; i++) {
-    for (let j = 0; j < nv; j++) {
-      const p = P((i - (nu - 1) / 2) * FAN_PITCH, (j - (nv - 1) / 2) * FAN_PITCH);
-      g.place(UNIT_CYL12, p.x, t.y1, p.z, 2.4, 1.2, 2.4, 0, fan);
-    }
-  }
+  if (roofPlan(b, t)?.a !== ROOF.chiller) roofKit(g, b, t);
+  else serverFans(g, b, t);
   if (rng.chance(0.35)) {
     const tower = plain(scaleHex(PROP.serverRoof, 0.9), 0.8);
     for (const s of [-1, 1]) {

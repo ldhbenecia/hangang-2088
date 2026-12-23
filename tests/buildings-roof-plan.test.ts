@@ -29,7 +29,7 @@ describe('rooftop plan', () => {
     for (const b of blds) {
       const t = b.spec.tiers[b.spec.tiers.length - 1]!;
       const p = roofPlan(b, t);
-      if (!p) continue;
+      if (!p || p.split >= t.w / 2) continue; // 서버 블록은 기계실 없이 덮는다
       const h = penthouse(t, p.split);
       expect(Math.abs(h.x) + h.w / 2).toBeLessThan(t.w / 2);
       expect(Math.abs(h.z) + h.d / 2).toBeLessThan(t.d / 2);
