@@ -5,6 +5,7 @@ export interface NearItem {
   x: number;
   y: number;
   z: number;
+  yaw: number;
   emit: (g: GeoBuilder) => void;
 }
 

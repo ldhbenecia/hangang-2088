@@ -9,6 +9,7 @@ import { glow, plain } from './shapes';
 import { alleyRetaining, stair } from './street';
 import { SIDEWALK_H } from './roads';
 import { Kit, METAL, TACTILE } from './streetKit';
+import { lampDetails } from './streetLamps';
 import type { NearItem } from './streetNear';
 import { SIGN, SUB_D, SUB_W, planStreetProps, type StreetProp } from './streetProps';
 
@@ -266,7 +267,7 @@ export function streetProp(g: GeoBuilder, p: StreetProp): void {
 
 // 90 m 안에서만 그리는 디테일
 export function nearDetails(L: Layout): NearItem[] {
-  const out: NearItem[] = [];
+  const out: NearItem[] = lampDetails(L);
   for (const p of planStreetProps(L)) {
     if (p.kind === 'vending') out.push({ ...p, emit: (g) => vendingNear(new Kit(g, p), p.seed) });
     else if (p.kind === 'subway') out.push({ ...p, emit: (g) => subwayNear(new Kit(g, p)) });
