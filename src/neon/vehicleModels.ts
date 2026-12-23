@@ -494,7 +494,9 @@ export function carGeometry(m: CarModel): THREE.BufferGeometry {
   return g;
 }
 
-// 먼 단계: 가까운 선체 단면을 줄인 바닥 없는 육각 기둥(18 삼각형), 위쪽 경사면은 유리.
+// 먼 단계: 가까운 선체 단면을 줄인 바닥 없는 육각 기둥, 위쪽 경사면은 유리.
+// 수직인 네 면 가운데 카메라를 등진 옆면과 끝면은 보일 수 없어 +x, +z 쪽만 둔다(12 삼각형). 셰이더가 카메라 쪽으로
+// 뒤집는데, 한 축만 뒤집으면 감김이 반대가 되므로 그때는 삼각형의 둘째와 셋째를 바꾼 aAlt를 쓴다.
 // 단위 차(길이·높이·폭 1)에 인스턴스 iDim(길이, 높이, 폭)을 곱한다
 export function farBoxGeometry(): THREE.BufferGeometry {
   const y0 = 0.14; // 선체 바닥 높이 비율(base / (base + hgt))
@@ -511,6 +513,7 @@ export function farBoxGeometry(): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const glass: number[] = [];
+  const alt: number[] = [];
   const center = new THREE.Vector3(0, 0.57, 0);
   const n = new THREE.Vector3();
   const e = new THREE.Vector3();
@@ -525,11 +528,12 @@ export function farBoxGeometry(): THREE.BufferGeometry {
       nor.push(n.x, n.y, n.z);
       glass.push(g);
     }
+    for (const v of [pts[0], pts[2], pts[1]] as THREE.Vector3[]) alt.push(v.x, v.y, v.z);
   };
   const ring = (x: number): THREE.Vector3[] => section.map(([z, y]) => new THREE.Vector3(x, y, z));
   const back = ring(-0.5);
   const front = ring(0.5);
-  for (let k = 0; k + 1 < section.length; k++) {
+  for (let k = 0; k + 2 < section.length; k++) {
     const g = glassEdges.includes(k) ? 1 : 0;
     const a = back[k] as THREE.Vector3;
     const b = front[k] as THREE.Vector3;
@@ -538,13 +542,12 @@ export function farBoxGeometry(): THREE.BufferGeometry {
     tri(a, b, c, g);
     tri(a, c, d, g);
   }
-  for (const r of [back, front]) {
-    for (let k = 1; k + 1 < r.length; k++)
-      tri(r[0] as THREE.Vector3, r[k] as THREE.Vector3, r[k + 1] as THREE.Vector3, 0);
-  }
+  for (let k = 1; k + 1 < front.length; k++)
+    tri(front[0] as THREE.Vector3, front[k] as THREE.Vector3, front[k + 1] as THREE.Vector3, 0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aAlt', new THREE.Float32BufferAttribute(alt, 3));
   g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
   return g;
 }

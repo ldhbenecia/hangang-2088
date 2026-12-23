@@ -224,6 +224,83 @@ vec3 roomInterior(vec3 p0, vec3 d, vec3 R, vec2 key, vec3 light, float lit) {
 #endif
 `;
 
+// 옥상 바닥(roofPlan.ts와 같은 치수). 멀리서는 설비도 그림자와 함께 칠하고, 가까이서는 roofProps의 입체가 대신한다
+export const ROOF_GLSL = /* glsl */ `
+float boxAt(vec2 p, vec2 h, float w) {
+  vec2 d = smoothstep(h + w, h - w, abs(p));
+  return d.x * d.y;
+}
+void roofPaint(vec2 p, vec4 win, float seed, float house, float round_, inout vec3 col, inout float rough, inout vec3 emit) {
+  vec2 h = win.xy * 0.5;
+  float w = max(max(fwidth(p.x), fwidth(p.y)), 0.01) * 0.7;
+  float edge = round_ > 0.5 ? h.x - length(p) : min(h.x - abs(p.x), h.y - abs(p.y));
+  float kb = floor(win.z / 8.0 + 0.01);
+  float left = step(p.x, win.w);
+  float kind = mix(kb, win.z - kb * 8.0, left);
+  vec2 lo = vec2(mix(win.w, -h.x, left), -h.y) + 1.6;
+  vec2 hi = vec2(mix(h.x, win.w, left), h.y) - 1.6;
+  vec2 q = p - lo;
+  vec2 sz = hi - lo;
+  float zone = boxAt(p - 0.5 * (lo + hi), max(0.5 * sz, vec2(0.0)), w) * smoothstep(1.6 - w, 1.6 + w, edge);
+  vec3 base = col;
+  vec3 wall = vec3(0.62, 0.6, 0.56) * max(max(base.r, base.g), base.b); // 난간과 기계실은 방수 색이 아니라 콘크리트
+  float patch_ = hash12(floor(p / 4.0) + seed * 91.0);
+  col *= 0.86 + 0.2 * patch_ * (1.0 - smoothstep(1.0, 4.0, w));
+  vec3 c = col;
+  float r = 0.9;
+  if (kind > 3.5) {
+    float n = min(4.0, floor(sz.x / 3.6));
+    float i = floor(q.x / 3.6);
+    vec2 u = vec2(q.x - (i + 0.5) * 3.6, q.y - 1.4);
+    float on = step(0.0, i) * step(i + 0.5, n);
+    c *= 0.8;
+#ifndef INTERIOR
+    c = mix(c, base * 0.3, on * boxAt(u - vec2(0.5, 0.6), vec2(1.2, 0.8), w));
+    c = mix(c, vec3(0.2, 0.21, 0.21), on * boxAt(u, vec2(1.2, 0.8), w));
+    c = mix(c, vec3(0.03), on * smoothstep(0.6 + w, 0.6 - w, length(u)));
+#endif
+  } else if (kind > 2.5) {
+    vec2 m = p - 0.5 * (lo + hi);
+    float rad = min(sz.x, sz.y) * 0.42;
+    float d = length(m);
+    float ring = smoothstep(0.3 + w, 0.3 - w, abs(d - rad));
+    float cross_ = max(boxAt(m, vec2(rad * 0.45, 0.25), w), boxAt(m, vec2(0.25, rad * 0.45), w));
+    c = mix(vec3(0.03, 0.035, 0.04), vec3(0.42, 0.34, 0.08), max(ring, cross_));
+    float a = fract(atan(m.y, m.x) * 1.90986);
+    emit += vec3(0.1, 0.8, 0.7) * uNight * zone * ring * step(a, 0.12) * 1.5;
+  } else if (kind > 1.5) {
+    vec2 g = q / vec2(6.5, 5.0);
+    vec2 cell = floor(g);
+    vec2 m = (fract(g) - 0.5) * vec2(6.5, 5.0);
+    float hc = hash12(cell + seed * 37.0);
+    vec3 leaf = mix(vec3(0.02, 0.05, 0.018), vec3(0.06, 0.085, 0.025), hash12(floor(p * 1.4) + 3.0) * 0.6 + hc * 0.4);
+    vec3 deck = vec3(0.11, 0.07, 0.04) * (0.8 + 0.2 * fpulse(p.y / 0.3, 0.06, 0.94, fwidth(p.y / 0.3)));
+    c = mix(c * 0.9 + 0.02, hc < 0.2 ? deck : leaf, boxAt(m, vec2(2.65, 1.9), w));
+    r = 0.95;
+  } else if (kind > 0.5) {
+    float row = q.y / 3.2;
+    float on = step(0.0, row) * step(floor(row) + 0.8, sz.y / 3.2);
+    c = mix(c, base * 0.35, on * fpulse(row, 0.1, 0.8, fwidth(row)));
+#ifndef INTERIOR
+    float cells = fpulse(q.x / 1.1, 0.04, 0.96, fwidth(q.x / 1.1));
+    float pan = on * fpulse(row, 0.08, 0.7, fwidth(row));
+    c = mix(c, vec3(0.012, 0.022, 0.05) + 0.05 * (1.0 - cells), pan);
+    r = mix(r, 0.25, pan);
+#endif
+  }
+  col = mix(col, c, zone);
+  rough = mix(0.9, r, zone);
+#ifndef INTERIOR
+  vec2 ph = p - vec2(win.w, win.y * 0.18);
+  vec2 ps = win.xy * vec2(0.15, 0.16);
+  col = mix(col, base * 0.3, house * boxAt(ph - vec2(1.4, 1.6), ps, w));
+  col = mix(col, wall * 1.2, house * boxAt(ph, ps, w));
+#endif
+  col = mix(col, base * 0.4, smoothstep(1.0 + w, 1.0 - w, edge)); // 난간벽 안쪽 그늘
+  col = mix(col, wall * 1.6 + 0.015, smoothstep(0.35 + w, 0.35 - w, edge)); // 두겁돌
+}
+`;
+
 export const FRAG_MAIN = /* glsl */ `
   float fType = floor(vInfo.x * 0.5 + 0.01);
   float fShop = vInfo.x - fType * 2.0;
@@ -241,6 +318,10 @@ export const FRAG_MAIN = /* glsl */ `
 
   if (fType < 0.5) {
     fRough = fParam > 0.0 ? fParam : 0.82;
+  } else if (fType > 9.5) {
+    roofPaint(f, vWin, fSeed, fParam, fShop, fAlbedo, fRough, fEmit);
+    fType = 0.0;
+    f.y = 1e3; // 로컬 좌표라 아래의 바닥 반사광 계산에 쓰지 않는다
   } else if (fType > 4.5 && fType < 5.5) {
     float g = fParam;
     if (fShop > 0.5) {

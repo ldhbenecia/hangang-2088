@@ -394,7 +394,7 @@ export function bodyMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute vec3 aWheel;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
+        `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute vec3 aWheel;\nattribute vec3 aAlt;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
       )
       .replace(
         '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
@@ -425,6 +425,13 @@ export function bodyMaterial(
         vFade = step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
         vPaint = iPaint;
         vGlass = aGlass;
+        if (uLod.x > 1.5) { // farBoxGeometry: 카메라 쪽 옆면과 끝면으로 뒤집는다
+          vec2 toCam = cameraPosition.xz - vP.xz;
+          vec2 flip = vec2(dot(toCam, vF.xz) < 0.0 ? -1.0 : 1.0, dot(toCam, vR.xz) < 0.0 ? -1.0 : 1.0);
+          if (flip.x * flip.y < 0.0) hullP = aAlt;
+          hullP.xz *= flip;
+          hullN.xz *= flip;
+        }
         vec3 objectNormal = vF * hullN.x + vec3(0.0, hullN.y, 0.0) + vR * hullN.z;
         #ifdef USE_TANGENT
           vec3 objectTangent = vec3(tangent.xyz);
