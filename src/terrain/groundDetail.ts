@@ -251,7 +251,7 @@ ${BELT_GLSL}
 totalEmissiveRadiance += diffuseColor.rgb * uGroundSkyFill;
 totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight; // 하우스 불빛
 {
-  float graze = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 4.0 );
+  float graze = pow( clamp( 1.0 - dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 4.0 );
   totalEmissiveRadiance += beltWet * ( uGroundSkyFill + emissive * 2.0 ) * ( 0.06 + 0.34 * graze ); // 물에 비친 하늘
 }
 `;
