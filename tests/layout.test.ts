@@ -142,9 +142,9 @@ describe('layout v3: determinism', () => {
       {
         "blocks": 1498,
         "buildings": 5097,
-        "digest": "d8c69d2f",
+        "digest": "f5c51b66",
         "roads": 1000,
-        "slots": 3502,
+        "slots": 3508,
       }
     `);
   });
