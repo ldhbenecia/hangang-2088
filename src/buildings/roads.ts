@@ -3,7 +3,7 @@ import { MOUNTAIN_RANGES, ROAD_Y, roadSurfaceY, terrainHeight } from '../city/la
 import { SIDEWALK } from '../city/constants';
 import { toLocal } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
-import type { Block, BuildingSpec, Layout, Road } from '../city/types';
+import type { Block, BuildingSpec, Layout, Road, TaxiStand } from '../city/types';
 import { groundMeshHeight } from '../terrain/groundMesh';
 import { ROAD } from './colors';
 import { mergeIntervals } from './params';
@@ -675,11 +675,45 @@ export function buildRoads(L: Layout): THREE.BufferGeometry {
       }
     }
   }
+  for (const s of L.taxiStands) taxiBay(B, marks, L.roads[s.roadId] as Road, s);
   const groups: [number, number, number][] = [[0, B.idx.length, 0]];
   marks.appendTo(B, groups);
   const g = B.build();
   for (const [start, count, m] of groups) g.addGroup(start, count, m);
   return g;
+}
+
+const BAY_LINE = 0.12; // m
+
+// 보도를 파낸 승강장 바닥과 칸 선. 보도 판 쪽 턱은 notchedSlab이 만든다
+function taxiBay(B: FlatBuilder, marks: MarkSink, r: Road, t: TaxiStand): void {
+  const near = (r.width / 2) * t.dir;
+  const far = (r.width / 2 + t.depth) * t.dir;
+  const [l0, l1] = [Math.min(near, far), Math.max(near, far)];
+  const s0 = t.s - t.length / 2;
+  const s1 = t.s + t.length / 2;
+  strip(B, r, s0, s1, l0, l1, 0, ROAD.asphalt);
+  const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+  const [ux, uz] = [(r.b.x - r.a.x) / len, (r.b.z - r.a.z) / len];
+  const P = (s: number, l: number): [number, number, number] => {
+    const [x, z] = [r.a.x + ux * s - uz * l, r.a.z + uz * s + ux * l];
+    return [x, roadHeight(r, x, z), z];
+  };
+  for (const e of [-1, 1]) {
+    const s = t.s + (e * t.length) / 2;
+    const [inner, tip, back] = [P(s, near), P(s + e * t.taper, near), P(s, far)];
+    if (e * t.dir > 0) B.quad([inner, back, tip, tip], ROAD.asphalt);
+    else B.quad([inner, tip, back, back], ROAD.asphalt);
+  }
+  const [nearMarks] = marks.at(t.x, t.z);
+  const lift = 0.03;
+  const step = t.length / t.bays;
+  for (let k = 0; k <= t.bays; k++) {
+    const s = Math.min(s1 - BAY_LINE, Math.max(s0, s0 + step * k - BAY_LINE / 2));
+    strip(nearMarks, r, s, s + BAY_LINE, l0, l1, lift, ROAD.markYellow);
+  }
+  const edge = far - (t.dir * BAY_LINE) / 2 - t.dir * 0.1;
+  strip(nearMarks, r, s0, s1, edge - BAY_LINE / 2, edge + BAY_LINE / 2, lift, ROAD.markYellow);
 }
 
 export type PaveRect = { x0: number; x1: number; z0: number; z1: number };
@@ -728,8 +762,132 @@ export function pavedBlocks(
 
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
-  for (const { block, rect } of pavedBlocks(L)) slab(B, block, rect);
+  for (const { block, rect } of pavedBlocks(L)) {
+    const cuts = L.taxiStands
+      .map((t) => bayCut(block, rect, t, L.roads[t.roadId] as Road))
+      .filter((c): c is BayCut => c !== null);
+    if (cuts.length) notchedSlab(B, block, rect, cuts);
+    else slab(B, block, rect);
+  }
   return B.build();
+}
+
+interface BayCut {
+  cx: number; // 블록 좌표
+  cz: number;
+  alongX: boolean; // 줄 방향이 블록의 x축인지
+  out: 1 | -1; // 차도에서 보도 쪽
+  half: number; // m, 칸 줄의 반길이
+  taper: number;
+  depth: number;
+}
+
+// 차도 가장자리(v = 0)에서 depth까지 좁아지는 사다리꼴 안인지
+function inBay(c: BayCut, x: number, z: number): boolean {
+  const u = Math.abs(c.alongX ? x - c.cx : z - c.cz);
+  const v = (c.alongX ? z - c.cz : x - c.cx) * c.out + c.depth / 2;
+  return v < c.depth && u < c.half + c.taper * (1 - v / c.depth);
+}
+
+// 승강장은 판과 나란하다(taxiStands.ts)
+function bayCut(block: Block, r: PaveRect, t: TaxiStand, road: Road): BayCut | null {
+  const p = toLocal(t.x - block.x, t.z - block.z, block.rotY);
+  const alongX = Math.abs(Math.cos(t.rotY - block.rotY)) > 0.5;
+  const hu = t.length / 2 + t.taper;
+  const hx = alongX ? hu : t.depth / 2;
+  const hz = alongX ? t.depth / 2 : hu;
+  if (p.x + hx <= r.x0 || p.x - hx >= r.x1 || p.z + hz <= r.z0 || p.z - hz >= r.z1) return null;
+  const n = toLocal(-(road.b.z - road.a.z) * t.dir, (road.b.x - road.a.x) * t.dir, block.rotY);
+  return {
+    cx: p.x,
+    cz: p.z,
+    alongX,
+    out: (alongX ? n.z : n.x) > 0 ? 1 : -1,
+    half: t.length / 2,
+    taper: t.taper,
+    depth: t.depth,
+  };
+}
+
+type P2 = readonly [x: number, z: number];
+
+// 볼록 다각형에서 f >= 0인 쪽만 남긴다
+function clipHalf(poly: readonly P2[], f: (p: P2) => number): P2[] {
+  const out: P2[] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length] as P2;
+    const [a, b] = [f(p), f(q)];
+    if (a >= 0) out.push(p);
+    if (a * b < -1e-12) {
+      const t = a / (a - b);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  });
+  return out;
+}
+
+// 평지의 판에서 승강장을 파낸다. 파낸 줄로 판 전체를 나눠 T자 접합 틈이 없다
+function notchedSlab(B: FlatBuilder, block: Block, r: PaveRect, cuts: readonly BayCut[]): void {
+  const xs = [r.x0, r.x1];
+  const zs = [r.z0, r.z1];
+  for (const k of cuts) {
+    const [us, vs, cu, cv] = k.alongX ? [xs, zs, k.cx, k.cz] : [zs, xs, k.cz, k.cx];
+    us.push(cu - k.half - k.taper, cu - k.half, cu + k.half, cu + k.half + k.taper);
+    vs.push(cv + (k.out * k.depth) / 2);
+  }
+  const lines = (v: number[], lo: number, hi: number): number[] =>
+    [...new Set(v)].filter((q) => q >= lo && q <= hi).sort((a, b) => a - b);
+  const X = lines(xs, r.x0, r.x1);
+  const Z = lines(zs, r.z0, r.z1);
+  const c = Math.cos(block.rotY);
+  const s = Math.sin(block.rotY);
+  const V = ([x, z]: P2, y: number): [number, number, number] => [
+    block.x + c * x + s * z,
+    y,
+    block.z - s * x + c * z,
+  ];
+  const solid = (x: number, z: number): boolean =>
+    x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && !cuts.some((k) => inBay(k, x, z));
+  const H = SIDEWALK_H;
+  for (let i = 1; i < X.length; i++) {
+    for (let k = 1; k < Z.length; k++) {
+      const [x0, x1] = [X[i - 1] as number, X[i] as number];
+      const [z0, z1] = [Z[k - 1] as number, Z[k] as number];
+      let poly: P2[] = [
+        [x0, z1],
+        [x1, z1],
+        [x1, z0],
+        [x0, z0],
+      ];
+      const mx = (x0 + x1) / 2;
+      const mz = (z0 + z1) / 2;
+      for (const q of cuts) {
+        const v = (q.alongX ? mz - q.cz : mx - q.cx) * q.out + q.depth / 2;
+        const u = Math.abs(q.alongX ? mx - q.cx : mz - q.cz);
+        if (v > q.depth || u > q.half + q.taper) continue;
+        poly = clipHalf(poly, ([x, z]) => {
+          const pu = Math.abs(q.alongX ? x - q.cx : z - q.cz);
+          const pv = (q.alongX ? z - q.cz : x - q.cx) * q.out + q.depth / 2;
+          return u < q.half ? -1 : pu - q.half - q.taper * (1 - pv / q.depth);
+        });
+      }
+      if (poly.length < 3) continue;
+      for (let m = 1; m < poly.length - 1; m += 2) {
+        const [a, b, d] = [poly[0], poly[m], poly[m + 1]] as [P2, P2, P2];
+        B.quad([V(a, H), V(b, H), V(d, H), V(poly[m + 2] ?? d, H)], ROAD.pavement);
+      }
+      poly.forEach((a, m) => {
+        const b = poly[(m + 1) % poly.length] as P2;
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 1e-6) return;
+        const nx = -(b[1] - a[1]) / l;
+        const nz = (b[0] - a[0]) / l;
+        if (solid((a[0] + b[0]) / 2 + nx * 0.01, (a[1] + b[1]) / 2 + nz * 0.01)) return;
+        const n: [number, number, number] = [c * nx + s * nz, 0, -s * nx + c * nz];
+        B.quad([V(a, 0), V(b, 0), V(b, H), V(a, H)], ROAD.curb, n);
+      });
+    }
+  }
 }
 
 // 블록 좌표의 사각형과 도로 차도(폭 + PAVE_GAP)가 겹치는지(분리축 검사)
