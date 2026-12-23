@@ -457,7 +457,7 @@ export function bodyMaterial(
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>\nroughnessFactor = liteK == ${LITE.shadow} ? 1.0 : mix(roughnessFactor, 0.08, paneK);`,
+        `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, liteK == ${LITE.shadow} ? 1.0 : 0.08, liteK == ${LITE.shadow} ? 1.0 : paneK);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
