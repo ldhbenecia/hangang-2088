@@ -312,6 +312,7 @@ const poseAt = (p: Path, x: number): Pose => {
   return { x: c.x, z: c.z, hx: (b.x - a.x) / l, hz: (b.z - a.z) / l };
 };
 
+const CLEAR_LAPS = 8; // 부딪히는 후보를 일찍 거르려고 성기게 여러 번 훑는다
 const PED_MS = 1.5;
 const pedNeed = (width: number): number => (width + 3.2) / PED_MS + 2;
 
@@ -396,51 +397,52 @@ export function* planTurns(
       };
     });
     const others = [...new Set(legs.flatMap((l) => placedOn.get(l.road) ?? []))];
-    for (let k = Math.ceil(t0 / STEP_S); k * STEP_S <= t1; k++) {
-      const t = k * STEP_S;
-      const x = me.at(t, b.phase, 0);
-      if (x < 0 || x > p.length) continue;
-      const h = poseAt(p, x);
-      const turning = x > arc.x0 - 12 && x < arc.x1 + 12;
-      for (const { leg, rows: list, ways } of sides) {
-        if (!turning && (x < leg.x0 || x > leg.x1)) continue;
-        for (const q of list) {
-          if (!turning && q.dir !== leg.dir) continue;
-          const w = ways[q.dir > 0 ? 0 : 1] as Way;
-          const c = Math.abs(h.hx * w.d.x + h.hz * w.d.z);
-          const s = Math.sqrt(Math.max(0, 1 - c * c));
-          const beside =
-            Math.abs(across(w, h.x, h.z) - q.lane) - (s * HALF_LEN + c * HALF_WID) - 1.3;
-          if (beside >= BESIDE_M) continue;
-          const at = along(w, h.x, h.z);
-          const reach = c * HALF_LEN + s * HALF_WID;
-          for (const o of laneAt(q)[k % BINS] ?? [])
-            if (Math.abs(o.y - at) < reach + o.half + AHEAD_M) return false;
+    for (let lap = 0; lap < CLEAR_LAPS; lap++)
+      for (let k = Math.ceil(t0 / STEP_S) + lap; k * STEP_S <= t1; k += CLEAR_LAPS) {
+        const t = k * STEP_S;
+        const x = me.at(t, b.phase, 0);
+        if (x < 0 || x > p.length) continue;
+        const h = poseAt(p, x);
+        const turning = x > arc.x0 - 12 && x < arc.x1 + 12;
+        for (const { leg, rows: list, ways } of sides) {
+          if (!turning && (x < leg.x0 || x > leg.x1)) continue;
+          for (const q of list) {
+            if (!turning && q.dir !== leg.dir) continue;
+            const w = ways[q.dir > 0 ? 0 : 1] as Way;
+            const c = Math.abs(h.hx * w.d.x + h.hz * w.d.z);
+            const s = Math.sqrt(Math.max(0, 1 - c * c));
+            const beside =
+              Math.abs(across(w, h.x, h.z) - q.lane) - (s * HALF_LEN + c * HALF_WID) - 1.3;
+            if (beside >= BESIDE_M) continue;
+            const at = along(w, h.x, h.z);
+            const reach = c * HALF_LEN + s * HALF_WID;
+            for (const o of laneAt(q)[k % BINS] ?? [])
+              if (Math.abs(o.y - at) < reach + o.half + AHEAD_M) return false;
+          }
+        }
+        for (const row of others)
+          for (const o of row[k % BINS] ?? []) {
+            const dx = o.x - h.x;
+            const dz = o.z - h.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > 64) continue;
+            if (Math.abs(h.hx * o.hx + h.hz * o.hz) <= 0.97) {
+              if (d2 < 49) return false;
+            } else if (
+              Math.abs(dx * h.hx + dz * h.hz) < 2 * HALF_LEN + AHEAD_M &&
+              Math.abs(-dx * h.hz + dz * h.hx) < 2 * HALF_WID + BESIDE_M
+            )
+              return false;
+          }
+        for (let m = b.stride; m < b.P / CYCLE_S; m += b.stride) {
+          const y = me.at(t + m * CYCLE_S, b.phase, 0);
+          if (y < 0 || y > p.length) continue;
+          if (Math.abs(y - x) < 2 * HALF_LEN + AHEAD_M) return false;
+          const o = poseAt(p, y);
+          const near = Math.abs(h.hx * o.hx + h.hz * o.hz) > 0.97 ? 0 : 7;
+          if (Math.hypot(o.x - h.x, o.z - h.z) < near) return false;
         }
       }
-      for (const row of others)
-        for (const o of row[k % BINS] ?? []) {
-          const dx = o.x - h.x;
-          const dz = o.z - h.z;
-          const d2 = dx * dx + dz * dz;
-          if (d2 > 64) continue;
-          if (Math.abs(h.hx * o.hx + h.hz * o.hz) <= 0.97) {
-            if (d2 < 49) return false;
-          } else if (
-            Math.abs(dx * h.hx + dz * h.hz) < 2 * HALF_LEN + AHEAD_M &&
-            Math.abs(-dx * h.hz + dz * h.hx) < 2 * HALF_WID + BESIDE_M
-          )
-            return false;
-        }
-      for (let m = b.stride; m < b.P / CYCLE_S; m += b.stride) {
-        const y = me.at(t + m * CYCLE_S, b.phase, 0);
-        if (y < 0 || y > p.length) continue;
-        if (Math.abs(y - x) < 2 * HALF_LEN + AHEAD_M) return false;
-        const o = poseAt(p, y);
-        const near = Math.abs(h.hx * o.hx + h.hz * o.hz) > 0.97 ? 0 : 7;
-        if (Math.hypot(o.x - h.x, o.z - h.z) < near) return false;
-      }
-    }
     return true;
   };
 
