@@ -104,13 +104,13 @@ const POD: HullSpec = {
 export const CAR_MODELS: readonly CarModel[] = [
   {
     name: 'pod', // 운전석 없는 로보택시 포드: 앞뒤가 거의 같다
-    share: 34,
+    share: 26,
     lightY: 0.75,
     hulls: [POD, ...strips(2.2, -2.2, 1.2, 0.8)],
   },
   {
     name: 'taxi', // 지붕 라이다를 단 호출형 로보택시
-    share: 16,
+    share: 18,
     lightY: 0.75,
     hulls: [
       POD,
@@ -120,7 +120,7 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
   {
     name: 'van', // 배송 로봇 밴: 짧은 앞머리, 창 없는 화물칸, 지붕 드론 착륙판
-    share: 12,
+    share: 10,
     lightY: 0.8,
     hulls: [
       {
@@ -145,7 +145,7 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
   {
     name: 'shuttle', // 무인 셔틀: 높은 상자, 넓은 유리
-    share: 12,
+    share: 18,
     lightY: 0.85,
     hulls: [
       {
@@ -161,7 +161,7 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
   {
     name: 'bus',
-    share: 6,
+    share: 8,
     lightY: 0.9,
     hulls: [
       {
@@ -195,7 +195,7 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
   {
     name: 'cargo', // 무인 화물 포드 세 칸 열차
-    share: 8,
+    share: 10,
     lightY: 0.7,
     hulls: [
       {
@@ -221,7 +221,7 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
   {
     name: 'patrol', // 무인 순찰차: 지붕 경광등
-    share: 4,
+    share: 3,
     lightY: 0.72,
     livery: 'patrol',
     hulls: [
@@ -245,7 +245,7 @@ export const CAR_MODELS: readonly CarModel[] = [
   },
   {
     name: 'sweeper', // 무인 청소차: 앞 솔과 호박색 회전등
-    share: 4,
+    share: 3,
     lightY: 0.85,
     livery: 'sweeper',
     hulls: [

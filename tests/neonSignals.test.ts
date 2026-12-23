@@ -8,7 +8,9 @@ import {
   highwayPath,
   pathLoop,
   pathPoint,
+  serviceLane,
   vehicleStreams,
+  WIDE_ROAD_M,
   type Path,
   type Vehicle,
 } from '../src/neon/lanes';
@@ -308,25 +310,58 @@ describe('신호 교차로', () => {
     expect(close).toBe(0);
   });
 
-  it('테헤란로는 두 방향 모두 움직이는 차가 없는 때가 10% 이하', () => {
+  // 움직이는 차가 없는 몫: 그 방향의 보이는 차가 0.25 s에 0.1 m 넘게 가는 일이 하나도 없는 시간
+  const idleShare = (roadId: number, dir: 1 | -1): number => {
+    const g = sim.get(index.get(`road-${roadId}`) as number);
+    let idle = 0;
+    for (let i = 1; i < STEPS; i++) {
+      const moving = g?.cars.some(
+        (v, k) =>
+          v.dir === dir &&
+          Math.abs((g.s[k * STEPS + i - 1] as number) - (g.s[k * STEPS + i] as number)) > 0.1,
+      );
+      if (!moving) idle++;
+    }
+    return idle / STEPS;
+  };
+
+  it('테헤란로는 두 방향 모두 움직이는 차가 없는 때가 8% 이하', () => {
     const teheran = LAYOUT.roads.find(
       (r) => Math.hypot(r.a.x - 559, r.a.z - 592) < 5 && Math.hypot(r.b.x - 1073, r.b.z - 389) < 5,
     ) as Road;
-    const g = sim.get(index.get(`road-${teheran.id}`) as number);
-    expect(g).toBeDefined();
-    for (const dir of [1, -1] as const) {
-      let idle = 0;
-      for (let i = 1; i < STEPS; i++) {
-        const moving = g!.cars.some((v, k) => {
-          if (v.dir !== dir) return false;
-          const a = g!.s[k * STEPS + i - 1] as number;
-          const b = g!.s[k * STEPS + i] as number;
-          return Math.abs(a - b) > 0.1;
-        });
-        if (!moving) idle++;
+    for (const dir of [1, -1] as const)
+      expect(idleShare(teheran.id, dir), `dir ${dir}`).toBeLessThan(0.08);
+  });
+
+  it('400 m가 넘는 대로는 모두 움직이는 차가 없는 때가 20% 이하', () => {
+    const long = LAYOUT.roads.filter((r) => r.width >= WIDE_ROAD_M && lenOf(r) >= 400);
+    expect(long.length).toBeGreaterThanOrEqual(6); // 종로, 한강대로, 강남대로, 테헤란로, 영동대로, 올림픽로
+    for (const r of long)
+      for (const dir of [1, -1] as const)
+        expect(idleShare(r.id, dir), `road-${r.id} dir ${dir}`).toBeLessThanOrEqual(0.2);
+  });
+
+  it('지상 차가 드물고 로봇 차로(serviceLane)에는 정류장 쪽을 빼고 차가 없다', () => {
+    let shown = 0;
+    for (const g of sim.values()) for (const s of g.s) if (!Number.isNaN(s)) shown++;
+    expect(shown / STEPS).toBeGreaterThan(300);
+    expect(shown / STEPS).toBeLessThan(500); // 2088년에는 개인 승용차가 드물다. 절반으로 줄이기 전에는 966대
+    const bus = new Set(plan.rows.filter((r) => r.dwell).map((r) => `${r.path}:${r.dir}`));
+    let free = 0;
+    for (const r of LAYOUT.roads) {
+      const lane = serviceLane(r);
+      const pi = index.get(`road-${r.id}`);
+      if (lane === undefined || pi === undefined) continue;
+      for (const dir of [1, -1] as const) {
+        if (bus.has(`${pi}:${dir}`)) continue;
+        free++;
+        expect(
+          plan.vehicles.some((v) => v.path === pi && v.dir === dir && v.lane === lane),
+          `road-${r.id}`,
+        ).toBe(false);
       }
-      expect(idle / STEPS, `dir ${dir}`).toBeLessThan(0.25); // 청담대교 연장선 T자로 교차 하나 늘어남, traffic 후속
     }
+    expect(free).toBeGreaterThan(20);
   });
 
   it('줄의 맨 앞 차는 정지선에서 초록이 켜질 때 1 s 안에 출발한다', () => {

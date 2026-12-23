@@ -6,8 +6,6 @@ import { STREET } from './colors';
 import { seeded01, scaleHex, stairSteps } from './params';
 import { plain } from './shapes';
 
-export { tree } from './trees';
-
 export function stair(g: GeoBuilder, r: Road): void {
   let a = r.a;
   let b = r.b;

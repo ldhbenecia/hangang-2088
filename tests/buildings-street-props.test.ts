@@ -7,9 +7,9 @@ import {
   busStopStations,
   densityOf,
   planStreetProps,
-  streetProp,
   type PropKind,
 } from '../src/buildings/streetProps';
+import { streetProp } from '../src/buildings/streetFurniture';
 
 describe('거리 소품', () => {
   const props = planStreetProps(LAYOUT);
