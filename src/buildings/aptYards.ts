@@ -10,6 +10,7 @@ import { seeded01 } from './params';
 import { bench, flat, lamp, plant, playground, site, type Layer, type Site } from './plazas';
 import { SIDEWALK_H } from './roads';
 import { plain } from './shapes';
+import { drain, type Steps } from './slices';
 
 // 아파트 동마다 앞 마당에 주차장, 산책로, 잔디, 나무, 놀이터를 깐다. 강변 줄 단지는 땅 쪽, 격자 단지는 넓은 쪽.
 // 나머지 빈 땅은 aptGrounds가 덮는다
@@ -92,7 +93,9 @@ function reach(
   return DEPTH;
 }
 
-export function planAptYards(L: Layout): AptYard[] {
+export const planAptYards = (L: Layout): AptYard[] => drain(aptYardSteps(L));
+
+export function* aptYardSteps(L: Layout): Steps<AptYard[]> {
   const roads = new Grid<Road>();
   for (const r of L.roads) {
     const r2 = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) / 2 + r.width;
@@ -104,6 +107,7 @@ export function planAptYards(L: Layout): AptYard[] {
   let n = 0;
   for (const b of L.buildings) {
     if (b.archetype !== 'apartmentSlab' || b.district !== 'apartment') continue;
+    yield;
     const s = Math.sin(b.rotY);
     const c = Math.cos(b.rotY);
     const hw = b.w / 2;

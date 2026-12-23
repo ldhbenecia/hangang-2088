@@ -12,6 +12,7 @@ import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
+const SLICE_MS = 8; // 한 프레임에 쓰는 준비 시간
 import { chunkGrid, lodDistancesFor } from './params';
 import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
@@ -120,10 +121,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   }
   const loadSkyworks = (): void => {
     Promise.all([import('./skyworks'), import('./streetFurniture')])
-      .then(([m, furniture]) => {
-        if (disposed) return;
-        furniture.addStreetFurniture(LAYOUT, lods.addLod0);
-        skyworks = m.createSkyworks(LAYOUT, group, facade, lods.addLod0);
+      .then(async ([m, furniture]) => {
+        const attach = (): void => furniture.addStreetFurniture(LAYOUT, lods.addLod0);
+        const steps = m.skyworksSteps(LAYOUT, group, facade, lods.addLod0, attach);
+        skyworks = await m.runSliced(steps, SLICE_MS, m.nextFrame, () => disposed);
+        if (disposed) skyworks?.dispose();
         ctx.requestShadowUpdate();
       })
       .catch(() => undefined) // 없어도 도시는 그대로
