@@ -35,6 +35,10 @@ const BELT_GLSL = /* glsl */ `
     float kind = floor( info.r * 255.0 + 0.5 );
     float clump = groundNoise( vGroundXZ / 21.0 ) * 0.6 + groundNoise( vGroundXZ / 6.0 ) * 0.4;
     vec3 grass = ${lin(GB.scrub)} * ( 0.75 + 0.6 * clump );
+    float blade = 1.0 - smoothstep( 0.2, 0.7, px ); // 가까이서는 풀포기와 마른 풀 얼룩
+    float tuft = groundNoise( vGroundXZ / 1.3 ) * 0.6 + groundNoise( vGroundXZ / 0.45 ) * 0.4;
+    grass *= mix( 1.0, 0.55 + 0.9 * tuft, blade );
+    grass = mix( grass, ${lin(GB.ripe)} * 0.8, 0.45 * smoothstep( 0.58, 0.8, groundNoise( vGroundXZ / 13.0 + 40.0 ) ) );
     vec3 land = grass;
     float glow = 0.0;
     float wet = 0.0;
@@ -171,7 +175,7 @@ totalEmissiveRadiance += diffuseColor.rgb * uGroundSkyFill;
 totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight; // 하우스 불빛
 {
   float graze = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 4.0 );
-  totalEmissiveRadiance += beltWet * ( uGroundSkyFill + emissive * 2.0 ) * ( 0.06 + 0.7 * graze ); // 물에 비친 하늘
+  totalEmissiveRadiance += beltWet * ( uGroundSkyFill + emissive * 2.0 ) * ( 0.06 + 0.34 * graze ); // 물에 비친 하늘
 }
 `;
   const apply = (shader: THREE.WebGLProgramParametersWithUniforms): void => {

@@ -116,7 +116,7 @@ describe('greenbelt objects', () => {
     expect(slope.length).toBeLessThan(9000);
     for (const t of slope) expect(isForest(t.x, t.z)).toBe(true);
     const belt = treeSpots(field, groundRadius());
-    for (const t of belt) expect(terrainHeight(t.x, t.z)).toBeLessThan(1.6); // 산자락 밭둑까지
+    for (const t of belt) expect(terrainHeight(t.x, t.z)).toBeLessThan(6); // 산자락 밭둑까지, 그 위는 slopeTreeSpots
     for (const t of [...slope, ...belt]) {
       for (const r of LAYOUT.roads) {
         const dx = r.b.x - r.a.x;

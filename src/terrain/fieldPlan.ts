@@ -9,7 +9,7 @@ const [CO, SI] = FIELD_AXIS;
 const NORM = CO * CO + SI * SI;
 const FLAT_POND = 1.5; // m, 필지 네 모서리의 높이 차
 const FLAT_PADDY = 4;
-const FOOT = 1.5; // m, 산자락이 이만큼 올라온 곳부터는 농지가 아니다
+const FOOT = 4; // m, 산자락이 이만큼 올라온 곳부터는 농지가 아니다
 
 export const toField = (x: number, z: number): [number, number] => [
   CO * x - SI * z,
@@ -52,7 +52,7 @@ export function planFields(
       const drop = Math.max(...ys) - Math.min(...ys);
       const zone = noise2(x / 420 + 11, z / 420 + 47);
       const farm = noise2(x / 260 + 83, z / 260 + 5);
-      let kind: number = zone < 0.52 && drop < FLAT_PADDY ? FIELD.paddy : FIELD.dry;
+      let kind: number = zone < 0.68 && drop < FLAT_PADDY ? FIELD.paddy : FIELD.dry;
       if (roll < 0.06 && drop < FLAT_POND) kind = FIELD.pond;
       else if (roll < (farm > 0.55 ? 0.32 : 0.1)) kind = FIELD.greenhouse;
       else if (roll > 0.92) kind = FIELD.meadow;
