@@ -90,7 +90,7 @@ export function createFacadeMaterial(
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvFace = aFace;\nvWin = aWin;\nvInfo = aInfo;',
+        '#include <begin_vertex>\nvFace = aFace;\nvDet = abs(normal.y) > 0.7 ? position.xz : aFace;\nvWin = aWin;\nvInfo = aInfo;',
       )
       .replace(
         '#include <color_vertex>',
@@ -113,7 +113,7 @@ export function createFacadeMaterial(
       );
   };
   material.customProgramCacheKey = () =>
-    interior ? 'hangang-facade-near-v10' : 'hangang-facade-v10';
+    interior ? 'hangang-facade-near-v12' : 'hangang-facade-v11';
   material.userData.uLitRatio = uniforms.uLitRatio;
   return material;
 }

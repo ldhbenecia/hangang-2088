@@ -89,6 +89,8 @@ vec4 pathSample(float row, float u) { // xyz, 노면 가로 기울기(packW)
 }
 vec3 pathAt(float row, float u) { return pathSample(row, u).xyz; }
 vec4 schedTexel(int k) { return texelFetch(uSched, ivec2(k % ${SCHED_W}, k / ${SCHED_W}), 0); }
+float vehBrake = 0.0; // 줄이거나 서 있으면 1
+float vehBlink = 0.0; // 방향지시등이 켜진 순간 도는 쪽(오른쪽 +1)
 float schedU(int base, float phase, float back) {
   vec4 h = schedTexel(base); // 한 바퀴 s, 한 바퀴 길이, 구간 수, 출발점 앞 여유(경로 비율)
   float tau = mod(uTime - phase, h.x);
@@ -102,6 +104,7 @@ float schedU(int base, float phase, float back) {
   }
   vec4 sg = schedTexel(base + 1 + lo);
   float dt = tau - sg.x;
+  vehBrake = sg.w < 0.0 || (sg.z <= 0.0 && sg.w <= 0.0) ? 1.0 : 0.0;
   return mod(sg.y + (sg.z + 0.5 * sg.w * dt) * dt - back, h.y) - h.w;
 }
 float wrapU(float u, float closed) { return closed > 0.5 ? fract(u) : clamp(u, 0.0, 1.0); }
@@ -111,6 +114,9 @@ void vehicleFrame(out vec3 P, out vec3 F, out vec3 R, out float fade) {
   if (iExtra.z > 0.5) {
     u = schedU(int(iExtra.z + 0.5) - 1, iMotion.x, iExtra.w); // 0..1 밖은 숨는다
     fade = smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);
+    float toArc = (u - abs(iMotion.y)) * 10.0 / ff; // m, ff = 10 m / 경로 길이
+    if (iMotion.y != 0.0 && toArc > -45.0 && toArc < 8.0)
+      vehBlink = sign(iMotion.y) * step(0.45, fract(uTime * 1.5 + iExtra.y * 0.37));
   } else {
     u = fract(iMotion.x + iMotion.y * uTime) * max(-iPath.y, 1.0); // 1 넘는 구간은 끝 뒤에 숨는다
     fade = iPath.y > 0.5 ? 1.0 : smoothstep(0.0, ff, u) * smoothstep(1.0, 1.0 - ff, u);

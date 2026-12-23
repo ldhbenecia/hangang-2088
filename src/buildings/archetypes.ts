@@ -39,20 +39,22 @@ import {
   type Outline,
 } from './shapes';
 import { FACADE_TINT, PROP } from './colors';
+import { NullBuilder } from './lod';
 import { type Targets, type Bld, type StreetTest, ALL_SIDES, tierStacks, discards } from './bld';
 import { roleOf, faceStyle, shell, lowBox } from './facade';
-import { spire, bracing, cantilever, skybridge, fins, roofMechanical, helipad } from './towerProps';
-import { sanggaProps, storefront, apartment, hillHouse } from './lowRise';
-import { skeletonFrame, warehouseProps, warehouseRoof } from './industrial';
-import { serverBands, serverRoof } from './datacenter';
+import { spire, bracing, cantilever, skybridge, fins } from './towerProps';
+import { hillHouse } from './lowRise';
+import { skeletonFrame, warehouseRoof } from './industrial';
+import { serverBands } from './datacenter';
 import { marketRoof } from './market';
 import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
 import { formSpec, futureKind } from './futureForm';
 
-export { MAX_HALF_INT } from './lowRise';
 export { industrialStacks } from './industrial';
 export { roofTopKind, type RoofKind } from './roofs';
 export type { StreetTest, Targets } from './bld';
+
+const NULL = new NullBuilder(0, 0);
 
 const TOWERS = new Set([
   'setbackTower',
@@ -153,12 +155,12 @@ function crownStyle(b: Bld): Style {
   return glow(hex, 1.3 + 0.3 * seeded01(b.spec.seed + 8));
 }
 
-export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTest): void {
+// 늦게 붙는 디테일(storefronts, sanggaProps)도 같은 색과 rng 흐름에서 시작한다
+export function bldOf(raw: BuildingSpec, onStreet?: StreetTest): Bld {
   const spec = withBaseArchetype(formSpec(raw));
-  const future = futureKind(raw);
   const rng = createRng(spec.seed);
   const wall = facadeHex(spec, rng);
-  const b: Bld = {
+  return {
     spec,
     rng,
     seed01: seeded01(spec.seed),
@@ -174,6 +176,21 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     mega: spec.h >= 200,
     shopSides: shopSides(spec, raw.archetype, onStreet),
   };
+}
+
+function ownForm(b: Bld, g: GeoBuilder, lv: 0 | 1 | 2): boolean {
+  const { landmark } = b.spec.tags;
+  const wallFor = (len: number, tier: number): Style => faceStyle(b, null, len, tier);
+  return !!landmark && emitLandmark(landmark, g, b.spec, wallFor, plain(b.roof, 0.92), lv);
+}
+
+export const drawnAsLandmark = (b: Bld): boolean =>
+  b.spec.archetype === 'palaceHall' || ownForm(b, NULL, 0);
+
+export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTest): void {
+  const future = futureKind(raw);
+  const b = bldOf(raw, onStreet);
+  const { spec } = b;
   // facadeHex 뒤로는 LOD0 디테일만 rng를 써야 먼 패스와 가까운 패스의 rng 소비가 같음
   const levels: [GeoBuilder, 0 | 1 | 2][] = [
     [T.l0, 0],
@@ -195,12 +212,7 @@ export function emitBuilding(raw: BuildingSpec, T: Targets, onStreet?: StreetTes
     }
   }
 
-  const landmark = spec.tags.landmark;
-  if (landmark) {
-    const roof = plain(b.roof, 0.92);
-    const wallFor = (len: number, tier: number): Style => faceStyle(b, null, len, tier);
-    if (levels.every(([g, lv]) => emitLandmark(landmark, g, spec, wallFor, roof, lv))) return;
-  }
+  if (spec.tags.landmark && levels.every(([g, lv]) => ownForm(b, g, lv))) return;
 
   const roofKind = roofTopKind(spec);
 
@@ -326,27 +338,14 @@ function detail(b: Bld, g: GeoBuilder): void {
       }
     });
   }
-  const flatRoof = roofTopKind(spec) !== 'wedge'; // 옥상 설비가 경사 유리면을 뚫고 나오지 않게
   const arch = spec.archetype;
   if (arch === 'officeSlab') fins(g, b);
-  if (flatRoof && (b.tower || arch === 'officeSlab' || arch === 'mediaSlab')) roofMechanical(g, b);
-  if (arch === 'cylinderTower') helipad(g, b);
   switch (arch) {
-    case 'sangga':
-      sanggaProps(g, b);
-      break;
-    case 'apartmentSlab':
-      apartment(g, b);
-      break;
     case 'warehouse':
       warehouseRoof(g, b);
-      warehouseProps(g, b);
       break;
     case 'brickWarehouse':
       brickProps(g, spec, rng);
-      break;
-    case 'serverBlock':
-      serverRoof(g, b);
       break;
     case 'lowOffice': {
       const t = spec.tiers[spec.tiers.length - 1];
@@ -356,5 +355,4 @@ function detail(b: Bld, g: GeoBuilder): void {
     default:
       break;
   }
-  for (const side of b.shopSides) storefront(g, b, side);
 }

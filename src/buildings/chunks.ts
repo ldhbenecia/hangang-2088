@@ -9,7 +9,6 @@ import { namsanMast } from './landmarks';
 import { banpoIslands } from './landmarkForms/banpo-floating';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
-import { tree } from './trees';
 
 export function streetTest(roads: readonly Road[]): (x: number, z: number) => boolean {
   const surfaces = roads.filter((r) => r.kind !== 'stair');
@@ -61,9 +60,6 @@ export function collectChunks(
       emitBuilding(spec, near, onStreet);
       industrialStacks(spec, near);
     });
-  }
-  for (const s of LAYOUT.slots) {
-    if (s.kind === 'tree') chunkAt(s.x, s.z).lod0.push((b) => tree(b, s));
   }
   for (const l of LAYOUT.landmarks) {
     if (l.id === 'banpo-floating') {

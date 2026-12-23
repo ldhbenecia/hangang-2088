@@ -203,7 +203,7 @@ const VERTEX = /* glsl */ `
       if (kind < 0.5 || (kind > 4.5 && kind < 5.5)) {
         col = uHead * (0.25 + 0.75 * smoothstep(-0.2, 0.6, facing));
       } else if (kind < 1.5 || kind > 5.5) {
-        col = uTail * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -facing));
+        col = uTail * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -facing)) * (1.0 + 0.7 * vehBrake);
       } else if (kind < 2.5) {
         col = uHead * 0.035 * uNight;
       } else if (kind < 3.5) {
@@ -211,6 +211,7 @@ const VERTEX = /* glsl */ `
       } else {
         col = mix(uHead * 0.22, uGlowA * 0.45, step(0.7, fract(iExtra.y * 0.317)));
       }
+      if (kind < 1.5 && vehBlink * lp.z > 0.1) col = uGlowB * 1.8;
       float vd = -mvPosition.z;
       float pxM = max(vd, 1.0) / max(projectionMatrix[0][0], projectionMatrix[1][1]); // 화면 높이 1당 m
       if (kind > 4.5) {

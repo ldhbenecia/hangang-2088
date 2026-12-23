@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, bridgeDeckY, type Bridge } from '../src/city/layout';
 import { bridgeLanes, railOnly } from '../src/infra/bridges';
-import { bridgePaths } from '../src/neon/lanes';
+import { bridgePaths, pathPoint, vehicleStreams } from '../src/neon/lanes';
+import { planTraffic } from '../src/neon/signals';
+import { FLEET } from '../src/neon/traffic';
 import { drivingSurfaces } from './surfaceAudit';
 import { auditVehicleHeights, vehiclePaths, type HeightDefect } from './vehicleHeightAudit';
 
@@ -35,6 +37,24 @@ describe('vehicles drive on the drawn surface', () => {
       (d) => kindOf.get(d.path) === 'ground' && d.kind === 'buried' && d.surface === 'infra',
     );
     expect(hits.map((d) => `${d.path} (${d.x.toFixed(0)}, ${d.z.toFixed(0)})`)).toEqual([]);
+  });
+
+  it('keeps turning cars on the drawn road through the arc', () => {
+    const streams = vehicleStreams(paths, LAYOUT.highways, { fleet: FLEET });
+    const { turns } = planTraffic(LAYOUT.roads, paths, streams);
+    const near = auditVehicleHeights(
+      LAYOUT,
+      turns.map((t) => t.path),
+      surfaces,
+    );
+    const arcs = new Map(turns.map((t) => [t.path.id, t]));
+    const hits = near.defects.filter((d) => {
+      const t = arcs.get(d.path)!;
+      const m = pathPoint(t.path, t.mid / t.path.length);
+      return Math.hypot(d.x - m.x, d.z - m.z) < 30;
+    });
+    expect(turns.length).toBeGreaterThan(40);
+    expect(hits.map((d) => `${d.path} ${d.kind} ${d.gap.toFixed(2)}`)).toEqual([]);
   });
 
   it('counts ground cars under a deck apart from defects', () => {
