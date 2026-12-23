@@ -1,10 +1,11 @@
-import type { BuildingSpec, Layout } from '../city/types';
+import type { BuildingSpec, Layout, Side } from '../city/types';
+import { buildingContaining } from '../city/layout';
 import { apartment } from './aptProps';
 import { bldOf, drawnAsLandmark } from './archetypes';
 import type { Bld, StreetTest } from './bld';
 import type { GeoBuilder } from './builder';
 import { streetTest } from './chunks';
-import { hillPlinth, hillRoof } from './lowRise';
+import { frontFrame, hillPlinth, hillRoof } from './lowRise';
 import { seeded01 } from './params';
 import { helipad, roofMechanical, serverRoof, warehouseProps } from './roofProps';
 import { roofTopKind } from './roofs';
@@ -27,13 +28,28 @@ function pilotiStalls(g: GeoBuilder, spec: BuildingSpec): void {
   }
 }
 
-function lateDetail(g: GeoBuilder, b: Bld, onStreet: StreetTest): void {
+// 벽 앞 1.4 m가 비어 있어 골목에서 보이는가
+function wallOpen(L: Layout, b: Bld, side: Side): boolean {
+  const t = b.spec.tiers[0];
+  if (!t) return false;
+  const f = frontFrame(b.spec, t, side);
+  let free = 0;
+  for (const k of [-0.35, 0, 0.35]) {
+    const a = k * f.width;
+    const x = f.mid.x + f.along.x * a + f.out.x * 1.4;
+    const z = f.mid.z + f.along.z * a + f.out.z * 1.4;
+    if (buildingContaining(L, x, t.y0 + 4, z) === null) free++;
+  }
+  return free >= 2;
+}
+
+function lateDetail(L: Layout, g: GeoBuilder, b: Bld, onStreet: StreetTest): void {
   const arch = b.spec.archetype;
   if (drawnAsLandmark(b)) return;
   if ((b.tower || OFFICES.has(arch)) && roofTopKind(b.spec) !== 'wedge') roofMechanical(g, b); // 경사 유리면을 뚫지 않게
   if (arch === 'cylinderTower') helipad(g, b);
   else if (arch === 'apartmentSlab') apartment(g, b);
-  else if (arch === 'sangga') sanggaProps(g, b);
+  else if (arch === 'sangga') sanggaProps(g, b, (side) => wallOpen(L, b, side));
   else if (arch === 'warehouse') warehouseProps(g, b);
   else if (arch === 'serverBlock') serverRoof(g, b);
   for (const side of shopSidesOf(b)) storefront(g, b, side, onStreet);
@@ -50,7 +66,7 @@ export function addLateDetail(
       near(raw.x, raw.z, (g) => pilotiStalls(g, bldOf(raw).spec));
       continue;
     }
-    near(raw.x, raw.z, (g) => lateDetail(g, bldOf(raw, onStreet), onStreet));
+    near(raw.x, raw.z, (g) => lateDetail(L, g, bldOf(raw, onStreet), onStreet));
   }
   for (const s of L.slots) if (s.kind === 'tree') near(s.x, s.z, (g) => tree(g, s));
 }
