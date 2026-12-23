@@ -1,16 +1,31 @@
-import type { Layout } from '../city/types';
+import type { BuildingSpec, Layout } from '../city/types';
 import { apartment } from './aptProps';
 import { bldOf, drawnAsLandmark } from './archetypes';
 import type { Bld, StreetTest } from './bld';
 import type { GeoBuilder } from './builder';
 import { streetTest } from './chunks';
+import { hillPlinth, hillRoof } from './lowRise';
+import { seeded01 } from './params';
 import { helipad, roofMechanical, serverRoof, warehouseProps } from './roofProps';
 import { roofTopKind } from './roofs';
 import { sanggaProps } from './sanggaProps';
+import { toWorldP } from './shapes';
+import { emitStall, stallUse } from './stalls';
 import { shopSidesOf, storefront } from './storefronts';
 import { tree } from './trees';
 
 const OFFICES = new Set(['officeSlab', 'mediaSlab']);
+
+// 필로티 아래 두 칸
+function pilotiStalls(g: GeoBuilder, spec: BuildingSpec): void {
+  const t = spec.tiers[0];
+  if (!t || hillRoof(spec, hillPlinth(spec, t) <= t.y0 + 0.01).pilotis === 0) return;
+  for (const sx of [-0.25, 0.25]) {
+    const c = toWorldP(t.x, t.z, spec.rotY, sx * t.w, -t.d * 0.12);
+    const roll = seeded01(spec.seed * 7 + sx * 8);
+    emitStall(g, stallUse(roll), { ...c, y: t.y0 + 0.04 }, spec.rotY, 1, roll);
+  }
+}
 
 function lateDetail(g: GeoBuilder, b: Bld, onStreet: StreetTest): void {
   const arch = b.spec.archetype;
@@ -31,7 +46,10 @@ export function addLateDetail(
 ): void {
   const onStreet = streetTest(L.roads);
   for (const raw of L.buildings) {
-    if (raw.archetype === 'hillHouse') continue;
+    if (raw.archetype === 'hillHouse') {
+      near(raw.x, raw.z, (g) => pilotiStalls(g, bldOf(raw).spec));
+      continue;
+    }
     near(raw.x, raw.z, (g) => lateDetail(g, bldOf(raw, onStreet), onStreet));
   }
   for (const s of L.slots) if (s.kind === 'tree') near(s.x, s.z, (g) => tree(g, s));
