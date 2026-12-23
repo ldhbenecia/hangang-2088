@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { RIVER, islandAt, riverFrame, riverOffset, type Bridge, type Layout } from '../city/layout';
 import { smoothstep } from '../city/math';
 import { riverNearest } from '../city/river';
-import { NEON, VEHICLE_SHELL } from '../core/palette';
+import { VEHICLE_SHELL } from '../core/palette';
 import { bridgeFrame, pierStations } from '../infra';
-import { PATH_PARS, neonMaterial, type NeonUniforms } from './glsl';
+import { SCHED_W, type NeonUniforms } from './glsl';
 import { resample, type Path, type Vehicle } from './lanes';
+import { pathDecalMaterial } from './pathDecal';
 import { bodyMaterial, pack, pathTexture, schedTexture } from './traffic';
 import { LITE, PLAIN, box, hullGeometry, upright, type HullSpec } from './vehicleModels';
 
@@ -291,11 +292,11 @@ function fleetGeometry(paths: readonly Path[], boats: readonly Boat[]): THREE.Bu
 }
 
 const WAKE_SEGS = 14;
-const WAKE_RISE = 0.12; // m, 수면 위
 
-// 항적: 뒤로 갈수록 벌어지는 얇은 띠. 정점마다 경로에서 자기 자리를 구해 도는 곳에서도 휜다. aWake는 (뒤로 간 거리 0~1, 가로 -1~1, 배 폭의 반, 항적 길이)
+// 항적: 뒤로 갈수록 벌어지는 얇은 띠. 정점마다 경로에서 자기 자리를 구해 도는 곳에서도 휜다. 정점의 뜻은 pathDecal.ts
 function wakeGeometry(paths: readonly Path[], boats: readonly Boat[]): THREE.BufferGeometry {
-  const wake: number[] = [];
+  const at: number[] = [];
+  const dim: number[] = [];
   const inst: Record<'iPath' | 'iMotion' | 'iExtra', number[]> = {
     iPath: [],
     iMotion: [],
@@ -312,12 +313,13 @@ function wakeGeometry(paths: readonly Path[], boats: readonly Boat[]): THREE.Buf
       () => 0,
       () => [1, 1, 1],
     );
-    const base = wake.length / 4;
+    const base = at.length / 3;
     for (let i = 0; i <= WAKE_SEGS; i++) {
       const t = i / WAKE_SEGS;
       const back = t * reach - len * 0.46;
       for (const side of [-1, 1]) {
-        wake.push(t, side, wid / 2, reach);
+        at.push(t, side, reach);
+        dim.push(wid / 2, 0, 0);
         inst.iPath.push(...one.iPath);
         inst.iMotion.push((((b.u0 - back / L) % 1) + 1) % 1, b.speed, 1, 0);
         inst.iExtra.push(...one.iExtra);
@@ -329,68 +331,13 @@ function wakeGeometry(paths: readonly Path[], boats: readonly Boat[]): THREE.Buf
     }
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(new Float32Array((wake.length / 4) * 3), 3),
-  );
-  geo.setAttribute('aWake', new THREE.Float32BufferAttribute(wake, 4));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geo.setAttribute('iDim', new THREE.Float32BufferAttribute(dim, 3));
   for (const [name, v] of Object.entries(inst))
     geo.setAttribute(name, new THREE.Float32BufferAttribute(v, 4));
   geo.setIndex(index);
   return geo;
 }
-
-const WAKE_VERTEX = /* glsl */ `
-  uniform float uTime;
-  attribute vec4 aWake;
-  varying vec3 vWake;
-  varying float vHalf;
-  #include <fog_pars_vertex>
-  ${PATH_PARS}
-  void main() {
-    vec3 P; vec3 F; vec3 R; float fade;
-    vehicleFrame(P, F, R, fade);
-    float halfW = aWake.z * (0.95 + 2.6 * pow(aWake.x, 0.8));
-    vec3 world = P + R * aWake.y * halfW + vec3(0.0, ${WAKE_RISE.toFixed(2)}, 0.0);
-    vWake = vec3(aWake.xy, aWake.x * aWake.w);
-    vHalf = halfW;
-    vec4 mvPosition = viewMatrix * vec4(world, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    #include <fog_vertex>
-  }
-`;
-
-// 가장자리로 벌어지는 두 줄의 물결과 가운데의 거품. 밤에는 배 불빛을 받은 만큼만 옅게 남는다
-const WAKE_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uNight;
-  uniform vec3 uFoam;
-  varying vec3 vWake;
-  varying float vHalf;
-  #include <fog_pars_fragment>
-  float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float wNoise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
-  }
-  void main() {
-    float x = abs(vWake.y);
-    vec2 m = vec2(vWake.z - uTime * 1.5, vWake.y * vHalf);
-    float n = wNoise(m * vec2(0.5, 0.9)) * 0.6 + wNoise(m * vec2(1.4, 2.3)) * 0.4;
-    float arms = smoothstep(0.62, 0.88, x) * (1.0 - smoothstep(0.9, 1.0, x));
-    float core = (1.0 - smoothstep(0.1, 0.5, x)) * (1.0 - smoothstep(0.1, 0.75, vWake.x));
-    float a = (arms * 0.7 + core) * smoothstep(0.32, 0.72, n) * pow(max(1.0 - vWake.x, 0.0), 1.3) * smoothstep(0.0, 0.04, vWake.x);
-    gl_FragColor = vec4(uFoam * a * mix(0.42, 0.09, uNight), 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    #ifdef USE_FOG
-      #ifdef FOG_EXP2
-        float fogD = fogDensity * vFogDepth;
-        gl_FragColor.rgb *= exp(-fogD * fogD);
-      #endif
-    #endif
-  }
-`;
 
 export interface Boats {
   group: THREE.Group;
@@ -403,24 +350,14 @@ export function buildBoats(shared: NeonUniforms, L: Pick<Layout, 'bridges'>): Bo
   const paths = boatPaths(L);
   const boats = planBoats(paths);
   const tex = pathTexture(paths);
-  const stex = schedTexture(new Float32Array(1024 * 4));
+  const stex = schedTexture(new Float32Array(SCHED_W * 4));
   const cabinLight = new THREE.Color(VEHICLE_SHELL.trainCabin).multiplyScalar(0.3);
   const mat = bodyMaterial(shared, tex, stex, 0, cabinLight);
   const geo = fleetGeometry(paths, boats);
   const body = new THREE.Mesh(geo, mat);
   body.name = 'boats';
   const wakeGeo = wakeGeometry(paths, boats);
-  const wakeMat = neonMaterial(shared, {
-    additive: true,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uPath: { value: tex },
-      uSched: { value: stex },
-      uFoam: { value: new THREE.Color(NEON.neonCyan.hex).lerp(new THREE.Color(0xffffff), 0.82) },
-    },
-    vertexShader: WAKE_VERTEX,
-    fragmentShader: WAKE_FRAGMENT,
-  });
+  const wakeMat = pathDecalMaterial(shared, tex, stex, true);
   const wake = new THREE.Mesh(wakeGeo, wakeMat);
   wake.name = 'boat-wakes';
   wake.renderOrder = 1;
