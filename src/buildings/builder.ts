@@ -18,46 +18,66 @@ export interface Style {
 
 export type V3 = readonly [number, number, number];
 
-class Growable {
-  arr: Float32Array;
+type Buf = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int8Array;
+
+class Growable<T extends Buf> {
   len = 0;
-  constructor(cap: number) {
-    this.arr = new Float32Array(cap);
-  }
-  reserve(n: number): void {
-    if (this.len + n <= this.arr.length) return;
-    let cap = this.arr.length * 2;
-    while (cap < this.len + n) cap *= 2;
-    const next = new Float32Array(cap);
-    next.set(this.arr.subarray(0, this.len));
-    this.arr = next;
+  constructor(public arr: T) {}
+  // n칸을 늘리고 첫 칸의 자리를 돌려준다
+  take(n: number): number {
+    const at = this.len;
+    this.len += n;
+    if (this.len > this.arr.length) {
+      let cap = this.arr.length * 2;
+      while (cap < this.len) cap *= 2;
+      const next = new (this.arr.constructor as new (n: number) => T)(cap);
+      next.set(this.arr.subarray(0, at));
+      this.arr = next;
+    }
+    return at;
   }
 }
 
-class GrowableIdx {
-  arr: Uint32Array;
-  len = 0;
-  constructor(cap: number) {
-    this.arr = new Uint32Array(cap);
-  }
-  reserve(n: number): void {
-    if (this.len + n <= this.arr.length) return;
-    let cap = this.arr.length * 2;
-    while (cap < this.len + n) cap *= 2;
-    const next = new Uint32Array(cap);
-    next.set(this.arr.subarray(0, this.len));
-    this.arr = next;
+// 이어지는 정점은 거의 같은 스타일이라 바로 앞의 변환 결과를 다시 쓴다. 스타일 객체는 고쳐 쓰이므로 값으로 비교한다
+class Memo {
+  private readonly from = [NaN, NaN, NaN, NaN];
+  private readonly bits = [0, 0, 0, 0];
+  constructor(
+    private readonly size: 3 | 4,
+    private readonly convert: (v: number) => number,
+  ) {}
+  write(
+    out: Growable<Uint8Array> | Growable<Uint16Array>,
+    a: number,
+    b: number,
+    c: number,
+    d = 0,
+  ): void {
+    const { from, bits } = this;
+    if (a !== from[0] || b !== from[1] || c !== from[2] || d !== from[3]) {
+      from[0] = a;
+      from[1] = b;
+      from[2] = c;
+      from[3] = d;
+      for (let i = 0; i < this.size; i++) bits[i] = this.convert(Math.fround(from[i] as number));
+    }
+    const k = out.take(this.size);
+    for (let i = 0; i < this.size; i++) out.arr[k + i] = bits[i] as number;
   }
 }
 
 export class GeoBuilder {
-  private pos = new Growable(3 * 1024);
-  private nrm = new Growable(3 * 1024);
-  private col = new Growable(3 * 1024);
-  private face = new Growable(2 * 1024);
-  private win = new Growable(4 * 1024);
-  private info = new Growable(4 * 1024);
-  private idx = new GrowableIdx(1536);
+  // 정점마다 GPU 형식으로 바로 쓴다: 다 모은 뒤 한꺼번에 바꾸면 build()가 한 프레임을 오래 잡는다
+  private pos = new Growable(new Float32Array(3 * 1024));
+  private nrm = new Growable(new Int8Array(3 * 1024));
+  private col = new Growable(new Uint8Array(3 * 1024)); // sRGB 바이트: 선형 바이트는 어두운 파사드에 띠가 생김
+  private face = new Growable(new Float32Array(2 * 1024));
+  private win = new Growable(new Uint16Array(4 * 1024));
+  private info = new Growable(new Uint16Array(4 * 1024));
+  private idx = new Growable(new Uint32Array(1536));
+  private readonly rgb = new Memo(3, (v) => Math.round(linearToSrgb(v) * 255));
+  private readonly winBits = new Memo(4, (v) => THREE.DataUtils.toHalfFloat(v));
+  private readonly infoBits = new Memo(4, (v) => THREE.DataUtils.toHalfFloat(v));
   private count = 0;
   constructor(
     readonly ox: number,
@@ -69,53 +89,47 @@ export class GeoBuilder {
   }
 
   vertex(p: V3, n: V3, u: number, s: Style): number {
-    this.pos.reserve(3);
-    this.nrm.reserve(3);
-    this.col.reserve(3);
-    this.face.reserve(2);
-    this.win.reserve(4);
-    this.info.reserve(4);
-    let k = this.pos.len;
-    this.pos.arr[k] = p[0] - this.ox;
-    this.pos.arr[k + 1] = p[1];
-    this.pos.arr[k + 2] = p[2] - this.oz;
-    this.pos.len += 3;
-    k = this.nrm.len;
-    this.nrm.arr[k] = n[0];
-    this.nrm.arr[k + 1] = n[1];
-    this.nrm.arr[k + 2] = n[2];
-    this.nrm.len += 3;
-    k = this.col.len;
-    this.col.arr[k] = s.color.r;
-    this.col.arr[k + 1] = s.color.g;
-    this.col.arr[k + 2] = s.color.b;
-    this.col.len += 3;
-    k = this.face.len;
+    return this.put(p[0], p[1], p[2], n[0], n[1], n[2], u, s);
+  }
+
+  protected put(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    u: number,
+    s: Style,
+  ): number {
+    let k = this.pos.take(3);
+    this.pos.arr[k] = x - this.ox;
+    this.pos.arr[k + 1] = y;
+    this.pos.arr[k + 2] = z - this.oz;
+    k = this.nrm.take(3);
+    this.nrm.arr[k] = Math.round(Math.fround(nx) * 127);
+    this.nrm.arr[k + 1] = Math.round(Math.fround(ny) * 127);
+    this.nrm.arr[k + 2] = Math.round(Math.fround(nz) * 127);
+    k = this.face.take(2);
     this.face.arr[k] = u;
-    this.face.arr[k + 1] = p[1] - s.windowY;
-    this.face.len += 2;
-    k = this.win.len;
-    this.win.arr[k] = s.cellW;
-    this.win.arr[k + 1] = s.cellH;
-    this.win.arr[k + 2] = s.winW;
-    this.win.arr[k + 3] = s.winH;
-    this.win.len += 4;
-    k = this.info.len;
-    this.info.arr[k] = s.type * 2 + (s.storefront ? 1 : 0);
-    this.info.arr[k + 1] = Math.round(s.seed * 1024) / 1024; // half float이 2 미만에서 정확한 격자
-    this.info.arr[k + 2] = s.lit;
-    this.info.arr[k + 3] = s.param;
-    this.info.len += 4;
+    this.face.arr[k + 1] = y - s.windowY;
+    this.rgb.write(this.col, s.color.r, s.color.g, s.color.b);
+    this.winBits.write(this.win, s.cellW, s.cellH, s.winW, s.winH);
+    this.infoBits.write(
+      this.info,
+      s.type * 2 + (s.storefront ? 1 : 0),
+      Math.round(s.seed * 1024) / 1024, // half float이 2 미만에서 정확한 격자
+      s.lit,
+      s.param,
+    );
     return this.count++;
   }
 
   tri(a: number, b: number, c: number): void {
-    this.idx.reserve(3);
-    const k = this.idx.len;
+    const k = this.idx.take(3);
     this.idx.arr[k] = a;
     this.idx.arr[k + 1] = b;
     this.idx.arr[k + 2] = c;
-    this.idx.len += 3;
   }
 
   quad(
@@ -218,7 +232,7 @@ export class GeoBuilder {
           : uv
             ? uv.getX(i) * round
             : tn.x * tv.z - tn.z * tv.x; // 옆면을 따라 재지 않으면 외벽 질감이 가로 줄무늬가 된다
-      this.vertex([tv.x, tv.y, tv.z], [tn.x, tn.y, tn.z], u, s);
+      this.put(tv.x, tv.y, tv.z, tn.x, tn.y, tn.z, u, s);
     }
     const I = g.getIndex();
     if (I) {
@@ -282,22 +296,16 @@ export class GeoBuilder {
   build(): THREE.BufferGeometry | null {
     if (this.count === 0) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos.arr.slice(0, this.pos.len), 3));
-    const n = this.count;
-    const nrm = new Int8Array(n * 3);
-    for (let i = 0; i < n * 3; i++) nrm[i] = Math.round((this.nrm.arr[i] ?? 0) * 127);
-    const col = new Uint8Array(n * 3); // sRGB 바이트: 선형 바이트는 어두운 파사드에 띠가 생김
-    for (let i = 0; i < n * 3; i++) col[i] = Math.round(linearToSrgb(this.col.arr[i] ?? 0) * 255);
-    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
-    g.setAttribute('aFace', new THREE.BufferAttribute(this.face.arr.slice(0, this.face.len), 2));
-    g.setAttribute('aWin', half(this.win.arr.subarray(0, this.win.len), 4));
-    g.setAttribute('aInfo', half(this.info.arr.subarray(0, this.info.len), 4));
+    const cut = <T extends Buf>(b: Growable<T>): T => b.arr.slice(0, b.len) as T;
+    g.setAttribute('position', new THREE.BufferAttribute(cut(this.pos), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(cut(this.nrm), 3, true));
+    g.setAttribute('color', new THREE.BufferAttribute(cut(this.col), 3, true));
+    g.setAttribute('aFace', new THREE.BufferAttribute(cut(this.face), 2));
+    g.setAttribute('aWin', new THREE.Float16BufferAttribute(cut(this.win), 4));
+    g.setAttribute('aInfo', new THREE.Float16BufferAttribute(cut(this.info), 4));
     const idx = this.idx.arr.subarray(0, this.idx.len);
     g.setIndex(
-      this.count < 65536
-        ? new THREE.BufferAttribute(Uint16Array.from(idx), 1)
-        : new THREE.BufferAttribute(idx.slice(), 1),
+      new THREE.BufferAttribute(this.count < 65536 ? new Uint16Array(idx) : idx.slice(), 1),
     );
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -308,13 +316,6 @@ export class GeoBuilder {
 function linearToSrgb(v: number): number {
   const c = Math.min(1, Math.max(0, v));
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-}
-
-// Float16BufferAttribute는 half 비트를 받음: float을 넘기면 잘림
-function half(src: Float32Array, itemSize: number): THREE.Float16BufferAttribute {
-  const bits = new Uint16Array(src.length);
-  for (let i = 0; i < src.length; i++) bits[i] = THREE.DataUtils.toHalfFloat(src[i] ?? 0);
-  return new THREE.Float16BufferAttribute(bits, itemSize);
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
