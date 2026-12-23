@@ -80,7 +80,9 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     quality.dpr = v;
     opts.resize();
   };
+  let pending: ReturnType<QualityController['step']> = null; // 캔버스 크기를 바꾸면 그림이 지워져, 그린 뒤에 정한 값은 다음 프레임을 그리기 전에 적용한다
   const applyChange = (change: ReturnType<QualityController['step']>): void => {
+    pending = null;
     if (!change) return;
     if (change.dpr !== last.dpr) applyDpr(change.dpr);
     if (change.tierChanged) {
@@ -123,6 +125,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     },
     // autoReset이 꺼져 있어 info가 후처리 패스까지 프레임 전체를 센다.
     frameStart() {
+      applyChange(pending);
       renderer.info.reset();
     },
     frameEnd(dt) {
@@ -153,7 +156,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
       }
       if (!controller || !quality.auto) return;
       if (document.hidden) return; // 숨은 탭의 프레임은 GPU 성능을 말해 주지 않는다
-      applyChange(controller.step(dt));
+      pending = controller.step(dt);
     },
     stats() {
       return { ...last };

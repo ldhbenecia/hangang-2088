@@ -408,7 +408,7 @@ export interface Fleet {
   wid: (seed: number) => number; // m
   len: (seed: number) => number; // m
   widest: number;
-  seedOf: (model: 'pod' | 'cargo', q: number) => number; // 그 차종이 되는 시드, q는 0 이상 정수
+  seedOf: (model: 'pod' | 'taxi' | 'cargo', q: number) => number; // 그 차종이 되는 시드, q는 0 이상 정수
 }
 
 const PLATOON_SHARE = 0.3; // 고가·대교 차로 가운데 자율주행 군집이 달리는 몫

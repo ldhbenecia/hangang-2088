@@ -16,6 +16,9 @@ export const LITE = {
   beacon: 5, // 청소차 호박색 회전등
   sensor: 6, // 로보택시 지붕 라이다, 화물 포드 옆 표시
   pad: 7, // 배달 밴 지붕 드론 착륙판
+  tire: 8, // 여기부터는 빛나지 않는다
+  hub: 9,
+  shadow: 10, // 차 밑 그늘, aGlass가 짙기
 } as const;
 
 export interface HullSpec {
@@ -37,6 +40,7 @@ export interface CarModel {
   hulls: readonly HullSpec[]; // 첫째가 차체, 나머지는 부품
   lightY: number; // 라이트 바 높이 m
   livery?: 'patrol' | 'sweeper'; // 무작위 도색 대신
+  wheels: { x: readonly number[]; r: number }; // m, 차축 자리와 바퀴 반지름
 }
 
 // 단면 (z/폭, y/높이), 오른쪽 아래부터 반시계. 변 k는 점 k→k+1
@@ -106,12 +110,14 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'pod', // 운전석 없는 로보택시 포드: 앞뒤가 거의 같다
     share: 26,
     lightY: 0.75,
+    wheels: { x: [1.25, -1.25], r: 0.34 },
     hulls: [POD, ...strips(2.2, -2.2, 1.2, 0.8)],
   },
   {
     name: 'taxi', // 지붕 라이다를 단 호출형 로보택시
     share: 18,
     lightY: 0.75,
+    wheels: { x: [1.25, -1.25], r: 0.34 },
     hulls: [
       POD,
       ...strips(2.2, -2.2, 1.2, 0.8),
@@ -122,6 +128,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'van', // 배송 로봇 밴: 짧은 앞머리, 창 없는 화물칸, 지붕 드론 착륙판
     share: 10,
     lightY: 0.8,
+    wheels: { x: [1.65, -1.7], r: 0.38 },
     hulls: [
       {
         len: 5.4,
@@ -147,6 +154,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'shuttle', // 무인 셔틀: 높은 상자, 넓은 유리
     share: 18,
     lightY: 0.85,
+    wheels: { x: [1.6, -1.6], r: 0.36 },
     hulls: [
       {
         len: 5,
@@ -163,6 +171,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'bus',
     share: 8,
     lightY: 0.9,
+    wheels: { x: [3.6, -3.1], r: 0.5 },
     hulls: [
       {
         len: 11,
@@ -179,6 +188,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'double', // 2층 버스: 두 층 사이 옆면에 띠 조명
     share: 4,
     lightY: 0.9,
+    wheels: { x: [3.6, -2.6, -3.8], r: 0.5 },
     hulls: [
       {
         len: 11,
@@ -197,6 +207,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'cargo', // 무인 화물 포드 세 칸 열차
     share: 10,
     lightY: 0.7,
+    wheels: { x: [3.6, 0, -3.4], r: 0.36 },
     hulls: [
       {
         len: 3.2,
@@ -223,6 +234,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'patrol', // 무인 순찰차: 지붕 경광등
     share: 3,
     lightY: 0.72,
+    wheels: { x: [1.45, -1.45], r: 0.35 },
     livery: 'patrol',
     hulls: [
       {
@@ -247,6 +259,7 @@ export const CAR_MODELS: readonly CarModel[] = [
     name: 'sweeper', // 무인 청소차: 앞 솔과 호박색 회전등
     share: 3,
     lightY: 0.85,
+    wheels: { x: [1.35, -1.75], r: 0.4 },
     livery: 'sweeper',
     hulls: [
       {
@@ -288,12 +301,6 @@ export function modelSize(m: CarModel): { len: number; wid: number; hgt: number 
   return { len: x1 - x0, wid, hgt: top };
 }
 
-// 셰이더가 시드에서 모델을 고르는 경계: carModel과 같은 100칸 누적 몫
-export const MODEL_CUTS: readonly number[] = CAR_MODELS.slice(0, -1).reduce<number[]>(
-  (acc, m) => [...acc, (acc[acc.length - 1] ?? 0) + m.share],
-  [],
-);
-
 // 하늘의 비행 차량은 대부분 멀리 보이므로 선체 하나(44 삼각형)
 export const FLYER_HULLS: readonly HullSpec[] = [
   {
@@ -322,7 +329,7 @@ export function carModel(seed: number): number {
 }
 
 // 면마다 법선이 따로인 평면 음영 선체. aGlass 1은 유리
-export function hullGeometry(specs: readonly HullSpec[], model = 0): THREE.BufferGeometry {
+export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const glass: number[] = [];
@@ -387,25 +394,103 @@ export function hullGeometry(specs: readonly HullSpec[], model = 0): THREE.Buffe
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
   g.setAttribute('aLite', new THREE.Float32BufferAttribute(lite, 1));
-  g.setAttribute(
-    'aModel',
-    new THREE.Float32BufferAttribute(new Array<number>(lite.length).fill(model), 1),
-  );
   return g;
 }
 
-// 가까운 단계의 모든 모델을 한 메시로: 셰이더가 인스턴스 시드의 모델이 아닌 정점을 한 점으로 모은다
-export function carModelsGeometry(): THREE.BufferGeometry {
-  const parts = CAR_MODELS.map((m, i) => hullGeometry(m.hulls, i));
-  const names = ['position', 'normal', 'aGlass', 'aLite', 'aModel'] as const;
-  const g = new THREE.BufferGeometry();
-  for (const name of names) {
-    const size = parts[0]?.getAttribute(name).itemSize ?? 1;
-    const all: number[] = [];
-    for (const p of parts) all.push(...(p.getAttribute(name).array as Float32Array));
-    g.setAttribute(name, new THREE.Float32BufferAttribute(all, size));
+const WHEEL_SIDES = 10;
+const WHEEL_W = 0.24; // m
+const SHADOW_Y = 0.04; // m, 노면 위
+const SHADOW_EDGE = 0.45; // m, 옅어지는 폭
+
+// 가까운 단계의 차 한 대: 선체, 바퀴, 차 밑 그늘. aWheel은 바퀴 가운데 x, y와 반지름(바퀴가 아니면 0)
+export function carGeometry(m: CarModel): THREE.BufferGeometry {
+  const hull = hullGeometry(m.hulls);
+  const pos = [...(hull.getAttribute('position').array as Float32Array)];
+  const nor = [...(hull.getAttribute('normal').array as Float32Array)];
+  const glass = [...(hull.getAttribute('aGlass').array as Float32Array)];
+  const lite = [...(hull.getAttribute('aLite').array as Float32Array)];
+  hull.dispose();
+  const wheel = new Array<number>(pos.length).fill(0);
+  type P = readonly [x: number, y: number, z: number];
+  const tri = (
+    pts: readonly [P, P, P],
+    n: readonly [P, P, P],
+    kind: number,
+    w: P,
+    g: P = [0, 0, 0],
+  ): void => {
+    pts.forEach((p, i) => {
+      pos.push(...p);
+      nor.push(...(n[i] as P));
+      glass.push(g[i] as number);
+      lite.push(kind);
+      wheel.push(...w);
+    });
+  };
+  const { r } = m.wheels;
+  const half = (m.hulls[0] as HullSpec).wid / 2 + 0.02;
+  for (const x of m.wheels.x)
+    for (const side of [1, -1]) {
+      const c: P = [x, r, r];
+      const at = (k: number, rad: number, z: number): P => {
+        const a = (k / WHEEL_SIDES) * Math.PI * 2;
+        return [x + Math.cos(a) * rad, r + Math.sin(a) * rad, z * side];
+      };
+      const up = (k: number): P => {
+        const a = (k / WHEEL_SIDES) * Math.PI * 2;
+        return [Math.cos(a), Math.sin(a), 0];
+      };
+      const out: P = [0, 0, side];
+      const flat = [out, out, out] as const;
+      const put = (a: P, b: P, d: P, n: readonly [P, P, P], kind: number): void =>
+        side > 0 ? tri([a, b, d], n, kind, c) : tri([a, d, b], [n[0], n[2], n[1]], kind, c);
+      for (let k = 0; k < WHEEL_SIDES; k++) {
+        const o0 = at(k, r, half);
+        const o1 = at(k + 1, r, half);
+        const i0 = at(k, r, half - WHEEL_W);
+        const i1 = at(k + 1, r, half - WHEEL_W);
+        put(o0, i0, i1, [up(k), up(k), up(k + 1)], LITE.tire);
+        put(o0, i1, o1, [up(k), up(k + 1), up(k + 1)], LITE.tire);
+        const h0 = at(k, r * 0.68, half);
+        const h1 = at(k + 1, r * 0.68, half);
+        put(h0, o0, o1, flat, LITE.tire);
+        put(h0, o1, h1, flat, LITE.tire);
+        put([x, r, half * side], h0, h1, flat, k % 5 ? LITE.hub : LITE.tire); // 휠 덮개의 두 홈으로 도는 것이 보인다
+      }
+    }
+  const size = modelSize(m);
+  const hx = size.len / 2;
+  const hz = size.wid / 2;
+  const up: P = [0, 1, 0];
+  const ring = (d: number): P[] =>
+    [
+      [1, 1],
+      [1, -1],
+      [-1, -1],
+      [-1, 1],
+    ].map(([a, b]) => [(a as number) * (hx + d), SHADOW_Y, (b as number) * (hz + d)] as const);
+  const inner = ring(-0.15);
+  const outer = ring(SHADOW_EDGE - 0.15);
+  const ups = [up, up, up] as const;
+  const none: P = [0, 0, 0];
+  const shade = (a: P, b: P, c: P, g: P): void => tri([a, b, c], ups, LITE.shadow, none, g);
+  const [a, b, c, d] = inner as [P, P, P, P];
+  shade(a, b, c, [1, 1, 1]);
+  shade(a, c, d, [1, 1, 1]);
+  for (let k = 0; k < 4; k++) {
+    const i0 = inner[k] as P;
+    const i1 = inner[(k + 1) % 4] as P;
+    const o0 = outer[k] as P;
+    const o1 = outer[(k + 1) % 4] as P;
+    shade(i0, o0, o1, [1, 0, 0]);
+    shade(i0, o1, i1, [1, 0, 1]);
   }
-  for (const p of parts) p.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
+  g.setAttribute('aLite', new THREE.Float32BufferAttribute(lite, 1));
+  g.setAttribute('aWheel', new THREE.Float32BufferAttribute(wheel, 3));
   return g;
 }
 
