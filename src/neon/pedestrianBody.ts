@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, SIDES } from './robotBuilder';
 
-export const PED_TRIS = 68; // 먼 몸 한 사람: 1000명이 6.8만
+export const PED_TRIS = 68; // 먼 몸 한 사람
 export const DOT_TRIS = 6; // 멀리 있는 한 사람
 export const NEAR_TRIS_MAX = 760; // 가까운 몸 한 사람
 

@@ -12,15 +12,16 @@ import {
   nearPedestrianGeometry,
   pedestrianGeometry,
 } from './pedestrianBody';
+import { robotTemplates } from './robotBodies';
 import { BEHIND, BESIDE, TURN, buildRobots, type Robots } from './robotMesh';
 import { TRACK_GLSL, loopAt, type V3 } from './sidewalks';
 import { STAND, WAIT, WALK, crossingAt, crossingPlan, crowdAt } from './walkerMotion';
 import { At, FIELDS, FLOATS, loadStreetLife, type People } from './streetLifeData';
 
-export const PED_MAX = 1000;
+export const PED_MAX = 760;
 const CROWD_STEPS = 20; // 시간대에 따른 사람 수를 이 단계로 올림해 다시 고른다
 const PED_LOW = 400; // low(폰 기본)는 수만 줄인다
-export const DOT_MAX = 6000; // 멀리서 판으로 그리는 사람
+export const DOT_MAX = 5000; // 멀리서 판으로 그리는 사람
 const DOT_LOW = 1500;
 const MID_R = 90; // m, 이 안은 팔다리가 있는 몸으로 그린다
 export const PED_REACH = 700; // m, 카메라에서 사람이 보이는 끝
@@ -178,11 +179,11 @@ vec3 pants = uPants[int(rnd.y * 4.99)];
 vec3 skin = iColor * 0.35 + vec3(0.07, 0.05, 0.04);
 vPed = aPart < 0.5 || aPart > 4.5 ? iColor : (aPart < 1.5 ? skin : (aPart < 2.5 ? iUmb : pants));
 float lit = uNight * uPower;
-vGlow = vPed * 0.06 * lit; // 밤에는 실루엣 위주
+vGlow = vPed * 0.11 * lit; // 밤에는 실루엣 위주
 if (aPart > 1.5 && aPart < 2.5 && position.y < 2.0) vGlow = uRimGlow * lit;
 if (dot_) {
   vPed = aPart < 18.5 ? pants : aPart < 19.5 ? iColor : rainy > 0.5 ? iUmb : skin;
-  vGlow = vPed * mix(0.06, 0.5, far) * lit;
+  vGlow = vPed * mix(0.11, 0.5, far) * lit;
   if (aPart > 18.5 && aPart < 19.5) vGlow += uDeviceGlow * device * 0.25 * far * lit;
 } else if (aPart > 6.5) {
   vec3 hair = uHair[rnd.z > 0.95 ? 4 : rnd.z > 0.88 ? 3 : int(rnd.z * 3.4)];
@@ -196,7 +197,7 @@ if (dot_) {
   if (aPart > 13.5) vPed = iColor;
   if (aPart > 14.5) vPed = mix(vec3(0.3, 0.24, 0.17), iUmb * 0.6, step(0.5, rnd.y));
   if (aPart > 15.5) vPed = vec3(0.01);
-  vGlow = vPed * 0.06 * lit;
+  vGlow = vPed * 0.11 * lit;
 }
 if (aPart > 5.5 && aPart < 6.5) vGlow = uDeviceGlow * mix(0.35, 1.0, uNight) * uPower;
 vec3 objectNormal = pR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + pF * lNormal.z;
@@ -448,9 +449,15 @@ export function buildPedestrians(
     nearMesh.visible = next.size > 0;
   };
 
-  void loadStreetLife(L).then((life) => {
-    if (disposed) return;
-    packed = life.people;
+  // 한 콜백에서 이어 돌리면 100 ms 넘게 멈춰 단계마다 프레임을 넘긴다
+  const pause = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
+  const gone = (): boolean => disposed;
+  const start = async (): Promise<void> => {
+    const loading = loadStreetLife(L);
+    await pause();
+    const bodies = robotTemplates(); // 워커가 배치를 구하는 동안 만든다
+    const life = await loading;
+    if (gone()) return;
     const { spot, waits } = life.people;
     found = new Float32Array(spot.length / 4);
     planned = new Uint8Array(found.length);
@@ -460,10 +467,14 @@ export function buildPedestrians(
         [waits[i * 3 + 1] ?? 0, waits[i * 3 + 2] ?? 0] as const,
       ]),
     );
-    robots = buildRobots(shared, life.robots, windowAt);
-    group.add(robots.mesh);
+    packed = life.people;
     lookKey = '';
-  });
+    await pause();
+    if (gone()) return;
+    robots = buildRobots(shared, life.robots, windowAt, bodies);
+    group.add(robots.mesh);
+  };
+  void start();
 
   return {
     mesh: group,

@@ -3,8 +3,7 @@ import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { Joint, Part, TPL_ROW } from './robotBuilder';
-import { robotTemplates } from './robotBodies';
+import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
 import { RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
 import { WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion';
@@ -261,8 +260,8 @@ export function buildRobots(
     sky: readonly Robot[];
   },
   windowAt: (roadId: number, s: number) => CrossingWindow,
+  tpl: Templates,
 ): Robots {
-  const tpl = robotTemplates();
   const kinds = [
     { robots: life.big, low: BIG_PICK, high: FAR_BIG },
     { robots: life.sky, low: SKY_PICK, high: SKY_PICK },

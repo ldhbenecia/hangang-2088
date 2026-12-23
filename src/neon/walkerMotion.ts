@@ -27,8 +27,8 @@ export interface Walker {
 export function crowdAt(t: number): number {
   const h = (((t % 1) + 1) % 1) * 24;
   const keys: readonly (readonly [number, number])[] = [
-    [0, 0.7],
-    [1.5, 0.4],
+    [0, 0.88],
+    [1.5, 0.5],
     [3, 0.1],
     [5, 0.1],
     [6.5, 0.4],
@@ -38,14 +38,14 @@ export function crowdAt(t: number): number {
     [18, 0.95],
     [20, 1],
     [22, 0.95],
-    [24, 0.7],
+    [24, 0.88],
   ];
   for (let i = 1; i < keys.length; i++) {
     const [h1, v1] = keys[i] as readonly [number, number];
     const [h0, v0] = keys[i - 1] as readonly [number, number];
     if (h <= h1) return v0 + ((v1 - v0) * (h - h0)) / (h1 - h0);
   }
-  return 0.7;
+  return 0.88;
 }
 
 export const CROSS_MAX_MS = 2.0; // m/s, 빈틈이 짧으면 이 속도까지 서둘러 건넌다

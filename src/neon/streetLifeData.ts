@@ -119,7 +119,7 @@ export function packLife(life: StreetLife): PackedLife {
 
 const WORKER_TIMEOUT_MS = 30000;
 
-function fromWorker(seed: number): Promise<PackedLife> {
+function fromWorker(layout: Layout): Promise<PackedLife> {
   return new Promise((ok, no) => {
     const worker = new Worker(new URL('./streetLife.worker.ts', import.meta.url), {
       type: 'module',
@@ -140,13 +140,13 @@ function fromWorker(seed: number): Promise<PackedLife> {
       end();
       no(new Error(e.message || 'street life worker failed'));
     };
-    worker.postMessage({ seed });
+    worker.postMessage(layout); // 복제에 12 ms. 워커에서 다시 만들면 1초 넘게 걸린다
   });
 }
 
 // 사람과 로봇 배치는 1초 넘게 걸려 워커에서 구한다. 워커가 없으면 메인 스레드에서 나눠 계산한다
 export async function loadStreetLife(L: Layout): Promise<{ people: People; robots: RobotSets }> {
-  const { people, robots } = await fromWorker(L.seed).catch(async (err: unknown) => {
+  const { people, robots } = await fromWorker(L).catch(async (err: unknown) => {
     console.warn('[neon] street life worker unavailable, planning on the main thread', err);
     const { planStreetLifeLater } = await import('./walkers');
     return packLife(await planStreetLifeLater(L));
