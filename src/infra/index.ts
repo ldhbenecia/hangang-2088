@@ -18,6 +18,9 @@ import type { MeshData, V3 } from './mesh';
 import type { BridgeDetail, DetailParts } from './parts';
 import { DECK_THICKNESS } from './profile';
 
+// neon/boats는 여기로만 가져간다. 파일을 따로 집으면 이 묶음이 여러 조각으로 갈라진다
+export { bridgeFrame, pierStations } from './bridgeFrame';
+
 // 아래면, 교각, 고가 노면은 가로등과 창 빛을 못 받아 1배면 해질녘에 검게 떨어진다. 3배도 지상 도로보다 밝지 않다.
 const INFRA_FILL = 3;
 const UNDER_BOUNCE = 0.1; // 낮 땅 반사광, env.skyFill에 곱해 아래를 보는 면에 더한다(밤에는 skyFill이 0)

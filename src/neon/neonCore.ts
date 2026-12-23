@@ -53,6 +53,7 @@ import { buildStreet } from './street';
 import { planStreet } from './streetPlan';
 import { bulbPositions, bulbStrings, stringObstacles } from './strings';
 import { buildTraffic, FLEET, type Traffic } from './traffic';
+import type { Boats } from './boats';
 import type { Trains } from './trains';
 import {
   DECAL_ROAD_GAP,
@@ -357,6 +358,16 @@ export function init(ctx: Ctx): CityModuleInstance {
       applyVisibility();
       publish();
     });
+  let boats: Boats | null = null;
+  if (infra)
+    void import('./boats').then(({ buildBoats }) => {
+      if (disposed) return;
+      boats = buildBoats(shared, L);
+      group.add(boats.group);
+      disposables.push(boats);
+      applyVisibility();
+      publish();
+    });
   let siteRobots: THREE.Mesh | null = null;
   if (env.quality !== 'ci')
     void import('./robotsSite').then(({ buildSiteRobots }) => {
@@ -425,6 +436,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     bulbMesh.visible = view.signs && !lowFx;
     if (traffic) traffic.group.visible = view.traffic;
     if (trains) trains.group.visible = view.traffic;
+    if (boats) boats.group.visible = view.traffic;
     halos.visible = view.halos && !lowFx;
     decals.visible = view.reflections && !lowFx;
     holos.visible = view.holograms;
