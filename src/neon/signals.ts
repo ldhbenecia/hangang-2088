@@ -47,7 +47,7 @@ import {
 } from './leader';
 import { CAR_MODELS, carModel, modelSize, type CarModel } from './vehicleModels';
 
-export { standCars } from './stands';
+export { parkedCars } from './stands';
 export {
   ALL_RED_S,
   CYCLE_S,
@@ -111,7 +111,7 @@ interface Meet {
   tee: Road | undefined; // 끝이 상대 차도 안 깊이 들어와 멈춘 길
 }
 
-function findMeets(live: readonly Road[]): Meet[] {
+export function findMeets(live: readonly Road[]): Meet[] {
   const box = live.map((r) => {
     const pad = Math.max(0.03 * lenOf(r), r.width / 2); // t, u 여유(T자 포함)를 덮는다
     return [

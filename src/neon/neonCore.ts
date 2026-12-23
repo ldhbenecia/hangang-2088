@@ -302,10 +302,9 @@ export function init(ctx: Ctx): CityModuleInstance {
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
-  void import('./signals').then(async ({ planTrafficLater, crossingWindows, standCars }) => {
+  void import('./signals').then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
     const paths = await later(groundPathSteps(L.roads, (x, z, r) => roadHeight(r, x, z))); // 첫 프레임 뒤에 나눠 계산한다
-    if (disposed) return;
     if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
     for (const hw of infra ? L.highways : []) {
       const s = curveSamples(hw.id);
@@ -316,9 +315,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     if (tracks) paths.push(...railPaths(tracks));
     const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
     const plan = await planTrafficLater(L.roads, paths, streams, busStops);
-    const parked = standCars(L.taxiStands, L.roads, roadHeight, plan.paths.length, (q) =>
-      FLEET.seedOf('taxi', q),
-    );
+    if (disposed) return;
+    const parked = parkedCars(plan, L.taxiStands, L.roads, roadHeight, FLEET.seedOf);
     traffic = buildTraffic(
       shared,
       [...plan.paths, ...parked.paths],
