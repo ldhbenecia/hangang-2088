@@ -452,13 +452,13 @@ export function bodyMaterial(
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (liteK < ${LITE.shadow}) totalEmissiveRadiance += uCabin * vGlass * uNight; // 밤의 옅은 실내등
+        if (liteK < ${LITE.shadow}) totalEmissiveRadiance += uCabin * vGlass * uNight;
         totalEmissiveRadiance += panelGlow;
-        if (liteK > 0 && liteK < ${LITE.tire}) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight); // 낮에는 낮춰 블룸을 넘지 않게`,
+        if (liteK > 0 && liteK < ${LITE.tire}) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight);`, // 경광등과 LED는 낮에 낮춰 블룸을 넘지 않게
       );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      `if (liteK == ${LITE.shadow}) outgoingLight = vec3(0.0); // 반사가 남으면 어두운 노면보다 밝다\n#include <opaque_fragment>`,
+      `if (liteK == ${LITE.shadow}) outgoingLight = vec3(0.0);\n#include <opaque_fragment>`, // 그늘에 반사가 남으면 어두운 노면보다 밝다
     );
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -466,7 +466,7 @@ export function bodyMaterial(
         `#include <common>\nuniform float uTime;\nuniform vec2 uLod;\nattribute vec3 iPaint;\nattribute vec3 iDim;\nattribute float aGlass;\nattribute float aLite;\nattribute vec3 aWheel;\nattribute vec3 aAlt;\nvarying vec3 vPaint;\nvarying float vGlass;\nvarying float vKeep;\nvarying float vLite;\nvarying float vFlash;\nvarying float vBlink;\nvarying vec3 vMark;\n#define LOD_BAND ${LOD_BAND.toFixed(1)}\n${PATH_PARS}`,
       )
       .replace(
-        '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨
+        '#include <beginnormal_vertex>', // begin_vertex보다 먼저 실행됨. 길 끝에서는 vKeep 디더로 옅어지고 0이면 한 점으로 모인다. 먼 상자(uLod.x 2)는 카메라 쪽 면으로 뒤집는다
         `vec3 vP = vec3(0.0); vec3 vF = vec3(1.0, 0.0, 0.0); vec3 vR = vec3(0.0, 0.0, 1.0); float vFade = 0.0;
         vehicleFrame(vP, vF, vR, vFade);
         vec3 hullP = position;
@@ -491,11 +491,11 @@ export function bodyMaterial(
           float farT = smoothstep(uLod.y - LOD_BAND, uLod.y + LOD_BAND, distance(cameraPosition, vP));
           vKeep = uLod.x < 1.5 ? 1.0 - farT : farT;
         }
-        vKeep *= vFade; // 길 끝에서는 줄어들지 않고 디더로 옅어진다
-        vFade = step(1e-3, vKeep); // 0이면 한 점으로 모여 그려지지 않음
+        vKeep *= vFade;
+        vFade = step(1e-3, vKeep);
         vPaint = iPaint;
         vGlass = aGlass;
-        if (uLod.x > 1.5) { // farBoxGeometry: 카메라 쪽 옆면과 끝면으로 뒤집는다
+        if (uLod.x > 1.5) {
           vec2 toCam = cameraPosition.xz - vP.xz;
           vec2 flip = vec2(dot(toCam, vF.xz) < 0.0 ? -1.0 : 1.0, dot(toCam, vR.xz) < 0.0 ? -1.0 : 1.0);
           if (flip.x * flip.y < 0.0) hullP = aAlt;
