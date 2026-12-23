@@ -10,6 +10,8 @@ import { seeded01 } from './params';
 import { bench, flat, lamp, plant, playground, site, type Layer, type Site } from './plazas';
 import { SIDEWALK_H } from './roads';
 import { plain } from './shapes';
+import { drain, type Steps } from './slices';
+import { emitStall, stallUse } from './stalls';
 
 // 아파트 동마다 앞 마당에 주차장, 산책로, 잔디, 나무, 놀이터를 깐다. 강변 줄 단지는 땅 쪽, 격자 단지는 넓은 쪽.
 // 나머지 빈 땅은 aptGrounds가 덮는다
@@ -92,7 +94,9 @@ function reach(
   return DEPTH;
 }
 
-export function planAptYards(L: Layout): AptYard[] {
+export const planAptYards = (L: Layout): AptYard[] => drain(aptYardSteps(L));
+
+export function* aptYardSteps(L: Layout): Steps<AptYard[]> {
   const roads = new Grid<Road>();
   for (const r of L.roads) {
     const r2 = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) / 2 + r.width;
@@ -104,6 +108,7 @@ export function planAptYards(L: Layout): AptYard[] {
   let n = 0;
   for (const b of L.buildings) {
     if (b.archetype !== 'apartmentSlab' || b.district !== 'apartment') continue;
+    yield;
     const s = Math.sin(b.rotY);
     const c = Math.cos(b.rotY);
     const hw = b.w / 2;
@@ -247,12 +252,10 @@ function emitYard(g: GeoBuilder, Y: AptYard, mode: Layer): void {
       for (let i = 0; i <= n; i++)
         S.box(start + i * stall, lz(Y, r0 + 2.5), 0.12, 0.02, 5, line, dy + 0.01);
       for (let i = 0; i < n; i++) {
-        if (rng.next() > 0.6) continue;
-        const cx = start + (i + 0.5) * stall;
-        const cz = lz(Y, r0 + 2.5 + face * 0.2);
-        const col = PLAZA.cars[rng.int(0, PLAZA.cars.length - 1)] ?? PLAZA.cars[0];
-        S.box(cx, cz, 1.8, 0.7, 4.3, plain(col, 0.4), dy + 0.25);
-        S.box(cx, cz + Y.flip * face * 0.2, 1.6, 0.55, 2.3, plain(PLAZA.glass, 0.2), dy + 0.95);
+        const roll = rng.next();
+        if (S.mode !== S.layer) continue;
+        const p = S.at(start + (i + 0.5) * stall, lz(Y, r0 + 2.5 + face * 0.2));
+        emitStall(g, stallUse(roll), { ...p, y: p.y + dy }, b.rotY, -Y.flip * face, roll);
       }
     }
     for (let u = -hw + 6; u <= hw - 6; u += 22) lamp(S, u, lz(Y, P + 0.4));

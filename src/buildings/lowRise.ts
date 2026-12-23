@@ -4,7 +4,7 @@ import { TANK_BODY, TANK_LID, type GeoBuilder, type V3 } from './builder';
 import { scaleHex, seeded01 } from './params';
 import { parapet, plain, tierOutline, toWorldP, type Outline, type P2 } from './shapes';
 import type { Style } from './builder';
-import { HILL_ROOF, PLAZA, PROP } from './colors';
+import { HILL_ROOF, PROP } from './colors';
 import { type Targets, type Bld, discards } from './bld';
 import { shell, lowBox } from './facade';
 
@@ -65,11 +65,8 @@ export function hillRoof(
   return { roof, gable, pilotis, attic: !gable && pick(5) < 0.45 };
 }
 
-export function hillHouse(b: Bld, T: Targets): void {
-  const { spec, rng } = b;
-  const t0 = spec.tiers[0];
-  const t = spec.tiers[spec.tiers.length - 1]; // 캡슐 더미면 맨 위 단에 옥상 소품
-  if (!t0 || !t) return;
+// 비탈에서 1층 바닥을 받치는 기단의 윗면
+export function hillPlinth(spec: BuildingSpec, t0: Tier): number {
   let maxT = spec.baseY;
   for (const [sx, sz] of [
     [-0.5, -0.5],
@@ -80,7 +77,15 @@ export function hillHouse(b: Bld, T: Targets): void {
     const p = toWorldP(spec.x, spec.z, spec.rotY, sx * spec.w, sz * spec.d);
     maxT = Math.max(maxT, terrainHeight(p.x, p.z));
   }
-  const plinth = maxT - spec.baseY > 0.4 ? Math.min(maxT + 0.2, t0.y1 - 2.4) : t0.y0;
+  return maxT - spec.baseY > 0.4 ? Math.min(maxT + 0.2, t0.y1 - 2.4) : t0.y0;
+}
+
+export function hillHouse(b: Bld, T: Targets): void {
+  const { spec, rng } = b;
+  const t0 = spec.tiers[0];
+  const t = spec.tiers[spec.tiers.length - 1]; // 캡슐 더미면 맨 위 단에 옥상 소품
+  if (!t0 || !t) return;
+  const plinth = hillPlinth(spec, t0);
   b.windowY = Math.max(spec.baseY, plinth);
   // windowY를 정한 뒤여야 LOD2 창 줄이 LOD0/1처럼 기단과 맞음
   if (!b.inL2 && !discards(T.l2)) lowBox(b, T.l2);
@@ -93,7 +98,7 @@ export function hillHouse(b: Bld, T: Targets): void {
       if (i === 0 && pilotis > 0) {
         const lift = u.y0 + pilotis;
         shell(g, b, { ...u, y0: lift }, o, i, lift);
-        piloti(g, b, u, o, lift, lv);
+        piloti(g, b, u, o, lift);
       } else shell(g, b, u, o, i, i === 0 ? plinth : u.y0);
     });
     if (top && gable) gableRoof(g, top.u, spec.rotY, plain(gable, 0.8));
@@ -172,8 +177,8 @@ export function hillHouse(b: Bld, T: Targets): void {
   }
 }
 
-// 필로티: 1층은 기둥과 뒤쪽 계단실만 남기고 비운다(천장, 바닥, 주차 차)
-function piloti(g: GeoBuilder, b: Bld, u: Tier, o: Outline, lift: number, lv: 0 | 1): void {
+// 필로티: 1층은 기둥과 뒤쪽 계단실만 남기고 비운다(천장, 바닥). 주차 칸은 lateDetail이 채운다
+function piloti(g: GeoBuilder, b: Bld, u: Tier, o: Outline, lift: number): void {
   const { spec } = b;
   const dark = plain(PROP.rustShade, 0.9);
   g.cap(o.pts, lift - 0.02, dark, true);
@@ -188,14 +193,6 @@ function piloti(g: GeoBuilder, b: Bld, u: Tier, o: Outline, lift: number, lv: 0 
   ] as const) {
     const c = toWorldP(u.x, u.z, spec.rotY, sx * (u.w / 2 - 0.3), sz * (u.d / 2 - 0.3));
     g.box(c.x, u.y0, c.z, 0.5, h, 0.5, spec.rotY, plain(scaleHex(b.wall, 1.1), 0.8));
-  }
-  if (lv !== 0) return;
-  for (const sx of [-0.25, 0.25]) {
-    if (seeded01(spec.seed * 7 + sx * 8) < 0.35) continue;
-    const c = toWorldP(u.x, u.z, spec.rotY, sx * u.w, -u.d * 0.12);
-    const col =
-      PLAZA.cars[Math.floor(seeded01(spec.seed + sx) * PLAZA.cars.length)] ?? PLAZA.cars[0];
-    g.box(c.x, u.y0, c.z, 1.8, 1.4, 4.2, spec.rotY, plain(col, 0.4));
   }
 }
 

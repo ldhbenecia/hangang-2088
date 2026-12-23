@@ -3,7 +3,11 @@ import { LAYOUT } from '../src/city/layout';
 import { GeoBuilder } from '../src/buildings/builder';
 import { nearDetails, streetProp } from '../src/buildings/streetFurniture';
 import { GLYPH, Kit, METAL } from '../src/buildings/streetKit';
-import { nearItems } from '../src/buildings/streetNear';
+import { lampDetails } from '../src/buildings/streetLamps';
+import { SIDEWALK_H } from '../src/buildings/roads';
+import { buildCatalog } from '../src/neon/catalog';
+import { planStreet } from '../src/neon/streetPlan';
+import { nearItems, type NearItem } from '../src/buildings/streetNear';
 import { planStreetProps } from '../src/buildings/streetProps';
 
 const tris = (g: GeoBuilder): number => (g.build()?.index?.count ?? 0) / 3;
@@ -12,15 +16,34 @@ describe('가까운 거리 소품 디테일', () => {
   const items = nearDetails(LAYOUT);
 
   it('가장 붐비는 자리에서도 삼각형 상한을 지킨다', () => {
+    const counted = items.map((i) => {
+      const g = new GeoBuilder(i.x, i.z);
+      i.emit(g);
+      return { ...i, tris: tris(g) };
+    });
+    const count = new Map(counted.map((i) => [i as NearItem, i.tris]));
     let worst = 0;
-    for (const p of items) {
-      const near = nearItems(items, p);
-      const g = new GeoBuilder(p.x, p.z);
-      for (const i of near) i.emit(g);
-      worst = Math.max(worst, tris(g));
-    }
+    for (const p of counted)
+      worst = Math.max(
+        worst,
+        nearItems(counted, p).reduce((n, i) => n + (count.get(i) ?? 0), 0),
+      );
     expect(worst).toBeGreaterThan(0);
     expect(worst).toBeLessThan(8000);
+  });
+
+  it('가로등 장식은 neon이 세운 기둥 자리에 서고 팔과 같은 쪽을 본다', () => {
+    const lamps = lampDetails(LAYOUT);
+    const drawn = planStreet(LAYOUT, buildCatalog(LAYOUT), SIDEWALK_H).lamps;
+    const at = new Map(drawn.map((l) => [`${l.x},${l.z}`, l]));
+    let turned = 0;
+    for (const p of lamps) {
+      const l = at.get(`${p.x},${p.z}`);
+      expect(l).toBeDefined();
+      expect(p.y).toBeCloseTo(l!.y, 6);
+      if (Math.cos(p.yaw - l!.yaw) < 0.9) turned++;
+    }
+    expect(turned).toBe(0);
   });
 
   it('멀거나 높으면 아무것도 고르지 않는다', () => {

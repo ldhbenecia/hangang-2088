@@ -1,9 +1,9 @@
 import { ZONES, zoneAt, zoneBank } from '../city/districts';
 import { SIDEWALK } from '../city/constants';
-import { isForest } from '../city/mountains';
-import { pointInPolygon, toLocal } from '../city/math';
+import { isForest, terrainHeight } from '../city/mountains';
+import { pointInPolygon, pointSegmentDistance, toLocal } from '../city/math';
 import { RIVER, riverSignedDistance } from '../city/river';
-import { GridHash } from '../city/spatial';
+import { GridHash, segmentBounds } from '../city/spatial';
 import type { Block, Layout, Vec2 } from '../city/types';
 import type { GeoBuilder, Style } from './builder';
 import { APT, PLAZA, ROAD } from './colors';
@@ -11,6 +11,7 @@ import { mixHex, scaleHex, seeded01 } from './params';
 import { bench, flat, lamp, plant, playground, site, type Layer, type Site } from './plazas';
 import { SIDEWALK_H } from './roads';
 import { glow, plain, toWorldP } from './shapes';
+import { drain, type Steps } from './slices';
 import type { AptYard } from './aptYards';
 
 // 아파트 구역의 동 둘레 빈 땅(맨흙)을 칸으로 덮는다: 잔디, 보행로 격자, 나무, 놀이터, 화단, 단지 입구(문주·경비실·진입로)
@@ -40,8 +41,9 @@ export interface AptGround {
     v1: number;
     path: boolean;
     hi: boolean;
-    near: boolean; // 가까운 층(길 띠, 계단진 가장자리)
+    near: boolean; // 가까운 층(길 띠)
   }[];
+  edges: { pts: Vec2[]; near: boolean }[]; // 로컬 m, 땅 경계를 따라 비스듬히 자른 잔디 조각(볼록)
   trees: Spot[]; // 로컬 m
   beds: { u: number; v: number; along: boolean; hi: boolean }[];
   plays: Spot[];
@@ -54,6 +56,7 @@ const REACH = 30; // m, 동 보도 슬래브에서 이만큼까지 덮는다
 const BANK_REACH = 90; // 강변 띠 단지는 띠 전체가 단지 땅이다
 const ROAD_GAP = 1.1; // m, 칸 중심과 도로 가장자리 사이(칸 반대각선 1.41 아래라 모서리가 살짝 걸치지만 도로가 더 높다)
 const PAD_GAP = 0.6;
+const TUCK = 0.3; // m, 잘린 가장자리를 더 높은 도로와 슬래브 밑으로 넣는 폭
 const MAX_RECT = 12; // 칸, 경사에서도 지형을 따라가게 합친 사각형 한 변 상한
 const DY = 0.04 - SIDEWALK_H; // 맨땅 바로 위. 마당(aptYards)은 0.06에 그려 위에 덮인다
 const HI_DY = 0.03; // 보도 슬래브 윗면 위
@@ -120,12 +123,22 @@ function shuffle(a: number[], salt: number, zs: number): void {
   a.sort((p, q) => (key.get(p) as number) - (key.get(q) as number));
 }
 
-export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[] {
+export const planAptGrounds = (L: Layout, yards: readonly AptYard[]): AptGround[] =>
+  drain(aptGroundSteps(L, yards));
+
+export function* aptGroundSteps(L: Layout, yards: readonly AptYard[]): Steps<AptGround[]> {
   const pads = L.blocks.map(padOf);
   const yardHash = new GridHash();
   yards.forEach((y, i) => {
     const r = Math.hypot(y.w, y.d) / 2;
     yardHash.insert(i, { minX: y.x - r, maxX: y.x + r, minZ: y.z - r, maxZ: y.z + r });
+  });
+  const roadHash = new GridHash();
+  L.roads.forEach((r, i) => roadHash.insert(i, segmentBounds(r.a, r.b, r.width / 2)));
+  const padHash = new GridHash();
+  pads.forEach((p, i) => {
+    const r = Math.hypot(p.hw, p.hd);
+    padHash.insert(i, { minX: p.b.x - r, maxX: p.b.x + r, minZ: p.b.z - r, maxZ: p.b.z + r });
   });
   const lakes = L.lakes.map((k) => {
     const xs = k.poly.map((p) => p.x);
@@ -180,13 +193,15 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const sn = Math.sin(rotY);
     const WX = new Float64Array(nu * nv);
     const WZ = new Float64Array(nu * nv);
-    for (let k = 0; k < nv; k++)
+    for (let k = 0; k < nv; k++) {
+      yield;
       for (let i = 0; i < nu; i++) {
         const u = u0 + (i + 0.5) * C;
         const v = v0 + (k + 0.5) * C;
         WX[k * nu + i] = ox + cs * u + sn * v;
         WZ[k * nu + i] = oz - sn * u + cs * v;
       }
+    }
     // 세계 좌표 원 (x, z, r)이 덮는 칸 범위를 돈다
     const each = (x: number, z: number, r: number, fn: (c: number) => void): void => {
       const lu = cs * (x - ox) - sn * (z - oz);
@@ -209,12 +224,14 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     if (reach === BANK_REACH)
       near.fill(1); // 띠 밖은 구역 판정이 걸러낸다
     else
-      for (const p of homes)
+      for (const p of homes) {
+        yield;
         each(p.b.x, p.b.z, Math.hypot(p.hw, p.hd) + reach, (c) => {
           if (near[c]) return;
           const [gx, gz] = padGap(p, c);
           if (Math.hypot(Math.max(0, gx), Math.max(0, gz)) <= reach) near[c] = 1;
         });
+      }
     const cx = ox + (cs * (u0 + u1)) / 2 + (sn * (v0 + v1)) / 2;
     const cz = oz - (sn * (u0 + u1)) / 2 + (cs * (v0 + v1)) / 2;
     const R = Math.hypot(u1 - u0, v1 - v0) / 2;
@@ -223,6 +240,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     for (const p of pads) {
       const r = Math.hypot(p.hw, p.hd) + PAD_GAP;
       if (Math.hypot(p.b.x - cx, p.b.z - cz) > R + r) continue;
+      yield;
       const own = homeSet.has(p)
         ? p.b.buildingIds.flatMap((id) => {
             const b = L.buildings[id];
@@ -255,11 +273,12 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     }
     const roadAt = new Float32Array(nu * nv).fill(Infinity); // 도로 가장자리까지 m
     const roadOf = new Int32Array(nu * nv).fill(-1);
-    L.roads.forEach((r, id) => {
+    for (const [id, r] of L.roads.entries()) {
       const mx = (r.a.x + r.b.x) / 2;
       const mz = (r.a.z + r.b.z) / 2;
       const rr = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) / 2 + r.width / 2 + 4;
-      if (Math.hypot(mx - cx, mz - cz) > R + rr) return;
+      if (Math.hypot(mx - cx, mz - cz) > R + rr) continue;
+      yield;
       const ex = r.b.x - r.a.x;
       const ez = r.b.z - r.a.z;
       const ll = ex * ex + ez * ez || 1;
@@ -274,12 +293,13 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
           roadOf[c] = id;
         }
       });
-    });
+    }
     const mask = new Uint8Array(nu * nv);
     const band = RIVER.bandWidth + 1;
     const qn = (nu + 1) >> 1;
     const land = new Uint8Array(qn * ((nv + 1) >> 1)); // 0 아직, 1 단지 땅, 2 아님
     for (let k = 0; k < nv; k++) {
+      yield;
       let safe = 0; // 강 거리는 칸마다 C 이상 바뀌지 않으므로 멀리 있으면 몇 칸 건너뛴다
       for (let i = 0; i < nu; i++, safe--) {
         const c = k * nu + i;
@@ -318,6 +338,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
         mask[c] = LAWN;
       }
     }
+    yield;
     const lakeNear = (w: Vec2): boolean =>
       lakes.some((k2) => k2.poly.some((p) => Math.hypot(p.x - w.x, p.z - w.z) < k2.shore + 4));
     const pu = 9 + Math.floor(seed * 4); // 칸, 보행로 격자 간격
@@ -351,6 +372,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
         .query({ minX: w.x, maxX: w.x, minZ: w.z, maxZ: w.z })
         .some((id) => inYard(yards[id] as AptYard, w.x, w.z, m));
 
+    yield;
     const gates: AptGate[] = [];
     const maxGates = Math.max(1, Math.round(homes.length / 7));
     const order: number[] = [];
@@ -358,6 +380,7 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
       if ((mask[c] === LAWN || mask[c] === PATH) && (roadAt[c] as number) < 3.2) order.push(c);
     shuffle(order, 1, zs);
     for (const c of order) {
+      yield;
       if (gates.length >= maxGates) break;
       const r = L.roads[roadOf[c] as number];
       if (!r || r.kind === 'stair') continue;
@@ -425,7 +448,8 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const plays: Spot[] = [];
     const maxPlays = Math.max(1, Math.round(homes.length / 4));
     const cand: number[] = [];
-    for (let k = 3; k < nv - 3; k += 2)
+    for (let k = 3; k < nv - 3; k += 2) {
+      yield;
       for (let i = 3; i < nu - 3; i += 2) {
         const m0 = mask[k * nu + i];
         let ok = m0 === LAWN || m0 === LAWN_HI;
@@ -434,7 +458,9 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
             if (mask[(k + dk) * nu + i + di] !== m0) ok = false;
         if (ok) cand.push(k * nu + i);
       }
+    }
     shuffle(cand, 2, zs);
+    yield;
     for (const c of cand) {
       if (plays.length >= maxPlays) break;
       const i = c % nu;
@@ -449,7 +475,8 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
     const density = 0.2 + seeded01(zs + 11) * 0.2;
     const trees: Spot[] = [];
     const beds: AptGround['beds'] = [];
-    for (let k = 1; k < nv - 1; k++)
+    for (let k = 1; k < nv - 1; k++) {
+      yield;
       for (let i = 1; i < nu - 1; i++) {
         const m = mask[k * nu + i];
         if (m === NONE) continue;
@@ -486,39 +513,176 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
           beds.push({ u: bu, v: bv, along, hi: m === PATH_HI });
         }
       }
+    }
 
     const cap = Math.max(160, homes.length * 12); // 근경 나무 삼각형 상한(넓은 강변 띠)
     const keep =
       trees.length > cap ? trees.filter((_, n) => hash(n, 5, zs) < cap / trees.length) : trees;
     const rects: AptGround['rects'] = [];
-    // 먼 층 잔디는 2×2 칸이 모두 같은 높이인 묶음만 4 m 격자로 합치고, 계단진 가장자리 칸은 가까운 층에 그린다
+    const edges: AptGround['edges'] = [];
+    // 칸으로 메운 땅의 실제 경계. 칸 중심 판정과 같은 조건을 점에서 다시 본다
+    const dry = new Map<number, boolean>(); // 32 m 칸 전체가 강에서 먼가
+    const farFromRiver = (u: number, v: number): boolean => {
+      const iu = Math.floor(u / 32);
+      const iv = Math.floor(v / 32);
+      const key = iu * 4096 + iv;
+      let far = dry.get(key);
+      if (far === undefined) {
+        const m = toWorldP(ox, oz, rotY, iu * 32 + 16, iv * 32 + 16);
+        far = riverSignedDistance(m.x, m.z) > band + 23; // 칸 반대각선 22.6 m
+        dry.set(key, far);
+      }
+      return far;
+    };
+    const inside = (u: number, v: number): boolean => {
+      const w = toWorldP(ox, oz, rotY, u, v);
+      const at = { minX: w.x, maxX: w.x, minZ: w.z, maxZ: w.z };
+      for (const id of roadHash.query(at)) {
+        const r = L.roads[id];
+        if (r && pointSegmentDistance(w, r.a, r.b) < r.width / 2 - TUCK) return false;
+      }
+      const gap = (p: Pad): [number, number] => {
+        const l = toLocal(w.x - p.b.x, w.z - p.b.z, p.b.rotY);
+        return [Math.abs(l.x) - p.hw, Math.abs(l.z) - p.hd];
+      };
+      for (const id of padHash.query(at)) {
+        const [gx, gz] = gap(pads[id] as Pad);
+        if (gx < -TUCK && gz < -TUCK) return false;
+      }
+      if (
+        reach !== BANK_REACH &&
+        !padHash
+          .query({
+            minX: w.x - reach,
+            maxX: w.x + reach,
+            minZ: w.z - reach,
+            maxZ: w.z + reach,
+          })
+          .some((id) => {
+            const p = pads[id] as Pad;
+            if (!homeSet.has(p)) return false;
+            const [gx, gz] = gap(p);
+            return Math.hypot(Math.max(0, gx), Math.max(0, gz)) <= reach;
+          })
+      )
+        return false;
+      return (
+        (farFromRiver(u, v) || riverSignedDistance(w.x, w.z) > band) &&
+        zoneAt(w.x, w.z).id === zone.id &&
+        !isForest(w.x, w.z) &&
+        !lakes.some((k) => pointInPolygon(w, k.poly))
+      );
+    };
+    const isLow = (i: number, k: number): boolean => {
+      if (i < 0 || k < 0 || i >= nu || k >= nv) return false;
+      const m = mask[k * nu + i];
+      return m === LAWN || m === PATH;
+    };
+    const lows = (i: number, k: number, n: number, m: number): number => {
+      let sum = 0;
+      for (let kk = k - m; kk < k + n + m; kk++)
+        for (let ii = i - m; ii < i + n + m; ii++) if (isLow(ii, kk)) sum++;
+      return sum;
+    };
+    const knots = new Uint8Array((nu + 9) * (nv + 9)); // 칸 꼭짓점: 0 아직, 1 안, 2 밖
+    const knot = (i: number, k: number): boolean => {
+      const c = k * (nu + 9) + i;
+      if (knots[c] === 0) {
+        const all = isLow(i, k) && isLow(i - 1, k) && isLow(i, k - 1) && isLow(i - 1, k - 1);
+        const quads = i % 2 === 1 || k % 2 === 1; // 2×2 묶음 안쪽이면 구역 판정이 한 점뿐이다
+        knots[c] =
+          (all && !quads) || (lows(i, k, 0, 2) > 0 && inside(u0 + i * C, v0 + k * C)) ? 1 : 2; // 잔디 칸에서 4 m 넘게 떨어지면 볼 것 없이 밖
+      }
+      return knots[c] === 1;
+    };
+    // 한 변 n칸 사각형에서 안쪽만 남긴 볼록 조각
+    const clip = (i: number, k: number, n: number): Vec2[] => {
+      const ring = [
+        [i, k],
+        [i, k + n],
+        [i + n, k + n],
+        [i + n, k],
+      ] as const;
+      const pts: Vec2[] = [];
+      ring.forEach(([ai, ak], q) => {
+        const [bi, bk] = ring[(q + 1) % 4] as readonly [number, number];
+        const A = { x: u0 + ai * C, z: v0 + ak * C };
+        const B = { x: u0 + bi * C, z: v0 + bk * C };
+        const inA = knot(ai, ak);
+        if (inA) pts.push(A);
+        if (inA === knot(bi, bk)) return;
+        let t0 = 0;
+        let t1 = 1;
+        for (let step = 0; step < 4 + n / 2; step++) {
+          const t = (t0 + t1) / 2;
+          if (inside(A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t) === inA) t0 = t;
+          else t1 = t;
+        }
+        const t = (t0 + t1) / 2;
+        pts.push({ x: A.x + (B.x - A.x) * t, z: A.z + (B.z - A.z) * t });
+      });
+      return pts;
+    };
+    // 먼 층 잔디는 4 m 묶음으로 합친다. 경계는 16 m에서 시작해 곧은 선 하나로 안 되는 곳만 4 m까지 쪼개 자른다
     const cu = nu >> 1;
     const cv = nv >> 1;
     const coarse = new Uint8Array(cu * cv);
     const rest = mask.slice();
-    for (let k = 0; k < cv; k++)
-      for (let i = 0; i < cu; i++) {
-        const q = [
-          mask[2 * k * nu + 2 * i],
-          mask[2 * k * nu + 2 * i + 1],
-          mask[(2 * k + 1) * nu + 2 * i],
-          mask[(2 * k + 1) * nu + 2 * i + 1],
-        ];
-        const lvl = q.every((m) => m === LAWN || m === PATH)
-          ? LAWN
-          : q.every((m) => m === LAWN_HI || m === PATH_HI)
-            ? LAWN_HI
-            : NONE;
-        if (lvl === NONE) continue;
-        coarse[k * cu + i] = lvl;
-        for (const c of [
-          2 * k * nu + 2 * i,
-          2 * k * nu + 2 * i + 1,
-          (2 * k + 1) * nu + 2 * i,
-          (2 * k + 1) * nu + 2 * i + 1,
-        ])
-          if (rest[c] === LAWN || rest[c] === LAWN_HI) rest[c] = NONE;
-          else rest[c] = rest[c] === PATH ? EDGE_PATH : EDGE_PATH_HI; // 잔디는 덮였고 길 띠만 남는다
+    yield;
+    for (let k = 0; k < nv; k++)
+      for (let i = 0; i < nu; i++) {
+        const c = k * nu + i;
+        if (mask[c] === LAWN) rest[c] = NONE;
+        else if (mask[c] === PATH) rest[c] = EDGE_PATH;
+        if (i % 2 || k % 2 || i + 1 >= nu || k + 1 >= nv) continue;
+        const cells = [c, c + 1, c + nu, c + nu + 1];
+        if (!cells.every((q) => mask[q] === LAWN_HI || mask[q] === PATH_HI)) continue;
+        coarse[(k >> 1) * cu + (i >> 1)] = LAWN_HI;
+        for (const q of cells) rest[q] = mask[q] === PATH_HI ? EDGE_PATH_HI : NONE;
+      }
+    const slack = 0.7; // m, 조각 변에 이만큼 가까운 격자점은 어긋나도 된다
+    const fits = (pts: Vec2[], i: number, k: number, n: number): boolean => {
+      for (let kk = k; kk <= k + n; kk += 2)
+        for (let ii = i; ii <= i + n; ii += 2) {
+          const p = { x: u0 + ii * C, z: v0 + kk * C };
+          let depth = pts.length > 2 ? Infinity : -Infinity; // 볼록 조각 안이면 양수
+          pts.forEach((a, q) => {
+            const e = pts[(q + 1) % pts.length] as Vec2;
+            const len = Math.hypot(e.x - a.x, e.z - a.z);
+            if (len > 1e-6)
+              depth = Math.min(
+                depth,
+                ((e.z - a.z) * (p.x - a.x) - (e.x - a.x) * (p.z - a.z)) / len,
+              );
+          });
+          if (knot(ii, kk) ? depth < -slack : depth > slack) return false;
+        }
+      return true;
+    };
+    const carve = (i: number, k: number, n: number): void => {
+      if (lows(i, k, n, 1) === 0) return;
+      const pts = clip(i, k, n);
+      if (n > 2 && !fits(pts, i, k, n)) {
+        const h = n / 2;
+        for (const dk of [0, h]) for (const di of [0, h]) carve(i + di, k + dk, h);
+        return;
+      }
+      const corners = [0, n].every((a) => knot(i + a, k) && knot(i + a, k + n));
+      if (corners)
+        for (let kk = k >> 1; kk < Math.min(cv, (k + n) >> 1); kk++)
+          for (let ii = i >> 1; ii < Math.min(cu, (i + n) >> 1); ii++) coarse[kk * cu + ii] = LAWN;
+      else if (pts.length > 2) edges.push({ pts, near: false });
+      else
+        for (let kk = k; kk < k + n; kk++)
+          for (let ii = i; ii < i + n; ii++) {
+            const fine = isLow(ii, kk) ? clip(ii, kk, 1) : [];
+            if (fine.length > 2) edges.push({ pts: fine, near: true }); // 묶음보다 좁은 틈
+          }
+    };
+    for (let k = 0; k < nv; k += 8)
+      for (let i = 0; i < nu; i += 8) {
+        carve(i, k, 8);
+        yield;
       }
     const push = (
       r: { i0: number; k0: number; i1: number; k1: number },
@@ -537,17 +701,31 @@ export function planAptGrounds(L: Layout, yards: readonly AptYard[]): AptGround[
         near,
       });
     };
+    yield;
     for (const hi of [false, true])
       for (const r of greedy(coarse, cu, cv, [hi ? LAWN_HI : LAWN]))
         push(r, 2 * C, false, hi, false);
     for (const [vals, path, hi] of [
-      [[LAWN, PATH], false, false], // 가장자리 잔디(길 밑까지)
       [[LAWN_HI, PATH_HI], false, true],
       [[PATH, EDGE_PATH], true, false],
       [[PATH_HI, EDGE_PATH_HI], true, true],
-    ] as const)
+    ] as const) {
+      yield;
       for (const r of greedy(rest, nu, nv, vals)) push(r, C, path, hi, true);
-    out.push({ zoneId: zone.id, x: ox, z: oz, rotY, rects, trees: keep, beds, plays, gates, seed });
+    }
+    out.push({
+      zoneId: zone.id,
+      x: ox,
+      z: oz,
+      rotY,
+      rects,
+      edges,
+      trees: keep,
+      beds,
+      plays,
+      gates,
+      seed,
+    });
   }
   return out;
 }
@@ -655,6 +833,21 @@ export function groundPieces(G: AptGround): GroundPiece[] {
           r.path ? path : lawn,
           lift(r.hi) + (r.path ? 0.01 : 0),
         );
+      },
+    });
+  }
+  for (const e of G.edges) {
+    const pts = e.pts.map((q) => {
+      const p = at(q.x, q.z);
+      return { x: p.x, y: terrainHeight(p.x, p.z) + SIDEWALK_H + DY, z: p.z };
+    });
+    const p0 = pts[0];
+    if (!p0) continue;
+    out.push({
+      x: p0.x,
+      z: p0.z,
+      draw: (g, mode) => {
+        if (mode === (e.near ? 'near' : 'far')) g.fan(pts, lawn);
       },
     });
   }

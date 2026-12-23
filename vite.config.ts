@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { glslMinify } from './scripts/glsl-minify';
 import { seoHead } from './scripts/seo-head';
+import { threeTrim } from './scripts/three-trim';
 
 /**
  * src/boot.ts imports the app (src/main.ts) only after the city worker returned the layout. These
@@ -62,7 +64,7 @@ export default defineConfig({
   // Relative by default so dev, preview and e2e work from any path.
   // The Pages workflow sets BASE_PATH=/<repository name>/ for the project site.
   base: process.env.BASE_PATH ?? './',
-  plugins: [preloadApp(), seoHead()],
+  plugins: [preloadApp(), seoHead(), threeTrim(), glslMinify()],
   build: {
     target: 'es2022',
     modulePreload: { polyfill: false }, // es2022 브라우저는 modulepreload를 지원하고, 없는 브라우저도 링크만 무시한다
