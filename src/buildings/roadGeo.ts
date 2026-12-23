@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
-import { toLocal } from '../city/math';
+import { zoneById } from '../city/districts';
+import { toLocal, toWorld } from '../city/math';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
-import type { Block, Layout, Road, TaxiStand, Vec2 } from '../city/types';
+import type { Block, Infill, Layout, Road, TaxiStand, Vec2 } from '../city/types';
+import { TERRAIN_COLORS } from '../core/palette';
 import { ROAD } from './colors';
 import { mergeIntervals } from './params';
 import { planVerges, vergeCorners, type Verge } from './verges';
@@ -46,7 +48,10 @@ class FlatBuilder {
       this.col.push(this.c.r, this.c.g, this.c.b);
       this.nrm.push(n[0], n[1], n[2]);
     }
-    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const same = (i: number, j: number): boolean =>
+      p[i]?.[0] === p[j]?.[0] && p[i]?.[2] === p[j]?.[2] && p[i]?.[1] === p[j]?.[1];
+    if (!same(0, 1) && !same(1, 2)) this.idx.push(base, base + 1, base + 2); // 접힌 삼각형은 정점만 두고 그리지 않는다
+    if (!same(2, 3) && !same(3, 0)) this.idx.push(base, base + 2, base + 3);
   }
   append(o: FlatBuilder): void {
     const base = this.pos.length / 3;
@@ -461,6 +466,78 @@ function verge(B: FlatBuilder, curbs: MarkSink, v: Verge): void {
   if (v.capA) edge(d, a);
 }
 
+const BAY = { w: 2.5, d: 5 } as const; // m, infills.ts의 주차 칸
+
+const FAR_INFILL = 120; // ㎡, 이보다 작은 틈은 멀리서 안 보여 가까운 칸에서만 그린다
+
+function infill(far: FlatBuilder, near: MarkSink, f: Infill): void {
+  const B = f.area < FAR_INFILL ? near.at(f.x, f.z)[0] : far;
+  const V = (x: number, z: number, y = f.y): V3 => [x, y, z];
+  const u = zoneById(f.zoneId).gridAngle;
+  if (f.kind === 'green') {
+    // 첫 변을 접으면 보도블록 무늬가 빠진다(wetSurface.ts addLanes)
+    for (const p of f.pieces)
+      for (let i = p.length - 1; i > 1; i--) {
+        const [a, b, c] = [p[0], p[i], p[i - 1]] as [Vec2, Vec2, Vec2];
+        B.quad([V(a.x, a.z), V(a.x, a.z), V(b.x, b.z), V(c.x, c.z)], TERRAIN_COLORS.park);
+      }
+  } else {
+    const hex = f.kind === 'parking' ? ROAD.alley : ROAD.pavement;
+    for (const p of f.pieces)
+      for (const q of rows(p, u))
+        B.quad(
+          q.map((c) => V(c.x, c.z)),
+          hex,
+        );
+  }
+  for (const b of f.bays) {
+    const [sink] = near.at(b.x, b.z);
+    const at = (lx: number, lz: number): V3 => {
+      const o = toWorld(lx, lz, b.rotY);
+      return V(b.x + o.x, b.z + o.z, f.y + 0.02);
+    };
+    const line = (x0: number, x1: number, z0: number, z1: number): void =>
+      sink.quad([at(x0, z1), at(x1, z1), at(x1, z0), at(x0, z0)], ROAD.markWhite);
+    line(-BAY.w / 2 - 0.05, -BAY.w / 2 + 0.05, -BAY.d / 2, BAY.d / 2);
+    line(BAY.w / 2 - 0.05, BAY.w / 2 + 0.05, -BAY.d / 2, BAY.d / 2);
+    line(-BAY.w / 2, BAY.w / 2, -BAY.d / 2, -BAY.d / 2 + 0.1);
+  }
+}
+
+// 볼록 다각형을 격자 방향 띠로 나눈다. 띠의 첫 변이 모두 격자 방향이라 보도블록 무늬가 조각 사이에서 이어진다
+function rows(poly: readonly Vec2[], angle: number): Vec2[][] {
+  const p = poly.map((q) => toLocal(q.x, q.z, angle));
+  const vs = [...new Set(p.map((q) => Math.round(q.z * 1e3) / 1e3))].sort((a, b) => a - b);
+  const span = (v: number): [number, number] => {
+    let [lo, hi] = [Infinity, -Infinity];
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length] as Vec2;
+      if (Math.min(a.z, b.z) > v + 1e-3 || Math.max(a.z, b.z) < v - 1e-3) return;
+      const flat = Math.abs(b.z - a.z) < 2e-3;
+      const t = flat ? 0 : Math.max(0, Math.min(1, (v - a.z) / (b.z - a.z)));
+      for (const x of flat ? [a.x, b.x] : [a.x + (b.x - a.x) * t]) {
+        lo = Math.min(lo, x);
+        hi = Math.max(hi, x);
+      }
+    });
+    return [lo, hi];
+  };
+  const out: Vec2[][] = [];
+  for (let i = 1; i < vs.length; i++) {
+    const [v0, v1] = [vs[i - 1] as number, vs[i] as number];
+    if (v1 - v0 < 0.01) continue;
+    const [a0, a1] = span(v0);
+    const [b0, b1] = span(v1);
+    const W = (x: number, z: number): Vec2 => toWorld(x, z, angle);
+    out.push(
+      b1 - b0 > 0.01
+        ? [W(b0, v1), W(b1, v1), W(a1, v0), W(a0, v0)]
+        : [W(a1, v0), W(a0, v0), W(b0, v1), W(b1, v1)],
+    );
+  }
+  return out;
+}
+
 export function buildSidewalks(L: Layout): THREE.BufferGeometry {
   const B = new FlatBuilder();
   const curbs = new MarkSink();
@@ -472,6 +549,7 @@ export function buildSidewalks(L: Layout): THREE.BufferGeometry {
     else slab(B, curbs, block, rect);
   }
   for (const v of planVerges(L)) verge(B, curbs, v);
+  for (const f of L.infills) infill(B, curbs, f);
   return withMarks(B, curbs);
 }
 

@@ -429,6 +429,30 @@ export interface TaxiStand {
   name: string; // 앞 건물이나 시설 이름
 }
 
+export type InfillKind = 'plaza' | 'green' | 'parking';
+
+export interface Segment {
+  a: Vec2;
+  b: Vec2;
+}
+
+// 필지가 빠져 맨땅으로 남던 블록 조각의 바닥. 메시는 roadGeo.ts가 깔고 소품은 얹지 않는다
+export interface Infill {
+  id: number;
+  zoneId: string;
+  kind: InfillKind;
+  stand: boolean; // 사람과 로봇이 서도 되는 바닥
+  x: number; // 가장 큰 조각의 가운데(늘 바닥 안)
+  z: number;
+  y: number; // m, 바닥 윗면
+  area: number; // ㎡
+  pieces: Vec2[][]; // 겹치지 않는 볼록 다각형, 위에서 볼 때 시계 방향(x 동쪽, z 남쪽), 닫는 점 없음
+  edges: Segment[]; // 25 ㎡ 미만의 작은 틈은 빈 배열. 바깥 변만(조각끼리 맞닿은 변 제외). 도는 방향은 조각과 같아 진행 방향 오른쪽이 안쪽
+  fronts: Segment[]; // edges 가운데 보도나 차도에 닿는 변
+  bays: { x: number; z: number; rotY: number }[]; // parking의 주차 칸 가운데. 로컬 x가 폭, z가 길이
+  seed: number; // 0~1, 자리에서 만든 값
+}
+
 export interface Lake {
   id: 'seokchon-west' | 'seokchon-east';
   name: string;
@@ -467,6 +491,7 @@ export interface Layout {
   buildings: BuildingSpec[]; // 인덱스 = id
   slots: StreetSlot[];
   taxiStands: TaxiStand[]; // 로보택시 승강장. 인덱스 = id
+  infills: Infill[]; // 인덱스 = id
   islands: Island[];
   mountains: Mountain[];
   namedRoads: NamedRoad[];

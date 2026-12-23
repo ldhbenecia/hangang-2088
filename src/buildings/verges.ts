@@ -1,6 +1,7 @@
 import { districtAt, onBridge, terrainHeight, type Layout } from '../city/layout';
 import { onAtGradeHighway } from '../city/highways';
 import { obbCorners, pointInPolygon, pointSegmentDistance } from '../city/math';
+import { onRange } from '../city/generator/ground';
 import { waterClear } from '../city/river';
 import { GridHash, segmentBounds, type Bounds } from '../city/spatial';
 import type { Bridge, Lake, Road, TaxiStand, Vec2 } from '../city/types';
@@ -31,11 +32,11 @@ const END_GAP = 0.002; // m, 띠 끝이 이웃 도로 시작선에 겹치지 않
 const MIN_W = 0.3;
 const MIN_LEN = 0.5;
 const GROUND_STEP = 12; // m
-const NO_WALK: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace', 'park']);
+export const NO_WALK: ReadonlySet<string> = new Set(['hillside', 'riverside', 'palace', 'park']);
 
-interface Shape {
+export interface Shape {
   poly: Vec2[]; // 볼록
-  slab: boolean; // 보도(판이나 띠)인지, 아니면 차도인지
+  slab: boolean; // 보도(판이나 띠)인지, 아니면 차도나 랜드마크 부지인지
 }
 
 const grow = (b: Bounds, pad: number): Bounds => ({
@@ -45,12 +46,16 @@ const grow = (b: Bounds, pad: number): Bounds => ({
   maxZ: b.maxZ + pad,
 });
 
-const polyBounds = (p: readonly Vec2[]): Bounds => ({
-  minX: Math.min(...p.map((q) => q.x)),
-  minZ: Math.min(...p.map((q) => q.z)),
-  maxX: Math.max(...p.map((q) => q.x)),
-  maxZ: Math.max(...p.map((q) => q.z)),
-});
+export function polyBounds(p: readonly Vec2[]): Bounds {
+  const b: Bounds = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
+  for (const q of p) {
+    if (q.x < b.minX) b.minX = q.x;
+    if (q.x > b.maxX) b.maxX = q.x;
+    if (q.z < b.minZ) b.minZ = q.z;
+    if (q.z > b.maxZ) b.maxZ = q.z;
+  }
+  return b;
+}
 
 // 도로 좌표(s, l)의 네 점을 세계 좌표로
 function trapezoid(r: Road, pts: readonly (readonly [number, number])[]): Vec2[] {
@@ -72,7 +77,23 @@ function lowerAt(poly: readonly (readonly [number, number])[], s: number): numbe
   return best;
 }
 
-export function planVerges(L: Layout): Verge[] {
+export interface Pavement {
+  verges: Verge[];
+  shapes: Shape[];
+  grid: GridHash; // shapes 인덱스
+}
+
+const cache = new WeakMap<Layout, Pavement>(); // 배치(infills.ts)와 메시(roadGeo.ts)가 같은 계산을 나눠 쓴다
+
+export function pavement(L: Layout): Pavement {
+  let p = cache.get(L);
+  if (!p) cache.set(L, (p = planPavement(L)));
+  return p;
+}
+
+export const planVerges = (L: Layout): Verge[] => pavement(L).verges;
+
+function planPavement(L: Layout): Pavement {
   const shapes: Shape[] = [];
   const grid = new GridHash(48);
   const add = (poly: Vec2[], slab: boolean): void => {
@@ -150,7 +171,7 @@ export function planVerges(L: Layout): Verge[] {
   let lakes: readonly Lake[] = [];
   const open = (x: number, z: number): boolean =>
     !NO_WALK.has(districtAt(x, z)) &&
-    terrainHeight(x, z) <= 0 &&
+    (!onRange(x, z) || terrainHeight(x, z) <= 0) &&
     waterClear(x, z, 6) &&
     !onAtGradeHighway(x, z, 2) &&
     !onBridge(bridges, { x, z }, 1) &&
@@ -280,7 +301,7 @@ export function planVerges(L: Layout): Verge[] {
       }
     }
   }
-  return out;
+  return { verges: out, shapes, grid };
 }
 
 export function vergeCorners(v: Verge): Vec2[] {
