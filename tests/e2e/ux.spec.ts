@@ -6,6 +6,7 @@ import { LANDMARK_PICK_R, mapRect, mapTransform } from '../../src/ux/minimap';
 import { districtViews, landmarkViews } from '../../src/ux/presets';
 import {
   SETTLE_FRAMES,
+  WAIT_MS,
   app,
   canvasStats,
   collectErrors,
@@ -358,14 +359,16 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
   const map = page.locator('#minimap');
   await expect(map).toBeVisible();
   await expect
-    .poll(() =>
-      map.evaluate((el) => {
-        const cv = el as HTMLCanvasElement;
-        const d = cv.getContext('2d')?.getImageData(0, 0, cv.width, cv.height).data;
-        let lit = 0;
-        for (let i = 3; d && i < d.length; i += 4) if ((d[i] ?? 0) > 0) lit++;
-        return lit;
-      }),
+    .poll(
+      () =>
+        map.evaluate((el) => {
+          const cv = el as HTMLCanvasElement;
+          const d = cv.getContext('2d')?.getImageData(0, 0, cv.width, cv.height).data;
+          let lit = 0;
+          for (let i = 3; d && i < d.length; i += 4) if ((d[i] ?? 0) > 0) lit++;
+          return lit;
+        }),
+      { timeout: WAIT_MS }, // 첫 픽셀 읽기는 밀린 WebGL 프레임을 기다려 느린 CI에서 30초를 넘는다
     )
     .toBeGreaterThan(1000);
   const box = await map.boundingBox();
