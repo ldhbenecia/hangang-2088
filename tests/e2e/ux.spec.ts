@@ -4,7 +4,16 @@ import '../setup-layout';
 import { CITY, LAYOUT, buildingContaining, zoneAt } from '../../src/city/layout';
 import { LANDMARK_PICK_R, mapRect, mapTransform } from '../../src/ux/minimap';
 import { districtViews, landmarkViews } from '../../src/ux/presets';
-import { app, collectErrors, scrubTo, waitForCity, waitFrames, waitText } from './helpers';
+import {
+  SETTLE_FRAMES,
+  app,
+  canvasStats,
+  collectErrors,
+  scrubTo,
+  waitForCity,
+  waitFrames,
+  waitText,
+} from './helpers';
 
 type Cam = NonNullable<Window['__hangang']>;
 
@@ -522,6 +531,29 @@ test('UI chunk: attached before the loader lifts; if it never loads, no dead con
   // The city itself keeps rendering.
   const f = await page.evaluate(() => window.__city?.frames ?? 0);
   await page.waitForFunction((n) => (window.__city?.frames ?? 0) > n + 10, f);
+});
+
+test('a restored WebGL context brings back the baked reflections', async ({ page }) => {
+  await page.goto(app('nogui&cam=hongdae&time=0.5&weather=rain'));
+  await waitForCity(page);
+  await waitFrames(page, SETTLE_FRAMES);
+  const before = await canvasStats(page);
+  await page.evaluate(async () => {
+    const canvas = document.getElementById('city-canvas') as HTMLCanvasElement;
+    const ext = canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+    if (!ext) throw new Error('WEBGL_lose_context missing');
+    const event = (name: string): Promise<unknown> =>
+      new Promise((r) => canvas.addEventListener(name, r, { once: true }));
+    const lost = event('webglcontextlost');
+    ext.loseContext();
+    await lost;
+    const restored = event('webglcontextrestored');
+    setTimeout(() => ext.restoreContext(), 0); // 손실 이벤트 처리 중에는 복구할 수 없다
+    await restored;
+  });
+  await waitFrames(page, SETTLE_FRAMES);
+  const after = await canvasStats(page);
+  expect(Math.abs(after.mean - before.mean)).toBeLessThan(before.mean * 0.05);
 });
 
 test.describe('camera rig', () => {
