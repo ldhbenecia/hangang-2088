@@ -1,4 +1,5 @@
 // 능선 고리의 높이 윤곽: layout ridgeHeight에 잡음과 형태 봉우리를 얹는다. shape.ts가 다시 내보낸다
+import { smoothstep } from '../city/math';
 import { ridgeHeight, type Ridge } from '../city/layout';
 import { createRng } from '../core/random';
 import { FORM_REACH, peakFormShare } from './peakForms';
@@ -80,7 +81,8 @@ export function ridgeProfile(ridge: Ridge, angle: number): number {
     if (!p.form) continue;
     const t = angleOffset(angle, p.angle) / p.width;
     if (Math.abs(t) < FORM_REACH) {
-      h = Math.max(h, p.height * peakFormShare(p.form, t) * (1 + 0.04 * n2));
+      const crag = (noise2(c * 190 + 91, s * 190 + 23) - 0.5) * smoothstep(1.2, 0.5, Math.abs(t)); // 약 17 m마다 바위 턱
+      h = Math.max(h, p.height * peakFormShare(p.form, t) * (1 + 0.04 * n2 + 0.045 * crag));
     }
   }
   return h;

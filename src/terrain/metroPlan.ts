@@ -142,6 +142,8 @@ interface MetroPlan {
   ground: MetroGround | null;
 }
 
+const HAZE_DEPTH = 0.12;
+
 const bearingAngle = (deg: number): number => ((deg - 90) * Math.PI) / 180; // ridgeProfile의 atan2(z, x)
 
 // 5×7 픽셀 글자: 행마다 5비트, 위에서 아래로
@@ -223,20 +225,23 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
   const rng = createRng(seed);
   // 능선(0.28)보다 어둡게: 안개를 섞어도 뒤 mid 능선과 하늘보다 진해 불투명한 건물로 읽힌다
   const shadeOf = (kind: MetroCluster['kind']): number =>
-    (kind === 'office' ? 0.09 : kind === 'tower' ? 0.08 : 0.07) * rng.range(0.85, 1.15);
+    (kind === 'office' ? 0.17 : kind === 'tower' ? 0.16 : 0.15) * rng.range(0.7, 1.3);
 
   for (const c of METRO_CLUSTERS) {
     const r0 = near.radius + (mid.radius - near.radius) * c.t;
     const mine: MetroBox[] = [];
     for (let i = 0; i < c.count; i++) {
-      const a = bearingAngle(c.bearing + rng.range(-c.spread / 2, c.spread / 2));
-      const r = r0 + rng.range(-c.depth / 2, c.depth / 2);
+      const side = rng.range(-1, 1) * Math.sqrt(rng.next()); // 가운데가 빽빽하고 가장자리로 성기다
+      const a = bearingAngle(c.bearing + side * c.spread);
+      const back = rng.range(-1, 1);
+      const r = r0 + (back * c.depth) / 2;
       // 앞 능선에 다 가리지 않게: 능선이 가리는 높이(원점에서 본 근사) 위로 최소 20 m
       const hidden = (ridgeProfile(near, a) * r) / near.radius;
-      const tall = rng.next() ** 1.6; // 낮은 동이 많고 높은 탑은 드물게
+      const crown = Math.exp(-3 * side * side); // 가장자리로 갈수록 낮아진다. 높이가 고르면 성벽처럼 보인다
+      const tall = crown * rng.next() ** 1.6; // 낮은 동이 많고 높은 탑은 드물게
       const h = Math.max(
         c.height[0] + (c.height[1] - c.height[0]) * tall,
-        hidden + 20 + 60 * rng.next() ** 2,
+        hidden + 20 + 60 * crown * rng.next() ** 2,
       );
       const w = rng.range(c.width[0], c.width[1]);
       const d = c.kind === 'apartment' ? rng.range(12, 16) : rng.range(c.width[0], c.width[1]);
@@ -249,7 +254,7 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
         d,
         h,
         rotY: Math.atan2(x, z), // 로컬 +Z(깊이 축)가 바깥, 넓은 면이 도심을 본다
-        fog: c.fog,
+        fog: c.fog + HAZE_DEPTH * back, // 뒤쪽 동이 더 옅어 앞뒤로 갈린다
         lit: 1,
         shade: shadeOf(c.kind),
       });
@@ -324,7 +329,7 @@ interface MetroArrays {
 }
 
 const NIGHT_BODY = [0.024, 0.07, 0.075] as const; // sRGB, 능선 mid보다 조금 어둡게
-const GROUND_SHADE = 0.16; // 낮 땅 밝기: 동(0.07~0.09)보다 밝고 능선(0.28)보다 어둡게
+const GROUND_SHADE = 0.16; // 낮 땅 밝기: 능선(0.28)보다 어둡게
 const GROUND_Y = 0; // m
 
 const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
