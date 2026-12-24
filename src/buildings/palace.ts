@@ -81,7 +81,7 @@ function palaceStructure(g: GeoBuilder, w: PalaceWall, lv: 0 | 1 | 2): void {
   const rot = Math.atan2(-(w.b.z - w.a.z), w.b.x - w.a.x);
   switch (w.kind) {
     case 'wall':
-      palaceWall(g, w.a, w.b, flat, () => false, w.height, w.width);
+      palaceWall(g, w.a, w.b, flat, w.height, w.width);
       return;
     case 'terrace':
       g.box(cx, 0, cz, len, w.height, w.width, rot, plain(0x8a847a, 0.85));
