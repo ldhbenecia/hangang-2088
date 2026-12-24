@@ -17,7 +17,7 @@ import { bridgeDetailOn, bridgeLodRange, segmentDist2, type BridgeLodRange } fro
 import type { MeshData, V3 } from './mesh';
 import type { BridgeDetail, DetailParts } from './parts';
 
-// terrain/riverMap은 여기로만 가져간다. 파일을 따로 집으면 이 묶음이 여러 조각으로 갈라진다
+// terrain/riverMap과 neon/boats는 여기로만 가져간다. 파일을 따로 집으면 이 묶음이 여러 조각으로 갈라진다
 export { bridgeFrame, pierStations } from './bridgeFrame';
 export { riverSites } from './riverworks';
 
