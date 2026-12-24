@@ -215,6 +215,7 @@ hash to the same port the server fails to start: set `E2E_PORT`, `SHOTS_PORT` or
 - Entry script not loaded: an inline script in `index.html` shows the boot error and a reload hint.
 - Analytics chunk blocked: `controls.ts` loads it with its own `import()`, so the panel and timeline still appear; only the analytics switch stays hidden.
 - Lazy neon chunk not loaded: the city runs without that part.
+- River park chunk (`infra/riverPark.ts`) not loaded: the bank stays plain grass, without paths, kiosks and lamps. Lazy chunks that import its plan (street furniture detail and skyworks, station signs, the main-thread fallback for street life) are skipped too. `infra/parkLoader.ts` builds it after the first frame and raises it from the ground if it arrives late.
 - WebGL context restored: lighting bakes the environment maps again and redraws the shadow map. three does not bring back render targets that are drawn only once, so a new one needs the same handling.
 
 ## ux folder layout

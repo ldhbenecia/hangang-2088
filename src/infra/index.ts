@@ -12,6 +12,7 @@ import type { CityModuleInstance, Ctx, InfraApi, Quality } from '../core/types';
 import { fountainNozzles, railTracks, trackStops } from './bridges';
 import { buildInfra } from './build';
 import { infraColors } from './colors';
+import { createParkLoader } from './parkLoader';
 import { hwPath, visiblePoints } from './highways';
 import { bridgeDetailOn, bridgeLodRange, segmentDist2, type BridgeLodRange } from './lod';
 import type { MeshData, V3 } from './mesh';
@@ -426,6 +427,13 @@ export function init(ctx: Ctx): CityModuleInstance {
   };
   ctx.infra = api;
 
+  const park = createParkLoader(
+    ctx,
+    group,
+    { paint: paintMat, solid: concrete.material as THREE.Material, glow: glowMat },
+    toGeometry,
+  );
+
   const settings = { gain: 1, visible: true };
   const folder = ctx.gui.addFolder('Infra');
   folder.add(settings, 'gain', 0, 2, 0.01).name('light gain');
@@ -457,8 +465,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     m.customProgramCacheKey = () => 'infra-bounce';
   }
   return {
-    update(_dt, elapsed) {
+    update(dt, elapsed) {
       infraTime.value = elapsed;
+      park.update(dt);
       if (lod) refreshDetail(false);
       const day = DAY_LIGHTS + (1 - DAY_LIGHTS) * ctx.env.nightFactor;
       const gain = ctx.env.neonGain * ctx.env.powerOn * settings.gain * day;
@@ -477,6 +486,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     },
     dispose() {
       ctx.scene.remove(group);
+      park.dispose();
       for (const t of tiled) t.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
