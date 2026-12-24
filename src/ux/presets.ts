@@ -170,9 +170,9 @@ function districtPose(L: Layout, zone: DistrictZone, cx: number, cz: number, nor
       if (Math.hypot(fitted.position.x, fitted.position.z) > cameraRing()) continue;
       const blocked = viewBlocked(L, fitted, { zoneId: zone.id });
       if (!best || blocked < best.blocked) best = { pose: fitted, blocked };
-      if (blocked <= DISTRICT_BLOCK_LIMIT) break;
+      if (blocked <= VIEW_BLOCK_LIMIT) break;
     }
-    if (best && best.blocked <= DISTRICT_BLOCK_LIMIT) break;
+    if (best && best.blocked <= VIEW_BLOCK_LIMIT) break;
   }
   return (
     best?.pose ??
@@ -183,11 +183,7 @@ function districtPose(L: Layout, zone: DistrictZone, cx: number, cz: number, nor
   );
 }
 
-export { viewBlocked };
-
 const DISTRICT_LIFTS = [1, 1.5, 2.2, 3] as const;
-const DISTRICT_BLOCK_LIMIT = VIEW_BLOCK_LIMIT;
-export { DISTRICT_BLOCK_LIMIT };
 
 export function terrainClear({ position: p, target: t }: Pose): boolean {
   for (let i = 1; i < 32; i++) {

@@ -13,6 +13,7 @@ import {
 import { SCHED_W } from './glsl';
 import {
   longestGap,
+  pedNeed,
   planTurns,
   uTurnFits,
   type LaneCars,
@@ -68,7 +69,6 @@ export interface CrossingWindow {
 export const ZONE_PAD_M = 10; // 횡단보도 바깥에 선 보행자(최대 3 m)에서 차 중심까지: 버스 반 길이 5.5 + 여유
 const CROSS_CLEAR_M = 7.5; // 신호 없는 횡단보도에서 보행자와 차 중심 사이(보행자는 건너며 0.6 m 비껴간다)
 const MERGE_GAP_M = 6; // 두 교차로 구역 사이가 이보다 좁으면 신호 하나로 묶는다
-const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
 const SHOWN_WIDE = 0.28; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
@@ -96,8 +96,6 @@ function meet(r: Road, o: Road): [t: number, u: number] | undefined {
     ((o.a.x - r.a.x) * rz - (o.a.z - r.a.z) * rx) / den,
   ];
 }
-
-const pedNeed = (r: Road): number => (r.width + 3.2) / PED_MS + 2;
 
 const T_INSET_M = 10; // 길 끝이 상대 차도 가장자리에서 이보다 깊이 들어오면 T자 교차로 본다(얕으면 끝에서 사라지는 차라 둔다)
 
@@ -246,7 +244,7 @@ function planJunctions(
       const [s0, s1] = span?.get(r.id) ?? [0, 0];
       weight[c] = Math.max(weight[c] as number, r.width);
       lo[c] = Math.max(lo[c] as number, minGreen(s1 - s0));
-      cap[c] = Math.min(cap[c] as number, CYCLE_S - ALL_RED_S - pedNeed(r)); // 이 길을 건너는 보행자에게 빨간불이 충분히 길게
+      cap[c] = Math.min(cap[c] as number, CYCLE_S - ALL_RED_S - pedNeed(r.width)); // 이 길을 건너는 보행자에게 빨간불이 충분히 길게
     }
     junctionOf.set(root, junctions.length);
     junctions.push({
