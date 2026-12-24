@@ -58,8 +58,9 @@ const ROAD_GAP = 1.1; // m, 칸 중심과 도로 가장자리 사이(칸 반대�
 const PAD_GAP = 0.6;
 const TUCK = 0.3; // m, 잘린 가장자리를 더 높은 도로와 슬래브 밑으로 넣는 폭
 const MAX_RECT = 12; // 칸, 경사에서도 지형을 따라가게 합친 사각형 한 변 상한
-const DY = 0.04 - SIDEWALK_H; // 맨땅 바로 위. 마당(aptYards)은 0.06에 그려 위에 덮인다
-const HI_DY = 0.03; // 보도 슬래브 윗면 위
+const DY = 0.04 - SIDEWALK_H; // 맨땅 바로 위. 마당(aptYards)은 0.10부터라 길까지 덮는다
+const HI_DY = 0.07; // 보도 슬래브 윗면 위. 깊이 한 눈금이 400 m에서 약 2 cm라 이보다 붙이면 슬래브가 얼룩으로 비친다
+const PATH_LIFT = 0.03; // 잔디 위
 const GATE_GAP = 110; // m, 같은 구역 입구 사이 최소 거리
 const PLAY_GAP = 80;
 
@@ -779,7 +780,7 @@ function gateSite(g: GeoBuilder, G: AptGround, gate: AptGate, mode: Layer): Site
 // 문주(기둥 둘과 위 보), 경비실, 차단기, 진입로. 로컬 +z가 단지 안쪽, z 0이 도로 가장자리
 function gate(g: GeoBuilder, G: AptGround, A: AptGate, mode: Layer): void {
   const S = gateSite(g, G, A, mode);
-  const dy = 0.07 - SIDEWALK_H;
+  const dy = 0.1 - SIDEWALK_H;
   S.layer = 'far';
   flat(S, 0, A.drive / 2, 7, A.drive, plain(ROAD.asphalt, 0.9), dy);
   S.layer = 'near';
@@ -831,7 +832,7 @@ export function groundPieces(G: AptGround): GroundPiece[] {
           r.u1 - r.u0,
           r.v1 - r.v0,
           r.path ? path : lawn,
-          lift(r.hi) + (r.path ? 0.01 : 0),
+          lift(r.hi) + (r.path ? PATH_LIFT : 0),
         );
       },
     });

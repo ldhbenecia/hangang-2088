@@ -61,7 +61,7 @@ export function roofPlan(b: Bld, t: Tier): RoofPlan | null {
   if (!top) return { a: ROOF.garden, b: p < 0.5 ? ROOF.garden : ROOF.bare, split };
   if (Math.min(t.w, t.d) < 9) return { a: ROOF.plant, b: ROOF.bare, split };
   const pick = MIX[Math.floor(p * MIX.length)] ?? MIX[0];
-  const port = spec.h < 80 && Math.min(t.w / 2, t.d) > 12; // 더 높은 곳은 megaworks의 버티포트가 맡는다
+  const port = spec.h < 80 && Math.min(t.w / 2, t.d) > 11; // 더 높은 곳은 megaworks의 버티포트가 맡는다
   return { a: pick[0], b: pick[1] === ROOF.port && !port ? ROOF.solar : pick[1], split };
 }
 

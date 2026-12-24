@@ -18,7 +18,7 @@ export type DefectKind =
   | 'crossesLot' // 도로가 필지(보도 판) 밑을 지남
   | 'markInJunction' // 차선 표시가 다른 도로 면(교차로) 안에 있음
   | 'markOffAsphalt' // 차선 표시가 아스팔트 밖이나 보도 판 밑에 있음
-  | 'bareGround' // 도로도 필지도 공원도 아닌 맨땅 600 m² 이상
+  | 'bareGround' // 도로도 필지도 공원도 바닥 채움도 아닌 맨땅 600 m² 이상
   | 'widthStep'; // 폭이 다른 도로가 끝을 맞대는데 이어지는 길로 그리지 않음
 
 export interface RoadDefect {
@@ -262,6 +262,16 @@ function bareGround(
     }
     return inside;
   };
+  // 블록 안쪽 바닥(infills)이 깔린 곳은 맨땅이 아니다
+  const yards = new Index(
+    L.infills.flatMap((f) => f.pieces),
+    (q) => ({
+      minX: Math.min(...q.map((v) => v.x)),
+      maxX: Math.max(...q.map((v) => v.x)),
+      minZ: Math.min(...q.map((v) => v.z)),
+      maxZ: Math.max(...q.map((v) => v.z)),
+    }),
+  );
   const covered = (x: number, z: number): boolean => {
     const zone = zoneAt(x, z);
     if (zone.kind === 'riverside' || zone.kind === 'park' || zone.kind === 'palace') return true;
@@ -269,6 +279,7 @@ function bareGround(
     if (segs.at(x, z).some((s) => insideRoad(s, x, z, 1))) return true;
     if (blocks.at(x, z).some((b) => insideBlock(b, x, z, -1))) return true;
     if (lanes.at(x, z).some((k) => nearSeg(k, x, z))) return true;
+    if (yards.at(x, z).some((q) => inPoly(q, x, z))) return true;
     if (L.lakes.some((k) => inPoly(k.poly, x, z))) return true;
     return L.places.some((p) => inPoly(p.poly, x, z));
   };

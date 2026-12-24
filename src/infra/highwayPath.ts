@@ -1,6 +1,7 @@
 import type { CatmullRomCurve3 } from 'three';
 import { CITY, highwayCurve, type Highway } from '../city/layout';
 import { clamp } from '../city/math';
+import { terrainHeight } from '../city/mountains';
 import { frameAt, norm, type Frame, type V3 } from './mesh';
 import { BARRIER } from './profile';
 
@@ -36,11 +37,15 @@ export interface HwPath {
 
 const pathCache = new WeakMap<Highway, HwPath>();
 
-function drawnRange(pts: readonly V3[]): [number, number] {
+// 고가가 산비탈에 닿은 자리부터는 터널이라 그리지 않는다
+const inHill = (hw: Highway, p: V3): boolean =>
+  hw.kind === 'elevated' && terrainHeight(p[0], p[2]) > p[1] - 1;
+
+function drawnRange(hw: Highway, pts: readonly V3[]): [number, number] {
   let best: [number, number] = [0, -1];
   let start = -1;
   pts.forEach((p, i) => {
-    if (!inMap(p)) {
+    if (!inMap(p) || inHill(hw, p)) {
       start = -1;
       return;
     }
@@ -74,7 +79,7 @@ function makePath(hw: Highway): HwPath {
     minZ = Math.min(minZ, p[2]);
     maxZ = Math.max(maxZ, p[2]);
   }
-  const drawn: [number, number] = hw.closed ? [0, pts.length - 1] : drawnRange(pts);
+  const drawn: [number, number] = hw.closed ? [0, pts.length - 1] : drawnRange(hw, pts);
   return { hw, curve, pts, minX, maxX, minZ, maxZ, drawn };
 }
 
@@ -245,8 +250,7 @@ export function ringsCovering(
 
 const PORTAL_TRAFFIC = 6; // 차량 곡선이 터널 입구 블록 안으로 들어가 가려지는 거리(m)
 
-export const portalEnd = (hw: Highway, outside: V3): boolean =>
-  isRaised(hw) && outside[2] < -CITY.halfZ - EDGE_PAD;
+export const portalEnd = inHill;
 
 // InfraApi.curves(neon 차량)용 제어점.
 export function visiblePoints(path: HwPath): V3[] {

@@ -217,7 +217,7 @@ function emitYard(g: GeoBuilder, Y: AptYard, mode: Layer): void {
   };
   const S = site(g, b, Y.seed, mode);
   const { rng } = S;
-  const dy = 0.06 - SIDEWALK_H + (Y.slab % 2) * 0.02; // 보도 슬래브보다 낮게, 이웃 마당과 겹치는 가장자리에서 깜박이지 않게
+  const dy = 0.1 - SIDEWALK_H + (Y.slab % 2) * 0.02; // 보도 슬래브보다 낮게, 이웃 마당과 겹치는 가장자리에서 깜박이지 않게
   const hw = Y.w / 2;
   const lot = Y.lot / 2;
   const P = Y.park;

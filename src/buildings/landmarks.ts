@@ -134,9 +134,9 @@ function yongsanApex(c: Ctx): void {
   }
 }
 
-// 실루엣만 연상: 실제 타워의 이음매, 패턴, 크라운 디테일은 넣지 않음 (SEOUL.md 4.5)
 const SILVER = plain(0x64747c).color;
 
+// 실루엣만 연상: 실제 타워의 이음매, 패턴, 크라운 디테일은 넣지 않음 (SEOUL.md 4.5)
 function jamsilBlade(c: Ctx): void {
   const { spec, g } = c;
   const H = spec.h;
