@@ -2,7 +2,7 @@ import { createRng } from '../core/random';
 import { NEON } from '../core/palette';
 import { districtAt, isUnbuilt } from '../city/layout';
 import type { Layout } from '../city/types';
-import { UNIT_DOME, type GeoBuilder, type V3 } from './builder';
+import type { GeoBuilder, Style, V3 } from './builder';
 import type { ChunkLods } from './chunkLod';
 import { PROP_STREET as C } from './colors';
 import { glow, plain } from './shapes';
@@ -14,87 +14,182 @@ import { riverDetails } from './riverNear';
 import type { NearItem } from './streetNear';
 import { bandDetails, planPlanters, planterBody } from './streetBand';
 import { planUtility, poleBody, utilityDetails } from './streetWires';
-import { SIGN, SUB_D, SUB_W, planStreetProps, type StreetProp } from './streetProps';
+import { SIGN, SUB_D, SUB_W, planStreetProps, type PropKind, type StreetProp } from './streetProps';
 import { stallDetails } from './streetStalls';
 
 // 거리 소품과 계단의 형태. 자리(streetProps.ts)는 부팅에 필요하지만 형태는 첫 프레임 뒤에 근경 청크에 붙인다
 
-class Local {
-  private c: number;
-  private s: number;
-  constructor(
-    readonly g: GeoBuilder,
-    readonly p: StreetProp,
-  ) {
-    this.c = Math.cos(p.yaw);
-    this.s = Math.sin(p.yaw);
-  }
-  at(lx: number, ly: number, lz: number): V3 {
-    return [
-      this.p.x + this.c * lx + this.s * lz,
-      this.p.y + ly,
-      this.p.z - this.s * lx + this.c * lz,
-    ];
-  }
-  box(
-    lx: number,
-    ly: number,
-    lz: number,
-    w: number,
-    h: number,
-    d: number,
-    st: ReturnType<typeof plain>,
-  ): void {
-    const q = this.at(lx, ly, lz);
-    this.g.box(q[0], q[1], q[2], w, h, d, this.p.yaw, st);
-  }
-}
-
-function bench(L: Local): void {
-  const wood = plain(C.benchWood, 0.7);
-  const metal = plain(C.metal, 0.4);
-  L.box(0, 0.42, 0, 1.8, 0.06, 0.45, wood);
-  L.box(0, 0.55, 0.22, 1.8, 0.35, 0.05, wood);
-  for (const x of [-0.75, 0.75]) L.box(x, 0, 0, 0.08, 0.42, 0.45, metal);
-}
-
-function kiosk(L: Local): void {
-  L.box(0, 0, 0, 0.5, 0.06, 0.4, plain(C.metal, 0.4));
-  L.box(0, 0.06, 0.05, 0.42, 1.9, 0.3, plain(C.kiosk, 0.35));
-  L.box(0, 1.05, -0.11, 0.34, 0.6, 0.02, glow(NEON.neonCyan.hex, 0.85));
-  L.box(0, 1.96, 0.05, 0.44, 0.05, 0.32, glow(NEON.neonTeal.hex, 1.0));
-}
-
-function robotPod(L: Local): void {
-  const shell = plain(C.pod, 0.3);
-  L.box(0, 0, 0, 1.7, 0.12, 1.1, plain(C.metal, 0.5));
-  L.box(0, 0.12, 0.25, 1.6, 0.9, 0.5, shell);
-  const q = L.at(0, 1.02, 0.25);
-  L.g.place(UNIT_DOME, q[0], q[1], q[2], 0.8, 0.35, 0.25, L.p.yaw, shell);
-  L.box(0, 0.13, -0.05, 1.62, 0.04, 0.12, glow(NEON.neonTeal.hex, 0.9));
-  for (const x of [-0.42, 0.42]) {
-    L.box(x, 0.12, -0.18, 0.52, 0.45, 0.6, plain(C.robot, 0.5));
-    L.box(x, 0.45, -0.49, 0.32, 0.05, 0.02, glow(NEON.neonCyan.hex, 1.0));
-  }
-}
-
-function mobility(L: Local, seed: number): void {
-  const rng = createRng(seed);
-  const metal = plain(C.metal, 0.4);
-  L.box(0, 0, 0.35, 4, 0.12, 0.2, metal);
-  L.box(0, 0.12, 0.35, 4, 0.03, 0.08, glow(NEON.neonTeal.hex, 0.8));
-  const n = rng.int(3, 6);
-  const body = [C.scooterGreen, C.scooterOrange, C.scooterWhite];
-  for (let k = 0; k < n; k++) {
-    const x = -1.6 + k * 0.7;
-    const st = plain(body[rng.int(0, body.length - 1)] ?? C.scooterWhite, 0.45);
-    L.box(x, 0.08, -0.1, 0.24, 0.08, 0.95, st);
-    L.box(x, 0.14, 0.28, 0.08, 1.0, 0.08, st);
-    L.box(x, 1.12, 0.28, 0.45, 0.04, 0.05, plain(C.metal, 0.4));
-  }
-}
-
 const DARK = plain(C.kiosk, 0.35);
+const WOOD = plain(C.benchWood, 0.7);
+const SHELL = plain(C.pod, 0.3);
+const RUBBER = plain(0x121416, 0.9);
+const CHROME = plain(C.robot, 0.25);
+const TEAL = glow(NEON.neonTeal.hex, 0.9);
+
+type WheelSide = -1 | 0 | 1; // 옆면을 그릴 쪽. 0은 양쪽
+
+// 축이 로컬 x인 바퀴. (y, z)가 중심
+function wheel(
+  K: Kit,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  w: number,
+  side: WheelSide,
+): void {
+  const n = 8;
+  const pt = (k: number, at: number, rad = r): V3 => {
+    const a = (k / n) * Math.PI * 2;
+    return [x + at, y + Math.sin(a) * rad, z - Math.cos(a) * rad];
+  };
+  const h = w / 2;
+  for (let k = 0; k < n; k++) {
+    const m = ((k + 0.5) / n) * Math.PI * 2;
+    if (Math.sin(m) < -0.5) continue; // 땅에 가린 쪽
+    K.quad(
+      pt(k, -h),
+      pt(k, h),
+      pt(k + 1, h),
+      pt(k + 1, -h),
+      [0, Math.sin(m), -Math.cos(m)],
+      RUBBER,
+    );
+  }
+  for (const f of [1, -1] as const) {
+    if (side === -f) continue;
+    const face = (at: number, rad: number, step: number, st: Style): void => {
+      for (let k = step; k + step < n; k += 2 * step) {
+        const [p, q] = f > 0 ? [k, k + 2 * step] : [k + 2 * step, k];
+        K.quad(
+          pt(0, f * at, rad),
+          pt(p, f * at, rad),
+          pt(k + step, f * at, rad),
+          pt(q, f * at, rad),
+          [f, 0, 0],
+          st,
+        );
+      }
+    };
+    face(h, r, 1, RUBBER);
+    if (side === 0) face(h + 0.004, r * 0.4, 2, METAL);
+  }
+}
+
+function bench(K: Kit): void {
+  for (const z of [-0.17, -0.02, 0.13]) K.box(0, 0.42, z, 1.8, 0.045, 0.125, WOOD);
+  for (const y of [0.58, 0.74]) K.box(0, y, 0.23, 1.8, 0.12, 0.035, WOOD);
+  for (const x of [-0.75, 0.75]) {
+    K.box(x, 0, 0, 0.06, 0.42, 0.42, METAL);
+    K.box(x, 0.42, 0.26, 0.06, 0.46, 0.04, METAL);
+  }
+}
+
+function benchNear(K: Kit): void {
+  for (const x of [-0.92, 0.92]) {
+    K.box(x, 0.465, -0.17, 0.045, 0.19, 0.045, METAL);
+    K.box(x, 0.65, 0, 0.055, 0.03, 0.42, METAL); // 팔걸이
+  }
+  for (const x of [-0.75, 0.75]) K.mat(x, 0.012, 0, 0.18, 0.52, DARK);
+}
+
+function kiosk(K: Kit): void {
+  K.box(0, 0, 0.02, 0.56, 0.06, 0.44, METAL);
+  K.box(0, 0.06, 0.05, 0.42, 1.86, 0.22, DARK);
+  K.panel(0, 0.95, -0.075, 0.34, 0.72, glow(NEON.neonCyan.hex, 0.28));
+  K.box(0, 1.92, 0.02, 0.48, 0.05, 0.34, SHELL);
+  K.panel(0, 1.93, -0.152, 0.46, 0.03, TEAL);
+}
+
+// 화면 속 지도: 길 두 줄, 물길, 지금 자리. 아래는 버튼과 카드 단말
+function kioskNear(K: Kit, seed: number): void {
+  const rng = createRng(seed ^ 0x2f6e2b);
+  const line = glow(NEON.neonWhite.hex, 0.55);
+  for (const x of [-0.182, 0.182]) K.panel(x, 0.93, -0.078, 0.025, 0.76, CHROME);
+  for (const y of [0.93, 1.67]) K.panel(0, y, -0.079, 0.39, 0.025, CHROME);
+  const z = -0.08;
+  for (let k = 0; k < 3; k++) K.panel(0, 1.2 + k * 0.13 + rng.next() * 0.04, z, 0.32, 0.01, line);
+  for (const x of [-0.1, 0.03, 0.12]) K.panel(x, 1.17, z, 0.01, 0.46, line);
+  K.panel(-0.02, 1.33, z - 0.002, 0.32, 0.035, glow(0x2a78c8, 0.7));
+  K.panel(rng.range(-0.1, 0.1), 1.4, z - 0.004, 0.04, 0.04, glow(NEON.neonRed.hex, 1));
+  for (let k = 0; k < 4; k++)
+    K.panel(-0.12 + k * 0.08, 0.99, z, 0.06, 0.09, glow(DRINKS[k] ?? NEON.neonWhite.hex, 0.5));
+  K.box(0, 0.76, -0.1, 0.3, 0.03, 0.1, CHROME);
+  K.panel(0.08, 0.6, -0.065, 0.12, 0.1, CHROME);
+  K.panel(-0.08, 0.63, -0.065, 0.1, 0.02, TEAL);
+  K.box(0, 1.97, 0.02, 0.08, 0.06, 0.08, DARK); // 카메라
+  for (let k = 0; k < 5; k++) K.panel(0, 0.2 + k * 0.05, -0.065, 0.26, 0.018, METAL); // 통풍구
+}
+
+const POD_X = [-0.42, 0.42] as const;
+
+function robotPod(K: Kit): void {
+  K.box(0, 0, 0, 1.8, 0.1, 1.15, METAL);
+  K.box(0, 0.1, 0.38, 1.7, 1.5, 0.22, SHELL);
+  K.box(0, 1.6, 0.08, 1.8, 0.07, 0.95, SHELL); // 비를 막는 처마
+  K.panel(0, 1.605, -0.4, 1.7, 0.05, TEAL);
+  for (const x of POD_X) {
+    K.box(x, 0.24, -0.14, 0.5, 0.36, 0.62, plain(C.robot, 0.45));
+    K.box(x, 0.6, -0.12, 0.42, 0.06, 0.52, SHELL);
+  }
+}
+
+function robotPodNear(K: Kit, seed: number): void {
+  const rng = createRng(seed ^ 0x6b43a9);
+  for (const x of POD_X) {
+    for (const sx of [-1, 1] as const)
+      for (const z of [-0.33, 0.05]) wheel(K, x + sx * 0.24, 0.2, z, 0.1, 0.06, sx);
+    K.panel(x, 0.42, -0.452, 0.34, 0.12, DARK);
+    for (const sx of [-0.08, 0.08])
+      K.panel(x + sx, 0.46, -0.455, 0.05, 0.04, glow(NEON.neonCyan.hex, 1));
+    K.panel(x, 0.3, -0.452, 0.4, 0.025, TEAL);
+    K.mat(x, 0.665, -0.12, 0.1, 0.1, CHROME); // 짐칸 손잡이
+    K.panel(x, 0.75, 0.262, 0.14, 0.14, CHROME); // 충전 단자
+    K.panel(x, 0.95, 0.265, 0.5, 0.36, DARK);
+    const full = rng.range(0.12, 0.44);
+    K.panel(x, 1.12, 0.262, 0.44, 0.06, plain(C.metal, 0.5));
+    K.panel(x + (0.44 - full) / 2, 1.12, 0.26, full, 0.06, glow(NEON.neonTeal.hex, 1)); // 충전량
+    K.panel(x, 1.02, 0.262, 0.3, 0.02, glow(NEON.neonWhite.hex, 0.5));
+  }
+  for (const x of [-0.87, 0.87]) K.box(x, 0.1, -0.36, 0.04, 1.5, 0.04, METAL);
+  for (const x of POD_X) K.panel(x, 1.5, 0.262, 0.5, 0.04, glow(NEON.neonWhite.hex, 0.9));
+  for (let k = 0; k < 6; k++) K.mat(-0.75 + k * 0.3, 0.104, -0.5, 0.15, 0.08, plain(0xa08018, 0.8));
+}
+
+const SCOOTERS = [C.scooterGreen, C.scooterOrange, C.scooterWhite];
+
+// 몸통과 디테일이 같은 난수에서 대수와 색을 뽑는다
+function scooters(seed: number): { x: number; st: Style }[] {
+  const rng = createRng(seed);
+  return Array.from({ length: rng.int(3, 6) }, (_, k) => ({
+    x: -1.6 + k * 0.7,
+    st: plain(SCOOTERS[rng.int(0, SCOOTERS.length - 1)] ?? C.scooterWhite, 0.45),
+  }));
+}
+
+function mobility(K: Kit, seed: number): void {
+  K.box(0, 0, 0.46, 4, 0.1, 0.16, METAL);
+  K.box(0, 0.1, 0.46, 4, 0.025, 0.06, glow(NEON.neonTeal.hex, 0.8));
+  for (const { x, st } of scooters(seed)) {
+    K.box(x, 0.12, -0.1, 0.17, 0.06, 0.72, st);
+    K.g.beam(K.at(x, 0.14, 0.24), K.at(x, 1.1, 0.12), 0.06, 0.06, [0, 1, 0], st);
+    K.box(x, 1.08, 0.11, 0.46, 0.035, 0.035, METAL);
+  }
+}
+
+function mobilityNear(K: Kit, seed: number): void {
+  for (const { x } of scooters(seed)) {
+    for (const z of [0.3, -0.5]) wheel(K, x, 0.11, z, 0.11, 0.045, 0);
+    K.mat(x, 0.184, -0.1, 0.13, 0.6, RUBBER);
+    for (const sx of [-0.19, 0.19]) K.panel(x + sx, 1.075, 0.09, 0.1, 0.045, RUBBER);
+    K.mat(x, 1.12, 0.11, 0.08, 0.05, glow(NEON.neonCyan.hex, 0.8));
+    K.panel(x, 0.135, -0.464, 0.07, 0.03, glow(NEON.neonRed.hex, 0.8));
+    K.box(x, 0.1, 0.42, 0.09, 0.28, 0.06, DARK); // 거치대 잠금쇠
+  }
+  K.box(2.02, 0, 0.46, 0.12, 1.5, 0.1, DARK);
+  K.panel(2.02, 1.05, 0.408, 0.09, 0.3, glow(NEON.neonTeal.hex, 0.6));
+}
+
 const VEND_W = 0.82;
 const VEND_BODY = [C.vendRed, C.vendBlue, C.vendWhite];
 const DRINKS = [
@@ -130,17 +225,17 @@ function vendingNear(K: Kit, seed: number): void {
   for (const { x } of vendingUnits(seed)) {
     const wx = x + 0.07;
     for (const sx of [-1, 1]) K.box(wx + sx * 0.285, 0.7, -0.345, 0.03, 1, 0.05, DARK);
-    for (const y of [0.7, 1.68]) K.box(wx, y, -0.345, 0.6, 0.03, 0.05, DARK);
+    for (const y of [0.7, 1.68]) K.panel(wx, y, -0.369, 0.54, 0.03, DARK);
     for (let r = 0; r < 4; r++) {
       const y = 0.75 + r * 0.235;
       K.panel(wx, y - 0.016, -0.342, 0.54, 0.035, DARK); // 가격표 줄
+      K.panel(wx, y - 0.006, -0.344, 0.5, 0.012, glow(NEON.neonTeal.hex, 0.6)); // 단추 줄
       const hex = rng.int(0, DRINKS.length - 1);
       for (let k = 0; k < 7; k++) {
         const bx = wx - 0.231 + k * 0.077;
         const drink = DRINKS[(hex + (k >> 1)) % DRINKS.length] ?? NEON.neonWhite.hex;
         K.panel(bx, y + 0.025, -0.34, 0.052, 0.13, glow(drink, 0.55));
         K.panel(bx, y + 0.155, -0.34, 0.024, 0.03, chrome);
-        K.panel(bx, y - 0.008, -0.344, 0.03, 0.016, glow(NEON.neonTeal.hex, 0.8));
       }
     }
     const px = x - 0.3;
@@ -150,7 +245,7 @@ function vendingNear(K: Kit, seed: number): void {
     K.panel(px, 1.06, -0.342, 0.08, 0.08, glow(NEON.neonAmber.hex, 0.5));
     K.box(x, 0.32, -0.34, 0.6, 0.24, 0.04, DARK); // 상품 나오는 곳
     K.panel(x, 0.36, -0.364, 0.52, 0.15, plain(0x0a0c0e, 0.2));
-    K.box(x, 0.54, -0.35, 0.62, 0.025, 0.07, chrome);
+    K.panel(x, 0.54, -0.366, 0.6, 0.025, chrome);
     K.panel(x, 1.74, -0.336, 0.72, 0.07, glow(NEON.neonWhite.hex, 0.55));
   }
 }
@@ -259,15 +354,23 @@ function busStopNear(K: Kit, seed: number): void {
 }
 
 export function streetProp(g: GeoBuilder, p: StreetProp): void {
-  const L = new Local(g, p);
   const K = new Kit(g, p);
-  if (p.kind === 'bench') bench(L);
+  if (p.kind === 'bench') bench(K);
   else if (p.kind === 'vending') vending(K, p.seed);
-  else if (p.kind === 'kiosk') kiosk(L);
-  else if (p.kind === 'robotPod') robotPod(L);
-  else if (p.kind === 'mobility') mobility(L, p.seed);
+  else if (p.kind === 'kiosk') kiosk(K);
+  else if (p.kind === 'robotPod') robotPod(K);
+  else if (p.kind === 'mobility') mobility(K, p.seed);
   else subway(K, p.seed);
 }
+
+const NEAR: Readonly<Record<PropKind, (K: Kit, seed: number) => void>> = {
+  subway: subwayNear,
+  vending: vendingNear,
+  kiosk: kioskNear,
+  bench: benchNear,
+  robotPod: robotPodNear,
+  mobility: mobilityNear,
+};
 
 // 90 m 안에서만 그리는 디테일
 export function nearDetails(L: Layout): NearItem[] {
@@ -279,8 +382,8 @@ export function nearDetails(L: Layout): NearItem[] {
     ...riverDetails(L),
   ];
   for (const p of planStreetProps(L)) {
-    if (p.kind === 'vending') out.push({ ...p, emit: (g) => vendingNear(new Kit(g, p), p.seed) });
-    else if (p.kind === 'subway') out.push({ ...p, emit: (g) => subwayNear(new Kit(g, p)) });
+    const near = NEAR[p.kind];
+    out.push({ ...p, emit: (g) => near(new Kit(g, p), p.seed) });
   }
   for (const s of L.slots) {
     if (s.kind !== 'busStop' || isUnbuilt(districtAt(s.x, s.z))) continue; // neon/streetPlan.ts와 같은 조건
