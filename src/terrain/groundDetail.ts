@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GREENBELT_COLORS as GB, TERRAIN_COLORS as TC } from '../core/palette';
 import { createRng } from '../core/random';
 import type { BeltField } from './greenbelt';
+import { FIELD, FIELD_AXIS, FIELD_SIZE } from './greenbeltFormat';
 
 export const GROUND_GRAIN = { min: 0.72, max: 1.3 } as const; // 지면 잡음이 반사율에 곱하는 범위
 
@@ -30,47 +31,125 @@ const lin = (hex: number): string => {
   return `vec3( ${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)} )`;
 };
 
-// 그린벨트 필지: 회전한 110 x 80 m 격자마다 해시로 논밭, 비닐하우스, 맨흙, 풀을 고른다. 숲과 공원은 텍스처 채널을 따른다
+const flt = (v: number): string => v.toFixed(2);
+
+// 그린벨트 필지: 워커가 정한 쓰임(fieldPlan.ts)을 칸마다 읽어 논, 밭, 비닐하우스, 저수지를 그린다. 숲과 공원은 텍스처 채널을 따른다.
+// 필지 칸의 낮은 v 쪽에 농로, 낮은 u 쪽에 수로가 있다. 이랑과 포기는 픽셀이 커지면 평균으로 바뀐다
 const BELT_GLSL = /* glsl */ `
 {
-  vec4 belt = texture2D( uBelt, vGroundXZ / ( 2.0 * uBeltExtent ) + 0.5 );
+  vec2 gw = fwidth( vGroundXZ );
+  float px = max( gw.x, gw.y );
   if ( belt.r + belt.g > 0.004 ) {
-    vec2 p = mat2( 0.94, 0.34, -0.34, 0.94 ) * vGroundXZ;
-    vec2 size = vec2( 110.0, 80.0 );
+    vec2 p = mat2( ${flt(FIELD_AXIS[0])}, ${flt(FIELD_AXIS[1])}, -${flt(FIELD_AXIS[1])}, ${flt(FIELD_AXIS[0])} ) * vGroundXZ;
+    vec2 size = vec2( ${flt(FIELD_SIZE[0])}, ${flt(FIELD_SIZE[1])} );
     vec2 cell = floor( p / size );
-    vec2 f = fract( p / size );
-    float h = groundHash( cell + 17.0 );
-    float h2 = groundHash( cell + 53.0 );
-    float edge = min( min( f.x, 1.0 - f.x ) * size.x, min( f.y, 1.0 - f.y ) * size.y );
-    vec2 q = h2 < 0.5 ? p : p.yx;
-    float rows = q.x / ( 3.0 + 3.0 * h2 );
-    float stripe = smoothstep( 0.3, 0.5, abs( fract( rows ) - 0.5 ) * 2.0 );
-    float tone = 0.85 + 0.3 * groundHash( cell + 91.0 );
-    vec3 land;
-    float glow = 0.0;
-    if ( h < 0.34 ) {
-      land = mix( ${lin(GB.crop)}, ${lin(GB.ripe)}, step( 0.65, h2 ) ) * ( 0.9 + 0.15 * stripe );
-    } else if ( h < 0.44 ) {
-      float house = fract( q.x / 9.0 );
-      float roof = smoothstep( 0.04, 0.12, house ) * ( 1.0 - smoothstep( 0.72, 0.8, house ) );
-      land = mix( ${lin(GB.path)}, ${lin(GB.greenhouse)}, roof );
-      glow = roof * step( 0.55, h2 ); // 밤에 불 켠 하우스
-    } else if ( h < 0.54 ) {
-      land = ${lin(GB.soil)} * ( 0.85 + 0.25 * stripe );
-    } else {
-      land = ${lin(GB.scrub)};
-    }
-    land *= tone;
-    land = mix( mix( ${lin(GB.path)}, land, 0.5 ), land, smoothstep( 0.8, 2.2, edge ) );
+    vec2 m = p - cell * size;
+    ivec2 grid = textureSize( uFields, 0 );
+    vec4 info = texelFetch( uFields, clamp( ivec2( cell ) + grid / 2, ivec2( 0 ), grid - 1 ), 0 );
+    float kind = floor( info.r * 255.0 + 0.5 );
     float clump = groundNoise( vGroundXZ / 21.0 ) * 0.6 + groundNoise( vGroundXZ / 6.0 ) * 0.4;
+    vec3 grass = ${lin(GB.scrub)} * ( 0.75 + 0.6 * clump );
+    float blade = 1.0 - smoothstep( 0.2, 0.7, px ); // 가까이서는 풀포기와 마른 풀 얼룩
+    if ( blade > 0.0 ) {
+      float tuft = groundNoise( vGroundXZ / 1.3 ) * 0.6 + groundNoise( vGroundXZ / 0.45 ) * 0.4;
+      grass *= mix( 1.0, 0.55 + 0.9 * tuft, blade );
+    }
+    grass = mix( grass, ${lin(GB.ripe)} * 0.8, 0.45 * smoothstep( 0.58, 0.8, groundNoise( vGroundXZ / 13.0 + 40.0 ) ) );
+    vec3 land = grass;
+    float glow = 0.0;
+    float wet = 0.0;
+    if ( kind > ${FIELD.meadow}.5 && kind < ${FIELD.pond - 1}.5 ) {
+      vec2 a = m - vec2( 2.4, 4.4 );
+      vec2 area = size - vec2( 3.4, 5.4 );
+      float plots = kind > ${FIELD.dry}.5 ? 1.0 : 2.0 + floor( info.b * 2.99 );
+      float w = area.x / plots;
+      float sub = clamp( floor( a.x / w ), 0.0, plots - 1.0 );
+      float r1 = groundHash( cell * 3.0 + sub + 7.0 );
+      float r2 = groundHash( cell * 5.0 + sub * 2.0 + 31.0 );
+      float side = min( min( a.x - sub * w, ( sub + 1.0 ) * w - a.x ), min( a.y, area.y - a.y ) );
+      float near = 1.0 - smoothstep( 0.12, 0.4, px );
+      if ( kind < ${FIELD.paddy}.5 ) {
+        vec2 q = abs( fract( a / vec2( 0.9, 0.6 ) ) - 0.5 ) * 2.0;
+        float plant = mix( 0.35, smoothstep( 0.75, 0.35, length( q ) ), near );
+        float stage = fract( info.a + r1 * 0.35 ); // 이웃한 논은 비슷한 때에 심는다
+        float full = stage < 0.4 ? 0.55 : 1.0;
+        float cover = stage < 0.4 ? plant * full : 0.75 + 0.25 * plant;
+        vec3 leaf = stage < 0.4 ? ${lin(GB.sprout)} : stage < 0.78 ? ${lin(GB.crop)} * 1.15 : ${lin(GB.ripe)} * 1.1;
+        leaf *= 0.85 + 0.3 * groundNoise( vGroundXZ / vec2( 9.0, 4.0 ) );
+        land = mix( ${lin(GB.paddyWater)}, leaf, cover );
+        wet = 1.0 - cover;
+      } else if ( kind < ${FIELD.dry}.5 ) {
+        float along = r2 < 0.5 ? a.x : a.y;
+        float ridge = 0.5 + 0.5 * cos( along * 6.2832 / 1.5 );
+        float bed = mix( 0.5, smoothstep( 0.25, 0.75, ridge ), near );
+        float across = r2 < 0.5 ? a.y : a.x;
+        vec2 hill = vec2( along / 1.5, across / 0.7 );
+        vec2 off = fract( hill + vec2( 0.5, 0.0 ) ) - 0.5;
+        vec2 id = floor( hill + vec2( 0.5, 0.0 ) );
+        float h1 = groundHash( id );
+        float h2 = groundHash( id + 17.0 );
+        vec2 leafAt = off * vec2( 1.5, 0.75 ) + ( vec2( h1, h2 ) - 0.5 ) * 0.12; // m
+        float reach = length( leafAt );
+        float lobe = 0.8 + 0.2 * cos( atan( leafAt.y, leafAt.x + 1e-4 ) * ( 5.0 + floor( h2 * 3.0 ) ) + h1 * 6.28 ); // 갈라진 잎
+        float size1 = ( 0.22 + 0.16 * h1 ) * lobe * ( near > 0.0 ? 0.7 + 0.6 * groundNoise( vGroundXZ / 0.09 ) : 1.0 ); // 고른 별 모양이 되지 않게
+        float head = mix( 0.6, 1.0 - smoothstep( size1 - 0.03 - px, size1 + 0.03 + px, reach ), near );
+        float core = mix( 1.0, ( 0.42 + 0.6 * smoothstep( 0.0, 0.3, reach ) ) * ( 0.8 + 0.4 * h2 ), near ); // 포기 안쪽 그늘
+        vec3 crop = r1 < 0.35 ? ${lin(GB.leafy)} : r1 < 0.7 ? ${lin(GB.crop)} : ${lin(GB.soil)} * 1.25;
+        land = mix( ${lin(GB.soil)} * 0.8, r1 < 0.7 ? crop * core : crop, bed * ( r1 < 0.7 ? head : 1.0 ) );
+      } else {
+        float house = fract( a.x / 9.0 );
+        float roof = smoothstep( 0.04, 0.12, house ) * ( 1.0 - smoothstep( 0.72, 0.8, house ) );
+        roof *= step( 3.0, a.y ) * step( a.y, area.y - 3.0 );
+        land = mix( ${lin(GB.path)}, ${lin(GB.greenhouse)}, roof );
+        glow = roof * step( 0.55, info.b ); // 밤에 불 켠 하우스
+      }
+      land *= 0.85 + 0.3 * r2;
+      float bank = 1.0 - smoothstep( 0.45 - px * 0.5, 0.75 + px * 0.5, side ); // 둑
+      bank *= 1.0 / ( 1.0 + px * 0.6 );
+      land = mix( land, grass * 1.35, bank );
+      wet *= 1.0 - bank;
+      float lane = 1.0 - smoothstep( 1.5 - px * 0.5, 1.7 + px * 0.5, abs( m.y - 1.9 ) );
+      if ( lane > 0.0 ) {
+        vec3 laneC = ${lin(GB.lane)} * ( 0.85 + 0.3 * groundNoise( p / 1.7 ) );
+        laneC *= 1.0 - 0.25 * near * ( 1.0 - smoothstep( 0.03, 0.08, abs( fract( m.x / 6.0 ) - 0.5 ) * 6.0 ) ); // 줄눈
+        land = mix( land, laneC, lane );
+      }
+      wet *= 1.0 - lane;
+      float gap = abs( m.x - 1.1 );
+      float wall = ( 1.0 - smoothstep( 0.7 - px * 0.5, 0.8 + px * 0.5, gap ) ) * ( 1.0 - lane ) / ( 1.0 + px * 0.4 );
+      float stream = wall * ( 1.0 - smoothstep( 0.4 - px * 0.5, 0.45 + px * 0.5, gap ) );
+      land = mix( land, ${lin(GB.channel)}, wall );
+      land = mix( land, ${lin(GB.paddyWater)}, stream );
+      wet = mix( wet, 1.0, stream );
+    } else if ( kind > ${FIELD.pond - 1}.5 ) {
+      vec2 q = ( m - size * 0.5 ) / vec2( 47.0, 32.0 );
+      float shore = length( q ) + 0.12 * ( groundNoise( p / 17.0 ) - 0.5 );
+      float edge = px / 40.0;
+      float water = 1.0 - smoothstep( 0.93 - edge, 0.94 + edge, shore );
+      float stone = 1.0 - smoothstep( 1.0 - edge, 1.02 + edge, shore );
+      land = mix( grass, ${lin(GB.channel)} * ( 0.55 + 0.6 * groundNoise( p / 0.9 ) ), stone );
+      land = mix( land, ${lin(GB.paddyWater)}, water );
+      wet = water;
+    }
     vec3 forest = ${lin(GB.forest)} * ( 0.6 + 0.8 * clump );
-    float wood = smoothstep( 0.4, 0.6, belt.b );
+    float wood = kind > 0.5 ? 0.0 : smoothstep( 0.4, 0.6, belt.b );
     land = mix( land, forest, wood );
     vec3 park = mix( ${lin(GB.lawn)}, ${lin(GB.forest)}, smoothstep( 0.5, 0.75, clump ) ) * ( 0.85 + 0.3 * clump );
     diffuseColor.rgb = mix( diffuseColor.rgb, land, belt.r );
     diffuseColor.rgb = mix( diffuseColor.rgb, park, belt.g );
-    beltGlow = glow * belt.r * ( 1.0 - wood );
+    beltGlow = glow * belt.r;
+    beltWet = wet * belt.r;
   }
+}
+`;
+
+// 환경 맵에는 도시 네온이 담겨 논에 색 띠로 비친다. 물에서는 색을 빼고 밝기만 남긴다
+const WET_ENV = /* glsl */ `
+{
+  vec3 env = reflectedLight.indirectSpecular;
+  float lum = dot( env, vec3( 0.2126, 0.7152, 0.0722 ) );
+  vec3 calm = lum * mix( vec3( 0.95, 0.9, 0.95 ), vec3( 0.32, 0.38, 0.42 ), uGroundNight );
+  reflectedLight.indirectSpecular = mix( env, calm, 0.92 * beltWet );
 }
 `;
 
@@ -119,6 +198,13 @@ export function createGroundDetail(belt?: BeltField): GroundDetail {
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
+  const cells = new THREE.DataTexture(
+    belt ? belt.cells.data : new Uint8Array(4),
+    belt ? belt.cells.w : 1,
+    belt ? belt.cells.h : 1,
+    THREE.RGBAFormat,
+  );
+  cells.needsUpdate = true;
   const uBelt = { value: tex };
   const uGroundNoise = { value: noiseTexture() };
   const uBeltExtent = { value: belt ? belt.extent : 1 };
@@ -127,6 +213,7 @@ export function createGroundDetail(belt?: BeltField): GroundDetail {
   const pars = /* glsl */ `
 uniform vec3 uGroundSkyFill;
 uniform sampler2D uBelt;
+uniform sampler2D uFields;
 uniform sampler2D uGroundNoise;
 uniform float uBeltExtent;
 uniform float uGroundNight;
@@ -134,6 +221,7 @@ uniform float uGroundCity;
 varying vec2 vGroundXZ;
 varying float vGroundY;
 float beltGlow = 0.0;
+float beltWet = 0.0;
 float groundHash( vec2 p ) {
   return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 }
@@ -146,12 +234,13 @@ float groundNoise( vec2 p ) {
 `;
   const grain = /* glsl */ `
 #include <color_fragment>
-{
+vec4 belt = texture2D( uBelt, vGroundXZ / ( 2.0 * uBeltExtent ) + 0.5 );
+vec2 gw = fwidth( vGroundXZ ); // 분기 안에서는 미분이 정해지지 않는다
+float gpx = max( gw.x, gw.y );
+if ( max( belt.r, belt.g ) < 0.999 ) { // 그린벨트 안은 아래에서 색을 통째로 덮는다
   float n37 = groundNoise( vGroundXZ / 37.0 );
   float n9 = groundNoise( vGroundXZ / 9.0 );
   float n2 = groundNoise( vGroundXZ / 2.3 );
-  vec2 gw = fwidth( vGroundXZ );
-  float gpx = max( gw.x, gw.y );
   diffuseColor.rgb *= ${lo} + ${span} * smoothstep( 0.25, 0.75, 0.55 * n37 + 0.3 * n9 + 0.15 * n2 );
   ${CITY_GLSL}
 }
@@ -161,11 +250,16 @@ ${BELT_GLSL}
 #include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * uGroundSkyFill;
 totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight; // 하우스 불빛
+{
+  float graze = pow( clamp( 1.0 - dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 4.0 );
+  totalEmissiveRadiance += beltWet * ( uGroundSkyFill + emissive * 2.0 ) * ( 0.06 + 0.34 * graze ); // 물에 비친 하늘
+}
 `;
   const apply = (shader: THREE.WebGLProgramParametersWithUniforms, city: boolean): void => {
     shader.uniforms.uGroundCity = { value: city ? 1 : 0 }; // 둔치와 제방도 같은 프로그램을 쓴다
     shader.uniforms.uGroundSkyFill = uSkyFill;
     shader.uniforms.uBelt = uBelt;
+    shader.uniforms.uFields = { value: cells };
     shader.uniforms.uGroundNoise = uGroundNoise;
     shader.uniforms.uBeltExtent = uBeltExtent;
     shader.uniforms.uGroundNight = uNight;
@@ -181,7 +275,12 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${pars}`)
       .replace('#include <color_fragment>', grain)
-      .replace('#include <emissivemap_fragment>', fill);
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.14, beltWet );',
+      )
+      .replace('#include <emissivemap_fragment>', fill)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${WET_ENV}`);
   };
   return {
     patch(material, city = false) {
@@ -200,6 +299,7 @@ totalEmissiveRadiance += vec3( 0.9, 0.62, 0.3 ) * 0.06 * beltGlow * uGroundNight
     },
     dispose() {
       tex.dispose();
+      cells.dispose();
       uGroundNoise.value.dispose();
     },
   };

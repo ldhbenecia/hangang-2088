@@ -10,12 +10,17 @@ self.onmessage = (e: MessageEvent<{ seed: number }>) => {
   setLayout(layout);
   const terrain = terrainPrebuilt(layout);
   const { field } = terrain.greenbelt;
-  const forTrees = { ...field, data: field.data.slice() }; // 원본 버퍼는 넘겨주고 나면 비어 있다
+  const forTrees = {
+    ...field,
+    data: field.data.slice(),
+    cells: { ...field.cells, data: field.cells.data.slice() },
+  }; // 원본 버퍼는 넘겨주고 나면 비어 있다
   postMessage({ kind: 'terrain', terrain } satisfies CityMessage, {
     transfer: [
       ...packedBuffers(terrain.ground),
       ...packedBuffers(terrain.channel),
       terrain.greenbelt.field.data.buffer as ArrayBuffer,
+      terrain.greenbelt.field.cells.data.buffer as ArrayBuffer,
       terrain.greenbelt.pylons.buffer as ArrayBuffer,
     ],
   });
