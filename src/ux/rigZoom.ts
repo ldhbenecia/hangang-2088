@@ -10,7 +10,7 @@ const MIN_DISTANCE = CAMERA_LIMITS.minDistance;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
-export interface RigZoom {
+interface RigZoom {
   // amount > 0이 줌인(로그 배율)
   request(amount: number, clientX: number, clientY: number, elapsed: number): void;
   step(dt: number): void;

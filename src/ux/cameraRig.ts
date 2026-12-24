@@ -55,7 +55,7 @@ export interface CameraRig {
   dispose(): void;
 }
 
-export interface RigOptions {
+interface RigOptions {
   initial: Pose;
   dollyIn: boolean;
   idleCinematic: boolean;

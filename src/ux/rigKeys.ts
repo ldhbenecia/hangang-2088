@@ -65,7 +65,7 @@ export function keyboardStep(
 }
 
 // 숫자는 프리셋 키(1-8)
-export type KeyCommand = 'help' | 'fly' | 'cinematic' | 'home' | 'hud' | 'escape' | number;
+type KeyCommand = 'help' | 'fly' | 'cinematic' | 'home' | 'hud' | 'escape' | number;
 
 const COMMANDS: Readonly<Record<string, KeyCommand>> = {
   KeyF: 'fly',

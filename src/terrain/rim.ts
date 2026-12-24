@@ -1,7 +1,6 @@
 import { glslFloat } from '../core/shaders/glsl';
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
-import { smoothstep } from '../city/math';
 import { RIDGE_COLORS } from '../core/palette';
 import { FOG_UNIFORMS } from '../core/shaders/emissiveFog';
 import type { RidgeEnv } from './ridges';
@@ -12,11 +11,6 @@ export { RIM_BAND, rimBand } from './shape';
 // ridges.ts의 능선 바닥 안개(fog + 0.22)와 같아야 지면이 벽과 같은 색으로 끝난다.
 export function rimWallFog(ridge: Pick<Ridge, 'fog'>): number {
   return ridge.fog + (1 - ridge.fog) * 0.22;
-}
-
-// 셰이더의 smoothstep과 같은 식이다.
-export function rimWeight(r: number, band: { start: number; end: number }): number {
-  return smoothstep(band.start, band.end, r);
 }
 
 export const RIM_WORLD = 'vRimWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;';

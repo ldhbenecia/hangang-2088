@@ -49,7 +49,7 @@ function path(g: CanvasRenderingContext2D, pts: readonly Vec2[]): void {
 }
 
 // R = 물가까지 거리(물가 0.5), G = 교각 뒤 물살, B·A = 동쪽·서쪽으로 가장 가까운 다리 번호 + 1. 물·섬·교각·수상 시설을 한 장에 그려 겹친 수면 조각끼리도 이어진다
-export function paintRiverMap(L: Layout = LAYOUT): Uint8Array<ArrayBuffer> | null {
+function paintRiverMap(L: Layout = LAYOUT): Uint8Array<ArrayBuffer> | null {
   const { w, h } = RIVER_MAP;
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -244,7 +244,7 @@ function texture(
   return t;
 }
 
-export interface RiverTextures {
+interface RiverTextures {
   map: THREE.DataTexture | null;
   bank: THREE.DataTexture;
   waves: THREE.DataTexture;

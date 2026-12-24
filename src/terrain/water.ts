@@ -247,12 +247,12 @@ const waterLight = (rich: boolean): string => /* glsl */ `
 }
 `;
 
-export type WaterEnv = Pick<
+type WaterEnv = Pick<
   Env,
   'nightFactor' | 'skyColor' | 'horizonColor' | 'horizonAntiColor' | 'sunDirection' | 'rain'
 >;
 
-export interface Water {
+interface Water {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   update(elapsed: number, env: WaterEnv): void;
   dispose(): void;

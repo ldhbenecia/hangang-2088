@@ -22,7 +22,7 @@ const uniform = (uniforms: Record<string, IUniform>, name: string): IUniform => 
 };
 
 // UnrealBloomPass의 render()는 쓰지 않고 타깃과 머티리얼만 빌린다
-export interface Bloom {
+interface Bloom {
   readonly pass: UnrealBloomPass;
   readonly texture: Texture | null;
   readonly materials: readonly Material[];

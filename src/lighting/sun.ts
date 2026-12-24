@@ -9,7 +9,7 @@ import {
   type PaletteKey,
 } from '../core/palette';
 
-export interface Vec3Out {
+interface Vec3Out {
   x: number;
   y: number;
   z: number;

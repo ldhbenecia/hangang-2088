@@ -103,13 +103,13 @@ void main() {
 }
 `;
 
-export const BEACON_COUNT = 6;
+const BEACON_COUNT = 6;
 const RIDGE_SHADE = 0.28; // 낮 능선 = 지평선 색 × 이 값
 const WINDOW_GAIN = 0.22; // 원경 창 불빛(선형), 블룸 문턱 아래
 const BEACON_PX = 9;
 const SKIRT = 2000; // m, baseY 아래로 늘인 밑동. 높은 카메라의 시선이 앞 능선을 넘어 뒤 능선 아래로 빠지면 하늘이 띠로 보인다
 
-export interface Ridges {
+interface Ridges {
   group: THREE.Group;
   material: THREE.ShaderMaterial; // 수도권 원경이 같은 프로그램으로 그린다
   update(elapsed: number, env: RidgeEnv, pixelRatio: number): void;

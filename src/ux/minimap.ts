@@ -1,7 +1,7 @@
 import { CITY, LAYOUT, riverWidthAt, zoneAt, type Bounds } from '../city/layout';
 import { MAJOR_KINDS, landmarkViews, type LandmarkView } from './presets';
 
-export interface MapTransform {
+interface MapTransform {
   toMap(x: number, z: number): { px: number; py: number };
   toWorld(px: number, py: number): { x: number; z: number };
 }
@@ -51,7 +51,7 @@ export function landmarkAt(
   return best;
 }
 
-export interface Minimap {
+interface Minimap {
   update(x: number, z: number, dirX: number, dirZ: number): void;
   dispose(): void;
 }
@@ -60,7 +60,7 @@ export function createMinimap(
   canvas: HTMLCanvasElement,
   onPick: (zoneId: string) => void,
   canPick: (zoneId: string) => boolean,
-  onLandmark: (id: string) => void = () => {},
+  onLandmark: (id: string) => void,
 ): Minimap {
   // resize 콜백에서 바꾸면 관찰 상자가 바뀌어 ResizeObserver가 무한 반복한다.
   const rect = mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ);

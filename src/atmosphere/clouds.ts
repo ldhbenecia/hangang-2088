@@ -117,7 +117,7 @@ void main() {
 }
 `;
 
-export interface CloudInputs {
+interface CloudInputs {
   rain: number;
   clear: number;
   night: number;
@@ -130,7 +130,7 @@ export interface CloudInputs {
   fogK: number;
 }
 
-export interface Clouds {
+interface Clouds {
   update(elapsed: number, inputs: CloudInputs): void;
   setVisible(v: boolean): void;
   dispose(): void;

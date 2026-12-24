@@ -142,7 +142,7 @@ const TREE_GAP = 6; // m, 수관 끝에서 도로·건물까지. builtDistance�
 const FAR_BELT = 550; // m, 지도 밖 이 거리부터 나무를 솎는다
 const FAR_THIN = 0.45;
 
-export interface TreeSpot {
+interface TreeSpot {
   x: number;
   z: number;
   kind: number; // CLUMP

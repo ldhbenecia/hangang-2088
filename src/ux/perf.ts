@@ -12,7 +12,7 @@ export interface FrameStats {
   tier: string;
 }
 
-export interface QualityChoice {
+interface QualityChoice {
   tier: Quality;
   auto: boolean;
 }
@@ -29,7 +29,7 @@ export interface Perf {
 
 export const LOW_DPR = 0.5;
 
-export interface PerfOptions {
+interface PerfOptions {
   overlay: boolean;
   resize: () => void;
   manual: boolean; // 부팅 단계를 사용자가 골랐다(?quality=, 저장값)

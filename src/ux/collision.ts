@@ -17,8 +17,8 @@ import {
   type Vec3,
 } from '../city/layout';
 
-export const GROUND_CLEARANCE = 2; // m
-export const WATER_CLEARANCE = 3; // m
+const GROUND_CLEARANCE = 2; // m
+const WATER_CLEARANCE = 3; // m
 export const WALL_MARGIN = 1.5; // m
 const EDGE_EPS = 1e-6; // 경계로 밀린 점이 회전 반올림 오차에도 바깥으로 판정되게
 
