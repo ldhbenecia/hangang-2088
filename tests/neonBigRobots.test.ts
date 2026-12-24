@@ -5,7 +5,14 @@ import { CAMERA_FOV } from '../src/core/cameraPoses';
 import { crossingHalf } from '../src/buildings/roads';
 import { serviceLane } from '../src/neon/lanes';
 import { robotTemplates } from '../src/neon/robotBodies';
-import { BIG_PICK, SKY_PICK, SLOTS, STREET_PICK, YARD_PICK } from '../src/neon/robotMesh';
+import {
+  BIG_PICK,
+  DRONE_GROW,
+  SKY_PICK,
+  SLOTS,
+  STREET_PICK,
+  YARD_PICK,
+} from '../src/neon/robotMesh';
 import { BigKind, RobotKind, RobotMode, type Robot } from '../src/neon/robots';
 import { loopAt } from '../src/neon/sidewalks';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
@@ -180,7 +187,8 @@ describe('큰 로봇', () => {
   it('기본 화면에는 강 위 화물 드론과 외벽 로봇이 보인다', () => {
     for (const t of [30, 140]) {
       const sky = seen('banpo', life.sky, t, 7, SKY_PICK.grow ?? 1);
-      expect(sky.filter((r) => r.kind === BigKind.cargoDrone).length).toBeGreaterThanOrEqual(4);
+      const drones = seen('banpo', life.sky, t, 7, DRONE_GROW);
+      expect(drones.filter((r) => r.kind === BigKind.cargoDrone).length).toBeGreaterThanOrEqual(4);
       expect(sky.filter((r) => r.kind === BigKind.spider).length).toBeGreaterThanOrEqual(3);
     }
   });

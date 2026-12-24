@@ -21,6 +21,7 @@ import { planStreetProps } from '../buildings/streetProps';
 import { MAX_DECK_THICKNESS as DECK_THICKNESS } from '../city/highways';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES } from './robotBuilder';
+import { BigKind, type Robot } from './robots';
 
 // 셰이더가 정점마다 고르는 움직임
 export const Move = {
@@ -31,8 +32,12 @@ export const Move = {
   swing: 4, // aPivot 둘레로 좌우 회전(로봇 팔)
   fly: 5, // 이륙, 순항, 착륙 왕복(aAxis = 상승·하강 비율, 수평 이동, aExtra = 높이차, 순항 높이)
   route: 6, // fly와 같되 수평은 uRoute 경유점을 따른다(aAxis.zw = 경로 시작 칸, 점 수, aMove.y = 길이)
+  sweep: 7, // aAxis.zw만큼 곧게 가고 처음으로 돌아온다(aExtra.x = 양 끝에서 사라지는 비율)
 } as const;
 type Move = (typeof Move)[keyof typeof Move];
+
+const DOT = 10; // aMove.x에 더하면 셰이더가 점을 화면 쪽으로 세운다
+const DOT_PX = 2.2; // 1080p에서 불빛 반지름, px
 
 const CLIMB_MIN_H = 90; // m, 이보다 낮은 건물에는 외벽 로봇을 두지 않는다
 const CLIMB_FACE_W = 16; // m
@@ -71,6 +76,7 @@ interface Piece {
   glow?: number; // 색
   glowGain?: number;
   axis?: readonly [number, number, number, number]; // 없으면 frame의 ax, az
+  dot?: boolean; // 멀리서 드론을 대신하는 점
   flip?: boolean; // fly: 끝에서 돌아서서 앞을 보고 돌아온다
 }
 
@@ -111,7 +117,7 @@ export class SiteGeometry {
       this.nrm.push(f.ax[0] * nx + f.az[0] * nz, ny, f.ax[1] * nx + f.az[1] * nz);
       this.col.push(cr, cg, cb);
       this.glow.push(g[0] as number, g[1] as number, g[2] as number);
-      this.move.push(p.move, p.range, p.speed, p.phase);
+      this.move.push(p.move + (p.dot ? DOT : 0), p.range, p.speed, p.phase);
       this.extra.push(p.range2 ?? 0, p.freq2 ?? 0, p.blink ? 1 : 0, p.flip ? 1 : 0);
       if (p.axis) this.axis.push(...p.axis);
       else this.axis.push(f.ax[0], f.ax[1], f.az[0], f.az[1]);
@@ -142,6 +148,33 @@ const piece = (build: (B: Builder) => void): Builder => {
   build(B);
   return B;
 };
+
+const FLAT = { ax: [1, 0], az: [0, 1] } as const;
+
+// 멀리서 드론을 대신하는 어두운 몸과 불빛. 법선 자리에 (화면 가로, 세로, 몸 크기 m)를 담는다
+function dot(
+  G: SiteGeometry,
+  o: readonly [number, number, number],
+  span: number,
+  glow: number,
+  p: Pick<Piece, 'move' | 'range' | 'speed' | 'phase'> & Partial<Piece>,
+): void {
+  const plate = (n: number, w: number, h: number): Builder => {
+    const B = new Builder();
+    const at = (i: number): [number, number, number] => {
+      const a = (i / n) * Math.PI * 2;
+      return [Math.cos(a) * w, Math.sin(a) * h, span];
+    };
+    for (let i = 1; i < n - 1; i++) {
+      B.pos.push(0, 0, 0, 0, 0, 0, 0, 0, 0);
+      B.nrm.push(...at(0), ...at(i), ...at(i + 1));
+    }
+    return B;
+  };
+  const f: Frame = { o, ...FLAT };
+  G.emit(plate(4, 1.9, 0.75), f, { ...p, color: DARK, dot: true });
+  G.emit(plate(6, 1, 1), f, { ...p, color: DARK, glow, glowGain: 1.9, blink: true, dot: true });
+}
 
 interface Climber {
   face: BuildingFace;
@@ -505,6 +538,7 @@ interface Flight {
 }
 
 const DWELL = 0.06; // 셰이더 fly의 양 끝 머무는 비율과 같다
+const SWEEP_FADE = 25; // m, 끝이 이어지지 않는 항로의 양 끝에서 점이 사라지는 거리
 const DELIVERY_MS = [10, 3] as const; // 수평, 수직 m/s
 const TAXI_MS = [32, 6] as const;
 const TAXI_MAX = 450; // m, 이보다 높이 올라야 하는 노선은 두지 않는다
@@ -820,6 +854,9 @@ function flight(G: SiteGeometry, f: Flight): void {
     axis: routed ? ([a, b, start, pts.length] as const) : ([a, b, dx, dz] as const),
     flip: f.taxi,
   } as const;
+  const [ox, oy, oz] = f.home;
+  const mid: readonly [number, number, number] = [ox, oy + (f.taxi ? 1.4 : 0.3), oz];
+  dot(G, mid, f.taxi ? 8 : 1.5, f.taxi ? NEON.neonTeal.hex : NEON.neonCyan.hex, fly);
   if (!f.taxi) {
     G.emit(
       piece((B) => {
@@ -904,6 +941,25 @@ function flight(G: SiteGeometry, f: Flight): void {
     );
 }
 
+// 곧은 항로를 나는 화물 드론의 점. 몸은 robotMesh가 가까운 것만 그린다
+export function cargoLights(drones: readonly Robot[]): SiteGeometry {
+  const G = new SiteGeometry();
+  for (const r of drones) {
+    if (r.kind !== BigKind.cargoDrone) continue;
+    const [dx, dz] = [r.b[0] - r.a[0], r.b[2] - r.a[2]];
+    const len = Math.max(Math.hypot(dx, dz), 1);
+    dot(G, r.a, 9, r.accent, {
+      move: Move.sweep,
+      range: 0,
+      speed: r.speed / len,
+      phase: r.phase,
+      range2: r.side === 0 ? 0 : SWEEP_FADE / len,
+      axis: [0, 0, dx, dz],
+    });
+  }
+  return G;
+}
+
 export function siteGeometry(L: Layout): SiteGeometry {
   const G = new SiteGeometry();
   const rng = createRng(0x5173);
@@ -923,6 +979,8 @@ const vertPars = (routes: number): string => /* glsl */ `
 uniform float uTime;
 uniform float uGain;
 uniform float uPower;
+uniform float uNight;
+uniform float uViewH;
 uniform vec4 uRoute[${routes}];
 vec2 routeAt(float d, int i0, int n) {
   for (int k = 1; k < ${routes}; k++) {
@@ -948,13 +1006,20 @@ vec3 sP = position;
 vec3 sN = normal;
 float sT = uTime * aMove.z + aMove.w;
 float sWave = sin(sT * 6.2832);
-if (aMove.x > 0.5 && aMove.x < 1.5) {
+float sKind = mod(aMove.x, 10.0);
+bool sDot = aMove.x > 9.5;
+float sShow = 1.0;
+if (sKind > 6.5) {
+  float f = fract(sT);
+  sP.xz += aAxis.zw * f;
+  if (aExtra.x > 0.0) sShow = smoothstep(0.0, aExtra.x, f) * smoothstep(0.0, aExtra.x, 1.0 - f);
+} else if (sKind > 0.5 && sKind < 1.5) {
   float f = fract(sT);
   sP.y += (smoothstep(0.03, 0.47, f) - smoothstep(0.53, 0.97, f)) * aMove.y;
-} else if (aMove.x > 1.5 && aMove.x < 3.5) {
+} else if (sKind > 1.5 && sKind < 3.5) {
   sP.xz += aAxis.zw * sWave * aMove.y;
-  if (aMove.x > 2.5) sP.xz += aAxis.xy * sin(sT * 6.2832 * aExtra.y) * aExtra.x;
-} else if (aMove.x > 5.5) {
+  if (sKind > 2.5) sP.xz += aAxis.xy * sin(sT * 6.2832 * aExtra.y) * aExtra.x;
+} else if (sKind > 5.5) {
   float f = fract(sT);
   float u = clamp(((1.0 - abs(2.0 * f - 1.0)) - 0.06) / 0.88, 0.0, 1.0);
   int i0 = int(aAxis.z + 0.5);
@@ -972,7 +1037,7 @@ if (aMove.x > 0.5 && aMove.x < 1.5) {
   sP.xz = pos + vec2(c * v.x - s * v.y, s * v.x + c * v.y);
   sN.xz = vec2(c * sN.x - s * sN.z, s * sN.x + c * sN.z);
   sP.y += aExtra.y * smoothstep(0.0, aAxis.x, u) + (aExtra.x - aExtra.y) * smoothstep(1.0 - aAxis.y, 1.0, u);
-} else if (aMove.x > 4.5) {
+} else if (sKind > 4.5) {
   float f = fract(sT);
   float u = clamp(((1.0 - abs(2.0 * f - 1.0)) - 0.06) / 0.88, 0.0, 1.0); // 양 끝에서 머문다
   if (aExtra.w > 0.5) {
@@ -987,7 +1052,7 @@ if (aMove.x > 0.5 && aMove.x < 1.5) {
   float down = smoothstep(1.0 - aAxis.y, 1.0, u);
   sP.y += aExtra.y * up + (aExtra.x - aExtra.y) * down;
   sP.xz += aAxis.zw * smoothstep(aAxis.x, 1.0 - aAxis.y, u);
-} else if (aMove.x > 3.5) {
+} else if (sKind > 3.5) {
   float a = sWave * aMove.y;
   float c = cos(a);
   float s = sin(a);
@@ -995,8 +1060,22 @@ if (aMove.x > 0.5 && aMove.x < 1.5) {
   sP.xz = aPivot.xz + vec2(c * v.x + s * v.y, -s * v.x + c * v.y);
   sN.xz = vec2(c * sN.x + s * sN.z, -s * sN.x + c * sN.z);
 }
+if (sDot) {
+  bool lamp = aGlow.r + aGlow.g + aGlow.b > 0.0;
+  vec3 toCam = cameraPosition - sP;
+  float dist = max(length(toCam), 0.01);
+  toCam /= dist;
+  float px = max(${DOT_PX.toFixed(1)} * uViewH / 1080.0, 1.2) * mix(1.0, 0.7, smoothstep(700.0, 2800.0, dist));
+  px *= 2.0 * dist / (projectionMatrix[1][1] * uViewH); // px → m
+  px *= sShow * smoothstep(25.0, 80.0, dist / normal.z); // 몸이 작아지는 만큼 자라난다
+  sP += toCam * normal.z * (lamp ? 0.8 : 0.6); // 몸에 묻히지 않게 앞으로
+  sP += px * (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * normal.x
+    + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * normal.y);
+  sN = toCam;
+}
 vCol = aCol;
 float blink = aExtra.z > 0.5 ? step(0.45, fract(uTime * 0.7 + aMove.w * 3.0)) : 1.0;
+if (sDot) blink = mix(blink, 0.8 + 0.2 * blink, uNight); // 낮에는 깜빡이고 밤에는 이어진 줄로 읽힌다
 vGlow = aGlow * blink * uGain * uPower;
 vec3 objectNormal = sN;
 #ifdef USE_TANGENT
@@ -1009,24 +1088,29 @@ export interface SiteRobots {
   dispose(): void;
 }
 
-// 외벽 정비 로봇과 공사장 로봇을 도시 전체 한 메시로 그린다(드로콜 하나)
-export function buildSiteRobots(shared: NeonUniforms, L: Layout): SiteRobots {
-  const G = siteGeometry(L);
-  const geo = G.geometry();
-  const routes: THREE.Vector4[] = [];
-  for (let i = 0; i < G.routes.length; i += 4)
-    routes.push(new THREE.Vector4().fromArray(G.routes, i));
-  if (routes.length === 0) routes.push(new THREE.Vector4());
+// 두 메시가 프로그램 하나를 나눠 쓰도록 길이를 맞춘다
+const ROUTE_MAX = 32;
+function routeSlots(data: readonly number[]): THREE.Vector4[] {
+  if (data.length > ROUTE_MAX * 4) throw new Error('드론 택시 경유점이 너무 많다');
+  return Array.from(
+    { length: ROUTE_MAX },
+    (_, i) => new THREE.Vector4(data[i * 4], data[i * 4 + 1], data[i * 4 + 2], 0),
+  );
+}
+
+function siteMaterial(shared: NeonUniforms, routes: THREE.Vector4[]): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.3 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: shared.uTime,
       uGain: shared.uGain,
       uPower: shared.uPower,
+      uNight: shared.uNight,
+      uViewH: shared.uViewH,
       uRoute: { value: routes },
     });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${vertPars(routes.length)}`)
+      .replace('#include <common>', `#include <common>\n${vertPars(ROUTE_MAX)}`)
       .replace('#include <beginnormal_vertex>', VERT_MOVE)
       .replace('#include <begin_vertex>', 'vec3 transformed = sP;');
     shader.fragmentShader = shader.fragmentShader
@@ -1038,6 +1122,31 @@ export function buildSiteRobots(shared: NeonUniforms, L: Layout): SiteRobots {
       );
   };
   mat.customProgramCacheKey = () => 'neon-site-robot';
+  return mat;
+}
+
+// 항로를 따라 줄지은 화물 드론의 불빛. 사이트 로봇과 프로그램을 같이 쓴다
+export function buildCargoLights(shared: NeonUniforms, drones: readonly Robot[]): SiteRobots {
+  const geo = cargoLights(drones).geometry();
+  const mat = siteMaterial(shared, routeSlots([]));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'neon-drone-lights';
+  mesh.frustumCulled = false;
+  return {
+    mesh,
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+// 외벽 정비 로봇과 공사장 로봇을 도시 전체 한 메시로 그린다(드로콜 하나)
+export function buildSiteRobots(shared: NeonUniforms, L: Layout): SiteRobots {
+  const G = siteGeometry(L);
+  const geo = G.geometry();
+  const routes = routeSlots(G.routes);
+  const mat = siteMaterial(shared, routes);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'neon-site-robots';
   mesh.frustumCulled = false;

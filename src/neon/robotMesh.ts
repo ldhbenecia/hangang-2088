@@ -4,7 +4,7 @@ import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
-import { RobotMode, type Robot } from './robots';
+import { BigKind, RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
 import { WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion';
 
@@ -31,8 +31,10 @@ export interface RobotPick {
 }
 export const STREET_PICK: RobotPick = { max: 170, low: 80, radius: 170 };
 export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 260 };
-export const BIG_PICK: RobotPick = { max: 70, low: 40, radius: 450, near: 60, grow: 1.6 };
-export const SKY_PICK: RobotPick = { max: 210, low: 80, radius: 1900, near: 90, grow: 3.6 };
+export const BIG_PICK: RobotPick = { max: 90, low: 40, radius: 450, near: 60, grow: 1.6 };
+export const SKY_PICK: RobotPick = { max: 250, low: 80, radius: 1900, near: 90, grow: 3.6 };
+const DRONE_BODY = 900; // m, 이 밖의 화물 드론은 점만 그린다
+export const DRONE_GROW = 1.5; // 화물 드론은 멀리서 robotsSite의 점이 대신 보인다
 export const FAR_PICK: RobotPick = { max: 200, low: 60, radius: 600, grow: 3 };
 export const FAR_BIG: RobotPick = { max: 150, low: 60, radius: 800, grow: 2.4 };
 
@@ -45,6 +47,8 @@ uniform vec3 uBeaconA;
 uniform vec3 uBeaconB;
 uniform vec3 uBeaconC;
 uniform vec3 uLamp;
+uniform vec4 uEdge; // 무리마다 로봇이 다 사라지는 거리
+uniform vec2 uFocus;
 uniform highp sampler2D uTpl;
 uniform highp sampler2D uBot;
 varying vec3 vCol;
@@ -191,11 +195,15 @@ vec4 iB = texelFetch(uBot, ivec2(1, rSlot), 0);
 vec4 iT = texelFetch(uBot, ivec2(2, rSlot), 0);
 vec4 iX = texelFetch(uBot, ivec2(3, rSlot), 0);
 vec4 iK = texelFetch(uBot, ivec2(4, rSlot), 0);
-vec3 iShell = texelFetch(uBot, ivec2(5, rSlot), 0).rgb;
+vec4 rShell = texelFetch(uBot, ivec2(5, rSlot), 0);
+vec3 iShell = rShell.rgb;
 vec3 iAccent = rTint.rgb;
 float aPart = rT0.w;
 vec3 rP; vec2 rF2; float rMove; float rTravel; float rShow;
 robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove, rTravel, rShow);
+float rEdge = uEdge[int(rShell.a + 0.5)];
+rShow *= 1.0 - smoothstep(rEdge * 0.85, rEdge, distance(rP.xz, uFocus)); // 고르는 경계에서 갑자기 나타나지 않게
+if (iK.x == ${BigKind.cargoDrone.toFixed(1)}) rShow *= 1.0 - smoothstep(${(DRONE_BODY * 0.7).toFixed(1)}, ${DRONE_BODY.toFixed(1)}, distance(cameraPosition, rP));
 vec3 rF = vec3(rF2.x, 0.0, rF2.y);
 vec3 rR = vec3(rF2.y, 0.0, -rF2.x);
 float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}, 1.0, iK.w) * rShow;
@@ -294,6 +302,8 @@ export function buildRobots(
   );
   tplTex.needsUpdate = true;
   const bots = new Float32Array(SLOTS * BOT_TEXELS * 4);
+  const edge = new THREE.Vector4();
+  const at = new THREE.Vector2();
   const botTex = new THREE.DataTexture(bots, BOT_TEXELS, SLOTS, THREE.RGBAFormat, THREE.FloatType);
   botTex.needsUpdate = true;
 
@@ -311,6 +321,8 @@ export function buildRobots(
       uBeaconB: { value: new THREE.Color(NEON.neonCyan.hex) },
       uBeaconC: { value: new THREE.Color(NEON.neonAmber.hex) },
       uLamp: { value: new THREE.Color(MATERIAL.streetLightCore) },
+      uEdge: { value: edge },
+      uFocus: { value: at },
       uTpl: { value: tplTex },
       uBot: { value: botTex },
     });
@@ -338,12 +350,13 @@ export function buildRobots(
 
   const color = new THREE.Color();
   const focus = new THREE.Vector3();
+  const goal = [0, 0, 0, 0];
   let key = '';
 
   const select = (eye: THREE.Vector3, high: boolean, low: boolean, cell: number): void => {
     const level = Math.hypot(dir.x, dir.z) > 0.5; // 거의 내려다볼 때는 앞뒤가 없다
     const slots: { r: Robot; range: readonly [number, number] }[] = [];
-    for (const { robots, index, plans, ...picks } of sets) {
+    for (const [set, { robots, index, plans, ...picks }] of sets.entries()) {
       const pick = high ? picks.high : picks.low;
       if (!pick) continue;
       let left = low ? pick.low : pick.max;
@@ -354,6 +367,8 @@ export function buildRobots(
         return d - reach > Math.max(BESIDE, cell) && ex * dir.x + ez * dir.z < BEHIND * d - reach;
       };
       const ids = index.near(focus.x, focus.z, pick.radius, left, level ? behind : undefined);
+      const last = ids.length < left ? pick.radius : index.gapOf(ids[ids.length - 1]);
+      goal[set] = Math.max(last - cell / 2, 0); // 다시 고르기 전에 다가올 수 있는 거리를 뺀다
       for (const id of ids) {
         const r = robots[id];
         if (left === 0 || slots.length >= SLOTS) break;
@@ -362,6 +377,7 @@ export function buildRobots(
         const ez = (r.a[2] + r.b[2]) / 2 - eye.z;
         const d = Math.hypot(ex, ez);
         const reach = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) / 2;
+        if (r.kind === BigKind.cargoDrone && d - reach > DRONE_BODY + cell) continue;
         const range = (!high && d - reach < (pick.near ?? NEAR_LOD) ? tpl.near : tpl.far).get(
           r.kind,
         );
@@ -384,8 +400,9 @@ export function buildRobots(
         bots[o + 16] = r.kind;
         bots[o + 17] = r.yaw;
         bots[o + 18] = r.size ?? 1;
-        bots[o + 19] = pick.grow ?? 1;
+        bots[o + 19] = r.kind === BigKind.cargoDrone ? DRONE_GROW : (pick.grow ?? 1);
         color.setHex(r.shell).toArray(bots, o + 20);
+        bots[o + 23] = set;
         color.setHex(r.accent).toArray(bots, o + 24);
         bots[o + 27] = range[0];
         slots.push({ r, range });
@@ -431,10 +448,17 @@ export function buildRobots(
       const low = env.quality === 'low';
       const cell = eye.y > LOFT ? CELL * 3 : CELL;
       const now = `${high}${low}${heading}:${cell}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
-      if (now === key) return false;
-      key = now;
-      select(eye, high, low, cell);
-      return true;
+      const jump = key.slice(0, 4) !== now.slice(0, 4); // 높은 화면과 낮은 화면을 오갈 때
+      const fresh = now !== key;
+      if (fresh) {
+        key = now;
+        select(eye, high, low, cell);
+      }
+      at.set(focus.x, focus.z);
+      goal.forEach((g, i) =>
+        edge.setComponent(i, jump ? g : THREE.MathUtils.lerp(edge.getComponent(i), g, 0.12)),
+      );
+      return fresh;
     },
     dispose() {
       geo.dispose();
