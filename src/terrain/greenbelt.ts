@@ -34,6 +34,8 @@ export const BELT = {
   size: 256, // 텍셀, 지면 반경 전체를 덮는다
   near: 30, // m, 건물에서 이만큼까지는 도시 지면
   far: 150, // m, 여기서부터 온전한 그린벨트
+  edgeNear: 14, // m, 지도 밖에서는 건물 바로 뒤부터 풀밭이다
+  edgeFar: 60,
   treeStep: 25, // m, 나무 무리 지터 격자
   pylonStep: 210, // m, 송전탑 간격
   pylonLines: 3,
@@ -65,6 +67,11 @@ function inPolygon(poly: readonly Vec2[], x: number, z: number): boolean {
 
 function inMap(x: number, z: number): boolean {
   return Math.abs(x) < MAP_HALF_X && Math.abs(z) < MAP_HALF_Z;
+}
+
+// 지도 가장자리까지의 거리(m). 안쪽은 음수
+function outsideEdge(x: number, z: number): number {
+  return Math.max(Math.abs(x) - MAP_HALF_X, Math.abs(z) - MAP_HALF_Z);
 }
 
 // 건물까지 거리(챔퍼 변환)로 그린벨트를 정한다. 열린 블록은 건물 사이라 near 안에 들어 칠하지 않는다
@@ -121,7 +128,10 @@ export function buildBeltField(
       const park = inMap(x, z) && parks.some((p) => inPolygon(p, x, z)) ? 1 : 0;
       const water = groundWaterDistance(x, z);
       const wet = smoothstep(10, 50, water); // 강 띠 밖은 60으로 온다
-      const belt = park ? 0 : smoothstep(BELT.near, BELT.far, dist[k] as number) * wet;
+      const out = smoothstep(-60, 40, outsideEdge(x, z));
+      const near = BELT.near + (BELT.edgeNear - BELT.near) * out;
+      const far = BELT.far + (BELT.edgeFar - BELT.far) * out;
+      const belt = park ? 0 : smoothstep(near, far, dist[k] as number) * wet;
       const forest = forestShare(x, z, beltHill(x, z, water));
       data[k * 4] = Math.round(belt * 255);
       data[k * 4 + 1] = Math.round(park * 255);

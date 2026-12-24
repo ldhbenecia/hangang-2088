@@ -127,11 +127,14 @@ const BELT_GLSL = /* glsl */ `
       land = mix( land, ${lin(GB.paddyWater)}, water );
       wet = water;
     }
-    vec3 forest = ${lin(GB.forest)} * ( 0.6 + 0.8 * clump );
+    float brush = groundNoise( vGroundXZ / 3.1 + 21.0 );
+    brush = mix( 0.5, brush, 1.0 - smoothstep( 1.0, 3.0, px ) );
+    vec3 forest = mix( ${lin(GB.forest)} * 0.62, mix( ${lin(GB.forest)}, ${lin(GB.shrub)}, 0.45 ), smoothstep( 0.2, 0.85, 0.6 * clump + 0.4 * brush ) ); // 덤불과 그늘
     float wood = kind > 0.5 ? 0.0 : smoothstep( 0.4, 0.6, belt.b );
     land = mix( land, forest, wood );
     vec3 park = mix( ${lin(GB.lawn)}, ${lin(GB.forest)}, smoothstep( 0.5, 0.75, clump ) ) * ( 0.85 + 0.3 * clump );
-    diffuseColor.rgb = mix( diffuseColor.rgb, land, belt.r );
+    float ragged = clamp( belt.r + ( clump - 0.5 ) * 4.0 * belt.r * ( 1.0 - belt.r ), 0.0, 1.0 ); // 풀이 들쭉날쭉 파고든다
+    diffuseColor.rgb = mix( diffuseColor.rgb, land, kind > 0.5 ? smoothstep( 0.2, 0.3, belt.r ) : ragged );
     diffuseColor.rgb = mix( diffuseColor.rgb, park, belt.g );
     beltGlow = glow * belt.r;
     beltWet = wet * belt.r;
