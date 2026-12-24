@@ -22,6 +22,7 @@ export interface Ux {
   frameEnd(dt: number, paced: boolean): void; // paced: 일부러 늦춘 프레임
   powerOn(): void;
   readonly powered: boolean;
+  readonly cameraMoving: boolean; // 비행, 시네마틱처럼 입력 없이도 움직이는 모드
   readonly uiState: 'loading' | 'ready' | 'failed';
   dispose(): void;
 }
@@ -108,6 +109,9 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     powerOn() {
       ctx.env.powerOn = 0;
       power = { t: 0 };
+    },
+    get cameraMoving() {
+      return rig.mode !== 'orbit';
     },
     beforeUpdate(dt, t) {
       if (power) {

@@ -175,7 +175,7 @@ function createFrameLoop(
   let bootGone = false;
   const pace = watchIdle(uxQuery.idleFps);
   return (timestamp = performance.now()): void => {
-    if (pace && !pace.draw(timestamp, ux.rig.mode !== 'orbit')) return;
+    if (pace && !pace.draw(timestamp, ux.cameraMoving)) return;
     timer.update(timestamp);
     const raw = timer.getDelta();
     const dt = Math.min(raw, 0.1);
