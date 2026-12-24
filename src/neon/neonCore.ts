@@ -326,7 +326,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
-  const life = env.quality === 'ci' ? null : load.streetLife(L); // 워커가 1초쯤 걸려 차 계획과 나란히 시작한다
+  // 워커가 1초쯤 걸려 첫 프레임 뒤, 전원이 켜지는 동안 돌린다. 더 일찍 시작하면 첫 프레임이 늦어진다
+  let framed = (): void => {};
+  const firstFrame = new Promise<void>((ok) => (framed = ok));
+  const life = env.quality === 'ci' ? null : firstFrame.then(() => load.streetLife(L));
   void load.signals().then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
     const paths = await later(groundPathSteps(L.roads, (x, z, r) => roadHeight(r, x, z))); // 첫 프레임 뒤에 나눠 계산한다
@@ -489,6 +492,7 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   return {
     update(dt, elapsed) {
+      framed();
       atlas.start(); // 첫 프레임 뒤에 글꼴을 받는다(첫 프레임 전 0바이트)
       shared.uTime.value = elapsed;
       shared.uGain.value = env.neonGain;
