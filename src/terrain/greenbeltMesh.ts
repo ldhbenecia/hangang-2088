@@ -244,7 +244,7 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
   return {
     group,
     update(camera, env) {
-      if (env.skyFill) fill.sky.copy(env.skyFill);
+      if (env.surfaceFill) fill.sky.copy(env.surfaceFill);
       fillColorOrNight(env, fill.night);
       updates++;
       if (updates === 2) loadTrees().catch(() => undefined); // 첫 프레임을 늦추지 않게 그 뒤에 부른다. 없어도 숲 바닥은 그대로
