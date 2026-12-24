@@ -98,10 +98,12 @@ const CLOTHES: readonly number[] = [
   mixHex(MATERIAL.retainingWall, NEON.neonAmber.hex, 0.35), // 올리브 갈색
 ];
 const UMBRELLAS: readonly number[] = [
-  mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.7), // 편의점 투명 우산
-  MATERIAL.facadeDark,
-  mixHex(MATERIAL.facadeDark, NEON.neonMagenta.hex, 0.3),
-  mixHex(MATERIAL.facadeDark, NEON.neonTeal.hex, 0.3),
+  ...Array<number>(5).fill(mixHex(MATERIAL.facadeLight, NEON.neonWhite.hex, 0.5)), // 투명 비닐
+  ...Array<number>(5).fill(MATERIAL.facadeDark), // 검정
+  ...Array<number>(3).fill(mixHex(MATERIAL.facadeDark, NEON.windowCool.hex, 0.18)), // 남색
+  ...Array<number>(3).fill(mixHex(MATERIAL.facadeLight, MATERIAL.concrete, 0.6)), // 회색
+  mixHex(MATERIAL.facadeDark, NEON.neonRed.hex, 0.6),
+  mixHex(MATERIAL.facadeDark, MATERIAL.laneYellow, 0.75),
 ];
 
 type P2 = { x: number; z: number };

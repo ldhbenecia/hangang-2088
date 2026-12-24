@@ -22,7 +22,11 @@ const DRONE_R = 4.5; // m
 
 const SHELL: Record<BigKind, number> = {
   [BigKind.sweeper]: mixHex(MATERIAL.laneYellow, MATERIAL.dongNumber, 0.2),
-  [BigKind.collector]: mixHex(MATERIAL.dongNumber, NEON.neonTeal.hex, 0.35),
+  [BigKind.collector]: mixHex(
+    mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.45),
+    NEON.neonTeal.hex,
+    0.12,
+  ),
   [BigKind.hauler]: mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.55),
   [BigKind.pruner]: mixHex(MATERIAL.dongNumber, NEON.neonTeal.hex, 0.2),
   [BigKind.paver]: mixHex(MATERIAL.laneYellow, NEON.neonOrange.hex, 0.45),

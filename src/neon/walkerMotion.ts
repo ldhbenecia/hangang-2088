@@ -50,6 +50,12 @@ export function crowdAt(t: number): number {
   return 0.88;
 }
 
+// 비 세기에 따라 우산을 쓰는 사람의 비율. 흐림의 약한 비(0.35)에서 절반
+export function umbrellaShare(rain: number): number {
+  const r = Math.min(Math.max(rain, 0), 1);
+  return r < 0.35 ? (r / 0.35) * 0.5 : 0.5 + ((r - 0.35) / 0.65) * 0.42;
+}
+
 export const CROSS_MAX_MS = 2.0; // m/s, 빈틈이 짧으면 이 속도까지 서둘러 건넌다
 
 export interface CrossPlan {
