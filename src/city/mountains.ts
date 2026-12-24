@@ -151,6 +151,7 @@ const SEGMENTS = RANGES.map((r) =>
       dh: b.h - a.h,
       wa,
       dw: wb - wa,
+      reach,
       r2: reach * reach,
     };
   }),
@@ -158,14 +159,17 @@ const SEGMENTS = RANGES.map((r) =>
 
 // (x, z)에서 r 안에 산줄기가 닿을 수 있는지. 아니면 그 안의 terrainHeight는 모두 0이다
 export function nearRange(x: number, z: number, r = 0): boolean {
-  return SEGMENTS.some((list, k) => {
+  for (let k = 0; k < SEGMENTS.length; k++) {
     const b = RANGE_BOX[k] as (typeof RANGE_BOX)[number];
-    if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) return false;
-    return list.some(({ a, dx, dz, len2, r2 }) => {
+    if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue;
+    for (const { a, dx, dz, len2, reach } of SEGMENTS[k] as (typeof SEGMENTS)[number]) {
       const t = len2 > 0 ? clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1) : 0;
-      return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) <= Math.sqrt(r2) + r;
-    });
-  });
+      const ex = x - (a.x + dx * t);
+      const ez = z - (a.z + dz * t);
+      if (ex * ex + ez * ez <= (reach + r) * (reach + r)) return true;
+    }
+  }
+  return false;
 }
 
 function rangeHeight(k: number, top: number, x: number, z: number): number {

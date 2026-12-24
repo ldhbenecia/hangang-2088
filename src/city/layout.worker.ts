@@ -2,7 +2,7 @@ import { packedBuffers } from '../core/packedGeometry';
 import { generateLayout } from './generate';
 import { setLayout } from './layout';
 import type { CityMessage } from './loadLayout';
-import { buildingsPrebuilt, buildTrees, terrainPrebuilt } from './prebuild';
+import { buildingsPrebuilt, buildPlants, terrainPrebuilt } from './prebuild';
 
 self.onmessage = (e: MessageEvent<{ seed: number }>) => {
   const layout = generateLayout(e.data.seed);
@@ -32,8 +32,8 @@ self.onmessage = (e: MessageEvent<{ seed: number }>) => {
       buildings.puddle.buffer as ArrayBuffer,
     ],
   });
-  const trees = buildTrees(layout, forTrees);
-  postMessage({ kind: 'trees', trees } satisfies CityMessage, {
-    transfer: [trees.buffer as ArrayBuffer],
+  const plants = buildPlants(layout, forTrees);
+  postMessage({ kind: 'trees', plants } satisfies CityMessage, {
+    transfer: [plants.trees.buffer as ArrayBuffer, plants.farm.buffer as ArrayBuffer],
   });
 };

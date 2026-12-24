@@ -13,7 +13,7 @@ const reference = generateLayout(CITY.seed);
 const TERRAIN = { ground: 'g', channel: 'c' } as unknown as TerrainPrebuilt;
 const BUILDINGS = { roads: 'r', walks: 'w', puddle: 'p' } as unknown as BuildingsPrebuilt;
 
-const TREES = new Float32Array(8);
+const TREES = { trees: new Float32Array(8), farm: new Float32Array(8) };
 
 type Script =
   | 'ok'
@@ -53,7 +53,7 @@ function fakeWorker(script: Script = 'ok'): LayoutWorker & { terminated: number 
         if (script === 'ok' || script === 'buildings-then-error') {
           send({ kind: 'buildings', buildings: BUILDINGS });
         }
-        if (script === 'ok') send({ kind: 'trees', trees: TREES });
+        if (script === 'ok') send({ kind: 'trees', plants: TREES });
         if (script === 'buildings-then-error') w.onerror?.({ message: 'late' } as ErrorEvent);
         if (script === 'terrain-then-error') w.onerror?.({ message: 'late' } as ErrorEvent);
         if (script === 'layout-then-error') w.onerror?.({ message: 'late' } as ErrorEvent);
