@@ -17,7 +17,7 @@ import { add, scale, sub, type MeshData, type RGB, type V3 } from './mesh';
 import type { InfraParts } from './parts';
 import { riverSites } from './riverworks';
 
-export type ParkItemKind = 'mat' | 'tent' | 'kiosk' | 'gym' | 'lamp';
+type ParkItemKind = 'mat' | 'tent' | 'kiosk' | 'gym' | 'lamp';
 
 export interface ParkItem {
   kind: ParkItemKind;
@@ -30,13 +30,13 @@ export interface ParkItem {
   tone: number; // 0..1, 색 고르기용
 }
 
-export interface ParkPath {
+interface ParkPath {
   kind: 'bike' | 'walk';
   pts: V3[]; // 둔치 위 중심선, 끊긴 곳에서 새 경로
   width: number;
 }
 
-export interface ParkPlan {
+interface ParkPlan {
   paths: ParkPath[];
   items: ParkItem[];
 }
@@ -84,19 +84,17 @@ function inward(x: number, side: -1 | 1, q: number): V3 {
 
 const flat = (p: V3): boolean => Math.abs(surfaceHeight(p[0], p[2]) - PARK) < 0.01;
 
-const planCache = new WeakMap<object, Map<number, ParkPlan>>();
+const planCache = new WeakMap<object, ParkPlan>();
 
 // infra와 neon(역 간판)이 같이 부르므로 layout마다 한 번만 계산한다. 결과를 고치지 않는다
-export function planRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>, seed = 0x9a2c): ParkPlan {
-  let bySeed = planCache.get(L);
-  if (!bySeed) planCache.set(L, (bySeed = new Map<number, ParkPlan>()));
-  let plan = bySeed.get(seed);
-  if (!plan) bySeed.set(seed, (plan = computeRiverPark(L, seed)));
+export function planRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
+  let plan = planCache.get(L);
+  if (!plan) planCache.set(L, (plan = computeRiverPark(L)));
   return plan;
 }
 
-function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>, seed: number): ParkPlan {
-  const rng = createRng(seed);
+function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
+  const rng = createRng(0x9a2c);
   const hs = hubs();
   const piers = riverSites(L as Layout).map((s) => s.edge);
   const paths: ParkPath[] = [];

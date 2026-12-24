@@ -194,7 +194,7 @@ const APPROACH_START = 55; // 강변 고속도로 너머 첫 램프 교각, 교�
 const ISLAND_BAY = 30; // 섬 경간 아래 지상 교각 최대 간격(m)
 
 // 고속도로 위에 떨어지는 위치는 나중에 pushPiers가 뺀다.
-export function approachStations(f: BridgeFrame): number[] {
+function approachStations(f: BridgeFrame): number[] {
   const near = f.spanHalf + 13;
   const out = [-near, near];
   for (const [sgn, land] of [
@@ -249,7 +249,7 @@ export function approachPierBlocksRoad(
 }
 
 // 교각 꼭대기보다 높이 지나는 데크는 막지 않는다.
-export function pierBlocksHighway(c: ColumnInstance, highways: readonly HwPath[]): boolean {
+function pierBlocksHighway(c: ColumnInstance, highways: readonly HwPath[]): boolean {
   const obb = { x: c.x, z: c.z, hw: c.w / 2, hd: c.d / 2, rotY: c.rotY };
   const r = Math.hypot(c.w, c.d) / 2;
   return highways.some((path) => {
@@ -350,7 +350,6 @@ export function pushPiers(
 export function buildPierWashes(
   f: BridgeFrame,
   parts: BridgeParts,
-  c: InfraColors,
   stations: readonly number[],
   pierW: number,
   pierD: number,

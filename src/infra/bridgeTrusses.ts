@@ -70,7 +70,7 @@ const STYLES: Record<string, TrussStyle> = {
   },
 };
 
-export function trussStyle(b: Bridge): TrussStyle {
+function trussStyle(b: Bridge): TrussStyle {
   return (Object.hasOwn(STYLES, b.motif) ? STYLES[b.motif] : undefined) ?? DEFAULT_STYLE;
 }
 

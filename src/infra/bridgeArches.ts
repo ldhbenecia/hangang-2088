@@ -225,5 +225,5 @@ export const buildTiedArch: BridgeBuilder = (b, f, parts, c, obstacles) => {
       }
     }
   }
-  buildPierWashes(f, parts, c, placed, pierW, pierD, top - 0.2, islandWashColor(b, f, c));
+  buildPierWashes(f, parts, placed, pierW, pierD, top - 0.2, islandWashColor(b, f, c));
 };

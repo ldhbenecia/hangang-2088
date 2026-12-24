@@ -7,9 +7,9 @@ import { rotYForLateral } from './parts';
 import { DECK_THICKNESS } from './profile';
 import { SAME_LEVEL, hwPath, nearestOnPath, type HwPath } from './highwayPath';
 
-export type PillarKind = 'T' | 'Y';
+type PillarKind = 'T' | 'Y';
 
-export interface PillarSpec {
+interface PillarSpec {
   owner: string;
   kind: PillarKind;
   x: number;
@@ -29,7 +29,7 @@ export function pillarKind(hw: Pick<Highway, 'name' | 'kind'>): PillarKind {
   return hw.kind !== 'ramp' && Y_PILLAR_ROADS.has(hw.name) ? 'Y' : 'T';
 }
 
-export function columnSize(hw: Pick<Highway, 'kind' | 'width'>): { w: number; d: number } {
+function columnSize(hw: Pick<Highway, 'kind' | 'width'>): { w: number; d: number } {
   if (hw.kind === 'ramp') return { w: 1.8, d: 1.8 };
   return hw.width >= 24 ? { w: 3.2, d: 2.4 } : { w: 2.6, d: 2.6 };
 }
@@ -99,7 +99,7 @@ export function pillarSpecs(
   return out;
 }
 
-export function columnTop(p: PillarSpec): number {
+function columnTop(p: PillarSpec): number {
   const under = p.deckY - DECK_THICKNESS;
   return p.kind === 'T' ? under - capHeight(p) : under - Y_ARM_RISE;
 }

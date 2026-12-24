@@ -5,11 +5,11 @@ import type { ProfileEdge, RGB } from './mesh';
 
 export const DECK_THICKNESS = MAX_DECK_THICKNESS; // 레이아웃의 도로 여유 높이가 이 값을 전제한다
 export const BARRIER = { base: 0.5, top: 0.25, h: 0.95 } as const; // m
-export const MEDIAN = 0.8; // 중앙분리대 폭(m)
+const MEDIAN = 0.8; // 중앙분리대 폭(m)
 export const SHOULDER = 0.6; // 바깥 차선과 방호벽 사이 갓길(m)
 export const SOUND_WALL = { h: 3.6, t: 0.3 } as const; // m
 
-export interface DeckColors {
+interface DeckColors {
   asphalt: RGB;
   concrete: RGB;
   underside: RGB;

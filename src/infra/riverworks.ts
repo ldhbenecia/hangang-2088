@@ -14,9 +14,9 @@ import type { InfraColors } from './colors';
 import { add, scale, type MeshData, type RGB, type V3 } from './mesh';
 import type { InfraParts } from './parts';
 
-export type RiverworkKind = 'pier' | 'deck' | 'stage' | 'pool';
+type RiverworkKind = 'pier' | 'deck' | 'stage' | 'pool';
 
-export interface RiverSite {
+interface RiverSite {
   kind: RiverworkKind;
   x: number;
   side: -1 | 1; // 1이면 남쪽 둔치
