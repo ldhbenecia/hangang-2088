@@ -1,4 +1,4 @@
-// 사용법: npm run build 뒤 npm run size. 초기 JS gzip 목표 350 KB(경고), 상한 400 KB(실패), 초기 + 부팅 병렬 목표 365 KB(경고).
+// 사용법: npm run build 뒤 npm run size. 초기 JS gzip 목표 350 KB(경고), 상한 400 KB(실패), 초기 + 부팅 병렬 목표 350 KB(경고).
 // 지연 청크는 보고만 하고 세지 않는다. 외부 에셋 예산(scripts/assets.ts)도 검사한다.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { bundleGzip } from './bundle';
 
 const TARGET_KB = 350;
 const LIMIT_KB = 400;
-const FIRST_LOAD_TARGET_KB = 365; // 첫 화면 전에 받는 JS(초기 + 부팅 병렬). 넘으면 경고만
+const FIRST_LOAD_TARGET_KB = 350; // 첫 화면 전에 받는 JS(초기 + 부팅 병렬). 넘으면 경고만
 // 워커(약 54 KB)는 three-lite 별칭이 깨져도 약 8 KB만 커져 크기 상한으로는 못 가른다.
 const WORKER_LIMIT_KB = 96; // 관리자 결정(2026-12-23): 메인 스레드 계산을 워커로 옮기는 중이라 84에서 올림
 // 정적 참조는 없지만 부팅 때 바로 받아 init 전에 기다리는 청크(src/core/prebuilt.ts provideBootChunk, main.ts의 infra)
