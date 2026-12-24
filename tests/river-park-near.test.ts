@@ -4,7 +4,8 @@ import { GeoBuilder } from '../src/buildings/builder';
 import { riverDetails } from '../src/buildings/riverNear';
 import { WALK_HALF, parkBenches, parkStairs } from '../src/buildings/riverPlan';
 import { planRiverPark } from '../src/infra/riverPark';
-import { parkPools } from '../src/neon/instances';
+import { nearPool, parkPools } from '../src/neon/parkLights';
+import { riseAt } from '../src/infra/parkLoader';
 
 const plan = planRiverPark(LAYOUT);
 const gap = (kind: 'bike' | 'walk', x: number, z: number): number => {
@@ -95,6 +96,17 @@ describe('한강공원 가까운 소품', () => {
 
   it('산책로 가로등과 매점마다 바닥 빛이 하나씩 있다', () => {
     const lit = plan.items.filter((i) => i.kind === 'lamp' || i.kind === 'kiosk');
-    expect(parkPools(plan.items)).toHaveLength(lit.length);
+    const pools = parkPools(plan.items);
+    expect(pools).toHaveLength(lit.length);
+    const [p] = pools;
+    expect(nearPool(pools, { x: p!.x, y: 100, z: p!.z })).toBe(true);
+    expect(nearPool(pools, { x: p!.x, y: 400, z: p!.z })).toBe(false);
+  });
+
+  it('늦게 도착한 공원은 땅속에서 올라와 제자리에 멈춘다', () => {
+    expect(riseAt(0)).toBe(-3);
+    expect(riseAt(0.4)).toBeGreaterThan(riseAt(0.2));
+    expect(Math.abs(riseAt(0.8))).toBe(0);
+    expect(Math.abs(riseAt(5))).toBe(0);
   });
 });

@@ -96,7 +96,7 @@ void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec
   show = 1.0;
   travel = uTime * (iA.w > 0.5 && iX.w > 0.0 ? iX.w : iB.w);
   if (iA.w < 0.5) {
-    trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, uTime, P, F);
+    trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, iX.z, uTime, P, F);
     moving = 1.0;
   } else if (iA.w < 1.5) {
     float len = max(length(b.xz - a.xz), 0.01);
@@ -206,6 +206,9 @@ void robotJoint(inout vec3 v, inout vec3 n, vec4 pv, float len, float travel, fl
     float q = fract(travel / len + fract(w) + seed);
     v.y += q < 0.6 ? mix(0.3, -0.3, q / 0.6) * len : mix(-0.3, 0.3, smoothstep(0.6, 1.0, q)) * len;
     v.z += q < 0.6 ? 0.0 : sin((q - 0.6) / 0.4 * 3.14159) * 0.25;
+  } else if (w > ${Joint.pedal.toFixed(1)} - 0.5) {
+    float a = travel * moving / 0.85 + ph + (pv.x > 0.0 ? 0.0 : 3.14159); // 한 바퀴에 5.3 m
+    twoLink(v, n, pv.xyz, len, vec2(0.18 + 0.15 * sin(a), -0.63 + 0.15 * cos(a)), 1.0, w - ${Joint.pedal.toFixed(1)});
   } else {
     float t = uTime * 0.9 + ph;
     float l = abs(len);
@@ -449,7 +452,7 @@ export function buildRobots(
         bots[o + 11] = r.seed;
         bots[o + 12] = p?.period ?? 0;
         bots[o + 13] = p?.t0 ?? 0;
-        bots[o + 14] = p?.start ?? 0;
+        bots[o + 14] = p?.start ?? r.bow ?? 0; // 트랙은 휨
         bots[o + 15] = p?.speed ?? 0;
         bots[o + 16] = r.kind;
         bots[o + 17] = r.yaw;

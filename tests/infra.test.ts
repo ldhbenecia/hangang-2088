@@ -22,11 +22,12 @@ import {
   resample,
 } from '../src/infra/bridges';
 import { buildInfra } from '../src/infra/build';
+import { buildRiverPark } from '../src/infra/riverPark';
 import { infraColors } from '../src/infra/colors';
 import { deckRings, hwPath, nearestOnPath, ringsCovering, runs } from '../src/infra/highwayPath';
 import { MeshData, cross, dot, frameAt, framesAlong, norm, sub, type V3 } from '../src/infra/mesh';
 import { BRIDGE_LOD_FAR, segmentDist2 } from '../src/infra/lod';
-import type { BridgeDetail, ColumnInstance } from '../src/infra/parts';
+import { createParts, type BridgeDetail, type ColumnInstance } from '../src/infra/parts';
 import { pillarInstances, pillarKind, pillarSpecs } from '../src/infra/pillars';
 import {
   DECK_THICKNESS,
@@ -433,7 +434,13 @@ describe('infra: whole build', () => {
   });
 
   it('stays inside the triangle budget from every camera position (detail only near)', () => {
+    const park = createParts();
+    buildRiverPark(LAYOUT, park, C); // 첫 프레임 뒤에 따로 붙지만 예산은 함께 센다
     const merged =
+      park.concrete.triangleCount +
+      park.steel.triangleCount +
+      park.markings.triangleCount +
+      park.glow.triangleCount +
       parts.concrete.triangleCount +
       parts.steel.triangleCount +
       parts.markings.triangleCount +

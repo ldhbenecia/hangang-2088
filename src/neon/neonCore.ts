@@ -30,7 +30,6 @@ import { planPodiums } from '../buildings/megaworks';
 import { roadHeight } from '../buildings/roads';
 import { lodDistancesFor } from '../buildings/params';
 import { planStreetProps } from '../buildings/streetProps';
-import { planRiverPark } from '../infra/riverPark';
 import { nearestRoadIndex } from './roadIndex';
 import { buildHolograms, buildRings, buildScreens } from './screens';
 import { buildFountains, fountainJets, fountainJetsFromNozzles } from './fountain';
@@ -59,7 +58,6 @@ import {
   DECAL_ROAD_GAP,
   bannerWires,
   decalList,
-  parkPools,
   haloList,
   lightCandidates,
   stringWires,
@@ -80,6 +78,7 @@ function late<T>(chunk: Promise<T>): Promise<T> {
 const load = {
   drones: () => late(import('./drones')),
   stationSigns: () => late(import('./stationSigns')),
+  parkLights: () => late(import('./parkLights')),
   skyHolos: () => late(import('./skyHolos')),
   signals: () => late(import('./signals')),
   trafficLights: () => late(import('./trafficLights')),
@@ -248,10 +247,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   const rings = buildRings(shared, atlas.texture, catalog, P.rings);
   const holos = buildHolograms(shared, atlas.texture, catalog, P.holos);
   const halos = buildHalos(shared, haloList(P));
-  const decals = buildReflections(shared, [
-    ...decalList(P, street, faces, roadY, nearestRoadIndex(L, DECAL_ROAD_GAP), L.buildings),
-    ...parkPools(planRiverPark(L).items),
-  ]);
+  const decals = buildReflections(
+    shared,
+    decalList(P, street, faces, roadY, nearestRoadIndex(L, DECAL_ROAD_GAP), L.buildings),
+  );
   for (const m of [screens, rings, holos, halos, decals, paint]) {
     disposables.push(m.geometry, m.material as THREE.Material);
   }
@@ -276,19 +275,29 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   let peds: import('./pedestrians').Pedestrians | null = null;
   let stationSigns: import('./stationSigns').StationSigns | null = null;
-  void Promise.all([load.stationSigns(), atlas.ready]).then(([{ buildStationSigns }]) => {
+  void Promise.all([load.stationSigns(), atlas.ready]).then(
+    ([{ buildStationSigns, planRiverPark }]) => {
+      if (disposed) return;
+      stationSigns = buildStationSigns(shared, {
+        props: planStreetProps(L),
+        parkItems: planRiverPark(L).items,
+        parkY: RIVER.parkY,
+        font: fontStack(STATION_FONT),
+        reach: (q) => lodDistancesFor(q)[1],
+        buildFlatSigns,
+      });
+      if (!stationSigns) return;
+      group.add(stationSigns.mesh);
+      disposables.push(stationSigns);
+    },
+  );
+  let parkLights: import('./parkLights').ParkLights | null = null;
+  // atlas.ready는 첫 프레임 뒤에 풀린다. 공원 배치 계산(약 30 ms)을 부팅에서 뺀다
+  void Promise.all([load.parkLights(), atlas.ready]).then(([{ buildParkLights }]) => {
     if (disposed) return;
-    stationSigns = buildStationSigns(shared, {
-      props: planStreetProps(L),
-      parkItems: planRiverPark(L).items,
-      parkY: RIVER.parkY,
-      font: fontStack(STATION_FONT),
-      reach: (q) => lodDistancesFor(q)[1],
-      buildFlatSigns,
-    });
-    if (!stationSigns) return;
-    group.add(stationSigns.mesh);
-    disposables.push(stationSigns);
+    parkLights = buildParkLights(shared, L);
+    group.add(parkLights.mesh);
+    disposables.push(parkLights);
   });
   let skyHolos: THREE.Mesh | null = null;
   void Promise.all([load.skyHolos(), atlas.ready]).then(([{ buildSkyHolos }]) => {
@@ -526,6 +535,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       }
       peds?.update(ctx.camera, env);
       stationSigns?.update(ctx.camera.position, env.quality);
+      parkLights?.update(dt, ctx.camera.position, env.nightFactor, view.reflections && !lowFx);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
       selection.update(env.selectedBuilding, specs);
     },
