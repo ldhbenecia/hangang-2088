@@ -48,8 +48,9 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const wet = { value: 0.55 };
   const puddleNight = { value: 1 };
   const rain = { uRain: { value: 0 }, uTime: { value: 0 } };
-  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6, rain);
-  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7, rain);
+  const sky = { value: new THREE.Color(0, 0, 0) };
+  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6, rain, sky);
+  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7, rain, sky);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
   const roads = new THREE.Mesh(roadGeo, roadMat);
@@ -74,6 +75,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
     wet,
     puddleNight,
     rain,
+    sky,
     dispose(): void {
       walkTiles.dispose();
       roadGeo.dispose();
@@ -225,7 +227,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uNight.value = env.nightFactor;
       uniforms.uLamps.value = env.lampsOn;
       fillColorOrNight(env, uniforms.uFillColor.value);
-      if (env.skyFill) uniforms.uSkyFill.value.copy(env.skyFill);
+      if (env.surfaceFill) uniforms.uSkyFill.value.copy(env.surfaceFill);
       else uniforms.uSkyFill.value.setRGB(0, 0, 0);
       uniforms.uPower.value = env.powerOn;
       uniforms.uTime.value = elapsed;
@@ -237,6 +239,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       // 채움빛이 없으면 밤과 노을에 길만 땅보다 검게 뚫린다
       for (const m of [street.roadMat, street.walkMat])
         fillColorOrNight(env, m.emissive).multiplyScalar(ROAD_FILL);
+      if (env.surfaceFill) street.sky.value.copy(env.surfaceFill);
       street.rain.uRain.value = env.rain;
       street.rain.uTime.value = elapsed;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
