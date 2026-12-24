@@ -133,7 +133,6 @@ jobs:
   # non-blank canvas. Pages deploys after check and smoke pass. The full e2e suite is manual:
   # e2e-full.yml.
   smoke:
-    name: smoke (${{ matrix.shard }})
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.smoke)
     # Playwright 1.55 cannot install browser deps on ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
