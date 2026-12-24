@@ -2,21 +2,13 @@
 import { NEON } from '../core/palette';
 import { LANDMARK_DEFS } from '../city/landmarks';
 import type { BuildingSpec, LandmarkId, LandmarkKind } from '../city/types';
-import {
-  UNIT_CYL12,
-  UNIT_CYL8,
-  UNIT_DOME,
-  UNIT_DOME_FINE,
-  type GeoBuilder,
-  type Style,
-  type V3,
-} from './builder';
+import { type GeoBuilder, type Style, type V3 } from './builder';
 import { gateTower } from './gyeongbok';
 import { wash } from './shapes';
 import { beacon, prism, type LandmarkCtx, type WallStyle } from './landmarkForms/kit';
 import { cross, sub, unit } from './landmarkForms/surface';
 import { ongseong as ongseongWall } from './landmarkForms/heunginjimun';
-import { stationFront } from './landmarkForms/seoul-station';
+import { stationHall } from './landmarkForms/seoul-station';
 import { jongnoTower } from './landmarkForms/jongno-tower';
 import { jamsilStadium } from './landmarkForms/jamsil-stadium';
 import { sangamStadium } from './landmarkForms/sangam-stadium';
@@ -280,56 +272,6 @@ function clipHalf(q: readonly RoundPt[], g0: number, sgn: 1 | -1): RoundPt[] {
   return out;
 }
 
-// 실루엣과 비례만: 실제 타워의 창, 색띠, 로고는 넣지 않음 (SEOUL.md 4.5)
-export function namsanMast(
-  g: GeoBuilder,
-  x: number,
-  y0: number,
-  z: number,
-  h: number,
-  lv: 1 | 2,
-): void {
-  const concrete = plain(0x8a8c88, 0.75);
-  const dark = plain(0x14181c, 0.4);
-  const segs = lv === 2 ? UNIT_CYL8 : UNIT_CYL12;
-  const shaftTop = y0 + h * 0.62;
-  g.place(segs, x, y0, z, 9, h * 0.04, 9, 0, dark);
-  g.place(segs, x, y0, z, 4.2, h * 0.35, 4.2, 0, concrete);
-  g.place(segs, x, y0 + h * 0.35, z, 3.4, shaftTop - (y0 + h * 0.35), 3.4, 0, concrete);
-  const podY = y0 + h * 0.52;
-  g.place(segs, x, podY, z, 10, h * 0.025, 10, 0, concrete);
-  g.place(segs, x, podY + h * 0.025, z, 9.4, h * 0.045, 9.4, 0, dark);
-  g.place(segs, x, podY + h * 0.07, z, 10.5, h * 0.03, 10.5, 0, concrete);
-  // 오버뷰에서도 산 위 타워가 읽히도록 야간 표식은 모든 LOD에 그림
-  g.place(segs, x, podY + h * 0.06, z, 10.6, 0.8, 10.6, 0, glow(NEON.neonCyan.hex, 1.2));
-  g.place(segs, x, shaftTop, z, 6, 1.5, 6, 0, concrete);
-  {
-    const wash = 0x5fb8b0; // 모두 블룸 문턱 아래로 유지
-    const steps = lv === 2 ? 3 : 6;
-    for (let i = 0; i < steps; i++) {
-      const ya = y0 + h * 0.04 + ((podY - y0 - h * 0.04) * i) / steps;
-      const yb = y0 + h * 0.04 + ((podY - y0 - h * 0.04) * (i + 1)) / steps;
-      const r = (ya + yb) / 2 < y0 + h * 0.35 ? 4.25 : 3.45;
-      g.place(segs, x, ya, z, r, yb - ya, r, 0, glow(wash, 0.5 * (1 - i / steps) + 0.06));
-    }
-    g.place(segs, x, podY - 0.3, z, 9.8, 0.3, 9.8, 0, glow(0xfff0d8, 0.35));
-  }
-  g.place(segs, x, shaftTop + 1.5, z, 1.6, h * 0.16, 1.6, 0, plain(0xb8bab6, 0.6));
-  g.place(
-    segs,
-    x,
-    shaftTop + 1.5 + h * 0.16,
-    z,
-    0.7,
-    h - (shaftTop - y0) - 1.5 - h * 0.16,
-    0.7,
-    0,
-    plain(0xb8bab6, 0.6),
-  );
-  g.place(segs, x, y0 + h * 0.86, z, 1.9, 0.6, 1.9, 0, glow(NEON.neonRed.hex, 1.0));
-  g.box(x, y0 + h, z, 1.4, 1.4, 1.4, 0, glow(NEON.neonRed.hex, 1.4));
-}
-
 export function palaceWall(
   g: GeoBuilder,
   a: P2,
@@ -380,48 +322,6 @@ function cityGate(c: Ctx, ongseong: boolean): void {
     const o = rectOutline(gx, gz, spec.w + 0.4, gateD + 0.4, spec.rotY);
     band(g, o, spec.baseY + spec.h * 0.42 - 0.4, 0.25, 0.08, glow(SEOUL_COLORS.uplight, 0.7));
   }
-}
-
-function stationHall(c: Ctx): void {
-  const { spec, g } = c;
-  const H = spec.h;
-  const y0 = spec.baseY;
-  const W = spec.w;
-  const D = spec.d;
-  const brick = wash(SEOUL_COLORS.brick[0], spec.baseY, 3.2, spec.h * 0.16);
-  const trim = plain(0xb8b0a0, 0.8);
-  const bodyH = H * 0.5;
-  const bd = D * 0.9; // 모서리 탑과 정면 현관이 앞으로 나와 보이게 본체를 얕게
-  g.box(spec.x, y0, spec.z, W, bodyH, bd, spec.rotY, brick, true);
-  const P = frame(spec.x, spec.z, spec.rotY);
-  for (const sgn of [-1, 1]) {
-    const [x, , z] = P(sgn * W * 0.41, 0, 0);
-    g.box(x, y0, z, W * 0.16, H * 0.6, D, spec.rotY, brick);
-  }
-  stationFront(g, spec, brick, trim, c.lv);
-  const body = rectOutline(spec.x, spec.z, W * 0.66, bd, spec.rotY);
-  band(g, body, y0 + bodyH - 0.8, 0.8, 0.25, trim);
-  if (c.lv < 2) band(g, body, y0 + bodyH * 0.45, 0.5, 0.15, trim);
-  const r = D * 0.3;
-  const drumH = H * 0.14;
-  g.place(UNIT_CYL12, spec.x, y0 + bodyH, spec.z, r, drumH, r, spec.rotY, trim);
-  const domeY = y0 + bodyH + drumH;
-  const domeRise = H * 0.26;
-  const dome = c.lv === 0 ? UNIT_DOME_FINE : UNIT_DOME;
-  g.place(dome, spec.x, domeY, spec.z, r * 1.05, domeRise, r * 1.05, 0, plain(0x4a5a52, 0.6));
-  const lantern = y0 + H - (domeY + domeRise);
-  g.place(UNIT_CYL8, spec.x, domeY + domeRise, spec.z, r * 0.18, lantern, r * 0.18, 0, trim);
-  if (c.lv === 2) return;
-  const dark = plain(0x0e0d0c, 0.6);
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const lx = -W * 0.32 + (W * 0.64 * i) / (n - 1);
-    for (const sgn of [-1, 1]) {
-      const [x, , z] = P(lx, 0, sgn * (bd / 2 + 0.05));
-      g.box(x, y0 + H * 0.08, z, 1.6, H * 0.26, 0.2, spec.rotY, dark);
-    }
-  }
-  if (c.lv === 0) band(g, body, y0 + 0.2, 0.25, 0.1, glow(SEOUL_COLORS.uplight, 0.6));
 }
 
 interface RoundPt {
