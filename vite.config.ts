@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { glslMinify } from './scripts/glsl-minify';
 import { seoHead } from './scripts/seo-head';
+import { threeMethods } from './scripts/three-methods';
 import { threeTrim } from './scripts/three-trim';
 
 /**
@@ -68,7 +69,7 @@ export default defineConfig({
   // Relative by default so dev, preview and e2e work from any path.
   // The Pages workflow sets BASE_PATH=/<repository name>/ for the project site.
   base: process.env.BASE_PATH ?? './',
-  plugins: [preloadApp(), seoHead(), threeTrim(), glslMinify()],
+  plugins: [preloadApp(), seoHead(), threeTrim(), threeMethods('page'), glslMinify()],
   build: {
     target: 'es2022',
     modulePreload: { polyfill: false }, // es2022 브라우저는 modulepreload를 지원하고, 없는 브라우저도 링크만 무시한다
@@ -87,6 +88,6 @@ export default defineConfig({
   // The city worker is an ES module worker, bundled on its own (it carries its own generator copy).
   worker: {
     format: 'es',
-    plugins: () => [threeLite()],
+    plugins: () => [threeLite(), threeMethods('worker')],
   },
 });
