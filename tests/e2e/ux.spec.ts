@@ -556,6 +556,26 @@ test('a restored WebGL context brings back the baked reflections', async ({ page
   expect(Math.abs(after.mean - before.mean)).toBeLessThan(before.mean * 0.05);
 });
 
+test('missing late neon chunks leave the city running without unhandled errors', async ({
+  page,
+}) => {
+  const uncaught: string[] = [];
+  page.on('pageerror', (e) => uncaught.push(e.message));
+  let blocked = 0;
+  await page.route(
+    /\/assets\/(drones|stationSigns|skyHolos|signals|skyRibbons|robotsSite|pedestrians)-[^/]+\.js$/,
+    (r) => {
+      blocked++;
+      return r.abort();
+    },
+  );
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  await waitFrames(page, 10);
+  expect(blocked).toBeGreaterThan(4);
+  expect(uncaught).toEqual([]);
+});
+
 test('a blocked analytics chunk leaves the panel and the time bar working', async ({ page }) => {
   await page.route(/\/assets\/analytics-[^/]+\.js$/, (r) => r.abort());
   await page.goto(app('nogui&time=0'));

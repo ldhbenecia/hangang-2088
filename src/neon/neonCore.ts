@@ -68,6 +68,24 @@ const CURVE_SAMPLES = 400;
 const BULB_R = 0.07;
 const BULB_HDR = 3;
 
+// 첫 프레임 뒤에 붙는 조각은 청크를 못 받으면 그것만 빠진다. 거부 대신 끝나지 않는 약속을 주어 뒤의 then이 돌지 않는다
+function late<T>(chunk: Promise<T>): Promise<T> {
+  return chunk.catch((err: unknown) => {
+    console.warn('[neon] late chunk skipped', err);
+    return new Promise<never>(() => {});
+  });
+}
+const load = {
+  drones: () => late(import('./drones')),
+  stationSigns: () => late(import('./stationSigns')),
+  skyHolos: () => late(import('./skyHolos')),
+  signals: () => late(import('./signals')),
+  trafficLights: () => late(import('./trafficLights')),
+  pedestrians: () => late(import('./pedestrians')),
+  robotsSite: () => late(import('./robotsSite')),
+  skyRibbons: () => late(import('./skyRibbons')),
+};
+
 export function init(ctx: Ctx): CityModuleInstance {
   const { LAYOUT: L, env, scene } = ctx;
   const group = new THREE.Group();
@@ -243,7 +261,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   disposables.push(fountains.geometry, fountains.material as THREE.Material);
   let drones: THREE.Mesh | null = null;
   let disposed = false;
-  void import('./drones').then(async ({ buildDrones }) => {
+  void load.drones().then(async ({ buildDrones }) => {
     // 첫 프레임에 필요 없어 나중에 불러오고, 대형 글자는 간판 글꼴을 받은 뒤 굽는다
     await atlas.ready;
     if (disposed) return;
@@ -254,7 +272,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   let peds: import('./pedestrians').Pedestrians | null = null;
   let stationSigns: import('./stationSigns').StationSigns | null = null;
-  void Promise.all([import('./stationSigns'), atlas.ready]).then(([{ buildStationSigns }]) => {
+  void Promise.all([load.stationSigns(), atlas.ready]).then(([{ buildStationSigns }]) => {
     if (disposed) return;
     stationSigns = buildStationSigns(shared, {
       props: planStreetProps(L),
@@ -269,7 +287,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     disposables.push(stationSigns);
   });
   let skyHolos: THREE.Mesh | null = null;
-  void Promise.all([import('./skyHolos'), atlas.ready]).then(([{ buildSkyHolos }]) => {
+  void Promise.all([load.skyHolos(), atlas.ready]).then(([{ buildSkyHolos }]) => {
     if (disposed) return;
     const built = buildSkyHolos(shared, L);
     if (!built) return;
@@ -302,7 +320,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
-  void import('./signals').then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
+  void load.signals().then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
     const paths = await later(groundPathSteps(L.roads, (x, z, r) => roadHeight(r, x, z))); // 첫 프레임 뒤에 나눠 계산한다
     if (infra) paths.push(...bridgePaths(L.bridges)); // infra 없이 뜬 도시에는 대교와 고가가 없어 그 위 교통도 뺀다
@@ -327,7 +345,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(traffic.group);
     disposables.push(traffic);
     applyQuality(env.quality);
-    void import('./trafficLights').then((tl) => {
+    void load.trafficLights().then((tl) => {
       if (disposed) return;
       const heads = tl.signalHeads(plan, L.roads, roadSurfaceY);
       ctx.buildings?.addSignals(heads, { head: tl.HEAD_H, out: tl.POLE_OUT, arm: tl.ARM_UP });
@@ -345,7 +363,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     });
     if (env.quality === 'ci') return;
     const windows = crossingWindows(plan, paths);
-    void import('./pedestrians').then(({ buildPedestrians }) => {
+    void load.pedestrians().then(({ buildPedestrians }) => {
       if (disposed) return;
       peds = buildPedestrians(shared, L, windows);
       group.add(peds.mesh);
@@ -354,7 +372,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   let siteRobots: THREE.Mesh | null = null;
   if (env.quality !== 'ci')
-    void import('./robotsSite').then(({ buildSiteRobots }) => {
+    void load.robotsSite().then(({ buildSiteRobots }) => {
       if (disposed) return;
       const built = buildSiteRobots(shared, L);
       siteRobots = built.mesh;
@@ -363,7 +381,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       applyVisibility();
     });
   let ribbons: THREE.Mesh | null = null;
-  void import('./skyRibbons').then(({ buildSkyRibbons }) => {
+  void load.skyRibbons().then(({ buildSkyRibbons }) => {
     if (disposed) return;
     ribbons = buildSkyRibbons(shared, sky);
     if (!ribbons) return;
