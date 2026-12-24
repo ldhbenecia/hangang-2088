@@ -261,7 +261,7 @@ function subway(K: Kit, seed: number): void {
   const hw = SUB_W / 2;
   const hd = SUB_D / 2;
   for (const sx of [-1, 1]) {
-    K.box(sx * (hw - 0.1), -0.2, 0, 0.2, 1.1, SUB_D, stone);
+    K.box(sx * (hw - 0.1), -0.5, 0, 0.2, 1.4, SUB_D, stone); // 비탈에서 한쪽이 뜨지 않게 묻는다
     for (const f of [1, -1]) {
       const x = sx * (hw - 0.1) + f * sx * 0.03;
       const a: V3 = [x, 0.9, -hd + 0.1];
@@ -273,7 +273,7 @@ function subway(K: Kit, seed: number): void {
       else K.quad(a, b, c, d, n, pane);
     }
   }
-  K.box(0, -0.2, hd - 0.1, SUB_W, EAVE.back + 0.2, 0.16, pane);
+  K.box(0, -0.5, hd - 0.1, SUB_W, EAVE.back + 0.5, 0.16, pane);
   const o = 0.12;
   const [x0, x1, z0, z1] = [-hw - o, hw + o, -hd - 0.5, hd + o];
   const [yf, yb] = [roofY(z0), roofY(z1)];

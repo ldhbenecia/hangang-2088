@@ -122,7 +122,7 @@ describe('가까운 거리 소품 디테일', () => {
       if (p.kind !== 'subway' && p.kind !== 'vending') continue;
       const g = new GeoBuilder(p.x, p.z);
       streetProp(g, p);
-      expect(g.build()!.boundingBox!.min.y).toBeCloseTo(p.y - 0.2, 4);
+      expect(g.build()!.boundingBox!.min.y).toBeCloseTo(p.y - (p.kind === 'subway' ? 0.5 : 0.2), 4);
     }
   });
 

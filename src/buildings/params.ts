@@ -253,6 +253,26 @@ function chunkSpan(k: number, half: number, size: number): [number, number] {
   return [lo, k === n - 1 ? half : lo + size];
 }
 
+// 건물이 없는 칸에는 청크가 없다. 그 위의 소품은 둘레 여덟 칸 가운데 가장 가까운 청크가 맡는다
+export function hostChunk<T extends { i: number; j: number }>(
+  chunks: readonly T[],
+  x: number,
+  z: number,
+  grid: ChunkGrid,
+): T | null {
+  const { i, j } = chunkIndex(x, z, grid);
+  let best: T | null = null;
+  let bestD = Infinity;
+  for (const c of chunks) {
+    if (Math.abs(c.i - i) > 1 || Math.abs(c.j - j) > 1) continue;
+    if (c.i === i && c.j === j) return c;
+    const o = chunkCenter(c.i, c.j, grid);
+    const d = Math.hypot(o.x - x, o.z - z);
+    if (d < bestD) [best, bestD] = [c, d];
+  }
+  return best;
+}
+
 export function chunkCenter(i: number, j: number, grid: ChunkGrid): { x: number; z: number } {
   const [x0, x1] = chunkSpan(i, grid.halfX, grid.size);
   const [z0, z1] = chunkSpan(j, grid.halfZ, grid.size);

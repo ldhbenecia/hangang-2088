@@ -3,7 +3,7 @@ import { buildingsInAabb, districtAt, zoneAt } from '../city/layout';
 import { closestSegmentT } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
 import type { DistrictKind, Layout, Road, StreetSlot } from '../city/types';
-import { SIDEWALK_H } from './roads';
+import { SIDEWALK_H, roadHeight } from './roads';
 import { ZONE_STATIONS, nameEntrances } from './stations';
 
 export type PropKind = 'subway' | 'vending' | 'kiosk' | 'bench' | 'robotPod' | 'mobility';
@@ -194,7 +194,14 @@ function computeStreetProps(L: Layout): StreetProp[] {
     if (!claim(px, pz, rad)) return null;
     if (kind === 'subway') subways.push({ x: px, z: pz });
     const yaw = Math.atan2(nx, nz);
-    const p = { kind, x: px, y: s.y + SIDEWALK_H, z: pz, yaw, seed: rng.int(0, 1e9) };
+    const p = {
+      kind,
+      x: px,
+      y: roadHeight(r, px, pz) + SIDEWALK_H,
+      z: pz,
+      yaw,
+      seed: rng.int(0, 1e9),
+    };
     out.push(p);
     return p;
   };

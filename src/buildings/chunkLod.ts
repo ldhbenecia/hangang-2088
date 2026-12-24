@@ -10,7 +10,7 @@ import {
   type Level,
   type Lod0Job,
 } from './lod';
-import { chunkIndex, lodDistancesFor, LOD_HYSTERESIS, type ChunkGrid } from './params';
+import { hostChunk, lodDistancesFor, LOD_HYSTERESIS, type ChunkGrid } from './params';
 
 interface ChunkLod {
   key: string; // 'i,j'
@@ -183,8 +183,8 @@ export function createChunkLods(
   const byKey = new Map(lods.map((c) => [c.key, c]));
   const addLod0 = (x: number, z: number, part: (b: GeoBuilder) => void): boolean => {
     if (!grid) return false;
-    const { i, j } = chunkIndex(x, z, grid);
-    const best = byKey.get(`${i},${j}`);
+    const host = hostChunk(chunks, x, z, grid);
+    const best = host && byKey.get(`${host.i},${host.j}`);
     if (!best) return false;
     best.lod0.push(part);
     if (best.l0) best.stale = true;
