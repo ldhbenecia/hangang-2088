@@ -190,7 +190,7 @@ function glasshouse(b: Builder, bays: number): void {
     const x0 = n * SPAN - half;
     const xm = x0 + SPAN / 2;
     const x1 = x0 + SPAN;
-    const glow = n % 5 === 1 ? 0.8 : 0.22; // 몇 칸만 밤새 생육등을 켠다
+    const glow = n % 5 === 1 ? 0.36 : 0.06; // 몇 칸만 밤새 생육등을 켠다
     for (let i = 0; i < bays; i++) {
       const z0 = -GLASS_D + (i * 2 * GLASS_D) / bays;
       const z1 = z0 + (2 * GLASS_D) / bays;
@@ -213,7 +213,7 @@ function glasshouse(b: Builder, bays: number): void {
     }
     if (bays > 1) b.box(x0, 4.9, 0, 0.5, 0.25, GLASS_D * 2, FC.metal); // 물받이
   }
-  for (const side of [1, 3]) b.face(side, half, 0, 0.6, GLASS_D * 2, 4.4, FC.glaze, 0.3);
+  for (const side of [1, 3]) b.face(side, half, 0, 0.6, GLASS_D * 2, 4.4, FC.glaze, 0.1);
 }
 
 // 한 줄의 태양광. y는 판 아래 끝 높이
@@ -254,8 +254,8 @@ function windows(b: Builder, z: number, xs: readonly number[], y: number): void 
 const SPECS: Record<number, Spec> = {
   [FARM.vault]: { build: (b) => vault(b, 0), far: (b) => farVault(b, 0), range: 200, max: 90 },
   [FARM.vaultLit]: {
-    build: (b) => vault(b, 0.45),
-    far: (b) => farVault(b, 0.45),
+    build: (b) => vault(b, 0.16),
+    far: (b) => farVault(b, 0.16),
     range: 200,
     max: 90,
   },
@@ -264,6 +264,22 @@ const SPECS: Record<number, Spec> = {
     far: (b) => glasshouse(b, 1),
     range: 260,
     max: 8,
+  },
+  [FARM.post]: {
+    range: 260,
+    max: 24,
+    far(b) {
+      b.box(0, 4.9, -0.9, 0.5, 0.2, 1.5, FC.lamp, 3); // 기둥은 이 거리에서 한 픽셀이 안 된다
+    },
+    build(b) {
+      b.box(0, -0.6, 0, 0.7, 0.9, 0.7, FC.stone);
+      b.box(0, 0.3, 0, 0.16, 4.8, 0.16, FC.metal);
+      b.box(0, 5, -0.8, 0.12, 0.12, 1.7, FC.metal);
+      b.box(0, 4.88, -1.2, 0.34, 0.12, 0.9, FC.lamp, 3);
+      b.box(0, 5.3, 0.2, 1.1, 0.06, 0.8, FC.panel);
+      b.box(1.5, -0.4, 0, 0.7, 1.7, 0.5, FC.wallNew); // 농업 로봇 충전기
+      b.box(1.5, 0.95, -0.27, 0.44, 0.12, 0.06, FC.lamp, 1.6);
+    },
   },
   [FARM.agri]: {
     build: (b) => panels(b, 15, 4.2, 3.6),

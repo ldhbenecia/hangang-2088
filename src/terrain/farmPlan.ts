@@ -1,6 +1,14 @@
 import { createRng } from '../core/random';
 import { fromField } from './fieldPlan';
-import { FARM, FARM_STRIDE, FIELD, FIELD_SIZE, type FieldCells } from './greenbeltFormat';
+import {
+  FARM,
+  FARM_STRIDE,
+  FIELD,
+  FIELD_LAMP,
+  FIELD_SIZE,
+  hasFieldLamp,
+  type FieldCells,
+} from './greenbeltFormat';
 
 const LANE = 4.4; // m, 필지 낮은 v 쪽 농로와 둑의 폭
 
@@ -17,32 +25,33 @@ export function planFarm(
     for (let i = 0; i < c.w; i++) {
       const k = (j * c.w + i) * 4;
       const kind = c.data[k] ?? 0;
-      if (kind !== FIELD.greenhouse && kind !== FIELD.meadow && kind !== FIELD.dry) continue;
+      if (kind === FIELD.none || kind === FIELD.pond) continue;
       const u0 = (i - c.w / 2) * FIELD_SIZE[0];
       const v0 = (j - c.h / 2) * FIELD_SIZE[1];
       // half는 물체가 닿는 길이의 절반(m). 양 끝 높이로 기울기를 잰다. 0이면 똑바로 선다
       const put = (id: number, u: number, v: number, turn = 0, halfU = 0, halfV = 0): void => {
-        const y = (a: number, b: number): number => height(...fromField(u0 + a, v0 + b));
         const [x, z] = fromField(u0 + u, v0 + v);
-        const slope = (lo: number, hi: number, half: number): number => (hi - lo) / (2 * half);
-        let at = y(u, v);
-        let gu = 0;
-        let gv = 0;
-        if (halfU > 0) {
-          const [lo, hi] = [y(u - halfU, v), y(u + halfU, v)];
-          gu = slope(lo, hi, halfU);
-          at = Math.min(at, (lo + hi) / 2); // 가운데가 솟은 땅에서 양 끝이 뜨지 않게
-        }
-        if (halfV > 0) {
-          const [lo, hi] = [y(u, v - halfV), y(u, v + halfV)];
-          gv = slope(lo, hi, halfV);
-          at = Math.min(at, (lo + hi) / 2);
-        }
         const [ax, az] = fromField(u0 + u - 5, v0 + v);
         const [bx, bz] = fromField(u0 + u + 5, v0 + v);
-        out.push(id, x, at, z, Math.atan2(az - bz, bx - ax) + turn, rng.next(), gu, gv);
+        const yaw = Math.atan2(az - bz, bx - ax);
+        const [co, si] = [Math.cos(yaw), Math.sin(yaw)];
+        const y = (a: number, b: number): number =>
+          height(x + co * a + si * b, z + co * b - si * a);
+        let at = y(0, 0);
+        const slope = (a: number, b: number, half: number): number => {
+          if (half === 0) return 0;
+          const [lo, hi] = [y(-a, -b), y(a, b)];
+          at = Math.min(at, (lo + hi) / 2); // 가운데가 솟은 땅에서 양 끝이 뜨지 않게
+          return (hi - lo) / (2 * half);
+        };
+        const gu = slope(halfU, 0, halfU);
+        const gv = slope(0, halfV, halfV);
+        out.push(id, x, at, z, yaw + turn, rng.next(), gu, gv);
       };
       const use = (c.data[k + 1] ?? 0) / 256;
+      if (kind !== FIELD.meadow && hasFieldLamp(c.data[k + 1] ?? 0))
+        put(FARM.post, FIELD_LAMP.u, FIELD_LAMP.v);
+      if (kind === FIELD.paddy) continue;
       if (kind === FIELD.dry) {
         if (use < 0.16)
           for (let v = LANE + 9; v < FIELD_SIZE[1] - 5; v += 11) {

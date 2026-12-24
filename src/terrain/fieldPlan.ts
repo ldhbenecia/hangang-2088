@@ -2,7 +2,7 @@ import { clamp } from '../city/math';
 import { terrainHeight } from '../city/mountains';
 import { createRng } from '../core/random';
 import { builtDistance } from './beltClear';
-import { FIELD, FIELD_AXIS, FIELD_SIZE, type FieldCells } from './greenbeltFormat';
+import { FIELD, FIELD_AXIS, FIELD_SIZE, FIELD_WARP as W, type FieldCells } from './greenbeltFormat';
 import { beltHill, nearRidge, noise2, rimBand } from './shape';
 
 const [CO, SI] = FIELD_AXIS;
@@ -11,15 +11,17 @@ const FLAT_POND = 1.5; // m, 필지 네 모서리의 높이 차
 const FLAT_PADDY = 4;
 const FOOT = 4; // m, 산자락이 이만큼 올라온 곳부터는 농지가 아니다
 
-export const toField = (x: number, z: number): [number, number] => [
-  CO * x - SI * z,
-  SI * x + CO * z,
-];
+export function toField(x: number, z: number): [number, number] {
+  const b = SI * x + CO * z;
+  const u = CO * x - SI * z + W.u * Math.sin(b / W.uLen);
+  return [u, b + W.v * Math.sin(u / W.vLen)];
+}
 
-export const fromField = (u: number, v: number): [number, number] => [
-  (CO * u + SI * v) / NORM,
-  (CO * v - SI * u) / NORM,
-];
+export function fromField(u: number, v: number): [number, number] {
+  const b = v - W.v * Math.sin(u / W.vLen);
+  const a = u - W.u * Math.sin(b / W.uLen);
+  return [(CO * a + SI * b) / NORM, (CO * b - SI * a) / NORM];
+}
 
 // 필지마다 쓰임을 정한다. land(x, z)는 농지로 쓸 수 있는 정도(0..1)
 export function planFields(

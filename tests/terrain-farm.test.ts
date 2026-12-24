@@ -17,9 +17,14 @@ describe('farm plan', () => {
     for (let k = 0; k < farm.length; k += FARM_STRIDE) {
       const id = farm[k]!;
       n.set(id, (n.get(id) ?? 0) + 1);
+      const at = fieldAt(cells, farm[k + 1]!, farm[k + 3]!).kind;
+      if (id === FARM.post) {
+        expect([FIELD.paddy, FIELD.dry, FIELD.greenhouse]).toContain(at);
+        continue;
+      }
       const house = id === FARM.vault || id === FARM.vaultLit || id === FARM.glass;
       const want = house ? FIELD.greenhouse : id === FARM.agri ? FIELD.dry : FIELD.meadow;
-      expect(fieldAt(cells, farm[k + 1]!, farm[k + 3]!).kind).toBe(want);
+      expect(at).toBe(want);
     }
     for (const id of Object.values(FARM)) expect(n.get(id) ?? 0, `kind ${id}`).toBeGreaterThan(0);
     expect(farmCount(farm)).toBeLessThan(1500);
@@ -61,7 +66,7 @@ describe('farm mesh', () => {
     const all = farTris();
     expect(nearTris()).toBe(0);
     expect(all).toBeGreaterThan(3000);
-    expect(all).toBeLessThan(15000);
+    expect(all).toBeLessThan(16000);
     let most = 0;
     for (let k = 0; k < farm.length; k += FARM_STRIDE * 5) {
       mesh.update(new THREE.Vector3(farm[k + 1], farm[k + 2]! + 2, farm[k + 3]));
