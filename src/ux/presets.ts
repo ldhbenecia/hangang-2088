@@ -57,7 +57,7 @@ function safePose(L: Layout, pose: Pose): Pose {
 
 // SEOUL.md 6절의 숫자 키 1-8
 const SEOUL_PRESETS: readonly [string, CameraPreset][] = [
-  ['한강과 용산', 'banpo'],
+  ['한강과 용산', 'skyline'],
   ['여의도 상공', 'yeouido'],
   ['남산에서', 'namsan'],
   ['테헤란로', 'teheran'],

@@ -438,7 +438,9 @@ function overWaterView(id: LandmarkId, near: Vec2, eye: number, fallback: Pose):
 }
 
 const SEOUL_KEYS = [
+  'skyline',
   'banpo',
+  'street',
   'yeouido',
   'namsan',
   'teheran',
@@ -457,6 +459,7 @@ function seoulPoses(): Record<SeoulKey, Pose> {
   const bz = banpo.b.z + ((banpo.b.z - banpo.a.z) / bu) * 20;
   const mast = landmark('namsan-mast');
   const apex = landmark('yongsan-apex');
+  const floating = landmark('banpo-floating');
   const gold = landmark('yeouido-gold');
   const blade = landmark('jamsil-blade');
   const bugak = mountain('bugak');
@@ -464,12 +467,21 @@ function seoulPoses(): Record<SeoulKey, Pose> {
   const sx = (seongsu.a.x + seongsu.b.x) / 2;
   const sz = (seongsu.a.z + seongsu.b.z) / 2;
   return {
-    banpo: overWaterView(
+    skyline: overWaterView(
       'yongsan-apex',
       { x: bx, z: bz },
       70,
       pose([bx, banpo.deckY + 22, bz], [banpo.landA.x, 10, banpo.landA.z]),
     ),
+    banpo: pose(
+      [floating.x + 15, 26, floating.z + 120],
+      [
+        banpo.a.x + (banpo.b.x - banpo.a.x) * BANPO_AIM,
+        12,
+        banpo.a.z + (banpo.b.z - banpo.a.z) * BANPO_AIM,
+      ],
+    ),
+    street: jongnoPose(),
     yeouido: pose([gold.x + 510, 260, gold.z - 120], [gold.x, 140, gold.z]),
     namsan: namsanPose(mast, [(apex.x + gold.x) / 2, 60, (apex.z + gold.z) / 2]),
     teheran: roadPose('rd-teheran'),
@@ -491,6 +503,18 @@ function seoulPoses(): Record<SeoulKey, Pose> {
     topdown: { position: [0, TOPDOWN_Y, 1], target: [0, 0, 0] },
   };
 }
+
+const BANPO_AIM = 0.78; // 다리 북쪽 끝에서 잰 비율. 분수와 한강공원이 함께 들어온다
+
+// 종로 큰길 남쪽 인도에서 건너편 노점 줄과 골목을 본다
+function jongnoPose(): Pose {
+  const { eye, look } = JONGNO;
+  return levelFit({
+    position: [eye.x, surfaceHeight(eye.x, eye.z) + 7, eye.z],
+    target: [look.x, surfaceHeight(look.x, look.z) + 0.5, look.z],
+  });
+}
+const JONGNO = { eye: { x: 5.6, z: -656 }, look: { x: -8, z: -714 } } as const;
 
 // 트러스 다리 위 한가운데에 서면 트러스가 화면 아래를 가린다. 잠실 쪽 난간 밖 상공으로 비켜 선다
 function seongsuPose(
@@ -544,18 +568,12 @@ export const CAMERA_PRESETS = Object.defineProperties(
         return { position: [x, y + HONGDAE_LIFT, z], target: found.target };
       },
       // e2e, 스크린샷, 옛 링크가 쓰는 별칭
-      get skyline(): Pose {
-        return seoul().banpo;
-      },
       get core(): Pose {
         return seoul().yeouido;
       },
-      get street(): Pose {
-        return CAMERA_PRESETS.hongdae;
-      },
     }),
   },
-) as Readonly<Record<SeoulKey | 'hongdae' | 'skyline' | 'core' | 'street', Pose>>;
+) as Readonly<Record<SeoulKey | 'hongdae' | 'core', Pose>>;
 
 export type CameraPreset = keyof typeof CAMERA_PRESETS;
 
