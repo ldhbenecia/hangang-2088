@@ -22,6 +22,8 @@ const FLAT = new Set([
   'sangga',
   'serverBlock',
   'showroomBox',
+  'lowOffice',
+  'gosiwon',
 ]);
 const GREEN = [0x2c4a3a, 0x34503e, 0x28443a]; // 녹색 우레탄 방수
 const MIX = [
