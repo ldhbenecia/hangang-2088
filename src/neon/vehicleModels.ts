@@ -18,13 +18,12 @@ export const LITE = {
   pad: 7, // 배달 밴 지붕 드론 착륙판
   tire: 8, // 여기부터는 빛나지 않는다
   hub: 9,
-  shadow: 10, // 차 밑 그늘, aGlass가 짙기
-  pane: 11, // 여기부터는 aWheel.xy를 무늬 좌표로 쓴다. 창틀과 승객이 있는 유리(x는 창 칸 수)
-  door: 12, // 두 짝 유리문(x는 -1~1)
-  sign: 13, // 노선 번호판(x는 높이의 배수)
-  rib: 14, // 골 진 화물칸(x는 m)
-  hazard: 15, // 빗금 띠(x는 높이의 배수)
-  seam: 16, // 문짝 이음선(x는 -1~1)
+  pane: 10, // 여기부터는 aWheel.xy를 무늬 좌표로 쓴다. 창틀과 승객이 있는 유리(x는 창 칸 수)
+  door: 11, // 두 짝 유리문(x는 -1~1)
+  sign: 12, // 노선 번호판(x는 높이의 배수)
+  rib: 13, // 골 진 화물칸(x는 m)
+  hazard: 14, // 빗금 띠(x는 높이의 배수)
+  seam: 15, // 문짝 이음선(x는 -1~1)
 } as const;
 
 type Section = readonly (readonly [number, number])[];
@@ -530,10 +529,8 @@ export function hullGeometry(specs: readonly HullSpec[]): THREE.BufferGeometry {
 
 const WHEEL_SIDES = 10;
 const WHEEL_W = 0.24; // m
-const SHADOW_Y = 0.04; // m, 노면 위
-const SHADOW_EDGE = 0.45; // m, 옅어지는 폭
 
-// 가까운 단계의 차 한 대: 선체, 바퀴, 차 밑 그늘. aWheel은 바퀴 가운데 x, y와 반지름(0이면 바퀴가 아니라 무늬 좌표)
+// 가까운 단계의 차 한 대: 선체와 바퀴. aWheel은 바퀴 가운데 x, y와 반지름(0이면 바퀴가 아니라 무늬 좌표)
 export function carGeometry(m: CarModel): THREE.BufferGeometry {
   const hull = hullGeometry(m.hulls);
   const pos = [...(hull.getAttribute('position').array as Float32Array)];
@@ -543,17 +540,11 @@ export function carGeometry(m: CarModel): THREE.BufferGeometry {
   const wheel = [...(hull.getAttribute('aWheel').array as Float32Array)];
   hull.dispose();
   type P = readonly [x: number, y: number, z: number];
-  const tri = (
-    pts: readonly [P, P, P],
-    n: readonly [P, P, P],
-    kind: number,
-    w: P,
-    g: P = [0, 0, 0],
-  ): void => {
+  const tri = (pts: readonly [P, P, P], n: readonly [P, P, P], kind: number, w: P): void => {
     pts.forEach((p, i) => {
       pos.push(...p);
       nor.push(...(n[i] as P));
-      glass.push(g[i] as number);
+      glass.push(0);
       lite.push(kind);
       wheel.push(...w);
     });
@@ -613,36 +604,6 @@ export function carGeometry(m: CarModel): THREE.BufferGeometry {
         put([x, r, half * side], h0, h1, flat, k % 5 ? LITE.hub : LITE.tire); // 휠 덮개의 두 홈으로 도는 것이 보인다
       }
     }
-  if (m.wheels.x.length) {
-    // 바퀴 없는 열차는 레일 위에 떠서 그늘이 없다
-    const size = modelSize(m);
-    const hx = size.len / 2;
-    const hz = size.wid / 2;
-    const up: P = [0, 1, 0];
-    const ring = (d: number): P[] =>
-      [
-        [1, 1],
-        [1, -1],
-        [-1, -1],
-        [-1, 1],
-      ].map(([a, b]) => [(a as number) * (hx + d), SHADOW_Y, (b as number) * (hz + d)] as const);
-    const inner = ring(-0.15);
-    const outer = ring(SHADOW_EDGE - 0.15);
-    const ups = [up, up, up] as const;
-    const none: P = [0, 0, 0];
-    const shade = (a: P, b: P, c: P, g: P): void => tri([a, b, c], ups, LITE.shadow, none, g);
-    const [a, b, c, d] = inner as [P, P, P, P];
-    shade(a, b, c, [1, 1, 1]);
-    shade(a, c, d, [1, 1, 1]);
-    for (let k = 0; k < 4; k++) {
-      const i0 = inner[k] as P;
-      const i1 = inner[(k + 1) % 4] as P;
-      const o0 = outer[k] as P;
-      const o1 = outer[(k + 1) % 4] as P;
-      shade(i0, o0, o1, [1, 0, 0]);
-      shade(i0, o1, i1, [1, 0, 1]);
-    }
-  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));

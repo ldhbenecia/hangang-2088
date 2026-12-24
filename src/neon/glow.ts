@@ -377,7 +377,9 @@ const FRAGMENT = /* glsl */ `
       if (vKind > 4.5) {
         a = (1.0 - smoothstep(0.8, 1.0, abs(vUv.x))) * exp(-vUv.y * vUv.y * 2.5);
       } else if (vKind > 1.5 && vKind < 2.5) {
-        a = (1.0 - vUv.x) * (1.0 - vUv.y * vUv.y);
+        float across = vUv.y / mix(0.54, 1.0, vUv.x);
+        float side = max(1.0 - across * across, 0.0);
+        a = 1.5 * smoothstep(0.0, 0.1, vUv.x) * pow(max(1.0 - vUv.x, 0.0), 1.8) * side * side;
       } else {
         float d = dot(vUv, vUv);
         a = exp(-d * 5.0) + 0.6 * exp(-d * 28.0);
