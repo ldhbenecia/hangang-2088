@@ -53,7 +53,7 @@ export function clipBy<T>(
   return out;
 }
 
-export interface Shape {
+interface Shape {
   poly: Vec2[]; // 볼록
   slab: boolean; // 보도(판이나 띠)인지, 아니면 차도나 랜드마크 부지인지
 }
@@ -96,7 +96,7 @@ function lowerAt(poly: readonly (readonly [number, number])[], s: number): numbe
   return best;
 }
 
-export interface Pavement {
+interface Pavement {
   verges: Verge[];
   shapes: Shape[];
   grid: GridHash; // shapes 인덱스

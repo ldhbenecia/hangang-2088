@@ -152,7 +152,7 @@ const lightDim = (v: Vehicle): Dim => {
   return [s.len, modelOf(v).lightY, s.wid];
 };
 
-export function vehiclePaint(seed: number): number {
+function vehiclePaint(seed: number): number {
   const livery = (CAR_MODELS[carModel(seed)] as CarModel).livery;
   return livery ? VEHICLE_SHELL[livery] : carPaint(seed);
 }
@@ -515,8 +515,6 @@ export function bodyMaterial(
 
 export interface Traffic {
   group: THREE.Group;
-  vehicles: number;
-  flying: number;
   trains: number;
   setShare(share: number): void;
   drawn(): { vehicles: number; flying: number };
@@ -547,8 +545,8 @@ export function buildTraffic(
   shared: NeonUniforms,
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
-  camera?: THREE.Camera,
-  sched: Float32Array = new Float32Array(SCHED_W * 4),
+  camera: THREE.Camera,
+  sched: Float32Array,
 ): Traffic {
   const group = new THREE.Group();
   group.name = 'neon-traffic';
@@ -688,8 +686,6 @@ export function buildTraffic(
   let current = 1;
   return {
     group,
-    vehicles: cars.length,
-    flying: flyers.length,
     trains: trains.length / TRAIN_CARS,
     setShare(share) {
       target = Number.isFinite(share) ? clamp(share, 0, 1) : 1;
@@ -708,7 +704,7 @@ export function buildTraffic(
         for (const s of scaled) s.geo.instanceCount = Math.round(s.n * current);
         since = Infinity;
       }
-      if (!camera || !nearMeshes.length) return;
+      if (!nearMeshes.length) return;
       since += dt;
       camera.getWorldPosition(cam);
       if (since < 0.25 && cam.distanceToSquared(last) < 15 * 15) return; // 여유 NEAR_MARGIN 안

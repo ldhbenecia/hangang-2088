@@ -1,5 +1,4 @@
 import { EXTENT_X, EXTENT_Z, HALF_X, HALF_Z } from './constants';
-import { HASH_CELL } from './spatial';
 import { CITY_SEED } from './seed';
 import type { Layout } from './types';
 
@@ -9,7 +8,6 @@ export const CITY = {
   halfX: HALF_X,
   halfZ: HALF_Z,
   seed: CITY_SEED,
-  hashCell: HASH_CELL,
   chunkSize: 400,
 } as const;
 
@@ -21,12 +19,11 @@ export function setLayout(layout: Layout): void {
 }
 
 export * from './types';
-export { SKYLINE_PEAK, MEGA_MIN_H, RIVER_CLEARANCE, EXTENT_X, EXTENT_Z } from './constants';
+export { SKYLINE_PEAK, MEGA_MIN_H, RIVER_CLEARANCE } from './constants';
 export {
   ZONES,
   zoneAt,
   zoneById,
-  zoneSide,
   districtAt,
   bandEdgeZ,
   riversideHalfAt,
@@ -39,7 +36,6 @@ export {
   EMBANK_SLOPE,
   TERRAIN,
   HALF_X,
-  HALF_Z,
   ISLANDS,
   MOUNTAINS,
   MOUNTAIN_RANGES,
@@ -52,12 +48,6 @@ export {
   waterSignedDistance,
   islandAt,
   isForest,
-  terrainSlope,
-  FOREST_SLOPE,
-  FOREST_LINE,
-  TALL_GROUND,
-  TALL_H,
-  PALACE_RECT,
   riverCenterDistance,
   riverSignedDistance,
   isNorthOfRiver,
@@ -69,13 +59,8 @@ export {
   highwaySamples,
   onBridge,
   bridgeDeckY,
-  BRIDGE_RAMP_NORTH,
-  BRIDGE_RAMP_SOUTH_MIN,
   MAX_DECK_THICKNESS,
   MIN_ROAD_CLEARANCE,
-  GANGBYEON_OFFSET,
-  GANGBYEON_Y,
-  OLYMPIC_OFFSET,
 } from './highways';
 export {
   buildingsInAabb,
@@ -93,8 +78,6 @@ export {
   deckHeightAt,
   placeAt,
   ridgeHeight,
-  ridgePoint,
-  type Vec3Like,
 } from './queries';
 export { toWorld, toLocal, sideNormal } from './math';
 export { CORPS } from './archetypes';
@@ -102,7 +85,6 @@ export {
   PALACE_BUILDINGS,
   PALACE_AXIS,
   PALACE_AXIS_X,
-  palaceCenter,
   PALACE_GATE_HALF,
   palaceWallAt,
   palaceWallDistance,

@@ -35,8 +35,6 @@ import { yeouidoParc1 } from './landmarkForms/yeouido-parc1';
 import { band, glow, plain, rectOutline, type P2 } from './shapes';
 import { SEOUL_COLORS, frame } from './seoul';
 
-export type { WallStyle };
-
 type Ctx = LandmarkCtx;
 
 export function emitLandmark(

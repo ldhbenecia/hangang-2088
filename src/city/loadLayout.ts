@@ -32,7 +32,7 @@ function cityWorker(): LayoutWorker {
   return new Worker(new URL('./layout.worker.ts', import.meta.url), { type: 'module' });
 }
 
-export interface CityLoad {
+interface CityLoad {
   layout: Promise<Layout>;
   terrain: Promise<TerrainPrebuilt | null>;
   buildings: Promise<BuildingsPrebuilt | null>;

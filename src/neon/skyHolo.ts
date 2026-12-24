@@ -1,6 +1,6 @@
 import type { BuildingSpec, Layout } from '../city/layout';
 
-export type SkyHoloKind = 'column' | 'band';
+type SkyHoloKind = 'column' | 'band';
 
 export interface SkyHolo {
   kind: SkyHoloKind;
@@ -30,7 +30,7 @@ export const SKY_HOLO_ZONES: readonly {
   { zoneId: 'gangnam', text: '강남', band: null, color: 'neonCyan' },
 ];
 
-export const COLUMN_R = 24;
+const COLUMN_R = 24;
 const COLUMN_GAP = 70; // 타워 외곽에서 기둥 축까지 m
 const COLUMN_ANGLES = 24;
 const BAND_H = 30;

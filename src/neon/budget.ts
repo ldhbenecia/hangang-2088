@@ -1,7 +1,7 @@
 import type { Layout } from '../city/layout';
 import type { Ctx, FlatSign, Placement } from './signBase';
 
-export const SIGN_CAP = 16000; // ART_DIRECTION 5.1, 작은 지도는 면적 비례
+const SIGN_CAP = 16000; // ART_DIRECTION 5.1, 작은 지도는 면적 비례
 const SIGNS_PER_KM2 = 1540;
 const HOT_KINDS: ReadonlySet<string> = new Set(['nightlife', 'corridor', 'megacore']); // 예산이 모자라도 줄이지 않는 구역(SEOUL.md 4.4)
 const MAIN_ROAD_GAP = 20;

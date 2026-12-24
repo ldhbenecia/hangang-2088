@@ -3,7 +3,7 @@ import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
 import { DRAW_LAST } from '../core/drawOrder';
 import { tileMesh } from '../core/tileMesh';
-import { buildingTop, type Layout } from '../city/layout';
+import { type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
 import { reducedMotion } from '../core/reducedMotion';
 import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
@@ -190,10 +190,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     group,
     specs,
     faces: LAYOUT.buildings.map((s) => apiFaces(s, onStreet)),
-    maxHeight: specs.reduce((m, s) => Math.max(m, buildingTop(s)), 0),
     roadY: ROAD_Y,
     sidewalkHeight: SIDEWALK_H,
-    materials: { facade, facadeNear, road: street.roadMat, sidewalk: street.walkMat },
     addSignals: (heads, dims) => {
       if (ci) return;
       void import('./streetSignals')

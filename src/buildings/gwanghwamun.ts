@@ -35,7 +35,7 @@ interface Rect {
   z1: number;
 }
 
-export interface PlazaPlan {
+interface PlazaPlan {
   y: number; // 포장 윗면
   pave: Rect; // 세종대로 가장자리부터 동쪽 가로벽 앞까지
   core: Rect; // 화강석 광장

@@ -4,7 +4,7 @@ import { closestSegmentT } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
 import type { DistrictKind, Layout, Road, StreetSlot } from '../city/types';
 import { SIDEWALK_H } from './roads';
-import { ZONE_STATIONS, nameEntrances, stationNear } from './stations';
+import { ZONE_STATIONS, nameEntrances } from './stations';
 
 export type PropKind = 'subway' | 'vending' | 'kiosk' | 'bench' | 'robotPod' | 'mobility';
 
@@ -20,7 +20,7 @@ export interface StreetProp {
 }
 
 // 양면 판. 중심은 판 두께 가운데, n은 한쪽 면의 법선(수평), 단위 m
-export interface StationSign {
+interface StationSign {
   x: number;
   y: number;
   z: number;
@@ -29,11 +29,6 @@ export interface StationSign {
   w: number;
   h: number;
   t: number;
-}
-
-export interface BusStopStation {
-  slot: number; // L.slots 인덱스
-  station: string;
 }
 
 type Density = 'dense' | 'mid' | 'sparse';
@@ -92,7 +87,7 @@ export const SUB_W = 3.2;
 export const SUB_D = 6;
 export const SIGN = { lx: SUB_W / 2 + 0.4, lz: -SUB_D / 2 + 0.3, y: 2.9, w: 1.6, h: 0.56, t: 0.06 };
 
-export function stationSign(p: StreetProp): StationSign {
+function stationSign(p: StreetProp): StationSign {
   const c = Math.cos(p.yaw);
   const s = Math.sin(p.yaw);
   return {
@@ -116,17 +111,6 @@ export function planStreetProps(L: Layout): StreetProp[] {
     out = computeStreetProps(L);
     planCache.set(L, out);
   }
-  return out;
-}
-
-export function busStopStations(L: Layout): BusStopStation[] {
-  const subways = planStreetProps(L).filter(
-    (p): p is StreetProp & { station: string } => p.kind === 'subway' && !!p.station,
-  );
-  const out: BusStopStation[] = [];
-  L.slots.forEach((s, slot) => {
-    if (s.kind === 'busStop') out.push({ slot, station: stationNear(s.x, s.z, subways) });
-  });
   return out;
 }
 

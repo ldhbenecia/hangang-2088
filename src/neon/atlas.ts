@@ -5,7 +5,7 @@ import { createRng, type Rng } from '../core/random';
 import { glyphSlotY, verticalGlyphs, WORD_SLOT_W, type Catalog, type Cell } from './catalog';
 import { cellFonts, FALLBACK_FONT, fontStack, loadSignFonts } from './fonts';
 
-export const FONT = FALLBACK_FONT;
+const FONT = FALLBACK_FONT;
 const FONT_WAIT_MS = 4000;
 
 const face = { text: FONT, sub: FONT }; // 지금 굽는 셀의 본문과 부제 글꼴
@@ -49,7 +49,7 @@ function glowText(
   color: number,
   maxW: number,
   mode: 'neon' | 'dark' | 'tube',
-  weight = 800,
+  weight: number,
   font = face.text,
 ): void {
   g.font = `${weight} ${size}px ${font}`;
@@ -506,9 +506,8 @@ function drawKoi(g: G, c: Cell): void {
   g.restore();
 }
 
-export interface Atlas {
+interface Atlas {
   texture: THREE.CanvasTexture;
-  catalog: Catalog;
   ready: Promise<void>; // 글자를 다 구운 뒤(글꼴을 받았거나 기다림이 끝난 뒤)
   start(): void; // 첫 프레임 뒤 한 번: 글꼴을 받고 굽는다
 }
@@ -615,7 +614,6 @@ export function buildAtlas(
   if (!waitFonts) draw();
   return {
     texture,
-    catalog,
     ready,
     start() {
       if (started) return;

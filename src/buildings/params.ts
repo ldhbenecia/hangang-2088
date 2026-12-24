@@ -24,7 +24,7 @@ export const FACADE = {
 
 export type FacadeType = (typeof FACADE)[keyof typeof FACADE];
 
-export interface WindowStyle {
+interface WindowStyle {
   type: FacadeType;
   cellW: number;
   winW: number;
@@ -136,7 +136,7 @@ export function fitCells(width: number, target: number): { count: number; cellW:
   return { count, cellW: width / count };
 }
 
-export const NIGHT_MEDIAN_LIT = 0.32;
+const NIGHT_MEDIAN_LIT = 0.32;
 
 export function districtLitFactor(kind: DistrictKind): number {
   if (isUnbuilt(kind)) return 0;
@@ -177,7 +177,8 @@ export function finOffsets(width: number, spacing: number): number[] {
   return Array.from({ length: n }, (_, i) => start + i * spacing);
 }
 
-export function braceLevels(y0: number, y1: number, bay = 16): number[] {
+export function braceLevels(y0: number, y1: number): number[] {
+  const bay = 16;
   const h = y1 - y0;
   const n = Math.max(1, Math.round(h / bay));
   return Array.from({ length: n + 1 }, (_, i) => y0 + (h * i) / n);
@@ -206,7 +207,7 @@ export function faceRole(
 }
 
 export const LOD_DISTANCES = [0, 380, 1100] as const;
-export const LOD0_MEDIUM = 250;
+const LOD0_MEDIUM = 250;
 
 export function lodDistancesFor(q: Quality): [number, number, number] {
   if (q === 'ci') return [0, 0, LOD_DISTANCES[1]];
@@ -214,7 +215,7 @@ export function lodDistancesFor(q: Quality): [number, number, number] {
   return [0, q === 'medium' ? LOD0_MEDIUM : LOD_DISTANCES[1], LOD_DISTANCES[2]];
 }
 export const LOD_HYSTERESIS = 0.1;
-export const LOD2_MIN_HEIGHT = 40;
+const LOD2_MIN_HEIGHT = 40;
 
 export interface ChunkGrid {
   halfX: number;
@@ -272,11 +273,8 @@ export function seeded01(seed: number): number {
 
 export { mixHex, scaleHex } from '../core/color';
 
-export function stairSteps(
-  length: number,
-  rise: number,
-  tread = 0.3,
-): { n: number; riser: number } {
+export function stairSteps(length: number, rise: number): { n: number; riser: number } {
+  const tread = 0.3;
   const n = Math.max(1, Math.round(length / tread));
   return { n, riser: rise / n };
 }

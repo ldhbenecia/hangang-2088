@@ -16,9 +16,9 @@ import type { Catalog } from './catalog';
 
 const AD_PANEL = { x: 2.1, z: 0.2, halfT: 0.075, lift: 0.02 }; // street.ts 쉘터의 옆 패널(m, 쉘터 로컬)
 
-export type LampKind = 'core' | 'sodium';
+type LampKind = 'core' | 'sodium';
 
-export interface Lamp {
+interface Lamp {
   x: number;
   y: number;
   z: number;
@@ -39,7 +39,7 @@ export interface Pool {
   strength: number;
 }
 
-export interface Stall {
+interface Stall {
   x: number;
   y: number;
   z: number;
@@ -48,14 +48,14 @@ export interface Stall {
   seed: number;
 }
 
-export interface BusStop {
+interface BusStop {
   x: number;
   y: number;
   z: number;
   yaw: number;
 }
 
-export interface Pole {
+interface Pole {
   x: number;
   y: number;
   z: number;
@@ -74,7 +74,7 @@ export interface StreetPlan {
 export const LAMP = { height: 9, arm: 2.8, headDrop: 0.35 } as const;
 export const POOL_LIFT = 0.03;
 
-export const yawToward = (dx: number, dz: number): number => Math.atan2(-dz, dx);
+const yawToward = (dx: number, dz: number): number => Math.atan2(-dz, dx);
 
 function makeRoadIndex(roads: readonly Road[]): (x: number, z: number) => Road | null {
   const cell = 128;
@@ -114,7 +114,7 @@ function makeRoadIndex(roads: readonly Road[]): (x: number, z: number) => Road |
   };
 }
 
-export function towardRoad(
+function towardRoad(
   nearest: (x: number, z: number) => Road | null,
   s: StreetSlot,
 ): { x: number; z: number } {
@@ -141,7 +141,7 @@ export function lampBudget(L: Pick<Layout, 'roads'>): number {
   return Math.min(LAMP_CAP, Math.round(n));
 }
 
-export const STREET_SIGN_SHARE = 0.13; // 거리 패널과 광고의 간판 예산 몫
+const STREET_SIGN_SHARE = 0.13; // 거리 패널과 광고의 간판 예산 몫
 const BUSY_KINDS: ReadonlySet<string> = new Set(['nightlife', 'sangga', 'corridor', 'brick']);
 
 // 몫을 넘으면 조용한 이면도로의 간판 기둥부터 통째로 뺀다

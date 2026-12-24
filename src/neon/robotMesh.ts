@@ -229,7 +229,6 @@ vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
 
 export interface Robots {
   mesh: THREE.Mesh;
-  count: number;
   update(camera: THREE.Camera, env: Env): boolean; // 이번 프레임에 다시 골랐는지
   dispose(): void;
 }
@@ -417,7 +416,6 @@ export function buildRobots(
 
   return {
     mesh,
-    count: kinds.reduce((n, k) => n + k.robots.length, 0),
     update(camera, env) {
       const eye = camera.position;
       if (eye.y >= MAX_CAM_Y) {

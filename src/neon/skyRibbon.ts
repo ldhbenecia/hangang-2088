@@ -1,6 +1,6 @@
 export const RIBBON_WIDTH = 5; // m
 
-export interface RibbonData {
+interface RibbonData {
   position: Float32Array;
   uv: Float32Array; // x: 가로 -1..1, y: 길이 방향 누적 거리(m)
   index: Uint32Array;

@@ -3,12 +3,7 @@ import { LAYOUT, buildingsInAabb, districtAt, zoneAt } from '../src/city/layout'
 import { ZONE_STATIONS, nameEntrances } from '../src/buildings/stations';
 import { hasHangul, hasHanja } from '../src/neon/content';
 import { GeoBuilder } from '../src/buildings/builder';
-import {
-  busStopStations,
-  densityOf,
-  planStreetProps,
-  type PropKind,
-} from '../src/buildings/streetProps';
+import { densityOf, planStreetProps, type PropKind } from '../src/buildings/streetProps';
 import { streetProp } from '../src/buildings/streetFurniture';
 
 describe('거리 소품', () => {
@@ -86,14 +81,5 @@ describe('거리 소품', () => {
     if (zoneAt(900, 500).id !== id || !ZONE_STATIONS[id]) return;
     const names = ZONE_STATIONS[id];
     expect(nameEntrances(pts)).toEqual([names[1 % names.length], names[0]]);
-  });
-
-  it('버스 정류장마다 가까운 역 이름이 붙는다', () => {
-    const stops = busStopStations(LAYOUT);
-    expect(stops.length).toBe(LAYOUT.slots.filter((s) => s.kind === 'busStop').length);
-    for (const s of stops) {
-      expect(LAYOUT.slots[s.slot]?.kind).toBe('busStop');
-      expect(s.station.endsWith('역')).toBe(true);
-    }
   });
 });

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EDGE_UNIT, QUIET } from './edgeSpan';
 import { PUDDLE_SIZE, puddleData } from './puddle';
 
-export const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
+const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
 
 // 낮 웅덩이는 하늘을 비춰 아스팔트보다 은은히 밝게: 알베도를 깎으면 위에서 볼 때 프레넬이 작아 검은 반점이 된다
 export const PUDDLE_DAY = { reflection: 2.2, roughness: 0.08, albedo: 0.8, grain: 0.1 } as const;
@@ -152,7 +152,7 @@ if (vEdge.x > -0.5) {
   transformed.y += 0.0002 * min(min(size.x + size.y, size.z + size.w), 20.0);
 }`.replace(/QUIET/g, QUIET.toFixed(1));
 
-export interface WetUniforms {
+interface WetUniforms {
   uWet: { value: number };
   uNight: { value: number };
   uPuddle: { value: THREE.Texture };

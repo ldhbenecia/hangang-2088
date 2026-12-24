@@ -16,9 +16,9 @@ const NEAR_TOP = 80; // m, 거리에서 덤불이 읽히는 높이
 const SOLAR_BLUE = 0x141c2c;
 
 // 외벽 부가물: 외골격, 모서리 빛 이음매, 바깥 엘리베이터, 덕트, 수직 정원, 태양광 차양(ART_DIRECTION 4.6). 모두 모서리 쪽에 둬 면 가운데 간판을 피한다
-export type KitKind = 'exo' | 'seams' | 'lift' | 'ducts' | 'green' | 'solar';
+type KitKind = 'exo' | 'seams' | 'lift' | 'ducts' | 'green' | 'solar';
 
-export interface Kit {
+interface Kit {
   kind: KitKind;
   id: number;
   v: number; // 엘리베이터 자리(면 앞뒤 × 좌우), 나머지는 0

@@ -4,7 +4,7 @@ import { isWeather } from './weather';
 
 export * from './cameraPoses';
 
-export interface QueryOptions {
+interface QueryOptions {
   time?: number;
   cam?: CameraPreset;
   rain?: number;

@@ -208,7 +208,6 @@ vec3 objectNormal = pR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + pF * lNormal.z;
 
 export interface Pedestrians {
   mesh: THREE.Object3D; // 보행자와 인도 로봇
-  count: number;
   update(camera: THREE.Camera, env: Env): void;
   dispose(): void;
 }
@@ -496,9 +495,6 @@ export function buildPedestrians(
 
   return {
     mesh: group,
-    get count() {
-      return found.length;
-    },
     update(view, env) {
       const busy = robots?.update(view, env) ?? false;
       const camera = view.position;
