@@ -1,5 +1,6 @@
 import { Builder, Joint, Part, SIDES, packTemplates, type Templates } from './robotBuilder';
-import { BigKind, RobotKind, ShopKind, YardKind } from './robots';
+import { bikeBody, kickBody } from './rideBodies';
+import { BigKind, RideKind, RobotKind, ShopKind, YardKind } from './robots';
 
 const { shell, dark, accent, beacon, screen, ring, metal, trim, lamp } = Part;
 
@@ -87,6 +88,8 @@ function eyes(B: Builder, y: number, z: number, gap: number, s: number): void {
 }
 
 const BODY: Record<number, (B: Builder) => void> = {
+  [RideKind.bike]: bikeBody,
+  [RideKind.kick]: kickBody,
   // 바퀴 여섯 배달 상자, 허리 높이. 뚜껑 이음매가 빛나고 깃대가 선다
   [RobotKind.delivery](B) {
     for (const x of [-0.27, 0.27])
@@ -765,7 +768,6 @@ const BODY: Record<number, (B: Builder) => void> = {
     B.box(-0.09, 0.09, 1.2, 1.32, -0.679, -0.679, screen, ['pz']);
   },
 
-  // 차 한 대 크기의 거리 청소 로봇: 앞 솔 둘, 뒤 흡입 탱크, 지붕 경광등
   // 꼬치 화로 앞에 선 기둥에 팔 하나
   [ShopKind.chef](B) {
     const n = B.near ? 10 : 6;
@@ -870,6 +872,8 @@ const BODY: Record<number, (B: Builder) => void> = {
       }
     }
   },
+
+  // 차 한 대 크기의 거리 청소 로봇: 앞 솔 둘, 뒤 흡입 탱크, 지붕 경광등
   [BigKind.sweeper](B) {
     for (const x of [-0.86, 0.86])
       for (const z of [-1.4, 1.1]) B.wheel(x, 0.42, z, 0.42, 0.24, dark, accent);
