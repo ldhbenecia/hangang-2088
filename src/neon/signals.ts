@@ -73,7 +73,7 @@ const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신
 const PHASE_TRIES = 16; // 한 주기에 고르게 둔 출발 위상 후보
 const SHOWN_WIDE = 0.28; // 대로 차로마다 보일 차 수 / vehicleStreams가 준 차 수
 const SHOWN_MAIN = 0.22;
-const SHOWN_SIDE = 0.14;
+const SHOWN_SIDE = 0.11;
 const TURN_SHARE = 0.25; // 도는 차 / 직진 차(보이는 수)
 const STRIDE_MAX = 6; // 드문 길은 이 주기마다 차 하나까지 비운다
 const WAVE_CARS = [5, 4, 3, 2] as const; // 긴 대로에서 차로마다 한 주기에 보내는 차
@@ -452,7 +452,7 @@ function stillCost({ tzs, V, length, lanes }: Avenue): number {
       h.forEach((v, i) => (held[i] = (held[i] as number) | v));
       stops += pick.stops;
     }
-    cost += least + least * least * 0.05 + stops * 0.25; // 한 방향만 나빠지지 않게
+    cost += least + least * least * 0.15 + stops * 0.25; // 한 방향만 나빠지지 않게
   }
   return cost;
 }

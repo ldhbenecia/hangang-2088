@@ -1,4 +1,4 @@
-import { LAYOUT } from '../city/layout';
+import { LAYOUT, highwaySamples, terrainHeight } from '../city/layout';
 
 // 지도 밖에도 도로와 건물이 있다(북쪽 z -1740까지, 남쪽 z 1500까지). 그린벨트 구릉은 그 둘레에서 0으로 내려와야
 // 도로와 차, 건물 밑동을 덮지 않는다.
@@ -46,6 +46,11 @@ function build(): Grid {
     }
   }
   for (const q of LAYOUT.buildings) mark(q.x, q.z, Math.hypot(q.w, q.d) / 2);
+  for (const hw of LAYOUT.highways) {
+    if (hw.kind !== 'elevated') continue;
+    for (const p of highwaySamples(hw, 8))
+      if (terrainHeight(p.x, p.z) < p.y + 10) mark(p.x, p.z, hw.width / 2 + 4); // 산속 터널 구간 위에는 나무를 둔다
+  }
   // 두 번 훑는 거리 변환(칸 중심 사이 거리)
   const diag = CELL * Math.SQRT2;
   const relax = (k: number, n: number, w: number): void => {

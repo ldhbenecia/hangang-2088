@@ -212,11 +212,14 @@ function linear(S: Site): void {
   S.layer = 'far';
   box(0, -(W + pathW / 2) / 2, 2 * L, 0.12, W - pathW / 2, lawn);
   box(0, (W + pathW / 2) / 2, 2 * L, 0.12, W - pathW / 2, lawn);
+  const pad = Math.min(W * 1.2, 12);
+  const rests = nodes.filter((u) => u + node / 2 + pad / 2 <= L); // 끝 마디의 쉼터는 공원 밖 도로에 걸린다
   nodes.forEach((u, i) => {
     const v = i % 2 === 0 ? sway : -sway;
-    box(u, v, node * 0.55, 0.16, pathW, walk);
-    const pad = Math.min(W * 1.2, 12);
-    box(u + node / 2, 0, pad, 0.15, pad, plain(PLAZA.stone, 0.8)); // 쉼터 마당
+    const u1 = Math.min(u + node * 0.275, L);
+    const u0 = u - node * 0.275;
+    box((u0 + u1) / 2, v, u1 - u0, 0.16, pathW, walk);
+    if (rests.includes(u)) box(u + node / 2, 0, pad, 0.15, pad, plain(PLAZA.stone, 0.8)); // 쉼터 마당
     const next = i % 2 === 0 ? -sway : sway;
     if (u + node < L) box(u + node * 0.5, (v + next) / 2, node * 0.5, 0.16, pathW, walk);
   });
@@ -228,9 +231,10 @@ function linear(S: Site): void {
       plant(S, x, z, 0, false);
     }
   }
-  nodes.forEach((u) => {
+  rests.forEach((u) => {
     const [bx, bz] = P(u + node / 2, Math.min(W * 0.6, 6) - 1);
     bench(S, bx, bz, along);
+    if (u + node / 2 + 4 > L) return;
     const [lx, lz] = P(u + node / 2 + 4, -Math.min(W * 0.6, 6));
     lamp(S, lx, lz);
   });

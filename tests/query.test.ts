@@ -158,11 +158,10 @@ describe('CAMERA_PRESETS', () => {
   it('snaps the street preset near its anchor point', () => {
     const anchor = usedAnchor();
     const [x, , z] = cameraPreset('street').position;
-    // 160 m of road ahead and a clear view can both pull it off the anchor.
-    expect(Math.hypot(x - anchor.want.x, z - anchor.want.z)).toBeLessThan(400);
+    expect(Math.hypot(x - anchor.want.x, z - anchor.want.z)).toBeLessThan(60);
   });
 
-  it('tries a nightlife zone origin before the sangga fallback point', () => {
+  it('홍대 네거리를 먼저 찾고 없으면 상가 거리로 간다', () => {
     const origin = { x: 1, z: 2 };
     expect(
       streetAnchors([
@@ -170,7 +169,7 @@ describe('CAMERA_PRESETS', () => {
         { kind: 'nightlife', name: 'n', origin },
       ]),
     ).toEqual([
-      { kind: 'nightlife', name: 'n', want: origin },
+      { kind: 'nightlife', name: 'n', want: { x: -1203, z: -649 } },
       { kind: 'sangga', name: 's', want: { x: -760, z: -360 } },
     ]);
   });
