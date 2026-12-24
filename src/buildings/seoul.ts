@@ -19,7 +19,7 @@ export const SEOUL_COLORS = {
   column: 0x5a1a14,
   wood: 0x2a1c16,
   plinth: 0x4a4844,
-  showroom: 0xf4f7ff,
+  showroom: [0x8d877b, 0x5b3c2c, 0x3a4246, 0x77705f], // 석회암, 구릿빛 골판, 유리, 긴 벽돌
   tungsten: 0xffcf8a,
   sodium: 0xffb050,
   uplight: 0xfff0d8,
@@ -239,7 +239,7 @@ const SHOWROOM_WINDOW = 0xffd9a0; // 따뜻한 진열창 빛
 export function showroomSlab(g: GeoBuilder, spec: BuildingSpec): void {
   const t = topTier(spec);
   if (!t) return;
-  g.box(t.x, t.y1 + 0.4, t.z, t.w + 3, 1.2, t.d + 3, spec.rotY, plain(0x101214, 0.4), true);
+  band(g, tierOutline(t, spec.rotY, 4), t.y1 - 0.5, 1.1, 0.5, plain(0x24282a, 0.4)); // 처마 띠. 옥상은 roofCap이 칠한다
   const base = spec.tiers[0];
   if (!base || base.shape === 'cylinder') return;
   const shop = glow(SHOWROOM_WINDOW, 0.9, true);

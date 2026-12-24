@@ -99,9 +99,9 @@ function shape(species: TreeSpecies, rng: Rng): Shape {
     bark: TREE.cherryBark,
     leaf: TREE.cherryLeaf,
     lobes: [
-      [0, h + r * 0.45, 0, r, r * 0.5, r],
-      [ox, h + r * 0.25, oz, r * 0.7, r * 0.42, r * 0.7],
-      [-ox, h + r * 0.35, -oz, r * 0.72, r * 0.45, r * 0.72],
+      [0, h + r * 0.72, 0, r * 0.88, r * 0.74, r * 0.88],
+      [ox, h + r * 0.4, oz, r * 0.62, r * 0.52, r * 0.62],
+      [-ox, h + r * 0.55, -oz, r * 0.66, r * 0.56, r * 0.66],
     ],
   };
 }
@@ -188,13 +188,24 @@ export function tree(g: GeoBuilder, s: StreetSlot, opts: { base?: boolean } = {}
   const rng = createRng(s.seed);
   const sh = shape(plan.species, rng);
   const trunk = plain(sh.bark, 0.9);
-  const leaf = plain(scaleHex(sh.leaf, rng.range(0.85, 1.3)), 0.9);
+  const tone = rng.range(0.85, 1.3);
+  const top = Math.max(...sh.lobes.map((l) => l[1]));
   g.box(s.x, s.y, s.z, sh.trunkW, sh.trunkH + 0.6, sh.trunkW, s.rotY, trunk);
   for (const [dx, dy, dz, sx, sy, sz] of sh.lobes) {
-    g.place(CROWN, s.x + dx, s.y + dy, s.z + dz, sx, sy, sz, rng.range(0, 6), leaf);
+    g.place(
+      CROWN,
+      s.x + dx,
+      s.y + dy,
+      s.z + dz,
+      sx,
+      sy,
+      sz,
+      rng.range(0, 6),
+      plain(scaleHex(sh.leaf, tone * Math.max(0.65, 1.15 - 0.2 * (top - dy))), 0.9),
+    ); // 아래 뭉치일수록 그늘
   }
   if (opts.base === false) return; // 공원 잔디 위 나무
-  const top = { ...s, y: s.y + SIDEWALK_H }; // 인도 슬래브 윗면
-  if (plan.base === 'planter') planter(g, top, rng);
-  else grate(g, top, rng);
+  const base = { ...s, y: s.y + SIDEWALK_H }; // 인도 슬래브 윗면
+  if (plan.base === 'planter') planter(g, base, rng);
+  else grate(g, base, rng);
 }

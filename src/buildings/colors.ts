@@ -17,11 +17,11 @@ export const STREET = {
 
 export const TREE = {
   ginkgoBark: 0x221e18,
-  ginkgoLeaf: 0x1a2212,
+  ginkgoLeaf: 0x243416,
   planeBark: 0x36342c, // 얼룩 수피라 다른 줄기보다 밝음
-  planeLeaf: 0x0e1c14,
+  planeLeaf: 0x1a301c,
   cherryBark: 0x1c1416,
-  cherryLeaf: 0x1e1820,
+  cherryLeaf: 0x1e2f18, // 꽃이 진 잎. 붉은 기가 돌면 낮에 보라색 파라솔로 보인다
   shrub: 0x0c1810,
   grate: 0x1a1c1e,
   guard: 0x2a2e32,

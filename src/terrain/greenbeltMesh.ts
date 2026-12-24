@@ -209,15 +209,20 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
   let farm: FarmMesh | null = null;
   let disposed = false;
   let updates = 0;
-  const loadTrees = async (): Promise<void> => {
-    const spots = await plantData();
-    const [m, f] = await Promise.all([import('./treesNear'), import('./farmMesh')]);
+  // 한쪽 청크가 실패해도 다른 쪽은 뜨게 따로 부른다
+  const loadFarm = async (data: Promise<Plants | null>): Promise<void> => {
+    const [spots, f] = await Promise.all([data, import('./farmMesh')]);
+    if (disposed || !spots) return;
+    farm = f.createFarmMesh(spots.farm, material);
+    group.add(farm.group);
+  };
+  const loadTrees = async (data: Promise<Plants | null>): Promise<void> => {
+    const spots = await data;
+    const m = await import('./treesNear');
     const atlas = await m.loadTreeAtlas();
     if (disposed || !spots) return;
     trees = m.createGreenbeltTrees(spots.trees, atlas, material, fill, rim);
     group.add(trees.group);
-    farm = f.createFarmMesh(spots.farm, material);
-    group.add(farm.group);
   };
 
   const lines = towersOf(data.pylons);
@@ -254,7 +259,11 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
       if (env.surfaceFill) fill.sky.copy(env.surfaceFill);
       fillColorOrNight(env, fill.night);
       updates++;
-      if (updates === 2) loadTrees().catch(() => undefined); // 첫 프레임을 늦추지 않게 그 뒤에 부른다. 없어도 숲 바닥은 그대로
+      if (updates === 2) {
+        const data = plantData(); // 첫 프레임을 늦추지 않게 그 뒤에 부른다. 없어도 숲 바닥은 그대로
+        loadTrees(data).catch(() => undefined);
+        loadFarm(data).catch(() => undefined);
+      }
       night.value = env.nightFactor;
       trees?.update(camera);
       farm?.update(camera);
