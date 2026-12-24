@@ -2,6 +2,7 @@ import { NEON } from '../../core/palette';
 import type { Style } from '../builder';
 import { frame } from '../seoul';
 import { FACADE } from '../params';
+import { ROOF } from '../roofPlan';
 import { band, glow, plain, rectOutline, style, type P2 } from '../shapes';
 import type { LandmarkCtx } from './kit';
 import { coexMediaWrap, frontFrame } from './coexWrap';
@@ -47,21 +48,33 @@ export function yeongdongHall(c: LandmarkCtx): void {
   const roofY = hallTop;
   box(0, D * 0.02, W * 0.97, D * 0.9, roofY, roofY + H * 0.05, plain(0x5a5e62, 0.55));
   const roof = rectOutline(at(0, D * 0.02).x, at(0, D * 0.02).z, W * 0.97, D * 0.9, rot);
+  const top = style(FACADE.roof, 0x3c4144, {
+    cellW: W * 0.97,
+    cellH: D * 0.9,
+    winW: ROOF.solar + 8 * ROOF.garden,
+    winH: W * 0.12,
+    seed: 0.31,
+  });
+  const mid = at(0, D * 0.02);
+  g.roof(roof.pts, roofY + H * 0.05 + 0.05, top, mid.x, mid.z, rot);
+  if (lv < 2)
+    for (let k = 0; k < 4; k++)
+      box(
+        (k - 1.5) * W * 0.21,
+        D * 0.36,
+        W * 0.1,
+        D * 0.07,
+        roofY + H * 0.05,
+        roofY + H * 0.05 + 3.2,
+        plain(0x4c5254, 0.6),
+      ); // 전시홀 공조기
   const cyan = glow(NEON.neonCyan.hex, 0.9); // 지붕판 테두리, 블룸 문턱 아래
   if (lv < 2) band(g, roof, roofY - 0.05, 0.3, 0.12, cyan);
   const aw = W * 0.2;
   const ad = D * 0.24;
   const glass = { ...c.wall(aw, 1), color: plain(0x4c6a78).color };
   box(W * 0.08, -D / 2 + ad / 2 + 0.5, aw, ad, y0, y0 + H, glass);
-  box(
-    -W * 0.08,
-    -D / 2 + ad / 2 + 0.5,
-    aw + 1,
-    ad + 1,
-    y0 + H,
-    y0 + H + 0.6,
-    plain(0x5a5e62, 0.55),
-  );
+  box(W * 0.08, -D / 2 + ad / 2 + 0.5, aw + 1, ad + 1, y0 + H, y0 + H + 0.6, plain(0x5a5e62, 0.55));
   if (lv < 2) {
     const atr = rectOutline(
       at(W * 0.08, -D / 2 + ad / 2 + 0.5).x,

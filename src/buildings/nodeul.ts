@@ -8,10 +8,10 @@ import { FACADE } from './params';
 import { glow, plain, style, wash } from './shapes';
 import { tree } from './trees';
 
-const LAWN = 0x355a2c;
+const LAWN = 0x203a20;
 const WALK = 0x67645d;
 const HALL = 0xb9b4a8; // 문화 시설 노출 콘크리트
-const ROOF_LAWN = 0x3f6634;
+const ROOF_LAWN = 0x294628;
 const STEEL = 0x24282c;
 const WARM = 0xffcf96;
 const RING = 48;

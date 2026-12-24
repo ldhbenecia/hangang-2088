@@ -312,7 +312,24 @@ export function nearPedestrianGeometry(): THREE.BufferGeometry {
     [1.4, 0.07, 0.04, -0.15],
     [1.4, 0, 0, -0.15],
   ]);
-  for (const x of [-0.1, 0.1]) B.bar([x, 1.1, 0.118], [x * 0.85, 1.44, 0.06], 0.03, Part.backpack);
+  for (const x of [-0.1, 0.1]) {
+    const w = 0.018;
+    const [low, mid, top] = [0.1, 0.125, 0.085]; // m, 몸통 앞면 바로 바깥
+    B.quad(
+      [x - w, 1.08, low],
+      [x + w, 1.08, low],
+      [x + w, 1.3, mid],
+      [x - w, 1.3, mid],
+      Part.backpack,
+    );
+    B.quad(
+      [x - w, 1.3, mid],
+      [x + w, 1.3, mid],
+      [x + w, 1.45, top],
+      [x - w, 1.45, top],
+      Part.backpack,
+    );
+  }
   B.box(-0.3, -0.2, 0.74, 1.0, -0.15, 0.15, Part.tote);
   B.bar([-0.245, 1.0, 0.02], [-0.12, 1.45, 0.02], 0.025, Part.tote);
   loft(B, 8, Part.umbrella, [
