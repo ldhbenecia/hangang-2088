@@ -4,7 +4,7 @@ import { glslFloat } from './glsl';
 import { FAR_EMISSIVE } from '../palette';
 
 export const EMISSIVE_FOG_DENSITY_SCALE = 0.55;
-export const EMISSIVE_FOG_GLOW = 0.25;
+const EMISSIVE_FOG_GLOW = 0.25;
 
 export const HEIGHT_FOG = {
   heightTop: 260,
@@ -23,7 +23,7 @@ const ramp = (a: number, b: number, x: number): number => {
 };
 
 // 옅어짐(1 − 밀도 배율) (1 − top)·min(y / heightTop, 1)을 0부터 y까지 적분한 값
-export function heightFogFloorIntegral(y: number): number {
+function heightFogFloorIntegral(y: number): number {
   const { heightTop: H, top } = HEIGHT_FOG;
   if (y <= 0) return 0;
   return (1 - top) * (y < H ? (y * y) / (2 * H) : y - H / 2);
@@ -42,7 +42,7 @@ export function heightFogThinIntegral(y: number): number {
   return atH + (1 - top) * (C - H) + (top * (C - H)) / 2 + (y - C);
 }
 
-export function clearAirWeight(steep: number): number {
+function clearAirWeight(steep: number): number {
   return ramp(HEIGHT_FOG.clearSteep[0], HEIGHT_FOG.clearSteep[1], steep);
 }
 
@@ -102,7 +102,7 @@ export const EMISSIVE_FOG_FRAGMENT = /* glsl */ `
 #endif
 `;
 
-export interface ShaderSource {
+interface ShaderSource {
   fragmentShader: string;
 }
 

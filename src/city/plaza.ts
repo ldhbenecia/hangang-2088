@@ -53,7 +53,8 @@ export function plazaRoadKeepout(): Obb {
 }
 
 // 광장에서 보이는 거리(m) 안의 건물에는 옥상 십자가를 두지 않는다
-export function nearPlaza(x: number, z: number, margin = 70): boolean {
+export function nearPlaza(x: number, z: number): boolean {
+  const margin = 70;
   const o = plazaSite();
   return Math.abs(x - o.x) <= o.hw + margin && Math.abs(z - o.z) <= o.hd + margin;
 }

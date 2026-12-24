@@ -27,7 +27,7 @@ import type {
   Vec3,
 } from './types';
 
-export type Vec3Like = Readonly<Vec3>;
+type Vec3Like = Readonly<Vec3>;
 
 interface BuildingIndex {
   hash: GridHash;
@@ -394,8 +394,4 @@ export function ridgeHeight(r: Ridge, angle: number): number {
     h = Math.max(h, p.height * Math.exp(-da * da) * (0.85 + 0.15 * n));
   }
   return h;
-}
-
-export function ridgePoint(r: Ridge, angle: number): Vec3 {
-  return { x: Math.cos(angle) * r.radius, y: ridgeHeight(r, angle), z: Math.sin(angle) * r.radius };
 }

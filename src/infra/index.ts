@@ -1,7 +1,7 @@
 // draw call 12(예산 12): 병합 메시 6 + InstancedMesh 3 + 다리 세부 BatchedMesh 3('ci'는 없음). 실제 조명 없음.
 import { tileIndex, tileMesh } from '../core/tileMesh';
 import * as THREE from 'three';
-import { deckHeightAt, type Layout, type Vec2, type Vec3 } from '../city/layout';
+import { type Layout, type Vec2, type Vec3 } from '../city/layout';
 import { MATERIAL, NIGHT_FILL_AMBIENT } from '../core/palette';
 import {
   EMISSIVE_FOG_DENSITY_SCALE,
@@ -16,7 +16,6 @@ import { hwPath, visiblePoints } from './highways';
 import { bridgeDetailOn, bridgeLodRange, segmentDist2, type BridgeLodRange } from './lod';
 import type { MeshData, V3 } from './mesh';
 import type { BridgeDetail, DetailParts } from './parts';
-import { DECK_THICKNESS } from './profile';
 
 // terrain/riverMap은 여기로만 가져간다. 파일을 따로 집으면 이 묶음이 여러 조각으로 갈라진다
 export { bridgeFrame, pierStations } from './bridgeFrame';
@@ -426,8 +425,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   const api: InfraApi = {
     group,
     curves,
-    deckThickness: DECK_THICKNESS,
-    deckHeightAt: (x, z) => deckHeightAt(L, x, z),
     railTracks: tracks,
     fountainNozzles: nozzles,
   };

@@ -36,7 +36,7 @@ import { planInfills } from '../buildings/infills';
 import { planVerges, vergeStrip } from '../buildings/verges';
 
 export { MAX_SLENDER } from './generator/megaPlan';
-export { roadBox, roadEndKinds, type EndContext, type EndKind } from './generator/roadEnds';
+export { roadBox, roadEndKinds, type EndContext } from './generator/roadEnds';
 export { FLAT_GROUND, PALACE_FRONT_DEPTH, riverSweep } from './generator/ground';
 export { MEDIA_SLABS } from './generator/singleLots';
 export { fitScale } from './generator/drafts';

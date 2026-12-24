@@ -13,11 +13,7 @@ export {
   MOUNTAIN_RANGES,
   PALACE_RECT,
   PLAZA_FLAT,
-  CHEONGWA_FLAT,
   terrainHeight,
-  terrainSlope,
-  FOREST_SLOPE,
-  FOREST_LINE,
   TALL_GROUND,
   TALL_H,
   isForest,
@@ -427,7 +423,8 @@ export const RIVER: Readonly<River> = {
   channels: [SAETGANG],
 };
 
-function ellipse(cx: number, k: number, rx: number, rz: number, n = 24): Vec2[] {
+function ellipse(cx: number, k: number, rx: number, rz: number): Vec2[] {
+  const n = 24;
   const { p, south, along } = riverFrame(cx);
   const c = { x: p.x + south.x * k, z: p.z + south.z * k };
   return Array.from({ length: n }, (_, i) => {

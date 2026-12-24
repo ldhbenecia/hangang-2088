@@ -63,7 +63,7 @@ export interface Massing {
   archetype: Archetype;
 }
 
-export interface TierResult {
+interface TierResult {
   tiers: Tier[];
   twin?: Tier[];
   skybridge?: Skybridge;

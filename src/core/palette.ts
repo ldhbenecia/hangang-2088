@@ -149,7 +149,7 @@ export const DAWN: PaletteKey = {
 };
 
 // 맑음(env.clear = 1): 같은 시각의 맑은 날. 안개가 옅고 해가 세며 하늘이 파랗다. 네온 배율은 그대로
-export const CLEAR_NIGHT: PaletteKey = {
+const CLEAR_NIGHT: PaletteKey = {
   ...NIGHT,
   skyColor: 0x01050d,
   horizonColor: 0x0d2f3a,
@@ -165,7 +165,7 @@ export const CLEAR_NIGHT: PaletteKey = {
   sunIntensity: 0.22,
 };
 
-export const CLEAR_SUNSET: PaletteKey = {
+const CLEAR_SUNSET: PaletteKey = {
   ...SUNSET,
   skyColor: 0x22386e,
   horizonColor: 0xff7a36,
@@ -200,7 +200,7 @@ export const CLEAR_DAY: PaletteKey = {
   bloomThreshold: 3.5, // 흰 차 지붕과 흰 컨테이너(선형 2~3)는 번지지 않고 해 반사만 번진다
 };
 
-export const CLEAR_DAWN: PaletteKey = {
+const CLEAR_DAWN: PaletteKey = {
   ...DAWN,
   skyColor: 0x1a3058,
   horizonColor: 0xe08e62,
@@ -353,11 +353,7 @@ export const WINDOW_MIX = {
   windowWarm: 0.7,
   windowAmber: 0.15,
   windowCool: 0.12,
-  windowTV: 0.03,
 } as const;
-
-/** Night emissive share target by hue family (principle 2). */
-export const NEON_SHARE = { redOrange: 0.35, cyanTeal: 0.3, warmWhite: 0.25, magentaMax: 0.1 };
 
 /** Big screens never drop below this neonGain. */
 export const SCREEN_MIN_GAIN = 0.6;
@@ -373,27 +369,6 @@ export const WINDOW_LIT = {
     sangga: [0.3, 0.4],
     apartment: [0.35, 0.5],
     hillside: [0.3, 0.45],
-  },
-  dawn: {
-    core: [0.08, 0.12],
-    midtown: [0.08, 0.12],
-    sangga: [0.1, 0.1],
-    apartment: [0.1, 0.15],
-    hillside: [0.1, 0.15],
-  },
-  sunset: {
-    core: [0.3, 0.4],
-    midtown: [0.25, 0.35],
-    sangga: [0.3, 0.3],
-    apartment: [0.2, 0.3],
-    hillside: [0.15, 0.25],
-  },
-  day: {
-    core: [0, 0.03],
-    midtown: [0, 0.03],
-    sangga: [0.05, 0.05],
-    apartment: [0, 0.02],
-    hillside: [0, 0.02],
   },
 } as const;
 
@@ -501,7 +476,6 @@ export const MATERIAL = {
   bracing: 0x1a1e22,
   retainingWall: 0x2a2c2c,
   deckUnderside: 0x050708,
-  tree: 0x0d1a14,
   dongNumber: 0xd8dde0,
   streetLightCore: 0xffd9a0,
   streetLightSodium: 0xffb050,
@@ -511,7 +485,6 @@ export const MATERIAL = {
   cloudLowLit: 0x2a3a36,
   searchlightWhite: 0xe8fbff,
   searchlightCyan: 0x19f2e6,
-  bootBackground: 0x020a0b,
   // Infra (highways, bridges): dark, slightly teal-cool so they sink into the night fog (3.5).
   /** Road / deck surface, dry. Wet look comes from roughness, not color. */
   asphalt: 0x101416,
