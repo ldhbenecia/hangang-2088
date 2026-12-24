@@ -83,6 +83,8 @@ export interface InfraColors {
   walkPath: RGB;
   parkMat: readonly RGB[];
   parkTent: readonly RGB[];
+  parkLeaf: readonly RGB[];
+  parkTrunk: RGB;
   parkLantern: RGB;
   parkLamp: RGB;
   kioskBody: RGB;
@@ -194,6 +196,8 @@ export function infraColors(): InfraColors {
       lin(NEON.neonMagenta.hex, 0.3),
       lin(MATERIAL.laneWhite, 0.7),
     ],
+    parkLeaf: [lin(0x35502c), lin(0x41602f), lin(0x2e4a30), lin(0x4f6434)],
+    parkTrunk: lin(0x4a3d32),
     parkTent: [
       lin(NEON.neonOrange.hex, 0.45),
       lin(NEON.neonTeal.hex, 0.4),
