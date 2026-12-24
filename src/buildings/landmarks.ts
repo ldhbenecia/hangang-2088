@@ -135,6 +135,8 @@ function yongsanApex(c: Ctx): void {
 }
 
 // 실루엣만 연상: 실제 타워의 이음매, 패턴, 크라운 디테일은 넣지 않음 (SEOUL.md 4.5)
+const SILVER = plain(0x64747c).color;
+
 function jamsilBlade(c: Ctx): void {
   const { spec, g } = c;
   const H = spec.h;
@@ -144,6 +146,13 @@ function jamsilBlade(c: Ctx): void {
   const width = (t: number): number => S0 * (1 - 0.6 * Math.pow(t, 1.7));
   const arc = c.lv === 2 ? 2 : 4;
   const n = c.lv === 2 ? 8 : 24;
+  // 옅은 은빛 유리에 세로 멀리언이 이어져 주변의 어두운 격자와 갈린다
+  const skin = (len: number, tier: number): Style => {
+    const w = c.wall(len, tier);
+    return w.winW > 0
+      ? { ...w, color: SILVER, winW: w.cellW * 0.62, winH: w.cellH - 0.75 }
+      : { ...w, color: SILVER };
+  };
   const podium = 1 / 24; // 로비 띠 높이를 LOD와 무관하게 고정
   const ts = [0, podium];
   for (let k = 1; k <= n; k++) if (k / n > podium + 1e-6) ts.push(k / n);
@@ -178,7 +187,7 @@ function jamsilBlade(c: Ctx): void {
   for (let k = 1; k < ts.length; k++) {
     const hi = ringAt(ts[k] as number);
     const pl = width(ts[k - 1] as number) * perim;
-    const st = c.wall(pl, k === 1 ? 0 : 1);
+    const st = skin(pl, k === 1 ? 0 : 1);
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
       const u0 = ((f[i] as number) / perim) * pl;
@@ -191,6 +200,24 @@ function jamsilBlade(c: Ctx): void {
       g.tri(a0, b1, a1);
     }
     lo = hi;
+  }
+  if (c.lv < 2) {
+    const rib = plain(0x8e9a9f, 0.35);
+    const m = 12;
+    for (let k = 0; k < m; k++)
+      for (const [sx, sz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const)
+        for (const off of [-0.27, 0.27]) {
+          const at = (t: number): V3 => {
+            const w = width(t);
+            return P((sx * 0.5 + sz * off) * w, y0 + t * bodyH, (sz * 0.5 + sx * off) * w);
+          };
+          g.beam(at(k / m), at((k + 1) / m), 0.7, 0.7, [1, 0, 0], rib);
+        } // 둥근 모서리가 시작되는 자리의 세로 줄
   }
   g.cap(
     lo.p.map((p) => ({ x: p[0], z: p[2] })),
@@ -231,7 +258,7 @@ function jamsilBlade(c: Ctx): void {
       for (let i = 0; i < h0.length; i++) {
         const j = (i + 1) % h0.length;
         const slitFace = (h0[i] as RoundPt).a < -9 && (h0[j] as RoundPt).a < -9;
-        const st = hi.band ? ring : slitFace ? slit : c.wall(pl, 1);
+        const st = hi.band ? ring : slitFace ? slit : skin(pl, 1);
         const A = lo2[i] as V3;
         const B = lo2[j] as V3;
         const C = hi2[j] as V3;
