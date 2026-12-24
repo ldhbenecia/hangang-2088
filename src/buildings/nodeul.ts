@@ -27,7 +27,7 @@ interface Mass {
   h: number;
 }
 
-export interface NodeulPlan {
+interface NodeulPlan {
   x: number;
   z: number;
   rotY: number;

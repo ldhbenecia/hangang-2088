@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { NEON } from '../core/palette';
 import { GWANAK_LIFT, SNU_GATE, terrainHeight } from '../city/layout';
 import { toWorld } from '../city/math';
-import type { Vec2 } from '../city/types';
 import { GeoBuilder, type V3 } from './builder';
 import { PROP } from './colors';
 import { glow, plain } from './shapes';
@@ -53,14 +52,15 @@ export function emitGate(g: GeoBuilder): void {
   ); // 밤에 상인방 아래 줄 불빛
 }
 
-export interface LiftPoint {
+interface LiftPoint {
   x: number;
   z: number;
   ground: number;
   top: number;
 }
 
-export function liftPoints(a: Vec2 = GWANAK_LIFT[0], b: Vec2 = GWANAK_LIFT[1]): LiftPoint[] {
+export function liftPoints(): LiftPoint[] {
+  const [a, b] = GWANAK_LIFT;
   const out: LiftPoint[] = [];
   for (let i = 0; i <= PYLONS + 1; i++) {
     const t = i / (PYLONS + 1);

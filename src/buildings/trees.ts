@@ -16,14 +16,14 @@ const CROWN = ((): THREE.BufferGeometry => {
   return g;
 })();
 
-export type TreeSpecies = 'ginkgo' | 'plane' | 'cherry';
-export type TreeBase = 'grate' | 'planter';
+type TreeSpecies = 'ginkgo' | 'plane' | 'cherry';
+type TreeBase = 'grate' | 'planter';
 
 const BOULEVARD = new Set<DistrictKind>(['core', 'midtown', 'megacore', 'corridor']);
 const PLANTER = new Set<DistrictKind>(['apartment', 'riverside', 'palace']);
 const RIVER_BAND = 160; // m, 제방 바깥 이 거리까지는 벚나무 강변길
 
-export interface TreePlan {
+interface TreePlan {
   species: TreeSpecies;
   base: TreeBase;
 }

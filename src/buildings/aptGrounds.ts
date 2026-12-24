@@ -15,13 +15,13 @@ import { drain, type Steps } from './slices';
 import type { AptYard } from './aptYards';
 
 // 아파트 구역의 동 둘레 빈 땅(맨흙)을 칸으로 덮는다: 잔디, 보행로 격자, 나무, 놀이터, 화단, 단지 입구(문주·경비실·진입로)
-export interface Spot {
+interface Spot {
   x: number;
   z: number;
   hi: boolean; // 동 보도 슬래브 위
 }
 
-export interface AptGate {
+interface AptGate {
   x: number; // 도로 가장자리 점
   z: number;
   rotY: number; // 로컬 +z가 단지 안쪽
@@ -730,7 +730,7 @@ export function* aptGroundSteps(L: Layout, yards: readonly AptYard[]): Steps<Apt
   return out;
 }
 
-export function groundStyles(G: AptGround): { lawn: Style; path: Style; bed: number } {
+function groundStyles(G: AptGround): { lawn: Style; path: Style; bed: number } {
   const lawn = scaleHex(APT.lawn, 0.9 + seeded01(Math.floor(G.seed * 1e6) + 21) * 0.2);
   const path = APT.paths[Math.floor(G.seed * APT.paths.length)] ?? APT.paths[0];
   const bed =

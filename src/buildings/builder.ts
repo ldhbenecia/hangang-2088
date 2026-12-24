@@ -333,7 +333,7 @@ const tq = new THREE.Quaternion();
 const tm = new THREE.Matrix4();
 const nm = new THREE.Matrix3();
 
-export const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 const BOX_NO_BOTTOM = ((): THREE.BufferGeometry => {
   const src = UNIT_BOX;

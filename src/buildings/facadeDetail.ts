@@ -3,9 +3,9 @@ import type { Ctx, Quality } from '../core/types';
 import type { FacadeUniforms } from './facadeMaterial';
 
 export const DETAIL_URL = 'assets/facade/facade-detail.webp'; // 문서 기준 상대 경로라 BASE_PATH 배포에서도 맞다. 1024 × 2048, 위아래가 두 레이어
-export const DETAIL_LAYERS = 2;
+const DETAIL_LAYERS = 2;
 export const DETAIL_FADE_S = 1.5;
-export const DETAIL_START_FRAME = 3; // 첫 프레임을 그린 뒤에 받는다
+const DETAIL_START_FRAME = 3; // 첫 프레임을 그린 뒤에 받는다
 
 export const detailWanted = (q: Quality): boolean => q === 'high' || q === 'medium';
 
