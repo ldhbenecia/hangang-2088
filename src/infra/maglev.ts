@@ -151,6 +151,81 @@ export function buildTubes(
   }
 }
 
+// 선로 끝의 터널. 열차는 이 안에서만 나타나고 사라진다(neon/trains.ts의 fade)
+export const PORTAL_LEN = 27; // m, 한 량(16 m)이 다 들어온 뒤 사라지는 거리까지
+export const TRACK_CUT = 8; // m, 량의 앞부분이 뒷벽을 뚫지 않게 열차 경로를 먼저 끝낸다
+const PORTAL_WALL = 0.5;
+const PORTAL_CLEAR = 2.1; // m, 선로 중심에서 벽 안쪽까지
+export const PORTAL_TOP = GUIDE_TOP + 4.1;
+
+export function buildPortal(
+  f: BridgeFrame,
+  parts: BridgeParts,
+  c: InfraColors,
+  tracks: readonly number[],
+  land: number,
+  length: number,
+  y: (s: number) => number,
+  ceiling = Infinity, // 위층 상판 밑면
+): void {
+  const sgn = Math.sign(land);
+  const mouth = land - sgn * length;
+  const floor = Math.min(y(mouth), y(land));
+  const roof = Math.min(y(mouth) + PORTAL_TOP, ceiling - 0.65);
+  const P = (s: number, l: number, yy: number): V3 => bridgePoint(f, s, l, yy);
+  const wallMid = (floor + roof) / 2;
+  const half = PORTAL_CLEAR + PORTAL_WALL;
+  const lo = Math.min(...tracks) - half;
+  const hi = Math.max(...tracks) + half;
+  const paired = hi - lo < tracks.length * 2 * half; // 두 선로가 붙은 다리는 가운데 벽이 없다
+  const walls = paired
+    ? [lo + PORTAL_WALL / 2, hi - PORTAL_WALL / 2]
+    : tracks.flatMap((t) => [t - half + PORTAL_WALL / 2, t + half - PORTAL_WALL / 2]);
+  for (const l of walls)
+    parts.concrete.beam(
+      P(mouth, l, wallMid),
+      P(land, l, wallMid),
+      PORTAL_WALL,
+      roof - floor,
+      c.concrete,
+      f.v,
+    );
+  const mid = (lo + hi) / 2;
+  parts.concrete.beam(
+    P(mouth - sgn * 0.8, mid, roof + 0.3),
+    P(land, mid, roof + 0.3),
+    hi - lo + 0.8,
+    0.6,
+    c.concrete,
+    f.v,
+  );
+  parts.concrete.beam(
+    P(land - sgn * PORTAL_WALL, mid, wallMid),
+    P(land, mid, wallMid),
+    hi - lo,
+    roof - floor,
+    c.underside,
+    f.v,
+  );
+  parts.glow.beam(
+    P(mouth - sgn * 0.86, lo, roof + 0.12),
+    P(mouth - sgn * 0.86, hi, roof + 0.12),
+    0.1,
+    0.14,
+    c.canopyLine,
+    f.u,
+  );
+  for (const l of [lo - 0.42, hi + 0.42])
+    parts.glow.beam(
+      P(mouth - sgn * 0.8, l, roof + 0.3),
+      P(land, l, roof + 0.3),
+      0.08,
+      0.12,
+      c.canopyLine,
+      f.v,
+    );
+}
+
 export interface StationPlan {
   s: number;
   platforms: { l: number; half: number }[];

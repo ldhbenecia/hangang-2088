@@ -56,7 +56,7 @@ export function railLines(tracks: Tracks): RailLine[] {
           length: r.length,
           closed: false,
           kind: 'bridge',
-          fade: 40,
+          fade: 1, // 선로 끝 터널(infra PORTAL_LEN)과 교대 안에서만 옅어진다
           oneWay,
         },
         stops: (t.stops ?? []).map((s) => (oneWay > 0 ? s : r.length - s)).sort((a, b) => a - b),
