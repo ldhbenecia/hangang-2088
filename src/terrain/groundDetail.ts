@@ -97,11 +97,7 @@ const BELT_GLSL = /* glsl */ `
         vec3 crop = r1 < 0.35 ? ${lin(GB.leafy)} : r1 < 0.7 ? ${lin(GB.crop)} : ${lin(GB.soil)} * 1.25;
         land = mix( ${lin(GB.soil)} * 0.8, r1 < 0.7 ? crop * core : crop, bed * ( r1 < 0.7 ? head : 1.0 ) );
       } else {
-        float house = fract( a.x / 9.0 );
-        float roof = smoothstep( 0.04, 0.12, house ) * ( 1.0 - smoothstep( 0.72, 0.8, house ) );
-        roof *= step( 3.0, a.y ) * step( a.y, area.y - 3.0 );
-        land = mix( ${lin(GB.path)}, ${lin(GB.greenhouse)}, roof );
-        glow = roof * step( 0.55, info.b ); // 밤에 불 켠 하우스
+        land = mix( ${lin(GB.lane)} * 0.75, grass, 0.35 + 0.4 * groundNoise( vGroundXZ / 2.7 ) ); // 하우스 사이의 다진 바닥(형태는 farmMesh.ts)
       }
       land *= 0.85 + 0.3 * r2;
       float bank = 1.0 - smoothstep( 0.45 - px * 0.5, 0.75 + px * 0.5, side ); // 둑

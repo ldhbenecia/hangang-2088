@@ -12,6 +12,7 @@ import {
   PYLON_STRIDE,
   TREE_STRIDE,
   type FieldCells,
+  type Plants,
 } from './greenbeltFormat';
 import {
   MAP_HALF_X,
@@ -24,6 +25,7 @@ import {
   noise2,
   outsideMap,
 } from './shape';
+import { planFarm } from './farmPlan';
 import { bankTrees, fieldAt, planFields } from './fieldPlan';
 import { lakeDistance, lakeParks, type LakePark } from './lake';
 import { planTrails, trailDistance } from './trailPlan';
@@ -345,6 +347,10 @@ export function buildGreenbeltData(layout: BeltLayout): GreenbeltData {
     for (const p of line) pylons.set([li, p.x, height(p.x, p.z), p.z], k++ * PYLON_STRIDE);
   });
   return { field, pylons };
+}
+
+export function buildPlants(layout: BeltLayout, field: BeltField): Plants {
+  return { trees: buildTrees(layout, field), farm: planFarm(field.cells, groundHeightAt()) };
 }
 
 // 첫 프레임에 필요 없고 오래 걸려서 워커가 맨 뒤에 만든다. TREE_STRIDE 배열

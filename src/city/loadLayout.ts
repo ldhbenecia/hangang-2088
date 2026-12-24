@@ -1,5 +1,6 @@
 import type { PackedGeometry } from '../core/packedGeometry';
 import type { GreenbeltData } from '../terrain/greenbelt';
+import type { Plants } from '../terrain/greenbeltFormat';
 import type { Layout } from './types';
 
 export interface TerrainPrebuilt {
@@ -18,7 +19,7 @@ export type CityMessage =
   | { kind: 'layout'; layout: Layout }
   | { kind: 'terrain'; terrain: TerrainPrebuilt }
   | { kind: 'buildings'; buildings: BuildingsPrebuilt }
-  | { kind: 'trees'; trees: Float32Array }; // 부팅은 기다리지 않는다
+  | { kind: 'trees'; plants: Plants }; // 부팅은 기다리지 않는다
 
 export interface LayoutWorker {
   onmessage: ((e: MessageEvent<CityMessage>) => void) | null;
@@ -36,7 +37,7 @@ interface CityLoad {
   layout: Promise<Layout>;
   terrain: Promise<TerrainPrebuilt | null>;
   buildings: Promise<BuildingsPrebuilt | null>;
-  trees: Promise<Float32Array | null>;
+  trees: Promise<Plants | null>;
 }
 
 // 메시지 사이 기한. 오류로 죽은 워커는 onerror로 바로 알므로, 살아 있는 워커의 일을 메인 스레드가 1 s 넘게 다시 하지 않도록 길게 둔다
@@ -62,8 +63,8 @@ function inWorker(
   const buildings = new Promise<BuildingsPrebuilt | null>((res) => {
     gotBuildings = res;
   });
-  let gotTrees: (t: Float32Array | null) => void = () => {};
-  const trees = new Promise<Float32Array | null>((res) => {
+  let gotTrees: (t: Plants | null) => void = () => {};
+  const trees = new Promise<Plants | null>((res) => {
     gotTrees = res;
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -106,7 +107,7 @@ function inWorker(
       }, timeoutMs);
     } else {
       clearTimeout(timer);
-      gotTrees(m.trees);
+      gotTrees(m.plants);
       worker.terminate();
     }
   };

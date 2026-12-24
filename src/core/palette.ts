@@ -405,6 +405,29 @@ export const GREENBELT_COLORS = {
   pylon: 0x5a6066,
 } as const;
 
+// 들판의 농가와 시설(src/terrain/farmMesh.ts)
+export const FARM_COLORS = {
+  film: 0x50585a, // 비닐. 정오에 흰 띠로 뜨지 않게 어둡다
+  filmSide: 0x3c4345,
+  glaze: 0x3a4b50, // 온실 유리
+  rib: 0x4c5356, // 골조와 문틀
+  wall: 0x5f594d,
+  wallNew: 0x646763,
+  roof: 0x232d34, // 청회색 기와
+  door: 0x4a3a2c,
+  yard: 0x3f392e, // 다진 흙마당
+  jar: 0x3a261c, // 장독
+  stone: 0x474741,
+  glass: 0x2c3a40,
+  shed: 0x3d4842,
+  shedRoof: 0x27362f,
+  metal: 0x565d60,
+  panel: 0x141d33, // 태양광 판
+  leaf: 0x2a4a22,
+  lamp: 0xd8d2b8,
+  growPink: 0xc27aa8,
+} as const;
+
 export const TERRAIN_COLORS = {
   groundUrban: 0x1d1c14, // 도로도 건물도 없는 맨땅: 다진 흙과 마른 풀. 아스팔트(0x16181a)와 색조로 구별되고 밤 휘도는 비슷하다
   groundCement: 0x22211d, // 맨땅 사이의 시멘트 바닥. 보도 판석보다 어둡게

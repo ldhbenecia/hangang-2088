@@ -63,3 +63,22 @@ export interface FieldCells {
   h: number;
   data: Uint8Array; // RGBA: FIELD, 난수 셋
 }
+
+export const FARM_STRIDE = 8; // 종류, x, y, z, 방향(rad), shade, 필지 u와 v 방향 기울기
+export const FARM = {
+  vault: 0, // 비닐하우스
+  vaultLit: 1, // 밤에 불 켠 비닐하우스
+  gable: 2, // 박공지붕 농가
+  flat: 3, // 새로 지은 농가
+  shed: 4, // 농기계 창고
+  silo: 5,
+  solar: 6, // 태양광 한 줄
+  tower: 7, // 수직 농장
+  glass: 8, // 자동화 온실. 필지 하나를 덮는다
+  agri: 9, // 농사를 겸하는 높은 태양광 한 줄
+} as const;
+
+export interface Plants {
+  trees: Float32Array; // TREE_STRIDE
+  farm: Float32Array; // FARM_STRIDE
+}
