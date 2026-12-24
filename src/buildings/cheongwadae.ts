@@ -115,8 +115,6 @@ export function planBlueHouse(L: PlanInput): BlueHousePlan | null {
   return { y, site, hall, wings, court, lawn, drive, access, trees, lamps };
 }
 
-// 문화재 투광처럼 아래에서 위로 옅어지는 빛(gyeongbok.ts의 wash와 같은 방식)
-
 function slab(g: GeoBuilder, r: Rect, y: number, h: number, s: Style): void {
   g.box((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2, r.x1 - r.x0, h, r.z1 - r.z0, 0, s);
 }
