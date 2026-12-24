@@ -225,9 +225,6 @@ float high = smoothstep(${FAR_VIEW_Y.toFixed(1)}, ${(FAR_VIEW_Y * 1.5).toFixed(1
 float flow = smoothstep(0.55, 0.95, fract(uTime * 0.45 - dot(rP.xz, vec2(0.011, 0.007)))); // 높은 화면에서는 작업등이 거리를 따라 흐른다
 if (aPart > ${Part.dark}.5) vGlow *= mix(1.0, 0.5 + 2.6 * flow, high);
 vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
-#ifdef USE_TANGENT
-  vec3 objectTangent = vec3(tangent.xyz);
-#endif
 `;
 
 export interface Robots {
