@@ -207,10 +207,8 @@ const VERTEX = /* glsl */ `
         col = uTail * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -facing)) * (1.0 + 0.7 * vehBrake);
       } else if (kind < 2.5) {
         col = uHead * 0.035 * uNight;
-      } else if (kind < 3.5) {
-        col = mix(uGlowA, uGlowB, step(0.5, fract(iExtra.y * 0.618)));
       } else {
-        col = mix(uHead * 0.22, uGlowA * 0.45, step(0.7, fract(iExtra.y * 0.317)));
+        col = mix(uGlowA, uGlowB, step(0.5, fract(iExtra.y * 0.618)));
       }
       if (kind < 1.5 && vehBlink * lp.z > 0.1) col = uGlowB * 1.8;
       float vd = -mvPosition.z;
@@ -378,9 +376,6 @@ const FRAGMENT = /* glsl */ `
       float a;
       if (vKind > 4.5) {
         a = (1.0 - smoothstep(0.8, 1.0, abs(vUv.x))) * exp(-vUv.y * vUv.y * 2.5);
-      } else if (vKind > 3.5) {
-        float pane = 1.0 - step(0.78, fract(vUv.x * 0.625));
-        a = pane * smoothstep(0.0, 0.15, vUv.y) * (1.0 - smoothstep(0.85, 1.0, vUv.y));
       } else if (vKind > 1.5 && vKind < 2.5) {
         a = (1.0 - vUv.x) * (1.0 - vUv.y * vUv.y);
       } else {

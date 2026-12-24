@@ -27,7 +27,7 @@ export interface Path {
   points: Vec3[];
   length: number;
   closed: boolean;
-  kind: 'ground' | 'bridge' | 'highway' | 'flying' | 'rail';
+  kind: 'ground' | 'bridge' | 'highway' | 'flying';
   oneWay?: 1 | -1;
   fade: number;
   altitude?: readonly [number, number];
@@ -392,36 +392,6 @@ export function bridgePaths(bridges: readonly Bridge[]): Path[] {
   return out;
 }
 
-const RAIL_MAX_SAMPLES = 512;
-
-export function railPaths(
-  tracks: ReadonlyMap<string, readonly { points: readonly Vec3[] }[]>,
-): Path[] {
-  const out: Path[] = [];
-  for (const [id, list] of tracks) {
-    list.forEach((t, i) => {
-      if (t.points.length < 2) return;
-      let len = 0; // 경로 셰이더는 등간격을 가정
-      t.points.forEach((q, k) => {
-        const p = t.points[k - 1];
-        if (p) len += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
-      });
-      if (len < 2) return;
-      const r = resample([...t.points], Math.min(RAIL_MAX_SAMPLES, Math.ceil(len / 2) + 1));
-      out.push({
-        id: `rail-${id}-${i}`,
-        points: r.points,
-        length: r.length,
-        closed: false,
-        kind: 'rail',
-        fade: 40,
-        oneWay: i % 2 === 0 ? 1 : -1,
-      });
-    });
-  }
-  return out;
-}
-
 const SKY_SAMPLES_PER_100M = 4;
 
 // 드론 경로 y는 0, altitude는 절대 높이 범위
@@ -493,7 +463,6 @@ export function laneSlots(
   const both = (offs: number[]): { dir: 1 | -1; lane: number }[] =>
     ([1, -1] as const).flatMap((dir) => offs.map((lane) => ({ dir, lane })));
   if (p.kind === 'flying') return both([0]);
-  if (p.kind === 'rail') return [{ dir: p.oneWay ?? 1, lane: 0 }];
   if (p.kind === 'ground' && p.oneWay) return [{ dir: p.oneWay, lane: 0 }]; // 도는 차의 경로는 차로 가운데를 바로 지난다
   if (p.kind === 'ground') {
     const { cars, service } = laneSplit(
@@ -513,7 +482,6 @@ export function laneSlots(
 const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
   ground: [30, 50],
   flying: [110, 160],
-  rail: [55, 75],
   bridge: [65, 100],
   highway: [65, 100],
 };
@@ -550,7 +518,6 @@ export function vehicleStreams(
     bridge: 11,
     highway: 14,
     flying: 3,
-    rail: 1.2,
     ...opts.density,
   };
   const perKm = (p: Path): number =>

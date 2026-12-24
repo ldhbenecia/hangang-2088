@@ -5,8 +5,7 @@ import {
   fountainJets,
   fountainJetsFromNozzles,
 } from '../src/neon/fountain';
-import { laneSlots, railPaths, vehicleStreams } from '../src/neon/lanes';
-import { shareOrder, trainCars } from '../src/neon/traffic';
+import { shareOrder } from '../src/neon/traffic';
 import { createRng } from '../src/core/random';
 import type { Vehicle } from '../src/neon/lanes';
 
@@ -65,59 +64,6 @@ describe('neon fountains (SEOUL.md 3.3)', () => {
       expect(k.z).toBeGreaterThanOrEqual(0);
       expect(k.z + k.len).toBeLessThanOrEqual(400 + 1e-6);
     }
-  });
-});
-
-describe('neon trains on infra rail tracks', () => {
-  const tracks = new Map([
-    [
-      'br-rail',
-      [
-        {
-          points: [
-            { x: 0, y: 0, z: -100 },
-            { x: 0, y: 12, z: 0 },
-            { x: 0, y: 12, z: 600 },
-          ],
-        },
-        {
-          points: [
-            { x: 6, y: 0, z: -100 },
-            { x: 6, y: 12, z: 0 },
-            { x: 6, y: 12, z: 600 },
-          ],
-        },
-      ],
-    ],
-  ]);
-  const paths = railPaths(tracks);
-
-  it('make one one-way rail path per track, alternating direction', () => {
-    expect(paths.map((p) => p.kind)).toEqual(['rail', 'rail']);
-    expect(paths.map((p) => p.oneWay)).toEqual([1, -1]);
-    expect(paths[0]!.length).toBeCloseTo(Math.hypot(100, 12) + 600, 3);
-    for (const p of paths) expect(laneSlots(p, new Map())).toHaveLength(1);
-  });
-
-  it('run about one train per track crossing', () => {
-    const trains = vehicleStreams(paths, []);
-    expect(trains).toHaveLength(2);
-    for (const t of trains) {
-      expect(t.lane).toBe(0);
-      const kmh = t.speed * paths[t.path]!.length * 3.6;
-      expect(kmh).toBeGreaterThanOrEqual(55);
-      expect(kmh).toBeLessThanOrEqual(75);
-    }
-  });
-
-  it('splits every train into cars, each a car length further back on its own path point', () => {
-    const trains = vehicleStreams(paths, []);
-    const cars = trainCars(trains, paths);
-    expect(cars.length).toBe(trains.length * 6);
-    const len = paths[trains[0]!.path]!.length;
-    const step = ((cars[0]!.u0 - cars[1]!.u0 + 1) % 1) * len;
-    expect(step).toBeCloseTo(20, 6);
-    for (const c of cars) expect(c.u0).toBeGreaterThanOrEqual(0);
   });
 });
 

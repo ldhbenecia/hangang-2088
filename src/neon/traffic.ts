@@ -20,7 +20,7 @@ import {
 
 export const PATH_TEX_WIDTH = 512;
 
-function pathTexture(paths: readonly Path[]): THREE.DataTexture {
+export function pathTexture(paths: readonly Path[]): THREE.DataTexture {
   const data = packPaths(paths, PATH_TEX_WIDTH);
   const tex = new THREE.DataTexture(
     data,
@@ -36,7 +36,7 @@ function pathTexture(paths: readonly Path[]): THREE.DataTexture {
   return tex;
 }
 
-function schedTexture(data: Float32Array): THREE.DataTexture {
+export function schedTexture(data: Float32Array): THREE.DataTexture {
   const tex = new THREE.DataTexture(
     data,
     SCHED_W,
@@ -77,7 +77,7 @@ function emptyPacked(n: number): Packed {
   };
 }
 
-function pack(
+export function pack(
   paths: readonly Path[],
   list: readonly Vehicle[],
   paint: (v: Vehicle) => number,
@@ -107,7 +107,7 @@ function pack(
   return out;
 }
 
-function attach(
+export function attach(
   geo: THREE.InstancedBufferGeometry,
   p: Packed,
   count: number,
@@ -249,63 +249,6 @@ function lightGeometry(set: 'carFar' | 'carNear' | 'flyer'): THREE.BufferGeometr
   return g;
 }
 
-const TRAIN_CARS = 6;
-const CAR_LEN = 20;
-
-// aKind 4 = 창문 띠. 칸마다 경로 위 자기 위치라 열차가 휘어짐
-function carLightGeometry(): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const corner: number[] = [];
-  const kind: number[] = [];
-  const index: number[] = [];
-  const x0 = -CAR_LEN / 2 + 1;
-  const x1 = CAR_LEN / 2 - 1;
-  for (const z of [-1.62, 1.62]) {
-    const base = pos.length / 3;
-    for (const [x, y, cx, cy] of [
-      [x0, 1.5, 0, 0],
-      [x1, 1.5, x1 - x0, 0],
-      [x1, 2.6, x1 - x0, 1],
-      [x0, 2.6, 0, 1],
-    ] as const) {
-      pos.push(x, y, z);
-      corner.push(cx, cy);
-      kind.push(4);
-    }
-    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aCorner', new THREE.Float32BufferAttribute(corner, 2));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
-  g.setIndex(index);
-  return g;
-}
-
-function withGlass(g: THREE.BufferGeometry, cabin: boolean): THREE.BufferGeometry {
-  const normal = g.getAttribute('normal');
-  const glass = new Float32Array(normal.count);
-  if (cabin)
-    for (let i = 0; i < normal.count; i++) glass[i] = Math.abs(normal.getY(i)) < 0.5 ? 1 : 0;
-  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
-  return g;
-}
-
-function carBodyGeometry(): THREE.BufferGeometry {
-  return withGlass(new THREE.BoxGeometry(CAR_LEN - 0.8, 3.2, 3.1).translate(0, 1.8, 0), false);
-}
-
-export function trainCars(trains: readonly Vehicle[], paths: readonly Path[]): Vehicle[] {
-  const out: Vehicle[] = [];
-  for (const t of trains) {
-    const len = paths[t.path]?.length ?? 1;
-    for (let k = 0; k < TRAIN_CARS; k++) {
-      out.push({ ...t, u0: (t.u0 - (k * CAR_LEN) / len + 1) % 1 });
-    }
-  }
-  return out;
-}
-
 function lightMaterial(
   shared: NeonUniforms,
   pathTex: THREE.DataTexture,
@@ -395,10 +338,10 @@ export function bodyMaterial(
   pathTex: THREE.DataTexture,
   schedTex: THREE.DataTexture,
   lod: 0 | 1 | 2 = 0,
+  cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12),
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ metalness: 0.25, roughness: 0.6 }); // 0.4면 맑은 정오에 해를 받는 비스듬한 면이 블룸으로 번진다
   const glass = new THREE.Color(VEHICLE_SHELL.glass);
-  const cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12);
   const lites = [
     new THREE.Color(MATERIAL.headlight).multiplyScalar(1.6),
     new THREE.Color(MATERIAL.taillight).multiplyScalar(1.6),
@@ -515,7 +458,6 @@ export function bodyMaterial(
 
 export interface Traffic {
   group: THREE.Group;
-  trains: number;
   setShare(share: number): void;
   drawn(): { vehicles: number; flying: number };
   update(dt: number): void;
@@ -553,16 +495,9 @@ export function buildTraffic(
   const tex = pathTexture(paths);
   const stex = schedTexture(sched);
   const disposables: { dispose(): void }[] = [tex, stex];
-  const kindOf = (v: Vehicle): 'car' | 'fly' | 'train' => {
-    const k = paths[v.path]?.kind;
-    return k === 'flying' ? 'fly' : k === 'rail' ? 'train' : 'car';
-  };
-  const cars = shareOrder(vehicles.filter((v) => kindOf(v) === 'car'));
-  const flyers = shareOrder(vehicles.filter((v) => kindOf(v) === 'fly'));
-  const trains = trainCars(
-    vehicles.filter((v) => kindOf(v) === 'train'),
-    paths,
-  );
+  const flies = (v: Vehicle): boolean => paths[v.path]?.kind === 'flying';
+  const cars = shareOrder(vehicles.filter((v) => !flies(v)));
+  const flyers = shareOrder(vehicles.filter(flies));
   const scaled: { geo: THREE.InstancedBufferGeometry; n: number }[] = [];
   const bm = bodyMaterial(shared, tex, stex);
   const bmNear = bodyMaterial(shared, tex, stex, 1);
@@ -617,7 +552,6 @@ export function buildTraffic(
     hullGeometry(FLYER_HULLS),
     true,
   );
-  plain('train', trains, VEHICLE_SHELL.train, carLightGeometry(), carBodyGeometry(), false);
 
   // 지상 차: 멀리는 모든 차를 상자 하나와 불빛 스프라이트로, NEAR_R 안은 고른 차만 새 모델과 라이트 바로
   const nearMeshes: { geo: THREE.InstancedBufferGeometry; data: Packed; model: number }[] = []; // model -1: 불빛, 나머지: CAR_MODELS 번호. 차가 없는 모델은 드로콜도 없다
@@ -686,7 +620,6 @@ export function buildTraffic(
   let current = 1;
   return {
     group,
-    trains: trains.length / TRAIN_CARS,
     setShare(share) {
       target = Number.isFinite(share) ? clamp(share, 0, 1) : 1;
     },

@@ -375,6 +375,24 @@ export function railTracks(b: Bridge): V3[][] {
   return out;
 }
 
+// 선로를 따라 첫 점에서 역 가운데까지의 거리(m)
+export function trackStops(b: Bridge, points: readonly V3[]): number[] {
+  const f = bridgeFrame(b);
+  const at = stationPlan(b, f)?.plan.s;
+  if (at === undefined) return [];
+  let len = 0;
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1] as V3;
+    const q = points[i] as V3;
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    const s0 = bridgeS(f, p[0], p[2]);
+    const s1 = bridgeS(f, q[0], q[2]);
+    if (s0 !== s1 && (at - s0) * (at - s1) <= 0) return [len + (d * (at - s0)) / (s1 - s0)];
+    len += d;
+  }
+  return [];
+}
+
 const NOZZLE_DROP = 0.3; // 바깥 면에서 노면 아래(m)
 
 export function fountainNozzles(b: Bridge): { a: V3; b: V3; outward: V3 }[] {

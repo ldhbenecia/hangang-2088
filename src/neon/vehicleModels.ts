@@ -79,7 +79,7 @@ const SECTION: Section = [
 const SIDE_GLASS = [2, 4];
 
 // 옆면이 곧은 차체. levels는 벽을 나누는 높이 비율이고, 변 k의 맞은편은 2 * levels.length + 2 - k다
-const upright = (...levels: number[]): Section => {
+export const upright = (...levels: number[]): Section => {
   const right: [number, number][] = [
     [0.46, 0],
     ...levels.map((y): [number, number] => [0.5, y]),
@@ -87,6 +87,12 @@ const upright = (...levels: number[]): Section => {
   ];
   return [...right, ...right.map(([z, y]): [number, number] => [-z, y]).reverse()];
 };
+export const PLAIN: Section = [
+  [0.5, 0],
+  [0.5, 1],
+  [-0.5, 1],
+  [-0.5, 0],
+]; // 깎지 않은 상자(12 삼각형)
 const BUS_WALL = upright(0.06, 0.4, 0.86);
 const BUS_GLASS = [2, 6];
 const DOUBLE_WALL = upright(0.05, 0.22, 0.45, 0.58, 0.9);
@@ -95,7 +101,7 @@ const CARGO_WALL = upright(0.08, 0.94);
 const CARGO_RIBS = [1, 5];
 
 // 자리 순서는 Panel과 같다
-const panel = (
+export const panel = (
   face: Panel['face'],
   at: number,
   c: number,
@@ -113,7 +119,7 @@ const ends = (half: number, cap: number, w: number, h: number, lift: number): St
 ];
 
 // 모서리를 깎은 상자 부품(28 삼각형)
-const box = (
+export const box = (
   x0: number,
   x1: number,
   wid: number,
@@ -607,32 +613,35 @@ export function carGeometry(m: CarModel): THREE.BufferGeometry {
         put([x, r, half * side], h0, h1, flat, k % 5 ? LITE.hub : LITE.tire); // 휠 덮개의 두 홈으로 도는 것이 보인다
       }
     }
-  const size = modelSize(m);
-  const hx = size.len / 2;
-  const hz = size.wid / 2;
-  const up: P = [0, 1, 0];
-  const ring = (d: number): P[] =>
-    [
-      [1, 1],
-      [1, -1],
-      [-1, -1],
-      [-1, 1],
-    ].map(([a, b]) => [(a as number) * (hx + d), SHADOW_Y, (b as number) * (hz + d)] as const);
-  const inner = ring(-0.15);
-  const outer = ring(SHADOW_EDGE - 0.15);
-  const ups = [up, up, up] as const;
-  const none: P = [0, 0, 0];
-  const shade = (a: P, b: P, c: P, g: P): void => tri([a, b, c], ups, LITE.shadow, none, g);
-  const [a, b, c, d] = inner as [P, P, P, P];
-  shade(a, b, c, [1, 1, 1]);
-  shade(a, c, d, [1, 1, 1]);
-  for (let k = 0; k < 4; k++) {
-    const i0 = inner[k] as P;
-    const i1 = inner[(k + 1) % 4] as P;
-    const o0 = outer[k] as P;
-    const o1 = outer[(k + 1) % 4] as P;
-    shade(i0, o0, o1, [1, 0, 0]);
-    shade(i0, o1, i1, [1, 0, 1]);
+  if (m.wheels.x.length) {
+    // 바퀴 없는 열차는 레일 위에 떠서 그늘이 없다
+    const size = modelSize(m);
+    const hx = size.len / 2;
+    const hz = size.wid / 2;
+    const up: P = [0, 1, 0];
+    const ring = (d: number): P[] =>
+      [
+        [1, 1],
+        [1, -1],
+        [-1, -1],
+        [-1, 1],
+      ].map(([a, b]) => [(a as number) * (hx + d), SHADOW_Y, (b as number) * (hz + d)] as const);
+    const inner = ring(-0.15);
+    const outer = ring(SHADOW_EDGE - 0.15);
+    const ups = [up, up, up] as const;
+    const none: P = [0, 0, 0];
+    const shade = (a: P, b: P, c: P, g: P): void => tri([a, b, c], ups, LITE.shadow, none, g);
+    const [a, b, c, d] = inner as [P, P, P, P];
+    shade(a, b, c, [1, 1, 1]);
+    shade(a, c, d, [1, 1, 1]);
+    for (let k = 0; k < 4; k++) {
+      const i0 = inner[k] as P;
+      const i1 = inner[(k + 1) % 4] as P;
+      const o0 = outer[k] as P;
+      const o1 = outer[(k + 1) % 4] as P;
+      shade(i0, o0, o1, [1, 0, 0]);
+      shade(i0, o1, i1, [1, 0, 1]);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

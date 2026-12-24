@@ -22,7 +22,6 @@ import {
   highwayPath,
   later,
   vehicleStreams,
-  railPaths,
   skyPaths,
 } from './lanes';
 import { LIGHT_BUDGETS, createLightPool } from './lights';
@@ -54,6 +53,7 @@ import { buildStreet } from './street';
 import { planStreet } from './streetPlan';
 import { bulbPositions, bulbStrings, stringObstacles } from './strings';
 import { buildTraffic, FLEET, type Traffic } from './traffic';
+import type { Trains } from './trains';
 import {
   DECAL_ROAD_GAP,
   bannerWires,
@@ -329,8 +329,6 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (s) paths.push(highwayPath(hw.id, s, curveFor(hw.id)?.closed ?? hw.closed));
     }
     paths.push(...sky);
-    const tracks = ctx.infra?.railTracks;
-    if (tracks) paths.push(...railPaths(tracks));
     const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
     const plan = await planTrafficLater(L.roads, paths, streams, busStops);
     if (disposed) return;
@@ -370,6 +368,17 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposables.push(peds);
     });
   });
+  let trains: Trains | null = null;
+  const tracks = infra?.railTracks;
+  if (tracks)
+    void import('./trains').then(({ buildTrains }) => {
+      if (disposed) return;
+      trains = buildTrains(shared, tracks);
+      group.add(trains.group);
+      disposables.push(trains);
+      applyVisibility();
+      publish();
+    });
   let siteRobots: THREE.Mesh | null = null;
   if (env.quality !== 'ci')
     void load.robotsSite().then(({ buildSiteRobots }) => {
@@ -426,7 +435,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       lamps: street.lamps.length,
       vehicles: drawn.vehicles,
       flying: drawn.flying,
-      trains: traffic?.trains ?? 0,
+      trains: trains?.count ?? 0,
       fountainJets: fountains.visible ? jets.length : 0,
       pointLights: Object.values(LIGHT_BUDGETS[tier]).reduce((a, n) => a + n, 0),
       drawCalls: countDrawables(group),
@@ -437,6 +446,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     for (const m of signMeshes) m.visible = view.signs;
     bulbMesh.visible = view.signs && !lowFx;
     if (traffic) traffic.group.visible = view.traffic;
+    if (trains) trains.group.visible = view.traffic;
     halos.visible = view.halos && !lowFx;
     decals.visible = view.reflections && !lowFx;
     holos.visible = view.holograms;
