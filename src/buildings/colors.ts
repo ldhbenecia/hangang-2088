@@ -21,7 +21,7 @@ export const TREE = {
   planeBark: 0x36342c, // 얼룩 수피라 다른 줄기보다 밝음
   planeLeaf: 0x1a301c,
   cherryBark: 0x1c1416,
-  cherryLeaf: 0x23361b, // 꽃이 진 잎. 붉은 기가 돌면 낮에 보라색 파라솔로 보인다
+  cherryLeaf: 0x1e2f18, // 꽃이 진 잎. 붉은 기가 돌면 낮에 보라색 파라솔로 보인다
   shrub: 0x0c1810,
   grate: 0x1a1c1e,
   guard: 0x2a2e32,
