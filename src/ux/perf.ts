@@ -40,17 +40,14 @@ export interface PerfOptions {
 export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
   const { renderer, gui, env } = ctx;
   renderer.info.autoReset = false;
+  const deviceDpr = (): number => window.devicePixelRatio || 1;
+  const screenPx = (): number => window.screen.width * window.screen.height; // 창이 아니라 화면: iPad 분할 화면도 큰 화면 상한을 쓴다
+  let device = deviceDpr();
   const controller =
     env.quality === 'ci'
       ? null
       : // 수동으로 만들지 않는다: quality.auto가 막아야 선택기가 다시 켤 수 있다.
-        new QualityController(
-          env.quality,
-          window.devicePixelRatio || 1,
-          false,
-          undefined,
-          window.screen.width * window.screen.height, // 창이 아니라 화면: iPad 분할 화면도 큰 화면 상한을 쓴다
-        );
+        new QualityController(env.quality, device, false, undefined, screenPx());
   const startDpr = controller ? controller.state.dpr : LOW_DPR;
   renderer.setPixelRatio(startDpr);
 
@@ -92,6 +89,12 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
       opts.emitQuality(change.tier);
     }
   };
+  const followDevice = (): void => {
+    if (!controller || deviceDpr() === device) return;
+    device = deviceDpr();
+    const change = controller.setDevice(device, screenPx());
+    applyDpr(change?.dpr ?? last.dpr); // 해상도가 그대로여도 후처리의 MSAA 샘플 수는 화면 배율에 따라 달라진다
+  };
   folder
     .add(quality, 'auto')
     .name('Auto quality')
@@ -126,6 +129,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
     // autoReset이 꺼져 있어 info가 후처리 패스까지 프레임 전체를 센다.
     frameStart() {
       applyChange(pending);
+      followDevice();
       renderer.info.reset();
     },
     frameEnd(dt) {

@@ -41,6 +41,25 @@ it('느린 프레임으로 정한 해상도와 단계는 그린 뒤가 아니라
   expect(env.quality).not.toBe('high');
 });
 
+it('화면 배율이 바뀌면 다음 프레임을 그리기 전에 한 번만 해상도를 맞추고 단계는 그대로 둔다', () => {
+  const { perf, env, calls } = setup();
+  perf.frameStart();
+  expect(calls).toEqual([]);
+  window.devicePixelRatio = 1;
+  perf.frameStart();
+  expect(calls).toEqual(['dpr 1', 'resize']);
+  perf.frameStart();
+  expect(calls).toHaveLength(2);
+  expect(env.quality).toBe('high');
+});
+
+it('해상도가 상한에 걸려 그대로여도 MSAA 샘플 수를 다시 고르게 resize를 부른다', () => {
+  const { perf, calls } = setup();
+  window.devicePixelRatio = 3;
+  perf.frameStart();
+  expect(calls).toEqual(['dpr 1.5', 'resize']);
+});
+
 it('사용자가 단계를 고르면 미뤄 둔 자동 변경을 버린다', () => {
   const probe = setup();
   let frames = 0; // 이만큼 그리면 첫 변경이 미뤄진 상태가 된다
