@@ -451,6 +451,9 @@ body {
   border: 0;
   background: transparent;
 }
+.switch[hidden] {
+  display: none;
+}
 .switch-text {
   display: flex;
   align-items: center;
