@@ -524,6 +524,26 @@ test('UI chunk: attached before the loader lifts; if it never loads, no dead con
   await page.waitForFunction((n) => (window.__city?.frames ?? 0) > n + 10, f);
 });
 
+test('missing late neon chunks leave the city running without unhandled errors', async ({
+  page,
+}) => {
+  const uncaught: string[] = [];
+  page.on('pageerror', (e) => uncaught.push(e.message));
+  let blocked = 0;
+  await page.route(
+    /\/assets\/(drones|stationSigns|skyHolos|signals|skyRibbons|robotsSite|pedestrians)-[^/]+\.js$/,
+    (r) => {
+      blocked++;
+      return r.abort();
+    },
+  );
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  await waitFrames(page, 10);
+  expect(blocked).toBeGreaterThan(4);
+  expect(uncaught).toEqual([]);
+});
+
 test.describe('camera rig', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(app('nogui&stats&cam=overview&time=0.0'));

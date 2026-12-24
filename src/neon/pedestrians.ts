@@ -492,7 +492,9 @@ export function buildPedestrians(
     robots = buildRobots(shared, life.robots, windowAt, bodies);
     group.add(robots.mesh);
   };
-  void start();
+  start().catch((err: unknown) => {
+    console.warn('[neon] pedestrians skipped', err);
+  });
 
   return {
     mesh: group,
