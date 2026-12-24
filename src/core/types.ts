@@ -61,10 +61,8 @@ export interface BuildingsApi {
   // buildingFaces(spec)와 같다. 간판은 면 안쪽 y0 + 2 ≤ y ≤ y1 - 2, 가장자리에서 1 m 안에 둔다.
   // blank: 창도 상점 앞도 없는 벽(파사드와 같은 규칙). usable: false면 그린 모양이 tier 상자와 달라 면 간판을 두지 않는다
   faces: readonly (readonly (BuildingFace & { blank: boolean; usable: boolean })[])[];
-  maxHeight: number; // 첨탑 포함
   roadY: number;
   sidewalkHeight: number;
-  materials: Readonly<Record<string, THREE.Material>>; // 최소 'road', 'sidewalk'. 창 재질은 uLitRatio를 낸다
   addSignals(heads: readonly SignalSpot[], dims: SignalDims): void; // 신호 계획이 끝난 뒤 neon이 한 번 부른다
   lod0Pending(): number; // LOD0 범위 청크가 아직 LOD1이면 1
 }
@@ -73,8 +71,6 @@ export interface BuildingsApi {
 export interface InfraApi {
   group: THREE.Group;
   curves: ReadonlyMap<string, THREE.CatmullRomCurve3>; // 고가 id별 중심선, y = 상판 면, 그린 구간만
-  deckThickness: number; // m
-  deckHeightAt(x: number, z: number): number | null;
   railTracks?: ReadonlyMap<string, readonly { points: readonly Vec3[] }[]>; // 철교 id별 선로(레일 윗면)
   fountainNozzles?: ReadonlyMap<string, readonly { a: Vec3; b: Vec3; outward: Vec2 }[]>; // 분수교 상판 바깥 가장자리
 }

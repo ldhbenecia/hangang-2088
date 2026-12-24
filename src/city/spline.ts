@@ -2,7 +2,7 @@ import type { Vec3 } from './types';
 
 const ARC_STEPS = 200;
 
-export interface Spline {
+interface Spline {
   length: number;
   spaced(n: number): Vec3[]; // 길이로 고르게 나눈 n + 1개. 닫힌 곡선이면 첫 점이 끝에 한 번 더 나온다
 }

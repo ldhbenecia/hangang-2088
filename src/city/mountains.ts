@@ -256,15 +256,15 @@ function terrainSample(x: number, z: number): { h: number; top: number } {
   return { h: Math.max(pad - fillCap(co), Math.min(ch, pad + plazaCap(co))), top };
 }
 
-export function terrainSlope(x: number, z: number): number {
+function terrainSlope(x: number, z: number): number {
   const e = 2;
   const gx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e);
   const gz = (terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
   return Math.hypot(gx, gz);
 }
 
-export const FOREST_SLOPE = 0.25; // 이보다 가파르면 숲(관리 규칙)
-export const FOREST_LINE = 0.55; // 그 산줄기 정상 높이에 대한 비율, 이보다 높으면 숲
+const FOREST_SLOPE = 0.25; // 이보다 가파르면 숲(관리 규칙)
+const FOREST_LINE = 0.55; // 그 산줄기 정상 높이에 대한 비율, 이보다 높으면 숲
 export const TALL_GROUND = 20; // m, TALL_H를 넘는 건물이 설 수 있는 최고 지면
 export const TALL_H = 40;
 
