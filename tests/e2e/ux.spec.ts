@@ -556,6 +556,85 @@ test('a restored WebGL context brings back the baked reflections', async ({ page
   expect(Math.abs(after.mean - before.mean)).toBeLessThan(before.mean * 0.05);
 });
 
+test('missing late neon chunks leave the city running without unhandled errors', async ({
+  page,
+}) => {
+  const uncaught: string[] = [];
+  page.on('pageerror', (e) => uncaught.push(e.message));
+  let blocked = 0;
+  await page.route(
+    /\/assets\/(drones|stationSigns|skyHolos|signals|skyRibbons|robotsSite|pedestrians)-[^/]+\.js$/,
+    (r) => {
+      blocked++;
+      return r.abort();
+    },
+  );
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  await waitFrames(page, 10);
+  expect(blocked).toBeGreaterThan(4);
+  expect(uncaught).toEqual([]);
+});
+
+test('a blocked analytics chunk leaves the panel and the time bar working', async ({ page }) => {
+  await page.route(/\/assets\/analytics-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  expect(await page.evaluate(() => window.__city?.ui)).toBe('ready');
+  await expect(page.locator('#timeline')).toBeVisible();
+  await page.locator('#panel-toggle').click();
+  await expect(page.locator('#panel')).toBeVisible();
+  await expect(page.locator('#sw-analytics')).toBeHidden();
+});
+
+test('an entry script that fails to load shows the boot error', async ({ page }) => {
+  await page.route(/\/assets\/index-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui'));
+  await expect(page.locator('#boot')).toHaveClass(/is-error/);
+  await expect(page.locator('.boot-log')).toContainText('새로고침');
+});
+
+test('the canvas resolution follows a changed device pixel ratio', async ({ page }) => {
+  const errors = collectErrors(page);
+  const cdp = await page.context().newCDPSession(page);
+  const size = { width: 320, height: 240 };
+  const setDpr = (deviceScaleFactor: number): Promise<unknown> =>
+    cdp.send('Emulation.setDeviceMetricsOverride', {
+      ...size,
+      screenWidth: size.width, // 작은 화면은 low의 DPR 상한이 2라 배율 변화가 그대로 드러난다
+      screenHeight: size.height,
+      deviceScaleFactor,
+      mobile: false,
+    });
+  await setDpr(1);
+  await page.goto('./?nogui&stats&time=0&quality=low'); // ci 단계는 DPR이 고정이다
+  await waitForCity(page);
+  for (const [device, want] of [
+    [1, 1],
+    [2, 2],
+    [0.5, 0.5],
+    [3, 2],
+    [1.25, 1.25],
+  ] as const) {
+    await setDpr(device);
+    await page.waitForFunction((d) => window.devicePixelRatio === d, device);
+    await waitFrames(page, 2);
+    const got = await page.evaluate(() => {
+      const c = document.getElementById('city-canvas') as HTMLCanvasElement;
+      const s = window.__hangang?.stats();
+      return { width: c.width, height: c.height, dpr: s?.dpr, tier: s?.tier };
+    });
+    expect(got).toEqual({
+      width: size.width * want,
+      height: size.height * want,
+      dpr: want,
+      tier: 'low',
+    });
+  }
+  expect((await canvasStats(page)).mean).toBeGreaterThan(2);
+  expect(errors).toEqual([]);
+});
+
 test.describe('camera rig', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(app('nogui&stats&cam=overview&time=0.0'));

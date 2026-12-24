@@ -8,9 +8,9 @@ import {
   readyBucket,
   sessionBucket,
   shouldLoad,
-  timePeriod,
   type LoadContext,
 } from '../src/ux/analytics';
+import { timePeriod } from '../src/ux/panelTimeline';
 
 const base: LoadContext = {
   id: 'G-B6LC4ZYSC6',

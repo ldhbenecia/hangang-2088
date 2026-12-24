@@ -805,6 +805,21 @@
         주세요. This 3D city needs JavaScript and WebGL 2.
       </p>
     </noscript>
+    <script>
+      // 진입 스크립트를 못 받으면 앱 코드가 없어 오류를 알릴 곳이 여기뿐이다
+      addEventListener(
+        'error',
+        (e) => {
+          const boot = document.getElementById('boot');
+          if (!boot || e.target.type !== 'module') return;
+          boot.classList.add('is-error');
+          const line = boot.querySelector('.boot-log li:last-child');
+          line.dataset.tag = 'ERR';
+          line.textContent = '[ERR] 도시를 내려받지 못했습니다. 새로고침해 주세요';
+        },
+        true,
+      );
+    </script>
     <script type="module" src="./src/boot.ts"></script>
   </body>
 </html>
