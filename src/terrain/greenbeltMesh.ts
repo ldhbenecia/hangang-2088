@@ -4,8 +4,9 @@ import { fillColorOrNight } from '../core/color';
 import { GREENBELT_COLORS } from '../core/palette';
 import type { Env } from '../core/types';
 import type { GreenbeltData } from './greenbelt';
-import { CANOPY_NIGHT, PYLON_STRIDE, type TreeFill } from './greenbeltFormat';
+import { CANOPY_NIGHT, PYLON_STRIDE, type Plants, type TreeFill } from './greenbeltFormat';
 import { RIM_WORLD, type Rim } from './rim';
+import type { FarmMesh } from './farmMesh';
 import type { GreenbeltTrees } from './treesNear';
 
 const PYLON_H = 46; // m
@@ -15,7 +16,7 @@ const ARMS = [
 ] as const;
 const SAG = 5; // m, 전선 가운데 처짐
 
-// aLeaf가 없는 지오메트리(송전탑, 전선)는 0으로 읽혀 그대로 지나간다
+// aLeaf가 없는 지오메트리(송전탑, 전선)는 0으로 읽혀 그대로 지나간다. 음수는 밤에 켜지는 불빛 세기다
 const LEAF_VERTEX = /* glsl */ `
 attribute float aLeaf;
 varying float vLeaf;
@@ -25,6 +26,7 @@ varying vec3 vLeafAt;
 const LEAF_PARS = /* glsl */ `
 uniform vec3 uGreenFill;
 uniform vec3 uGreenNight;
+uniform float uFarmNight;
 ${CANOPY_NIGHT}varying float vLeaf;
 varying vec3 vLeafAt;
 float leafHash( vec3 p ) {
@@ -156,7 +158,7 @@ export interface GreenbeltMesh {
 // 가까운 나무와 송전탑, 전선은 같은 재질이다. 먼 나무는 카드 재질을 따로 쓴다
 export function createGreenbeltMesh(
   data: Pick<GreenbeltData, 'pylons'>,
-  treeData: () => Promise<Float32Array | null>,
+  plantData: () => Promise<Plants | null>,
   rim?: Pick<Rim, 'patchShader'>, // 지면과 함께 먼 안개색으로 묻히게 한다
 ): GreenbeltMesh {
   const group = new THREE.Group();
@@ -176,10 +178,12 @@ export function createGreenbeltMesh(
   const up = new THREE.Vector3(0, 1, 0);
 
   const fill: TreeFill = { sky: new THREE.Color(0, 0, 0), night: new THREE.Color(0, 0, 0) }; // 지면처럼 그늘과 밤에도 하늘빛이 든다
+  const night = { value: 0 }; // 농가 창과 생육등
   material.onBeforeCompile = (shader) => {
     rim?.patchShader(shader);
     shader.uniforms.uGreenFill = { value: fill.sky };
     shader.uniforms.uGreenNight = { value: fill.night };
+    shader.uniforms.uFarmNight = night;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${LEAF_VERTEX}`)
       .replace(
@@ -197,20 +201,23 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
       .replace('#include <normal_fragment_begin>', LEAF_NORMAL)
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill + uGreenNight * ( vLeaf > 0.5 ? canopyNight( normal, tuft ) : 1.0 );',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGreenFill + uGreenNight * ( vLeaf > 0.5 ? canopyNight( normal, tuft ) : 1.0 );\ntotalEmissiveRadiance += vec3( 1.0, 0.82, 0.58 ) * max( -vLeaf, 0.0 ) * uFarmNight * ( 0.25 + diffuseColor.rgb );',
       );
   };
-  material.customProgramCacheKey = () => 'hangang-greenbelt-v4';
+  material.customProgramCacheKey = () => 'hangang-greenbelt-v5';
   let trees: GreenbeltTrees | null = null;
+  let farm: FarmMesh | null = null;
   let disposed = false;
   let updates = 0;
   const loadTrees = async (): Promise<void> => {
-    const spots = await treeData();
-    const m = await import('./treesNear');
+    const spots = await plantData();
+    const [m, f] = await Promise.all([import('./treesNear'), import('./farmMesh')]);
     const atlas = await m.loadTreeAtlas();
     if (disposed || !spots) return;
-    trees = m.createGreenbeltTrees(spots, atlas, material, fill, rim);
+    trees = m.createGreenbeltTrees(spots.trees, atlas, material, fill, rim);
     group.add(trees.group);
+    farm = f.createFarmMesh(spots.farm, material);
+    group.add(farm.group);
   };
 
   const lines = towersOf(data.pylons);
@@ -248,11 +255,14 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
       fillColorOrNight(env, fill.night);
       updates++;
       if (updates === 2) loadTrees().catch(() => undefined); // 첫 프레임을 늦추지 않게 그 뒤에 부른다. 없어도 숲 바닥은 그대로
+      night.value = env.nightFactor;
       trees?.update(camera);
+      farm?.update(camera);
     },
     dispose() {
       disposed = true;
       trees?.dispose();
+      farm?.dispose();
       for (const o of group.children) if (o instanceof THREE.InstancedMesh) o.dispose();
       for (const g of geos) g.dispose();
       material.dispose();

@@ -392,8 +392,7 @@ export const GREENBELT_COLORS = {
   bark: 0x3a2f26,
   crop: 0x2a3a1c, // 논밭: 작물, 익은 곡식, 갈아엎은 흙
   ripe: 0x3d3b1f,
-  soil: 0x2b2319,
-  greenhouse: 0x586064, // 비닐하우스 지붕
+  soil: 0x292319,
   scrub: 0x1c2a1a, // 묵은 땅과 풀
   sprout: 0x34502a, // 모와 어린 잎
   leafy: 0x3f5a2c, // 밭 채소
@@ -403,6 +402,29 @@ export const GREENBELT_COLORS = {
   path: 0x151915, // 필지 사이 둑과 농로
   lawn: 0x24432a, // 공원 잔디
   pylon: 0x5a6066,
+} as const;
+
+// 들판의 농가와 시설(src/terrain/farmMesh.ts)
+export const FARM_COLORS = {
+  film: 0x434b4c, // 비닐. 정오에 흰 띠로 뜨지 않게 어둡다
+  filmSide: 0x3c4345,
+  glaze: 0x2c3b3f, // 온실 유리
+  rib: 0x4c5356, // 골조와 문틀
+  wall: 0x5f594d,
+  wallNew: 0x646763,
+  roof: 0x232d34, // 청회색 기와
+  door: 0x4a3a2c,
+  yard: 0x3f392e, // 다진 흙마당
+  jar: 0x3a261c, // 장독
+  stone: 0x474741,
+  glass: 0x2c3a40,
+  shed: 0x3d4842,
+  shedRoof: 0x27362f,
+  metal: 0x565d60,
+  panel: 0x12171d, // 태양광 판. 하늘빛을 받으면 푸르러져 회색에 가깝게 둔다
+  leaf: 0x2a4a22,
+  lamp: 0xd8d2b8,
+  growPink: 0xc27aa8,
 } as const;
 
 export const TERRAIN_COLORS = {
