@@ -27,7 +27,7 @@ import {
   type CellKind,
 } from './content';
 
-export interface CellSpec {
+interface CellSpec {
   kind: CellKind;
   text: string;
   sub: string;
@@ -60,7 +60,7 @@ const PAD = 2;
 const BAND_PX = [640, 80] as const; // 눈높이 상가 간판이 가까이서 뭉개지지 않게(512×64에서 키움)
 const BLADE_PX = [80, 400] as const;
 export const ATLAS_WIDTH = 4 * (512 + 2 * PAD); // 512 px 띠·크라운 셀이 한 줄에 넷(2048이면 셋이라 높이가 7488 px까지 늘었다)
-export const VCHAR_PX = 96;
+const VCHAR_PX = 96;
 
 // flipY 때문에 글자 0은 셀 위쪽(v 최대). atlas와 테스트가 이 함수를 같이 씀
 export function glyphSlotY(i: number, cellPx: number): number {
@@ -96,8 +96,8 @@ function color(i: number): NeonName {
 
 function specs(
   complexes: readonly string[],
-  towers: readonly string[] = [],
-  corps: readonly string[] = CORPS,
+  towers: readonly string[],
+  corps: readonly string[],
 ): CellSpec[] {
   const out: CellSpec[] = [];
   const add = (kind: CellKind, text: string, sub: string, c: NeonName, pw: number, ph: number) =>

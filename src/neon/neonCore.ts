@@ -63,7 +63,7 @@ import {
   stringWires,
 } from './instances';
 
-export const SIDEWALK_FALLBACK = 0.2;
+const SIDEWALK_FALLBACK = 0.2;
 const CURVE_SAMPLES = 400;
 const BULB_R = 0.07;
 const BULB_HDR = 3;

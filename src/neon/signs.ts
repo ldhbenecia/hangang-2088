@@ -83,7 +83,6 @@ export function buildFlatSigns(
       varying float vFar; varying float vPower; varying float vNear; varying vec4 vHue; varying float vLight;
       #include <fog_pars_vertex>
       void main() {
-        vec3 n = vec3(iDir.x, 0.0, iDir.y);
         vec3 t = vec3(iDir.y, 0.0, -iDir.x);
         vec3 world = iPos + t * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
@@ -187,18 +186,13 @@ export interface SolidInstance {
 }
 
 // 얇은 튜브의 화면 폭(px)별 밝기 상한: dot까지 작은 점, bar부터 블룸 직전, fall에서 사라짐
-export const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
+const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
 const f1 = (v: number): string => v.toFixed(1);
 
-export function emissiveSolidMaterial(
-  shared: NeonUniforms,
-  opts: { additive?: boolean; alpha?: number } = {},
-): THREE.ShaderMaterial {
+export function emissiveSolidMaterial(shared: NeonUniforms): THREE.ShaderMaterial {
   return neonMaterial(shared, {
-    additive: opts.additive ?? false,
-    side: opts.additive ? THREE.DoubleSide : THREE.FrontSide,
     // uFarDim만 바꾼 clone은 같은 프로그램을 공유
-    uniforms: { uAlpha: { value: opts.alpha ?? 1 }, uFarDim: { value: 0 } },
+    uniforms: { uFarDim: { value: 0 } },
     vertexShader: /* glsl */ `
       ${COMMON_PARS}
       attribute vec4 iPos;
@@ -230,7 +224,6 @@ export function emissiveSolidMaterial(
     `,
     fragmentShader: /* glsl */ `
       ${COMMON_PARS}
-      uniform float uAlpha;
       uniform float uFarDim;
       varying vec3 vCol; varying float vY; varying vec4 vAnim; varying float vPower; varying float vPx;
       #include <fog_pars_fragment>
@@ -245,7 +238,7 @@ export function emissiveSolidMaterial(
           float level = uMotion > 0.5 ? min(ph / rise, 1.0) : 1.0;
           on *= mix(0.12, 1.0, step(vY, level));
         }
-        vec3 col = vCol * uGain * on * uAlpha;
+        vec3 col = vCol * uGain * on;
         float thin = 1.0 - smoothstep(${f1(THIN_TUBE.fall[0])}, ${f1(THIN_TUBE.fall[1])}, vPx);
         float peak = mix(${f1(THIN_TUBE.dotPeak)}, ${f1(FAR_EMISSIVE.peak)}, smoothstep(${f1(THIN_TUBE.dot)}, ${f1(THIN_TUBE.bar)}, vPx));
         col *= mix(1.0, min(1.0, peak / max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 1e-4)), thin);

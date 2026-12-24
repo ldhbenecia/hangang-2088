@@ -5,13 +5,13 @@ import { PAINT_BELOW, PAINT_PAD_X, PAINT_RISE } from './wallSigns';
 import { LOD_BAND } from './vehicleLod';
 
 // 후광 지름 상한(화면 짧은 변 비율): 가까이 ≤ HALO_NEAR_M, 멀리 ≥ HALO_FAR_M
-export const HALO_SCREEN_NEAR = 0.1;
-export const HALO_SCREEN_FAR = 0.006;
-export const HALO_NEAR_M = 250;
-export const HALO_FAR_M = 900;
+const HALO_SCREEN_NEAR = 0.1;
+const HALO_SCREEN_FAR = 0.006;
+const HALO_NEAR_M = 250;
+const HALO_FAR_M = 900;
 // 먼 후광의 밝기 비율과 창문 색 쪽 혼합
-export const HALO_FAR_GAIN = 0.45;
-export const HALO_FAR_WARM = 0.4;
+const HALO_FAR_GAIN = 0.45;
+const HALO_FAR_WARM = 0.4;
 
 const warm = new THREE.Color(NEON.windowWarm.hex);
 const HALO_DEFS = /* glsl */ `

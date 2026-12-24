@@ -38,20 +38,13 @@ import {
 } from './wallSigns';
 
 export * from './signBase';
-export { districtSigns, zoneDelay } from './districtRules';
+export { districtSigns } from './districtRules';
 export { nearestRoadIndex, roadGapIndex } from './roadIndex';
-export {
-  ALLEY_BLADE_MAX,
-  ALLEY_BLADE_STEP,
-  PAINT_BELOW,
-  PAINT_PAD_X,
-  PAINT_RISE,
-  coprimeStride,
-} from './wallSigns';
+export { ALLEY_BLADE_STEP, PAINT_BELOW, PAINT_PAD_X, PAINT_RISE, coprimeStride } from './wallSigns';
 export { BANNER_BLADE_CLEAR, BANNER_BLADE_REACH, BANNER_MAX_W } from './banners';
-export { SIGN_CAP, signBudget, signCount } from './budget';
+export { signBudget, signCount } from './budget';
 
-export interface PlacementOptions {
+interface PlacementOptions {
   seed?: number;
   reserved?: number; // 거리 패널과 광고 몫
   maxScreens?: number;

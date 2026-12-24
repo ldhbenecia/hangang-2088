@@ -74,7 +74,7 @@ void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float spee
 }
 `;
 
-export interface Disc {
+interface Disc {
   x: number;
   z: number;
   r: number;

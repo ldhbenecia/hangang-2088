@@ -10,7 +10,7 @@ export const HEAD_H = 6; // m, 차로 위에 걸린 신호등 높이
 const HEAD_R = 0.45; // m, 등 반지름
 const HEAD_IN = 1.5; // m, 길 가장자리에서 차로 쪽으로
 
-export interface SignalHead {
+interface SignalHead {
   x: number;
   y: number;
   z: number;
