@@ -1,6 +1,6 @@
 // Usage: material.onBeforeCompile = (s) => applyEmissiveFog(s). ShaderMaterials put
 // EMISSIVE_FOG_FRAGMENT where <fog_fragment> would go and spread FOG_UNIFORMS next to
-// UniformsLib.fog (without them the chunk falls back to plain FogExp2).
+// UniformsLib.fog.
 import { glslFloat } from './glsl';
 import { FAR_EMISSIVE } from '../palette';
 
@@ -103,20 +103,9 @@ export const FOG_UNIFORMS = {
 
 export const EMISSIVE_FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
-  #ifdef CITY_FOG
-    float fogE = cityFogAmount( ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)} );
-    vec3 glowFog = cityFogTint() + gl_FragColor.rgb * ${glslFloat(EMISSIVE_FOG_GLOW)};
-    gl_FragColor.rgb = cityFogFarHaze( mix( gl_FragColor.rgb, glowFog, fogE ) );
-  #else
-    #ifdef FOG_EXP2
-      float fogD = fogDensity * ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)} * vFogDepth;
-      float fogE = 1.0 - exp( - fogD * fogD );
-    #else
-      float fogE = smoothstep( fogNear, fogFar, vFogDepth ) * ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)};
-    #endif
-    vec3 glowFog = fogColor + gl_FragColor.rgb * ${glslFloat(EMISSIVE_FOG_GLOW)};
-    gl_FragColor.rgb = mix( gl_FragColor.rgb, glowFog, fogE );
-  #endif
+  float fogE = cityFogAmount( ${glslFloat(EMISSIVE_FOG_DENSITY_SCALE)} );
+  vec3 glowFog = cityFogTint() + gl_FragColor.rgb * ${glslFloat(EMISSIVE_FOG_GLOW)};
+  gl_FragColor.rgb = cityFogFarHaze( mix( gl_FragColor.rgb, glowFog, fogE ) );
 #endif
 `;
 
