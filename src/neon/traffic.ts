@@ -599,7 +599,7 @@ export function buildTraffic(
     const sm = pathDecalMaterial(shared, tex, stex, false);
     disposables.push(sm);
     nearShade = addMesh(
-      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).deleteAttribute('normal'), // 배의 항적과 셰이더 한 벌을 나눠 쓴다
       sm,
       'car-near-shade',
       1,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Road } from '../city/types';
 import { NEON } from '../core/palette';
-import { setInstanceAttributes, toInstanced } from './geom';
+import { setInstanceAttributes, toInstancedUnlit } from './geom';
 import { GlowMode, glowMaterial } from './glow';
 import type { NeonUniforms } from './glsl';
 import { ALL_RED_S, CYCLE_S, ZONE_PAD_M, type Junction, type TrafficPlan } from './signals';
@@ -158,7 +158,7 @@ export function buildTrafficLights(shared: NeonUniforms, heads: readonly SignalH
     iColor.set([h.fx, 0, h.fz, 0], i * 4);
     iParam.set([h.green0, h.green, ALL_RED_S, CYCLE_S], i * 4);
   });
-  const geo = setInstanceAttributes(toInstanced(new THREE.PlaneGeometry(2, 2)), n, {
+  const geo = setInstanceAttributes(toInstancedUnlit(new THREE.PlaneGeometry(2, 2)), n, {
     iPos: { size: 4, data: iPos },
     iColor: { size: 4, data: iColor },
     iParam: { size: 4, data: iParam },
