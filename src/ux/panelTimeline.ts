@@ -1,9 +1,14 @@
 import { wrap01 } from '../city/math';
 import { clockMinutes } from '../core/clock';
 import type { Env } from '../core/types';
-import { timePeriod } from './analytics';
 import type { On } from './dom';
 import { track } from './track';
+
+// timeOfDay(0 자정, 0.5 정오)를 정확한 시각 대신 네 구간으로만 통계에 보낸다.
+export function timePeriod(t: number): string {
+  const x = ((t % 1) + 1) % 1;
+  return x < 0.23 || x >= 0.85 ? 'night' : x < 0.3 ? 'dawn' : x < 0.7 ? 'day' : 'dusk';
+}
 
 // 사용자가 시간을 끌면 timeLocked를 켜고 timeOfDay를 쓴다(잠긴 동안 lighting은 시간을 진행하지 않는다).
 export function wireTimeline(env: Env, on: On): { update(): void } {

@@ -524,6 +524,17 @@ test('UI chunk: attached before the loader lifts; if it never loads, no dead con
   await page.waitForFunction((n) => (window.__city?.frames ?? 0) > n + 10, f);
 });
 
+test('a blocked analytics chunk leaves the panel and the time bar working', async ({ page }) => {
+  await page.route(/\/assets\/analytics-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  expect(await page.evaluate(() => window.__city?.ui)).toBe('ready');
+  await expect(page.locator('#timeline')).toBeVisible();
+  await page.locator('#panel-toggle').click();
+  await expect(page.locator('#panel')).toBeVisible();
+  await expect(page.locator('#sw-analytics')).toBeHidden();
+});
+
 test.describe('camera rig', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(app('nogui&stats&cam=overview&time=0.0'));

@@ -1,13 +1,6 @@
 import { Vector3 } from 'three';
 import type { Ctx } from '../core/types';
 import type { CameraRig } from './cameraRig';
-import {
-  analyticsConfigured,
-  privacySignal,
-  readOptOut,
-  setAnalyticsOptOut,
-  storage,
-} from './analytics';
 import type { Hud } from './hud';
 import { createMinimap } from './minimap';
 import type { Perf } from './perf';
@@ -129,16 +122,26 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   cleanup.push(() => landmarkChips.dispose());
 
   const swAnalytics = document.getElementById('sw-analytics');
-  // DNT/GPC 방문자는 보내는 것이 없으므로 스위치를 숨긴다.
-  if (swAnalytics && analyticsConfigured() && !privacySignal()) {
-    swAnalytics.hidden = false;
-    let sending = !readOptOut(storage());
-    swAnalytics.setAttribute('aria-checked', String(sending));
-    on(swAnalytics, 'click', () => {
-      sending = !sending;
-      setAnalyticsOptOut(!sending);
-      swAnalytics.setAttribute('aria-checked', String(sending));
-    });
+  let disposed = false;
+  cleanup.push(() => {
+    disposed = true;
+  });
+  // 광고 차단기가 통계 청크를 막아도 나머지 UI는 떠야 한다. 막히면 보내는 것도 없어 스위치를 숨긴 채 둔다
+  if (swAnalytics) {
+    import('./analytics')
+      .then((a) => {
+        // DNT/GPC 방문자는 보내는 것이 없으므로 스위치를 숨긴다.
+        if (disposed || !a.analyticsConfigured() || a.privacySignal()) return;
+        swAnalytics.hidden = false;
+        let sending = !a.readOptOut(a.storage());
+        swAnalytics.setAttribute('aria-checked', String(sending));
+        on(swAnalytics, 'click', () => {
+          sending = !sending;
+          a.setAnalyticsOptOut(!sending);
+          swAnalytics.setAttribute('aria-checked', String(sending));
+        });
+      })
+      .catch(() => undefined);
   }
 
   on(swCine, 'click', () => {
