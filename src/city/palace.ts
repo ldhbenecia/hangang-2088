@@ -67,7 +67,7 @@ const WALL_A = by('heungnyemun').k;
 const COURT = { south: by('geunjeongmun').k, north: 90, half: 46 };
 const WALL_B = 112;
 
-export interface PalaceRoad {
+interface PalaceRoad {
   a: Vec2;
   b: Vec2;
   width: number;

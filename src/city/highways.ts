@@ -26,9 +26,9 @@ import type {
 
 const CORRIDOR_MARGIN = 6; // m, 고가 상판 둘레의 건축 금지 여유
 
-export const GANGBYEON_OFFSET = 30;
-export const GANGBYEON_Y = 21; // m, 북쪽 대교 진입로(최고 약 13.3 m) 위로 MIN_ROAD_CLEARANCE를 지킨다
-export const OLYMPIC_OFFSET = 30; // m, 남쪽 제방 밖. 지면 도로이고 남쪽 진입로가 그 위로 지난다
+const GANGBYEON_OFFSET = 30;
+const GANGBYEON_Y = 21; // m, 북쪽 대교 진입로(최고 약 13.3 m) 위로 MIN_ROAD_CLEARANCE를 지킨다
+const OLYMPIC_OFFSET = 30; // m, 남쪽 제방 밖. 지면 도로이고 남쪽 진입로가 그 위로 지난다
 const OLYMPIC_Y = 0.3;
 const OLYMPIC_WIDTH = 28;
 const NAEBU_Y = 26;
@@ -198,8 +198,8 @@ const BRIDGE_DEFS: BridgeDef[] = [
   },
 ];
 
-export const BRIDGE_RAMP_NORTH = 100; // m, 제방 밖 북쪽 진입로 길이(강변북로 너머까지)
-export const BRIDGE_RAMP_SOUTH_MIN = 180; // m, 올림픽대로 위 클리어런스가 모자라면 southRamp가 더 늘린다
+const BRIDGE_RAMP_NORTH = 100; // m, 제방 밖 북쪽 진입로 길이(강변북로 너머까지)
+const BRIDGE_RAMP_SOUTH_MIN = 180; // m, 올림픽대로 위 클리어런스가 모자라면 southRamp가 더 늘린다
 export const MAX_DECK_THICKNESS = 1.5; // m, 클리어런스 보장이 가정하는 상판 두께. infra 상판은 이보다 두꺼우면 안 된다
 export const MIN_ROAD_CLEARANCE = 5; // m, 상판 아래와 그 밑 도로·상판 사이
 
@@ -350,7 +350,7 @@ function bezierPoints(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, n = 12): Vec3[] {
   });
 }
 
-const v3 = (x: number, z: number, y = NAEBU_Y): Vec3 => ({ x, y, z });
+const v3 = (x: number, z: number): Vec3 => ({ x, y: NAEBU_Y, z });
 
 const NAEBU_W: Vec3[] = [
   v3(-1480, -880),
