@@ -14,7 +14,7 @@ import {
   type LakePark,
 } from '../terrain/lake';
 import { GeoBuilder, UNIT_CONE8, UNIT_CYL12, UNIT_CYL8, UNIT_ICO, type Style } from './builder';
-import { band, glow, plain, rectOutline, wash } from './shapes';
+import { band, glow, plain, rectOutline, wash } from './shapes'; // seoul이나 gyeongbok에서 가져오면 공유 청크가 새로 떨어져 초기 JS가 는다
 
 const STONE = 0x9e968a; // 성벽. 밤에는 wash 투광으로 밝힌다
 const ROOF = 0x2d4c70; // 푸른 원뿔 지붕
@@ -40,8 +40,6 @@ interface LakesidePlan {
   paths: { a: Vec2; b: Vec2; y: number }[];
   parkTrees: { x: number; z: number; y: number; s: number; bloom: boolean }[];
 }
-
-// gyeongbok.ts의 wash와 같은 문화재 투광. seoul/gyeongbok을 가져오면 번들러가 공유 청크를 새로 떼어 초기 JS가 는다
 
 const groundY = terrainHeight; // 지도 안이라 terrain의 groundVertex(구릉 없음)와 같다
 

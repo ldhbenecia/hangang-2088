@@ -1,6 +1,5 @@
-// Usage: material.onBeforeCompile = (s) => applyEmissiveFog(s). ShaderMaterials put
-// EMISSIVE_FOG_FRAGMENT where <fog_fragment> would go and spread FOG_UNIFORMS next to
-// UniformsLib.fog (without them the chunk falls back to plain FogExp2).
+// onBeforeCompile에서 applyEmissiveFog(shader)를 부른다. ShaderMaterial은 <fog_fragment> 자리에 EMISSIVE_FOG_FRAGMENT를
+// 넣고 UniformsLib.fog 옆에 FOG_UNIFORMS를 펼친다(없으면 기본 FogExp2로 떨어진다)
 import { glslFloat } from './glsl';
 import { FAR_EMISSIVE } from '../palette';
 
@@ -10,18 +9,12 @@ const EMISSIVE_FOG_GLOW = 0.25;
 export const HEIGHT_FOG = {
   heightTop: 260,
   top: 0.35,
-  /**
-   * Height (m) where the air along a steep camera ray is clear. Between heightTop and here the
-   * mean density of a near-vertical ray keeps thinning from `top` to 0, so looking down from far
-   * above (topdown) sees little haze. Near-horizontal rays keep the `top` floor, so distant tower
-   * tops keep their aerial perspective.
-   */
+  // m, 가파른 시선에서 공기가 맑아지는 높이. heightTop부터 여기까지 밀도가 top에서 0으로 옅어져 내려다볼 때 뿌옇지 않다.
+  // 수평에 가까운 시선은 top을 지켜 먼 탑 꼭대기의 공기 원근이 남는다
   clearTop: 1040,
-  /** Ray steepness (|Δy| / distance) over which the clear-air thinning fades in. */
-  clearSteep: [0.6, 0.95],
+  clearSteep: [0.6, 0.95], // 시선 기울기(|Δy| / 거리), 이 구간에서 맑은 공기가 섞여 든다
   water: 1.25,
-  /** Heights (m) over which the water boost ramps in; y = 0 ground stays clear of it. */
-  waterRamp: [-0.5, -2],
+  waterRamp: [-0.5, -2], // m, 물안개가 짙어지는 높이. y = 0 지면은 걸리지 않는다
 } as const;
 
 const ramp = (a: number, b: number, x: number): number => {
@@ -29,17 +22,14 @@ const ramp = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** ∫₀^y of the thinning (1 − density factor) with the `top` floor: (1 − top)·min(y / heightTop, 1). */
+// 옅어짐(1 − 밀도 배율) (1 − top)·min(y / heightTop, 1)을 0부터 y까지 적분한 값
 function heightFogFloorIntegral(y: number): number {
   const { heightTop: H, top } = HEIGHT_FOG;
   if (y <= 0) return 0;
   return (1 - top) * (y < H ? (y * y) / (2 * H) : y - H / 2);
 }
 
-/**
- * ∫₀^y of the clear-air thinning: as the floor integral up to heightTop, then rising linearly to 1
- * at clearTop, 1 above. Shared by the shader (cityFogThin) and the CPU mirror.
- */
+// 맑은 공기 쪽 적분: heightTop까지는 위와 같고, clearTop에서 1이 되도록 선형으로 는다. 셰이더의 cityFogThin과 같은 식
 export function heightFogThinIntegral(y: number): number {
   const { heightTop: H, top } = HEIGHT_FOG;
   const C = Math.max(HEIGHT_FOG.clearTop, H + 1);
@@ -52,31 +42,24 @@ export function heightFogThinIntegral(y: number): number {
   return atH + (1 - top) * (C - H) + (top * (C - H)) / 2 + (y - C);
 }
 
-/** Share of the clear-air thinning a ray of this steepness (|Δy| / distance) gets. */
 function clearAirWeight(steep: number): number {
   return ramp(HEIGHT_FOG.clearSteep[0], HEIGHT_FOG.clearSteep[1], steep);
 }
 
-/** Water / park fog boost at height y: 1 on y >= -0.5, HEIGHT_FOG.water from -2 down. */
 export function waterFogBoost(y: number): number {
   return 1 + (HEIGHT_FOG.water - 1) * ramp(HEIGHT_FOG.waterRamp[0], HEIGHT_FOG.waterRamp[1], y);
 }
 
 export const SUN_SCATTER_POWER = 8;
 
-/**
- * Daytime aerial haze: past `start` metres of horizontal distance from the camera everything
- * fogged fades toward the near ridge's foot color, fully at `end`, so the city thins into the
- * same haze the ridge wall stands in instead of ending at the disc's rim.
- */
+// 낮의 먼 안개: 수평 거리 start(m)부터 가까운 능선 발치 색으로 옅어져 end에서 다 섞인다. 도시가 원반 끝에서 끊겨 보이지 않게
 export const FAR_HAZE = {
   start: 1500,
   end: 5200,
-  /** Ray steepness (|Δy| / distance) over which the haze fades out, so topdown stays clear. */
-  steep: [0.3, 0.55],
+  steep: [0.3, 0.55], // 시선 기울기, 이 구간에서 사라져 내려다보는 화면은 맑다
 } as const;
 
-/** Share of the ridge-foot color at horizontal distance `dist` (m), as cityFogFarHaze mixes it. */
+// cityFogFarHaze의 CPU 식
 export function farHazeAmount(dist: number, strength: number, steep = 0): number {
   return (
     ramp(FAR_HAZE.start, FAR_HAZE.end, dist) *
@@ -85,17 +68,16 @@ export function farHazeAmount(dist: number, strength: number, steep = 0): number
   );
 }
 
-// Shared Float32Arrays updated in place by atmosphere: UniformsUtils.clone keeps typed arrays
-// by reference, so every material sees the same values. All zeros means plain FogExp2.
+// atmosphere가 제자리에서 고치는 공용 배열. UniformsUtils.clone이 타입 배열은 참조로 두므로 모든 재질이 같은 값을 본다.
+// 모두 0이면 기본 FogExp2다
 export const FOG_UNIFORMS = {
-  // heightTop, top factor, water factor, enabled (CPU callers pass heightFogEnabled()).
+  // heightTop, top, water, 켜짐(0 또는 1)
   cityFogHeight: {
     value: new Float32Array([HEIGHT_FOG.heightTop, HEIGHT_FOG.top, HEIGHT_FOG.water, 1]),
   },
   cityFogSun: { value: new Float32Array([0, 1, 0, 0]) },
   cityFogSunColor: { value: new Float32Array([0, 0, 0]) },
-  // start, end (m), strength (0 = off), unused. Written by terrain with the two colors below:
-  // the near ridge's foot facing the sun and facing away from it (linear).
+  // start, end(m), 세기(0 = 끔), 안 씀. 아래 두 색(가까운 능선 발치의 해 쪽과 반대쪽, 선형)과 함께 terrain이 쓴다
   cityFogFar: { value: new Float32Array([FAR_HAZE.start, FAR_HAZE.end, 0, 0]) },
   cityFogFarSun: { value: new Float32Array([0, 0, 0]) },
   cityFogFarAnti: { value: new Float32Array([0, 0, 0]) },
@@ -131,15 +113,11 @@ export function applyEmissiveFog(shader: ShaderSource): boolean {
   return true;
 }
 
-/** Whether the height fog is on, as the shaders read it (cityFogHeight.w). */
 export function heightFogEnabled(): boolean {
   return (FOG_UNIFORMS.cityFogHeight.value[3] ?? 0) >= 0.5;
 }
 
-/**
- * CPU mirror of the shader height fog; pure: pass `enabled` (heightFogEnabled() at run time).
- * `distance`: camera to point (m); the default treats the ray as vertical.
- */
+// 셰이더 높이 안개의 CPU 식. distance는 카메라에서 점까지(m), 기본값은 수직 시선으로 본다
 export function heightFogScale(
   worldY: number,
   cameraY = worldY,
@@ -184,13 +162,9 @@ export function emissiveFogFactor(
   return fogFactor(fogDensity * EMISSIVE_FOG_DENSITY_SCALE, depth, worldY, cameraY, heightFog);
 }
 
-/**
- * GLSL `vec3 farEmissive(vec3 color, float dist)` for point-emitter meshes such as lamp heads, not
- * halos or vehicle sprites (glow.ts dims those its own way; both would darken the far city). Apply
- * it to the final emitted color, after every gain (neonGain, powerOn, intensity) and before fog: a
- * gain multiplied in later lifts it back over the bloom threshold. `dist` is the camera distance
- * in metres; view depth (vFogDepth) will do, it only dims lamps at the screen edge a little later. A plain function: it adds no define or program variant.
- */
+// 등 머리 같은 점광원 메시용. 후광과 차량 스프라이트에는 쓰지 않는다(glow.ts가 따로 줄여, 겹치면 먼 도시가 어두워진다).
+// 모든 배율(neonGain, powerOn, 세기)을 곱한 뒤, 안개 앞에서 부른다: 나중에 곱하면 블룸 문턱을 다시 넘는다.
+// dist는 카메라 거리(m)이고 vFogDepth로도 된다
 export const FAR_EMISSIVE_GLSL = /* glsl */ `
 vec3 farEmissive( vec3 color, float dist ) {
   float t = smoothstep( ${glslFloat(FAR_EMISSIVE.near, 3)}, ${glslFloat(FAR_EMISSIVE.far, 3)}, dist );
@@ -199,7 +173,7 @@ vec3 farEmissive( vec3 color, float dist ) {
 }
 `;
 
-/** CPU mirror of farEmissive(): the factor its color is multiplied by. */
+// farEmissive()가 색에 곱하는 배율의 CPU 식
 export function farEmissiveScale(luminance: number, dist: number): number {
   const { near, far, peak } = FAR_EMISSIVE;
   const x = Math.min(1, Math.max(0, (dist - near) / (far - near)));

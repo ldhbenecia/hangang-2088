@@ -21,7 +21,7 @@ export {
 
 // [x, z, 강폭, 한쪽 둔치 폭] m. 다리 행은 OSM 다리 중심 투영, 첫 행과 끝 행은 지도 밖
 const CONTROL: readonly (readonly [number, number, number, number])[] = [
-  [-2150, -880, 480, 50], // R0, west of the map
+  [-2150, -880, 480, 50], // 지도 서쪽 밖
   [-1901, -720, 480, 50], // 가양대교
   [-1546, -466, 470, 50], // 월드컵대교
   [-1453, -408, 460, 50], // 성산대교
@@ -44,7 +44,7 @@ const CONTROL: readonly (readonly [number, number, number, number])[] = [
   [1606, 37, 365, 45], // 잠실철교
   [1670, -80, 370, 45], // 올림픽대교
   [1790, -240, 380, 45], // 천호대교
-  [2150, -430, 380, 45], // east of the map
+  [2150, -430, 380, 45], // 지도 동쪽 밖
 ];
 
 const SAMPLE_STEP = 10;

@@ -426,7 +426,7 @@ function mediaRing(S: Site, hex: number, alt: number): void {
       wall(a, R - 0.23, half - 0.12, y0 + 0.14, y0 + h - 0.14, glow(alt, 0.3), -1);
       continue;
     }
-    const st = glow(k1 < 0.5 ? hex : alt, k2 < 0.15 ? 0.2 : 0.4 + 0.35 * k2); // 꺼진 칸을 섞어 화면 내용처럼. 밤 밝기는 예전 빛 고리를 넘지 않게
+    const st = glow(k1 < 0.5 ? hex : alt, k2 < 0.15 ? 0.2 : 0.4 + 0.35 * k2); // 꺼진 칸을 섞어 화면 내용처럼.
     wall(a, R + 0.2, half, y0, y0 + h, frame, 1);
     wall(a, R + 0.23, half - 0.12, y0 + 0.14, y0 + h - 0.14, st, 1);
     const q = [
