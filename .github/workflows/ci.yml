@@ -33,6 +33,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2 # PR의 머지 커밋과 그 첫 부모(base)
+
+      # A PR that only touches Markdown or docs/ (not public/, which tests and size read) skips
+      # everything but the format check. Pushes and dispatches always run everything.
+      - name: Detect code changes
+        id: diff
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            if [ -n "$files" ] && ! grep -qvE '^docs/|^[^/]+\.md$' <<< "$files"; then code=false; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v7
         with:
@@ -45,15 +58,19 @@ jobs:
         run: npm run format:check
 
       - name: Typecheck
+        if: steps.diff.outputs.code == 'true'
         run: npm run typecheck
 
       - name: Build
+        if: steps.diff.outputs.code == 'true'
         run: npx vite build # typecheck는 Typecheck 단계가 한 번만 돈다
 
       - name: Bundle size
+        if: steps.diff.outputs.code == 'true'
         run: npm run size
 
       - name: Lint
+        if: steps.diff.outputs.code == 'true'
         run: npm run lint
 
   unit:
@@ -68,15 +85,31 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2 # PR의 머지 커밋과 그 첫 부모(base)
+
+      # A PR that only touches Markdown or docs/ (not public/, which tests and size read) skips
+      # everything but the format check. Pushes and dispatches always run everything.
+      - name: Detect code changes
+        id: diff
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            if [ -n "$files" ] && ! grep -qvE '^docs/|^[^/]+\.md$' <<< "$files"; then code=false; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v7
+        if: steps.diff.outputs.code == 'true'
         with:
           node-version: 24
           cache: npm
 
       - run: npm ci
+        if: steps.diff.outputs.code == 'true'
 
       - name: Unit tests
+        if: steps.diff.outputs.code == 'true'
         env:
           SHARD: ${{ matrix.shard }}
         run: npm test -- --shard="$SHARD"
