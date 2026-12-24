@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Layout } from '../city/layout';
 import { NEON } from '../core/palette';
 import { fontStack, SKY_BAND_FONT, SKY_COLUMN_FONT } from './fonts';
-import { setInstanceAttributes, toInstanced } from './geom';
+import { setInstanceAttributes, toInstancedUnlit } from './geom';
 import { COLUMN_TEXT_W, GlowMode, glowMaterial } from './glow';
 import type { NeonUniforms } from './glsl';
 import { skyHoloSpots, type SkyHolo } from './skyHolo';
@@ -91,7 +91,7 @@ export function buildSkyHolos(
     iParam.set([s.h, s.kind === 'band' ? 1 : 0, s.seed, s.rise], i * 4);
   });
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0);
-  const geo = setInstanceAttributes(toInstanced(cyl), n, {
+  const geo = setInstanceAttributes(toInstancedUnlit(cyl), n, {
     iPos: { size: 4, data: iPos },
     iColor: { size: 4, data: iColor },
     iRect: { size: 4, data: iRect },

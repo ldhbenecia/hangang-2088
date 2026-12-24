@@ -4,7 +4,7 @@ import { DAY_SKY_FILL, FAR_EMISSIVE, NEON, type NeonName } from '../core/palette
 import type { Cell } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
 import { linearRgb } from '../core/color';
-import { mergeParts, setInstanceAttributes, toInstanced } from './geom';
+import { mergeParts, setInstanceAttributes, toInstanced, toInstancedUnlit } from './geom';
 import { GlowMode, glowMaterial } from './glow';
 import type { FlatSign } from './signBase';
 
@@ -313,7 +313,7 @@ export function buildHalos(shared: NeonUniforms, list: readonly HaloInstance[]):
     iPos.set([h.x, h.y, h.z, h.size], i * 4);
     iColor.set([...h.color, h.zone], i * 4);
   });
-  const geo = setInstanceAttributes(toInstanced(new THREE.PlaneGeometry(2, 2)), n, {
+  const geo = setInstanceAttributes(toInstancedUnlit(new THREE.PlaneGeometry(2, 2)), n, {
     iPos: { size: 4, data: iPos },
     iColor: { size: 4, data: iColor },
   });
@@ -345,7 +345,7 @@ export function buildReflections(shared: NeonUniforms, list: readonly DecalInsta
     iColor.set([...d.color, 0], i * 4);
   });
   const geo = setInstanceAttributes(
-    toInstanced(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)),
+    toInstancedUnlit(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)),
     n,
     {
       iPos: { size: 4, data: iPos },

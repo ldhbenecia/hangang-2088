@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Bridge, Vec2, Vec3 } from '../city/layout';
 import { NEON } from '../core/palette';
-import { setInstanceAttributes, toInstanced } from './geom';
+import { setInstanceAttributes, toInstancedUnlit } from './geom';
 import type { NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 
@@ -113,7 +113,7 @@ export function buildFountains(shared: NeonUniforms, jets: readonly Jet[]): THRE
     iSize.set([j.reach, j.drop], i * 2);
   });
   const plane = new THREE.PlaneGeometry(1, 1, 1, ARC_SEGMENTS).translate(0.5, 0.5, 0);
-  const geo = setInstanceAttributes(toInstanced(plane), n, {
+  const geo = setInstanceAttributes(toInstancedUnlit(plane), n, {
     iPos: { size: 4, data: iPos },
     iParam: { size: 4, data: iParam },
     iSize: { size: 2, data: iSize },
