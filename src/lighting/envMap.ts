@@ -133,7 +133,7 @@ export interface EnvMaps {
   dispose(): void;
 }
 
-export function createEnvMaps(renderer: THREE.WebGLRenderer, size = 256): EnvMaps {
+export function createEnvMaps(renderer: THREE.WebGLRenderer, size: number): EnvMaps {
   // 모두 구우면 버린다: 블러/컨볼루션 프로그램이 컴파일된 채 남지 않게
   let pmrem: THREE.PMREMGenerator | null = null;
   const cache = new Map<EnvKey, THREE.WebGLRenderTarget>();

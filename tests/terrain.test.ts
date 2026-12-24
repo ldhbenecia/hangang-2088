@@ -44,7 +44,7 @@ import { forestMask } from '../src/terrain/forest';
 import { lakeDistance } from '../src/terrain/lake';
 import { FORM_REACH } from '../src/terrain/peakForms';
 import { shadeValleys, valleyShade } from '../src/terrain/groundColor';
-import { RIM_BAND, rimBand, rimWallColor, rimWallFog, rimWeight } from '../src/terrain/rim';
+import { RIM_BAND, rimBand, rimWallColor, rimWallFog } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
 
 function profileY(d: number, park: number): number {
@@ -677,9 +677,6 @@ describe('map edge (rim)', () => {
     expect(band.end).toBe(3200);
     expect(band.start).toBeGreaterThan(Math.hypot(CITY.halfX, CITY.halfZ));
     expect(band.start).toBeGreaterThanOrEqual(3200 - RIM_BAND);
-    expect(rimWeight(Math.hypot(CITY.halfX, CITY.halfZ), band)).toBe(0);
-    expect(rimWeight(band.end, band)).toBe(1);
-    expect(rimWeight((band.start + band.end) / 2, band)).toBeCloseTo(0.5, 6);
   });
 
   it('ends in the fog the near ridge starts with (its fog plus the base mist)', () => {

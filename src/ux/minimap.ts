@@ -60,7 +60,7 @@ export function createMinimap(
   canvas: HTMLCanvasElement,
   onPick: (zoneId: string) => void,
   canPick: (zoneId: string) => boolean,
-  onLandmark: (id: string) => void = () => {},
+  onLandmark: (id: string) => void,
 ): Minimap {
   // resize 콜백에서 바꾸면 관찰 상자가 바뀌어 ResizeObserver가 무한 반복한다.
   const rect = mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ);

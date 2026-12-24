@@ -26,7 +26,7 @@ function topMount(b: BuildingSpec): Mount | null {
 // 빈 구역 슬롯은 남은 최고층(마운트 없는 구역 우선)으로 채운다. 티어 없는 건물은 고르지 않아 결과는 min(count, 티어 있는 건물 수)개
 export function searchlightMounts(
   specs: readonly BuildingSpec[],
-  count = 2,
+  count: number,
   zones: readonly string[] = [],
 ): Mount[] {
   const candidates = [...specs]
