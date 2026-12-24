@@ -258,6 +258,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     vel.set(0, 0, 0);
     setMode('fly');
     hud.toast('비행 모드 · 마우스로 시선, W 전진, Esc 해제');
+    if (window.matchMedia('(pointer: coarse)').matches) return; // 잠그면 마우스 입력이 모두 캔버스로 가 × 버튼이 눌리지 않는다
     try {
       const req = canvas.requestPointerLock() as Promise<void> | undefined;
       req?.catch(() => undefined); // 잠금 거부(제스처 없음, iframe, headless)여도 드래그 시선은 동작
