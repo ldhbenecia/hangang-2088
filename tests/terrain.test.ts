@@ -42,7 +42,7 @@ import { buildChannel } from '../src/terrain/channel';
 import { buildGround, mergeFlatCells, mountainSplit } from '../src/terrain/ground';
 import { forestMask } from '../src/terrain/forest';
 import { lakeDistance } from '../src/terrain/lake';
-import { FORM_REACH } from '../src/terrain/peakForms';
+import { FORM_REACH, peakFormShare } from '../src/terrain/peakForms';
 import { shadeValleys, valleyShade } from '../src/terrain/groundColor';
 import { RIM_BAND, rimBand, rimWallColor, rimWallFog } from '../src/terrain/rim';
 import { createWater } from '../src/terrain/water';
@@ -577,6 +577,28 @@ describe('ridges', () => {
       if (r.peaks.some((p) => p.form)) expect(angles.length).toBeGreaterThan(r.segments * 1.5);
       else expect(angles.length).toBe(r.segments + 1);
     }
+  });
+
+  it('formed peaks have no vertical cuts and 북한산 is not three smooth domes', () => {
+    for (const form of ['bukhan', 'dobong', 'surak'] as const) {
+      const n = 600;
+      const hs = Array.from({ length: 2 * n + 1 }, (_, i) => peakFormShare(form, (i - n) / n));
+      for (let i = 1; i < hs.length; i++) {
+        expect(Math.abs(hs[i]! - hs[i - 1]!), `${form} at ${(i - n) / n}`).toBeLessThan(0.05);
+      }
+    }
+    const near = LAYOUT.ridges.find((r) => r.id === 'ridge-near')!;
+    const p = near.peaks.find((q) => q.form === 'bukhan')!;
+    let turns = 0;
+    let last = 0;
+    for (let i = -150; i < 150; i++) {
+      const d =
+        ridgeProfile(near, p.angle + ((i + 1) / 300) * p.width) -
+        ridgeProfile(near, p.angle + (i / 300) * p.width);
+      if (d * last < 0) turns++;
+      if (d !== 0) last = d;
+    }
+    expect(turns).toBeGreaterThan(6); // 매끈한 돔 셋이면 5번(정상 3, 안부 2)
   });
 
   it('beacon peaks are separated local maxima', () => {
