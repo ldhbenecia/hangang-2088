@@ -85,15 +85,15 @@ The only moon disc is drawn by lighting's sky dome; atmosphere draws stars (and 
 Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`. Camera presets and limits live in `src/core/cameraPoses.ts` (re-exported by `query.ts`).
 They exist for deterministic screenshots, e2e tests and debugging.
 
-| param          | effect                                                                                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `?time=0..1`   | initial `env.timeOfDay` and sets `env.timeLocked = true` (cycle paused)                                                                                                             |
-| `?cam=name`    | camera preset from `CAMERA_PRESETS`: banpo, yeouido, namsan, teheran, seongsu, jamsil, hongdae, bugak, overview, topdown; aliases skyline = banpo, core = yeouido, street = hongdae |
-| `?rain=0..1`   | initial `env.rain` and `env.rainTarget`                                                                                                                                             |
-| `?weather=`    | `clear`, `overcast` (default) or `rain`: initial `clear` and rain; `?rain` overrides the rain amount                                                                                |
-| `?nogui`       | keeps lil-gui off even with `?debug` (the HUD stays; use `?hud=0` for that)                                                                                                         |
-| `?screen=0..3` | pins the media screens to one scene (0 product, 1 abstract, 2 festival, 3 information)                                                                                              |
-| `?quality=ci`  | software-GL test tier for CI e2e: see below; `high\|medium\|low` pick a user tier                                                                                                   |
+| param          | effect                                                                                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `?time=0..1`   | initial `env.timeOfDay` and sets `env.timeLocked = true` (cycle paused)                                                                                                      |
+| `?cam=name`    | camera preset from `CAMERA_PRESETS`: skyline (start view), banpo, street, yeouido, namsan, teheran, seongsu, jamsil, hongdae, bugak, overview, topdown; alias core = yeouido |
+| `?rain=0..1`   | initial `env.rain` and `env.rainTarget`                                                                                                                                      |
+| `?weather=`    | `clear`, `overcast` (default) or `rain`: initial `clear` and rain; `?rain` overrides the rain amount                                                                         |
+| `?nogui`       | keeps lil-gui off even with `?debug` (the HUD stays; use `?hud=0` for that)                                                                                                  |
+| `?screen=0..3` | pins the media screens to one scene (0 product, 1 abstract, 2 festival, 3 information)                                                                                       |
+| `?quality=ci`  | software-GL test tier for CI e2e: see below; `high\|medium\|low` pick a user tier                                                                                            |
 
 Numbers are clamped to 0..1; invalid values are ignored.
 

@@ -25,6 +25,7 @@ import {
 } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
 import { packRobots, unpackRobots } from '../src/neon/streetLifeData';
+import { planPortLife } from '../src/neon/vertiport';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
 
 const { walkers, robots } = planStreetLife(LAYOUT);
@@ -167,6 +168,8 @@ describe('인도 로봇', () => {
   it('트랙 위 사람과 로봇, 서 있는 사람은 차로, 건물, 거리 소품을 뚫지 않는다', () => {
     const props = planStreetProps(LAYOUT);
     const poles = LAYOUT.slots.filter((s) => s.kind !== 'busStop' && s.kind !== 'pojangmacha');
+    const ramp = planPortLife(LAYOUT).walk; // 수상 승강장으로 내려가는 경사 다리
+    const [rx, rz] = [ramp.b[0] - ramp.a[0], ramp.b[2] - ramp.a[2]];
     const bad: string[] = [];
     for (const a of agents.filter((_, i) => i % 17 === 0)) {
       for (const t of [0, 7.3, 19.1, 33.7, 52.9]) {
@@ -185,8 +188,12 @@ describe('인도 로봇', () => {
             bad.push(`${q.kind} ${at}`);
         }
         const park = Math.abs(p.y - LAYOUT.river.parkY) < 0.01; // 둔치 산책로 배달 로봇
-        if (!park && Math.abs(p.y - terrainHeight(p.x, p.z) - 0.15) > 0.25)
-          bad.push(`height ${at}`);
+        const s = ((p.x - ramp.a[0]) * rx + (p.z - ramp.a[2]) * rz) / (rx * rx + rz * rz);
+        const onRamp = a.a.every((v, i) => v === ramp.a[i]) && a.b.every((v, i) => v === ramp.b[i]);
+        const floor = onRamp
+          ? ramp.a[1] + (ramp.b[1] - ramp.a[1]) * Math.min(Math.max(s, 0), 1)
+          : terrainHeight(p.x, p.z) + 0.15;
+        if (!park && Math.abs(p.y - floor) > 0.25) bad.push(`height ${at}`);
       }
     }
     for (const w of walkers.filter((q) => q.kind === STAND)) {
