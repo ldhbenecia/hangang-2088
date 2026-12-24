@@ -152,12 +152,8 @@ export const ADDITIVE_TAIL = /* glsl */ `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #ifdef USE_FOG
-    #ifdef FOG_EXP2
-      float fogD = fogDensity * 0.55 * vFogDepth;
-      float fogA = 1.0 - exp( - fogD * fogD );
-    #else
-      float fogA = smoothstep( fogNear, fogFar, vFogDepth );
-    #endif
+    float fogD = fogDensity * 0.55 * vFogDepth;
+    float fogA = 1.0 - exp( - fogD * fogD );
     gl_FragColor.rgb *= 1.0 - fogA * 0.85;
   #endif
 `;
