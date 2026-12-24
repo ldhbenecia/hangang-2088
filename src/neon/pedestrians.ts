@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { MATERIAL, NEON } from '../core/palette';
 import { mixHex } from '../core/color';
 import type { Env } from '../core/types';
-import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import {
@@ -29,7 +28,7 @@ import {
   crowdAt,
   umbrellaShare,
 } from './walkerMotion';
-import { At, FIELDS, FLOATS, loadStreetLife, type People } from './streetLifeData';
+import { At, FIELDS, FLOATS, type Life, type People } from './streetLifeData';
 
 export const PED_MAX = 460;
 const CROWD_STEPS = 20; // 시간대에 따른 사람 수를 이 단계로 올림해 다시 고른다
@@ -264,10 +263,10 @@ function instanced(base: THREE.BufferGeometry, max: number): Crowd {
   return { geo, buf };
 }
 
-// 계획은 첫 프레임 뒤 워커에서 구하고, 끝나면 그때부터 그린다
+// 계획은 워커에서 구하고, 끝나면 그때부터 그린다
 export function buildPedestrians(
   shared: NeonUniforms,
-  L: Layout,
+  loading: Promise<Life>,
   windowAt: (roadId: number, s: number) => CrossingWindow,
 ): Pedestrians {
   let packed: People | null = null;
@@ -495,7 +494,6 @@ export function buildPedestrians(
   const pause = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
   const gone = (): boolean => disposed;
   const start = async (): Promise<void> => {
-    const loading = loadStreetLife(L);
     await pause();
     const bodies = robotTemplates(); // 워커가 배치를 구하는 동안 만든다
     const life = await loading;
