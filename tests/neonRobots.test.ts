@@ -14,7 +14,15 @@ import {
   YARD_PICK,
   type RobotPick,
 } from '../src/neon/robotMesh';
-import { BigKind, ROBOT_KINDS, RobotKind, RobotMode, ShopKind, YardKind } from '../src/neon/robots';
+import {
+  BigKind,
+  ROBOT_KINDS,
+  RideKind,
+  RobotKind,
+  RobotMode,
+  ShopKind,
+  YardKind,
+} from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
 import { packRobots, unpackRobots } from '../src/neon/streetLifeData';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
@@ -90,6 +98,7 @@ describe('인도 로봇', () => {
         ...Object.values(YardKind),
         ...Object.values(BigKind),
         ...Object.values(ShopKind),
+        ...Object.values(RideKind),
       ]),
     );
     expect(T.rows).toBeLessThanOrEqual(2048); // 기기가 보장하는 텍스처 한 변
