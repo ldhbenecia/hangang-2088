@@ -47,10 +47,10 @@ function clipLine(
     const inside =
       i <= n &&
       (!edge || Math.abs(p.x) <= edgeHalfX(zone.id) - 6) &&
-      !inKeepout(keepout, p.x, p.z, half) &&
-      waterClear(p.x, p.z, half) &&
       zoneAt(p.x, p.z).id === zone.id &&
       edgesOk(p) &&
+      !inKeepout(keepout, p.x, p.z, half) &&
+      waterClear(p.x, p.z, half) &&
       !underLowDeck(bridges, p.x, p.z, half) &&
       !onAtGradeHighway(p.x, p.z, half);
     if (inside && start === null) start = t;

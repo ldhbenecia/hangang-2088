@@ -1,10 +1,11 @@
 import type { BuildingsPrebuilt, TerrainPrebuilt } from '../city/loadLayout';
 import type { Layout } from '../city/types';
+import type { Plants } from '../terrain/greenbeltFormat';
 
 interface Prebuilt {
   terrain: TerrainPrebuilt;
   buildings: BuildingsPrebuilt;
-  trees: Float32Array; // 첫 프레임 뒤에 온다. terrain이 스스로 기다린다
+  trees: Plants; // 첫 프레임 뒤에 온다. terrain이 스스로 기다린다
 }
 
 const pending = new Map<string, Promise<unknown>>();
