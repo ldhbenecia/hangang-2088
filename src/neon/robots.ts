@@ -77,7 +77,7 @@ export interface Robot {
   a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
   b: V3;
   speed: number; // m/s
-  phase: number; // track: 0..1
+  phase: number; // track: 0..1, cross: 연석 자리(walkerMotion.ts kerbCode)
   side: number;
   shift: number;
   bow?: number; // track: 트랙의 휨(sidewalks.ts Loop)
