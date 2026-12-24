@@ -4,7 +4,13 @@ import { parseSync } from 'vite';
 import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
 import { minifyGlsl, minifyGlslInJs } from '../scripts/glsl-minify';
-import { trimCore, trimRenderer, usesTrimmed } from '../scripts/three-trim';
+import {
+  foldCondition,
+  foldShader,
+  trimCore,
+  trimRenderer,
+  usesTrimmed,
+} from '../scripts/three-trim';
 
 const three = (file: string): string => readFileSync(`node_modules/three/build/${file}`, 'utf8');
 const parse = (code: string) => {
@@ -82,5 +88,99 @@ describe('three-trim', () => {
   it('뺀 기능을 쓰는 코드를 알아본다', () => {
     expect(usesTrimmed('new GLTFLoader()')).toBe('GLTFLoader');
     expect(usesTrimmed('createLoader(); new THREE.MeshStandardMaterial()')).toBeUndefined();
+  });
+});
+
+// foldShader와 따로 짠 전처리기: 주어진 매크로로 #if를 실제로 풀고 남은 줄만 낸다
+function preprocess(source: string, defines: Record<string, number>): string {
+  const macros = new Map(Object.entries(defines));
+  const evaluate = (expr: string): boolean => {
+    const js = expr
+      .replace(/defined\s*\(?\s*(\w+)\s*\)?/g, (_, n: string) => (macros.has(n) ? '1' : '0'))
+      .replace(/\b[A-Za-z_]\w*\b/g, (n) => String(macros.get(n) ?? 0));
+    return Boolean(runInNewContext(js));
+  };
+  const out: string[] = [];
+  const stack: { on: boolean; taken: boolean }[] = [];
+  for (const raw of source.split('\n')) {
+    const line = raw.trim();
+    const m = /^#\s*(\w+)\s*(.*)$/.exec(line);
+    const word = m?.[1] ?? '';
+    const rest = m?.[2] ?? '';
+    const top = stack.at(-1);
+    if (word === 'if' || word === 'ifdef' || word === 'ifndef') {
+      const on = word === 'if' ? evaluate(rest) : macros.has(rest.trim()) === (word === 'ifdef');
+      stack.push({ on, taken: on });
+    } else if ((word === 'elif' || word === 'else') && top) {
+      top.on = !top.taken && (word === 'else' || evaluate(rest));
+      top.taken ||= top.on;
+    } else if (word === 'endif') stack.pop();
+    else if (stack.every((b) => b.on)) {
+      if (word === 'define') macros.set(rest.split(/[\s(]/)[0] ?? '', 1);
+      if (line) out.push(line);
+    }
+  }
+  expect(stack).toEqual([]);
+  return out.join('\n');
+}
+
+describe('foldShader', () => {
+  const off = { NUM_SPOT_LIGHTS: 0, NUM_RECT_AREA_LIGHTS: 0, NUM_CLIPPING_PLANES: 0 };
+  const lights = { NUM_DIR_LIGHTS: 1, NUM_HEMI_LIGHTS: 1, NUM_POINT_LIGHTS: 6 };
+  const shadows = { USE_SHADOWMAP: 1, SHADOWMAP_TYPE_PCF: 1, NUM_DIR_LIGHT_SHADOWS: 1 };
+  const env = { USE_ENVMAP: 1, ENVMAP_TYPE_PMREM: 1, ENVMAP_MODE_REFLECTION: 1 };
+  const SETS: Record<string, number>[] = [
+    {},
+    { USE_FOG: 1, FOG_EXP2: 1, OPAQUE: 1 },
+    { ...off, ...lights, STANDARD: 1, FLAT_SHADED: 1, TONE_MAPPING: 1 }, // 법선 없는 지오메트리에는 three가 스스로 켠다
+    { ...off, ...lights, ...shadows, ...env, STANDARD: 1, USE_COLOR: 1, OPAQUE: 1 },
+    { ...off, ...lights, ...shadows, ...env, STANDARD: 1, USE_INSTANCING: 1, DOUBLE_SIDED: 1 },
+    { ...off, ...shadows, USE_INSTANCING: 1, USE_INSTANCING_COLOR: 1, FLIP_SIDED: 1 },
+    { ...off, USE_BATCHING: 1, USE_BATCHING_COLOR: 1, USE_COLOR_ALPHA: 1, USE_UV: 1 },
+    { ...off, ...shadows, DISTANCE: 1, NUM_POINT_LIGHT_SHADOWS: 1, PREMULTIPLIED_ALPHA: 1 },
+    { DEPTH_PACKING: 3200, HAS_NORMAL: 1, GL_ANGLE_multi_draw: 1 },
+  ];
+
+  it('three의 모든 셰이더 조각이 이 도시가 켜는 매크로에서 전처리 뒤 같다', () => {
+    let folded = 0;
+    for (const [name, chunk] of Object.entries(ShaderChunk)) {
+      if (
+        /^(?:mesh(?!basic|physical)\w+|points|linedashed|sprite|shadow)_(?:vert|frag)$/.test(name)
+      )
+        continue; // 통째로 빼는 재질
+      const out = foldShader(chunk);
+      if (out !== chunk) folded++;
+      SETS.forEach((set, i) => {
+        expect(preprocess(out, set), `${name} #${i}`).toBe(preprocess(chunk, set));
+      });
+    }
+    expect(folded).toBeGreaterThan(40);
+  });
+
+  it('접은 뒤 남은 조각이 뺀 매크로를 정의하지 않는다', () => {
+    for (const [name, chunk] of Object.entries(ShaderChunk)) {
+      if (/^mesh(?!basic|physical)/.test(name)) continue;
+      for (const m of foldShader(chunk).matchAll(/^\s*#define (\w+)/gm)) {
+        expect(foldCondition(`defined( ${m[1] ?? ''} )`), `${name} ${m[1] ?? ''}`).toBeNull();
+      }
+    }
+  });
+
+  it('아는 항만으로 정해지는 식만 접는다', () => {
+    expect(foldCondition(' defined( USE_MAP ) || defined( USE_FOG )')).toBeNull();
+    expect(foldCondition(' defined( USE_MAP ) && defined( USE_FOG )')).toBe(false);
+    expect(foldCondition(' ! defined( USE_SKINNING )')).toBe(true);
+    expect(foldCondition(' NUM_SPOT_LIGHTS > 0')).toBe(false);
+    expect(foldCondition(' NUM_DIR_LIGHTS > 0')).toBeNull();
+    const src = '#if NUM_SPOT_LIGHTS > 0\na\n#elif defined( USE_FOG )\nb\n#else\nc\n#endif';
+    expect(foldShader(src)).toBe('#if defined( USE_FOG )\nb\n#else\nc\n#endif');
+  });
+
+  it('렌더러에서 쓰지 않는 재질 셰이더만 비운다', () => {
+    const renderer = three('three.module.js');
+    const trimmed = trimRenderer(renderer, parse(renderer).body);
+    expect(trimmed).not.toContain('#define PHONG');
+    for (const kept of ['#define STANDARD', '#define DISTANCE', 'tEquirect', 'batchingMatrix'])
+      expect(trimmed, kept).toContain(kept);
   });
 });
