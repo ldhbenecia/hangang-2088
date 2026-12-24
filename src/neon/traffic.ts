@@ -152,7 +152,7 @@ const lightDim = (v: Vehicle): Dim => {
   return [s.len, modelOf(v).lightY, s.wid];
 };
 
-export function vehiclePaint(seed: number): number {
+function vehiclePaint(seed: number): number {
   const livery = (CAR_MODELS[carModel(seed)] as CarModel).livery;
   return livery ? VEHICLE_SHELL[livery] : carPaint(seed);
 }

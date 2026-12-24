@@ -186,7 +186,7 @@ export interface SolidInstance {
 }
 
 // 얇은 튜브의 화면 폭(px)별 밝기 상한: dot까지 작은 점, bar부터 블룸 직전, fall에서 사라짐
-export const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
+const THIN_TUBE = { dot: 2.5, bar: 3, dotPeak: 1.1, fall: [6, 10] } as const;
 const f1 = (v: number): string => v.toFixed(1);
 
 export function emissiveSolidMaterial(shared: NeonUniforms): THREE.ShaderMaterial {

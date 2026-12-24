@@ -33,7 +33,7 @@ const SHELL: Record<YardKind, number> = {
 const accentOf = (kind: Robot['kind'], base: number): number =>
   kind === YardKind.inspector || kind === YardKind.agv ? NEON.neonAmber.hex : base;
 
-export interface YardRobots {
+interface YardRobots {
   yard: Robot[]; // 두 번째 메시(yardGeometry)
   street: Robot[]; // 인도 로봇 지오메트리로 그리는 것(둔치 배달 로봇)
 }
@@ -56,7 +56,7 @@ interface Rect {
 }
 
 // 발자국 둘레를 off m 밖에서 step 간격으로 돈다. three rotation.y와 같은 회전
-export function aroundRect(r: Rect, off: number, step: number): Spot[] {
+function aroundRect(r: Rect, off: number, step: number): Spot[] {
   const c = Math.cos(r.rotY);
   const s = Math.sin(r.rotY);
   const out: Spot[] = [];

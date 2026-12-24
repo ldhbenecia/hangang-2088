@@ -10,7 +10,7 @@ const RIVER_TO = 0.75;
 const TALL_H = 100; // m
 const LIFT = 175; // m, 수면 위 대형 중심 높이: 타워 불빛보다 위, 어두운 하늘을 배경으로
 
-export interface SwarmAnchor {
+interface SwarmAnchor {
   x: number;
   y: number;
   z: number;

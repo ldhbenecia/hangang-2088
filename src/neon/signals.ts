@@ -66,7 +66,7 @@ export interface CrossingWindow {
 }
 
 export const ZONE_PAD_M = 10; // 횡단보도 바깥에 선 보행자(최대 3 m)에서 차 중심까지: 버스 반 길이 5.5 + 여유
-export const CROSS_CLEAR_M = 7.5; // 신호 없는 횡단보도에서 보행자와 차 중심 사이(보행자는 건너며 0.6 m 비껴간다)
+const CROSS_CLEAR_M = 7.5; // 신호 없는 횡단보도에서 보행자와 차 중심 사이(보행자는 건너며 0.6 m 비껴간다)
 const MERGE_GAP_M = 6; // 두 교차로 구역 사이가 이보다 좁으면 신호 하나로 묶는다
 const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
 const LANE_SPREAD = 0.5; // 차로 위상을 흩는 주기 몫. 나머지는 신호 없는 횡단보도에 보행자가 건널 틈으로 남긴다
@@ -156,7 +156,7 @@ export function findMeets(live: readonly Road[]): Meet[] {
   return meets;
 }
 
-export function planJunctions(
+function planJunctions(
   roads: readonly Road[],
   pathOf: ReadonlyMap<number, Path>,
 ): { junctions: Junction[]; zones: Map<number, Zone[]> } {
@@ -509,7 +509,7 @@ function* spreadOffsets(
   }
 }
 
-export interface Row {
+interface Row {
   path: number;
   dir: 1 | -1;
   base: number;
@@ -573,7 +573,7 @@ function freeEnd(r: Road, roads: readonly Road[], paths: readonly Path[]): 1 | -
   return !touched(r.b) ? 1 : !touched(r.a) ? -1 : undefined;
 }
 
-export interface BusStopAt {
+interface BusStopAt {
   x: number;
   z: number;
 }

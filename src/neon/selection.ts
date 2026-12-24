@@ -5,7 +5,7 @@ import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms } from './g
 
 const THICK = 0.15;
 
-export interface Segment3 {
+interface Segment3 {
   a: [number, number, number];
   b: [number, number, number];
 }
@@ -62,7 +62,7 @@ export function tierEdges(b: BuildingSpec): Segment3[] {
 }
 
 // 랜드마크는 tier 상자와 다른 고유 형태라 상자 테두리가 어긋나므로 바닥 발자국 한 줄만 그림
-export function footprintEdges(b: BuildingSpec): Segment3[] {
+function footprintEdges(b: BuildingSpec): Segment3[] {
   const y = b.baseY + 0.3;
   const ring = [
     [-1, -1],
@@ -127,7 +127,7 @@ function edgeGeometry(segs: readonly Segment3[]): THREE.BufferGeometry {
   return g;
 }
 
-export interface Selection {
+interface Selection {
   mesh: THREE.Mesh;
   update(id: number | null, specs: readonly BuildingSpec[]): void;
   dispose(): void;

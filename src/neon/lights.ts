@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type LightGroup = 'street' | 'screen' | 'stall' | 'river';
+type LightGroup = 'street' | 'screen' | 'stall' | 'river';
 
 export interface LightCandidate {
   group: LightGroup;
@@ -12,7 +12,7 @@ export interface LightCandidate {
   distance: number;
 }
 
-export type LightBudget = Readonly<Record<LightGroup, number>>;
+type LightBudget = Readonly<Record<LightGroup, number>>;
 
 // 사용자 단계별 예산(docs/PERF.md). 개수는 고정, 낮은 단계는 세기만 0: 성능이 아니라 외형 조절
 export const LIGHT_BUDGETS: Readonly<Record<'high' | 'medium' | 'low', LightBudget>> = {
@@ -58,7 +58,7 @@ interface Slot {
   level: number;
 }
 
-export interface LightPool {
+interface LightPool {
   group: THREE.Group;
   update(dt: number, cam: THREE.Vector3, gain: number): void;
   setBudget(budget: LightBudget): void;

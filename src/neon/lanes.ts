@@ -50,8 +50,8 @@ export interface Vehicle {
   sched?: { base: number; phase: number; back: number }; // 신호 궤적: 텍셀 번호, s, 앞차 뒤로 물러선 거리(경로 길이 비율)
 }
 
-export const LANE_W = 3.3;
-export const CURB_GAP = 0.25; // m, 차 옆과 연석 사이
+const LANE_W = 3.3;
+const CURB_GAP = 0.25; // m, 차 옆과 연석 사이
 const CAR_HALF_LEN = 2.7; // m, 버스를 뺀 차의 반길이
 export const WIDE_ROAD_M = 30; // 테헤란로, 세종대로, 강남대로 같은 대로
 export const WIDE_CAP = 1600; // 대로 차량 상한, GROUND_CAP과 따로
@@ -95,7 +95,7 @@ export function endFade(u: number, path: Pick<Path, 'closed' | 'fade' | 'length'
   return smoothstep(0, f, u) * smoothstep(1, 1 - f, u);
 }
 
-export const ROAD_SAMPLE_M = 3;
+const ROAD_SAMPLE_M = 3;
 const ROAD_FLAT_TOL = 0.005;
 
 const OVERLAP_STEP = 1.5; // m, 교차로에서 다른 도로 메시와 비교하는 가로 간격
@@ -465,7 +465,7 @@ export function highwayPath(
   return { id, points: r.points, length: r.length, closed, kind, fade: closed ? 0 : 30 };
 }
 
-export interface StreamOptions {
+interface StreamOptions {
   seed?: number;
   density?: Partial<Record<Path['kind'], number>>;
   groundCap?: number;
@@ -520,7 +520,7 @@ const SPEED_KMH: Readonly<Record<Path['kind'], readonly [number, number]>> = {
 
 export const GROUND_CAP = 1200; // ART_DIRECTION 6.2
 const MIN_HEADWAY_M = 14; // 버스 길이 11 + 여유
-export const SIDE_GAP_M = 0.6; // 같은 방향 옆 차로 차 사이
+const SIDE_GAP_M = 0.6; // 같은 방향 옆 차로 차 사이
 
 // 고가와 대교의 좁은 차로: 넓은 차(버스, 2층 버스)는 바깥 차로만 달려 옆 차와 SIDE_GAP_M을 지킨다. 안쪽 차로에 허용하는 폭
 function innerWidth(
@@ -661,7 +661,7 @@ export function vehicleStreams(
 }
 
 // w = 점 수 + 0.5 + 가로 기울기: 셰이더는 floor로 점 수를, 나머지로 기울기를 읽는다
-export const packW = (n: number, bank: number): number =>
+const packW = (n: number, bank: number): number =>
   n + 0.5 + Math.max(-1, Math.min(1, bank)) * BANK_PACK; // m/m, ±1에서 자른다
 
 export function packPaths(paths: readonly Path[], width: number): Float32Array {

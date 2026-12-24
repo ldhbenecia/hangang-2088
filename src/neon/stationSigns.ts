@@ -26,7 +26,7 @@ export const KIOSK_NAMES = [
 ];
 const LINES: readonly NeonName[] = ['neonCyan', 'neonAmber', 'neonMagenta', 'neonTeal', 'neonRed'];
 
-export interface StationFace {
+interface StationFace {
   name: string;
   x: number;
   y: number;
@@ -145,7 +145,7 @@ export interface StationSigns {
   dispose(): void;
 }
 
-export interface StationSignDeps {
+interface StationSignDeps {
   props: readonly StreetProp[];
   parkItems: readonly ParkItem[];
   parkY: number;
