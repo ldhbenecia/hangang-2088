@@ -278,6 +278,30 @@ test.describe('time bar weather button on a phone', () => {
   });
 });
 
+// 클릭이 실제로 떨어진 자리와 포인터 잠금 상태를 적어 둔다. 실패하면 오류에 붙인다
+async function recordClicks(page: Page): Promise<() => Promise<string>> {
+  await page.evaluate(() => {
+    const log: string[] = [];
+    const name = (el: unknown): string => (el instanceof Element ? el.id || el.tagName : 'none');
+    for (const type of ['pointerdown', 'mousedown', 'pointerlockchange', 'pointerlockerror']) {
+      document.addEventListener(
+        type,
+        (e) => {
+          const at = e instanceof MouseEvent ? ` ${e.clientX},${e.clientY}` : '';
+          log.push(`${type}${at} on ${name(e.target)}, lock ${name(document.pointerLockElement)}`);
+          document.body.dataset.clicks = log.slice(-8).join('\n');
+        },
+        true,
+      );
+    }
+  });
+  return () =>
+    page.evaluate(
+      () =>
+        `${document.body.dataset.clicks ?? 'no events'}\nlock now: ${document.pointerLockElement?.id ?? 'none'}`,
+    );
+}
+
 for (const touch of [true, false]) {
   test.describe(`title row on ${touch ? 'touch' : 'mouse'} screens`, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
@@ -288,6 +312,7 @@ for (const touch of [true, false]) {
       await page.goto(app('nogui&stats&district=yongsan&time=0'));
       await waitForCity(page);
       await expect(page.locator('#hud-district')).toHaveText('용산 국제업무지구');
+      const clicks = await recordClicks(page);
       await page.keyboard.press('f');
       await waitMode(page, 'fly');
       for (const vp of [{ width: 320, height: 640 }, ...VIEWPORTS]) {
@@ -315,7 +340,9 @@ for (const touch of [true, false]) {
       const exit = page.locator('#hud-mode-exit');
       if (touch) {
         await expect(exit).toBeVisible();
-        await exit.click();
+        await exit.click({ timeout: 60_000 }).catch(async (err: unknown) => {
+          throw new Error(`× did not take the click:\n${await clicks()}`, { cause: err });
+        });
         await waitMode(page, 'orbit');
       } else {
         await expect(exit).toBeHidden();
