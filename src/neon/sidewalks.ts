@@ -15,7 +15,10 @@ export interface Loop {
   b: V3;
   side: number; // ±1, (-dz, dx)에 곱하면 건물 쪽
   shift: number; // m
+  bow?: number; // m, 트랙 가운데가 (-dz, dx) 쪽으로 휜 만큼(강변 길)
 }
+
+export const TURN_MS = 2; // m/s, 이보다 빠르면 트랙 끝에서 반원으로 돈다
 
 export function loopLength(l: Loop): number {
   return 2 * Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) + 2 * l.shift;
@@ -46,17 +49,33 @@ export function loopAt(
   else if (d < len + l.shift) [s, o, fx, fz] = [len, d - len, nx, nz];
   else if (d < 2 * len + l.shift) [s, o, fx, fz] = [2 * len + l.shift - d, l.shift, -ux, -uz];
   else [s, o, fx, fz] = [0, L - d, -nx, -nz];
+  const back = d >= 2 * len + l.shift;
+  if (speed > TURN_MS && (back || (d >= len && d < len + l.shift))) {
+    const q = ((back ? L - d : d - len) / l.shift) * Math.PI;
+    const k = back ? -1 : 1;
+    s += (k * Math.sin(q) * l.shift) / 2;
+    o = ((1 - Math.cos(q)) * l.shift) / 2;
+    fx = ux * Math.cos(q) + nx * Math.sin(q) * k;
+    fz = uz * Math.cos(q) + nz * Math.sin(q) * k;
+  }
+  const w = Math.min(Math.max(s / len, 0), 1);
+  const bow = 4 * (l.bow ?? 0) * w * (1 - w);
+  const lean = (4 * (l.bow ?? 0) * (1 - 2 * w)) / len;
+  const run = (fx * ux + fz * uz) * lean;
+  [fx, fz] = [fx - uz * run, fz + ux * run];
+  const f1 = Math.hypot(fx, fz);
+  [fx, fz] = [fx / f1, fz / f1];
   return {
-    x: l.a[0] + ux * s + nx * o,
+    x: l.a[0] + ux * s + nx * o - uz * bow,
     y: l.a[1] + ((l.b[1] - l.a[1]) * s) / len,
-    z: l.a[2] + uz * s + nz * o,
+    z: l.a[2] + uz * s + nz * o + ux * bow,
     fx,
     fz,
   };
 }
 
 export const TRACK_GLSL = /* glsl */ `
-void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float t,
+void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float bow, float t,
     out vec3 P, out vec2 F) {
   vec2 dv = b.xz - a.xz;
   float len = max(length(dv), 0.01);
@@ -70,7 +89,19 @@ void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float spee
   else if (d < len + shift) { s = len; o = d - len; F = n; }
   else if (d < 2.0 * len + shift) { s = 2.0 * len + shift - d; o = shift; F = -u; }
   else { s = 0.0; o = L - d; F = -n; }
-  P = vec3(a.x + u.x * s + n.x * o, mix(a.y, b.y, s / len), a.z + u.y * s + n.y * o);
+  bool back = d >= 2.0 * len + shift;
+  if (speed > ${TURN_MS.toFixed(1)} && (back || (d >= len && d < len + shift))) {
+    float q = (back ? L - d : d - len) / shift * 3.14159;
+    float k = back ? -1.0 : 1.0;
+    s += k * sin(q) * shift * 0.5;
+    o = (1.0 - cos(q)) * shift * 0.5;
+    F = u * cos(q) + n * sin(q) * k;
+  }
+  float w = clamp(s / len, 0.0, 1.0);
+  vec2 side0 = vec2(-u.y, u.x);
+  F = normalize(F + side0 * dot(F, u) * 4.0 * bow * (1.0 - 2.0 * w) / len);
+  vec2 xz = a.xz + u * s + n * o + side0 * 4.0 * bow * w * (1.0 - w);
+  P = vec3(xz.x, mix(a.y, b.y, s / len), xz.y);
 }
 `;
 
