@@ -8,7 +8,11 @@ export function weatherStep(env: Pick<Env, 'clearTarget' | 'rainTarget'>): numbe
 }
 
 // 날씨 버튼은 ux 소유인 env.clearTarget과 rainTarget만 쓴다. lighting과 atmosphere가 clear와 rain을 그쪽으로 옮긴다
-const LABEL: Readonly<Record<Weather, string>> = { clear: '맑음', overcast: '흐림', rain: '비' };
+const LABEL: Readonly<Record<Weather, string>> = {
+  clear: '맑음',
+  overcast: '흐림, 약한 비',
+  rain: '비',
+};
 
 export function nextWeather(w: Weather): Weather {
   return WEATHERS[(WEATHERS.indexOf(w) + 1) % WEATHERS.length] ?? 'clear';

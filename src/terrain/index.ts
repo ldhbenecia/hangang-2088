@@ -106,7 +106,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       // lighting이 fill을 내기 전에는 건물과 같은 밤 바닥값을 써서 지면과 벽이 어긋나지 않게 한다.
       fillColorOrNight(env, groundMat.emissive);
       channelMat.emissive.copy(groundMat.emissive);
-      detail.update(env.skyFill, env.nightFactor);
+      detail.update(env.surfaceFill, env.nightFactor);
       ridgeEnv.dayFactor = env.dayFactor;
       ridgeEnv.rain = env.rain;
       ridgeEnv.clear = env.clear;
