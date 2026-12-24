@@ -58,6 +58,7 @@
 | `?weather=name`           | `clear` 맑음, `overcast` 흐림(기본), `rain` 비                                                 | 처음 날씨를 정합니다.                                        |
 | `?rain=0..1`              | `0` 비 없음 ~ `1` 가장 셈                                                                      | 처음 비의 세기를 정합니다. 하늘은 `?weather`를 따릅니다.     |
 | `?quality=name`           | `high` `medium` `low`                                                                          | 화질 단계를 직접 고릅니다.                                   |
+| `?idlefps=30`             | 10~59                                                                                          | 가만히 두면 덜 자주 그려 절전합니다.                         |
 | `?pose=px,py,pz,tx,ty,tz` | 카메라 위치와 바라보는 점(m)                                                                   | 그 자세로 시작합니다. `?cam`, `?preset`보다 우선합니다.      |
 | `?hud=0`                  | `0`                                                                                            | 화면 정보를 숨긴 채 시작합니다.                              |
 | `?stats`                  | (값 없음)                                                                                      | fps, draw call, 삼각형 수를 표시합니다.                      |

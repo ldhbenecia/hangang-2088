@@ -19,7 +19,7 @@ export interface Ux {
   beforeUpdate(dt: number, elapsed: number): void;
   afterUpdate(dt: number, elapsed: number): void;
   frameStart(): void;
-  frameEnd(dt: number): void;
+  frameEnd(dt: number, paced: boolean): void; // paced: 일부러 늦춘 프레임
   powerOn(): void;
   readonly powered: boolean;
   readonly uiState: 'loading' | 'ready' | 'failed';
@@ -143,8 +143,8 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
     frameStart() {
       perf.frameStart();
     },
-    frameEnd(dt) {
-      perf.frameEnd(dt);
+    frameEnd(dt, paced) {
+      perf.frameEnd(dt, paced);
     },
     dispose() {
       disposed = true;

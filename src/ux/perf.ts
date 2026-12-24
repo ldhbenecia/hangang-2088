@@ -22,7 +22,7 @@ export interface Perf {
   choose(choice: 'auto' | UserTier): void;
   quality(): QualityChoice;
   frameStart(): void;
-  frameEnd(dt: number): void;
+  frameEnd(dt: number, paced?: boolean): void;
   stats(): FrameStats;
   dispose(): void;
 }
@@ -132,7 +132,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
       followDevice();
       renderer.info.reset();
     },
-    frameEnd(dt) {
+    frameEnd(dt, paced = false) {
       const info = renderer.info;
       last.calls = info.render.calls;
       last.triangles = info.render.triangles;
@@ -159,7 +159,7 @@ export function createPerf(ctx: Ctx, opts: PerfOptions): Perf {
         }
       }
       if (!controller || !quality.auto) return;
-      if (document.hidden) return; // 숨은 탭의 프레임은 GPU 성능을 말해 주지 않는다
+      if (document.hidden || paced) return; // 숨은 탭과 일부러 늦춘 프레임은 GPU 성능을 말해 주지 않는다
       pending = controller.step(dt);
     },
     stats() {

@@ -140,6 +140,11 @@ before the next frame; the tier stays.
 above. Drawing below the screen's ratio uses none, because MSAA there cost more than the lower DPR saved. The
 canvas itself has no MSAA unless the GPU cannot run the post chain.
 
+**Idle frame rate** (`src/ux/idlePace.ts`, opt-in with `?idlefps=30`). After 20 s without input the
+loop draws at that rate; any input brings the full rate back on the next frame, and the moving
+cinematic camera always keeps it. Whole-laptop power on the M4, night preset 1, 60 → 30 fps: about
+6.5 → 3.4 W (three alternating runs, one 60 fps reading of 19.2 W left out).
+
 **Draw order** (`src/core/drawOrder.ts`). Roads, water and ground draw last (`DRAW_LAST`), so they do not shade
 pixels that buildings cover.
 
