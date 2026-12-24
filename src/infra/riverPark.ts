@@ -115,6 +115,17 @@ function within(o: Pick<ParkItem, 'p' | 'along' | 'out'>, p: V3, a: number, d: n
   return Math.abs(dotH(v, o.along)) < a && Math.abs(dotH(v, o.out)) < d;
 }
 
+const FOOT: Record<GreenKind, readonly [number, number]> = {
+  tree: [0.3, 0.3],
+  shade: [2.7, 1.8],
+  stand: [7, 1.5],
+  rack: [2.1, 0.4],
+}; // m, 강 방향과 물 방향으로 바닥을 차지하는 절반
+
+// 나무, 그늘막, 앉음 계단, 거치대에서 r m 안인지. 사람과 로봇이 비켜 서는 데 쓴다
+export const onGreen = (greens: readonly ParkGreen[], p: V3, r: number): boolean =>
+  greens.some((g) => within(g, p, FOOT[g.kind][0] + r, FOOT[g.kind][1] + r));
+
 // 매점의 물 쪽 간판을 가리는 자리
 const inFront = (k: ParkItem, p: V3, r: number): boolean =>
   dotH(sub(p, k.p), k.out) > 0 && within(k, p, 5 + r, 17);

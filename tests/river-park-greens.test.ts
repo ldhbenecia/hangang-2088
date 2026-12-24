@@ -3,7 +3,7 @@ import { LAYOUT, RIVER, isNorthOfRiver, onBridge, surfaceHeight } from '../src/c
 import { parkBenches } from '../src/buildings/riverPlan';
 import { infraColors } from '../src/infra/colors';
 import { createParts } from '../src/infra/parts';
-import { buildRiverPark, parkBusy, planRiverPark, thin } from '../src/infra/riverPark';
+import { buildRiverPark, onGreen, parkBusy, planRiverPark, thin } from '../src/infra/riverPark';
 
 describe('한강공원의 나무와 그늘막', () => {
   const plan = planRiverPark(LAYOUT);
@@ -61,6 +61,17 @@ describe('한강공원의 나무와 그늘막', () => {
         const side = Math.abs(dx * k.along[0] + dz * k.along[2]);
         expect(out > 0 && out < 17 && side < 5).toBe(false);
       }
+  });
+
+  it('onGreen은 앉음 계단을 강 방향으로 길게 본다', () => {
+    const g = of('stand')[0]!;
+    const at = (a: number, d: number): [number, number, number] => [
+      g.p[0] + g.along[0] * a + g.out[0] * d,
+      g.p[1],
+      g.p[2] + g.along[2] * a + g.out[2] * d,
+    ];
+    expect(onGreen([g], at(6.5, 0), 0.3)).toBe(true);
+    expect(onGreen([g], at(0, 3), 0.3)).toBe(false);
   });
 
   it('합친 길은 원래 중심선에서 벗어나지 않는다', () => {
