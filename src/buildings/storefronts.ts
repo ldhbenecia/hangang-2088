@@ -397,22 +397,10 @@ export function storefront(g: GeoBuilder, bld: Bld, side: Side, onStreet: Street
     y0: t.y0,
     top: t.y0 + spec.groundFloorH,
   };
-  const y0 = t.y0 + FOOT;
-  const y1 = f.top - 1;
   const shops = planShops(spec, side, w);
   surround(g, f, shops, margin - (t.shape === 'chamfer' ? t.chamfer : 0), scaleHex(bld.wall, 1.15));
   for (const k of shops) {
-    const cool = k.kind === SHOP.kiosk || (k.kind === SHOP.glass && k.seed < 0.35);
-    const warm = k.seed < 0.7 ? NEON.windowWarm.hex : NEON.windowAmber.hex;
-    const s = glow(cool ? NEON.windowCool.hex : warm, 0.6, true);
-    s.seed = k.seed;
-    s.windowY = y0;
-    s.cellW = k.u1 - k.u0;
-    s.cellH = y1 - y0;
-    s.winW = k.kind;
-    const a = f.at(k.u0, y0, 0);
-    const b = f.at(k.u1, y0, 0);
-    g.wall(a[0], a[2], b[0], b[2], y0, y1, 0, s);
+    pane(g, f, k);
     if (k.awning === 'canopy') lobbyCanopy(g, f, k);
     else awning(g, f, k);
     if (k.kind === SHOP.market) stall(g, f, k);
@@ -420,6 +408,63 @@ export function storefront(g: GeoBuilder, bld: Bld, side: Side, onStreet: Street
     const p = f.at((k.u0 + k.u1) / 2, 0, TERRACE_REACH);
     if (!onStreet(p[0], p[2])) terrace(g, f, k);
   }
+}
+
+const NO_DOOR = 0.4; // 로비 종류에 더하면 셰이더가 문을 그리지 않는다(facadeGlsl.ts)
+
+function pane(g: GeoBuilder, f: Front, k: Shop, door = true): void {
+  const y0 = f.y0 + FOOT;
+  const y1 = f.top - 1;
+  const cool = k.kind === SHOP.kiosk || (k.kind === SHOP.glass && k.seed < 0.35);
+  const warm = k.seed < 0.7 ? NEON.windowWarm.hex : NEON.windowAmber.hex;
+  const s = glow(cool ? NEON.windowCool.hex : warm, 0.6, true);
+  s.seed = k.seed;
+  s.windowY = y0;
+  s.cellW = k.u1 - k.u0;
+  s.cellH = y1 - y0;
+  s.winW = k.kind + (door ? 0 : NO_DOOR);
+  const a = f.at(k.u0, y0, 0);
+  const b = f.at(k.u1, y0, 0);
+  g.wall(a[0], a[2], b[0], b[2], y0, y1, 0, s);
+}
+
+// 원통 건물의 1층: 둘레를 여러 칸의 유리 로비로 두르고, 정면과 뒤쪽 칸에만 문과 캐노피를 둔다
+export function roundLobby(g: GeoBuilder, bld: Bld): void {
+  const { spec } = bld;
+  const t = spec.tiers[0];
+  if (t?.shape !== 'cylinder') return;
+  const R = t.w / 2 + 0.12; // 칸 가운데가 원통 벽 바로 앞에 온다
+  const n = Math.min(14, Math.max(8, 2 * Math.round((Math.PI * R) / 9)));
+  const w = 2 * R * Math.tan(Math.PI / n);
+  const front = frontFrame(spec, t, spec.front).out;
+  const a0 = Math.atan2(front.z, front.x);
+  const shop = planShops({ ...spec, archetype: 'cylinderTower' }, spec.front, w)[0];
+  if (!shop) return;
+  const top = t.y0 + spec.groundFloorH;
+  const wall = scaleHex(bld.wall, 1.15);
+  const corners: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i / n) * Math.PI * 2;
+    const out = { x: Math.cos(a), z: Math.sin(a) };
+    const f: Front = {
+      at: (u, y, o) => [
+        t.x + out.x * (R + o) + out.z * (u - w / 2),
+        y,
+        t.z + out.z * (R + o) - out.x * (u - w / 2),
+      ],
+      out,
+      yaw: Math.atan2(out.x, out.z),
+      y0: t.y0,
+      top,
+    };
+    const door = i === 0 || i === n / 2;
+    surround(g, f, [shop], (PIER + 0.06) * Math.tan(Math.PI / n), wall);
+    pane(g, f, shop, door);
+    if (door) lobbyCanopy(g, f, shop);
+    const c = f.at(0, top, 0);
+    corners.unshift({ x: c[0], z: c[2] });
+  }
+  g.cap(corners, top, plain(wall, 0.8));
 }
 
 const NO_FRONT = new Set(['hillHouse', 'skeleton']);

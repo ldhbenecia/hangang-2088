@@ -4,6 +4,7 @@ import { GeoBuilder } from '../src/buildings/builder';
 import { nearDetails, streetProp } from '../src/buildings/streetFurniture';
 import { GLYPH, Kit, METAL } from '../src/buildings/streetKit';
 import { lampDetails } from '../src/buildings/streetLamps';
+import { stallDetails } from '../src/buildings/streetStalls';
 import { SIDEWALK_H } from '../src/buildings/roads';
 import { buildCatalog } from '../src/neon/catalog';
 import { planStreet } from '../src/neon/streetPlan';
@@ -128,5 +129,28 @@ describe('가까운 거리 소품 디테일', () => {
   it('안내 화면의 숫자와 글자는 줄 길이가 모두 같다', () => {
     for (const [ch, rows] of Object.entries(GLYPH))
       for (const r of rows) expect(r.length, ch).toBe(rows[0]!.length);
+  });
+});
+
+describe('포장마차 디테일', () => {
+  const stalls = stallDetails(LAYOUT);
+
+  it('neon이 세운 천막과 같은 자리, 같은 방향에 선다', () => {
+    const drawn = planStreet(LAYOUT, buildCatalog(LAYOUT), SIDEWALK_H).stalls;
+    expect(stalls.map((s) => [s.x, s.y, s.z, s.yaw])).toEqual(
+      drawn.map((s) => [s.x, s.y, s.z, s.yaw]),
+    );
+  });
+
+  it('하나가 1,000삼각형을 넘지 않고 천막 둘레를 벗어나지 않는다', () => {
+    for (const s of stalls) {
+      const g = new GeoBuilder(s.x, s.z);
+      s.emit(g);
+      const geo = g.build()!;
+      expect(geo.index!.count / 3).toBeLessThan(1000);
+      const b = geo.boundingBox!;
+      expect(b.min.y).toBeGreaterThanOrEqual(s.y - 1e-3);
+      expect(Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z)).toBeLessThan(2.9);
+    }
   });
 });

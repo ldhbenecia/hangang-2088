@@ -4,6 +4,7 @@ import { CAR_PAINT, MATERIAL, NEON, VEHICLE_SHELL } from '../core/palette';
 import { PATH_PARS, SCHED_W, type NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import { toInstanced } from './geom';
+import { pathDecalMaterial } from './pathDecal';
 import { packPaths, pathLoop, type Fleet, type Path, type Vehicle } from './lanes';
 import { LOD_BAND, NEAR_MARGIN, NEAR_MAX, NEAR_R, nearCars } from './vehicleLod';
 import {
@@ -20,7 +21,7 @@ import {
 
 export const PATH_TEX_WIDTH = 512;
 
-function pathTexture(paths: readonly Path[]): THREE.DataTexture {
+export function pathTexture(paths: readonly Path[]): THREE.DataTexture {
   const data = packPaths(paths, PATH_TEX_WIDTH);
   const tex = new THREE.DataTexture(
     data,
@@ -36,7 +37,7 @@ function pathTexture(paths: readonly Path[]): THREE.DataTexture {
   return tex;
 }
 
-function schedTexture(data: Float32Array): THREE.DataTexture {
+export function schedTexture(data: Float32Array): THREE.DataTexture {
   const tex = new THREE.DataTexture(
     data,
     SCHED_W,
@@ -77,7 +78,7 @@ function emptyPacked(n: number): Packed {
   };
 }
 
-function pack(
+export function pack(
   paths: readonly Path[],
   list: readonly Vehicle[],
   paint: (v: Vehicle) => number,
@@ -107,7 +108,7 @@ function pack(
   return out;
 }
 
-function attach(
+export function attach(
   geo: THREE.InstancedBufferGeometry,
   p: Packed,
   count: number,
@@ -219,10 +220,10 @@ function lightGeometry(set: 'carFar' | 'carNear' | 'flyer'): THREE.BufferGeometr
     const pool = (): void =>
       quad(
         [
-          [0.5, 0, 0, 0.24, 0.06, -1.4, 0, -1.4 / 2.6],
+          [0.5, 0, 0, 0.24, 0.06, -2.6, 0, -1],
           [0.5, 0, 0, 9.84, 0.06, -2.6, 1, -1],
           [0.5, 0, 0, 9.84, 0.06, 2.6, 1, 1],
-          [0.5, 0, 0, 0.24, 0.06, 1.4, 0, 1.4 / 2.6],
+          [0.5, 0, 0, 0.24, 0.06, 2.6, 0, 1],
         ],
         2,
         true,
@@ -247,63 +248,6 @@ function lightGeometry(set: 'carFar' | 'carNear' | 'flyer'): THREE.BufferGeometr
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   g.setIndex(index);
   return g;
-}
-
-const TRAIN_CARS = 6;
-const CAR_LEN = 20;
-
-// aKind 4 = 창문 띠. 칸마다 경로 위 자기 위치라 열차가 휘어짐
-function carLightGeometry(): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const corner: number[] = [];
-  const kind: number[] = [];
-  const index: number[] = [];
-  const x0 = -CAR_LEN / 2 + 1;
-  const x1 = CAR_LEN / 2 - 1;
-  for (const z of [-1.62, 1.62]) {
-    const base = pos.length / 3;
-    for (const [x, y, cx, cy] of [
-      [x0, 1.5, 0, 0],
-      [x1, 1.5, x1 - x0, 0],
-      [x1, 2.6, x1 - x0, 1],
-      [x0, 2.6, 0, 1],
-    ] as const) {
-      pos.push(x, y, z);
-      corner.push(cx, cy);
-      kind.push(4);
-    }
-    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aCorner', new THREE.Float32BufferAttribute(corner, 2));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
-  g.setIndex(index);
-  return g;
-}
-
-function withGlass(g: THREE.BufferGeometry, cabin: boolean): THREE.BufferGeometry {
-  const normal = g.getAttribute('normal');
-  const glass = new Float32Array(normal.count);
-  if (cabin)
-    for (let i = 0; i < normal.count; i++) glass[i] = Math.abs(normal.getY(i)) < 0.5 ? 1 : 0;
-  g.setAttribute('aGlass', new THREE.Float32BufferAttribute(glass, 1));
-  return g;
-}
-
-function carBodyGeometry(): THREE.BufferGeometry {
-  return withGlass(new THREE.BoxGeometry(CAR_LEN - 0.8, 3.2, 3.1).translate(0, 1.8, 0), false);
-}
-
-export function trainCars(trains: readonly Vehicle[], paths: readonly Path[]): Vehicle[] {
-  const out: Vehicle[] = [];
-  for (const t of trains) {
-    const len = paths[t.path]?.length ?? 1;
-    for (let k = 0; k < TRAIN_CARS; k++) {
-      out.push({ ...t, u0: (t.u0 - (k * CAR_LEN) / len + 1) % 1 });
-    }
-  }
-  return out;
 }
 
 function lightMaterial(
@@ -395,10 +339,10 @@ export function bodyMaterial(
   pathTex: THREE.DataTexture,
   schedTex: THREE.DataTexture,
   lod: 0 | 1 | 2 = 0,
+  cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12),
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ metalness: 0.25, roughness: 0.6 }); // 0.4면 맑은 정오에 해를 받는 비스듬한 면이 블룸으로 번진다
   const glass = new THREE.Color(VEHICLE_SHELL.glass);
-  const cabin = new THREE.Color(VEHICLE_SHELL.cabin).multiplyScalar(0.12);
   const lites = [
     new THREE.Color(MATERIAL.headlight).multiplyScalar(1.6),
     new THREE.Color(MATERIAL.taillight).multiplyScalar(1.6),
@@ -427,10 +371,9 @@ export function bodyMaterial(
         // 경계 띠에서 두 단계가 서로 겹치지 않는 픽셀 디더로 바뀐다(먼 단계는 잡음을 뒤집어 남은 픽셀을 채움)
         `#include <clipping_planes_fragment>
         int liteK = int(vLite + 0.5);
-        float keep = liteK == ${LITE.shadow} ? vKeep * vGlass * 0.8 : vKeep;
-        if (keep < 1.0) {
+        if (vKeep < 1.0) {
           float lodN = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          if ((uLod.x > 1.5 ? 1.0 - lodN : lodN) >= keep) discard;
+          if ((uLod.x > 1.5 ? 1.0 - lodN : lodN) >= vKeep) discard;
         }`,
       )
       .replace(
@@ -438,28 +381,24 @@ export function bodyMaterial(
         `float paneK = vGlass;
         vec3 panelGlow = vec3(0.0);
         diffuseColor.rgb = mix(vPaint, uGlass, vGlass);
-        if (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.13) : liteK == ${LITE.shadow} ? vec3(0.0) : vec3(0.04);
-        if (liteK > ${LITE.shadow}) carDetail(liteK, diffuseColor.rgb, paneK, panelGlow);`,
+        if (liteK > 0) diffuseColor.rgb = liteK == ${LITE.hub} ? vec3(0.13) : vec3(0.04);
+        if (liteK >= ${LITE.pane}) carDetail(liteK, diffuseColor.rgb, paneK, panelGlow);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
-        `#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, liteK == 0 ? vGlass : liteK > ${LITE.shadow} ? paneK : 1.0);`,
+        `#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, liteK == 0 ? vGlass : liteK >= ${LITE.pane} ? paneK : 1.0);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, liteK == ${LITE.shadow} ? 1.0 : 0.08, liteK == ${LITE.shadow} ? 1.0 : paneK);`,
+        `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.08, paneK);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (liteK < ${LITE.shadow}) totalEmissiveRadiance += uCabin * vGlass * uNight;
+        if (liteK < ${LITE.pane}) totalEmissiveRadiance += uCabin * vGlass * uNight;
         totalEmissiveRadiance += panelGlow;
         if (liteK > 0 && liteK < ${LITE.tire}) totalEmissiveRadiance += (liteK < 3 && vBlink > 0.15 ? uLites[4] : uLites[liteK - 1]) * vFlash * mix(0.35, 1.0, uNight);`, // 경광등과 LED는 낮에 낮춰 블룸을 넘지 않게
       );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `if (liteK == ${LITE.shadow}) outgoingLight = vec3(0.0);\n#include <opaque_fragment>`, // 그늘에 반사가 남으면 어두운 노면보다 밝다
-    );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -515,7 +454,6 @@ export function bodyMaterial(
 
 export interface Traffic {
   group: THREE.Group;
-  trains: number;
   setShare(share: number): void;
   drawn(): { vehicles: number; flying: number };
   update(dt: number): void;
@@ -553,16 +491,9 @@ export function buildTraffic(
   const tex = pathTexture(paths);
   const stex = schedTexture(sched);
   const disposables: { dispose(): void }[] = [tex, stex];
-  const kindOf = (v: Vehicle): 'car' | 'fly' | 'train' => {
-    const k = paths[v.path]?.kind;
-    return k === 'flying' ? 'fly' : k === 'rail' ? 'train' : 'car';
-  };
-  const cars = shareOrder(vehicles.filter((v) => kindOf(v) === 'car'));
-  const flyers = shareOrder(vehicles.filter((v) => kindOf(v) === 'fly'));
-  const trains = trainCars(
-    vehicles.filter((v) => kindOf(v) === 'train'),
-    paths,
-  );
+  const flies = (v: Vehicle): boolean => paths[v.path]?.kind === 'flying';
+  const cars = shareOrder(vehicles.filter((v) => !flies(v)));
+  const flyers = shareOrder(vehicles.filter(flies));
   const scaled: { geo: THREE.InstancedBufferGeometry; n: number }[] = [];
   const bm = bodyMaterial(shared, tex, stex);
   const bmNear = bodyMaterial(shared, tex, stex, 1);
@@ -575,7 +506,7 @@ export function buildTraffic(
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
     name: string,
-    lights = false,
+    order = 0,
   ): THREE.InstancedBufferGeometry => {
     const ig = toInstanced(geo);
     const m = new THREE.Mesh(ig, mat);
@@ -583,7 +514,7 @@ export function buildTraffic(
     m.frustumCulled = false; // 위치는 셰이더가 정함
     m.castShadow = false;
     m.receiveShadow = false;
-    if (lights) m.renderOrder = 2;
+    m.renderOrder = order;
     group.add(m);
     disposables.push(ig);
     return ig;
@@ -603,7 +534,7 @@ export function buildTraffic(
       () => paint,
       () => ONE,
     );
-    const lg = addMesh(light, lm, `${name}-lights`, true);
+    const lg = addMesh(light, lm, `${name}-lights`, 2);
     attach(lg, p, list.length);
     const bg = addMesh(body, bm, `${name}-bodies`);
     attach(bg, p, list.length);
@@ -617,25 +548,35 @@ export function buildTraffic(
     hullGeometry(FLYER_HULLS),
     true,
   );
-  plain('train', trains, VEHICLE_SHELL.train, carLightGeometry(), carBodyGeometry(), false);
 
   // 지상 차: 멀리는 모든 차를 상자 하나와 불빛 스프라이트로, NEAR_R 안은 고른 차만 새 모델과 라이트 바로
   const nearMeshes: { geo: THREE.InstancedBufferGeometry; data: Packed; model: number }[] = []; // model -1: 불빛, 나머지: CAR_MODELS 번호. 차가 없는 모델은 드로콜도 없다
   let lightsAll: Packed | null = null;
   let bodiesAll: Packed | null = null;
+  let nearShade: THREE.InstancedBufferGeometry | null = null;
   if (cars.length) {
     const paint = (v: Vehicle): number => vehiclePaint(v.seed);
     lightsAll = pack(paths, cars, paint, lightDim);
     bodiesAll = pack(paths, cars, paint, bodyDim);
-    const fl = addMesh(lightGeometry('carFar'), lmFar, 'car-far-lights', true);
+    const fl = addMesh(lightGeometry('carFar'), lmFar, 'car-far-lights', 2);
     attach(fl, lightsAll, cars.length);
     const fb = addMesh(farBoxGeometry(), bmFar, 'car-far-bodies');
     attach(fb, bodiesAll, cars.length);
     scaled.push({ geo: fl, n: cars.length }, { geo: fb, n: cars.length });
-    const nearLights = addMesh(lightGeometry('carNear'), lmNear, 'car-near-lights', true);
+    const nearLights = addMesh(lightGeometry('carNear'), lmNear, 'car-near-lights', 2);
     const nearLightData = emptyPacked(NEAR_MAX);
     attach(nearLights, nearLightData, 0, true);
     nearMeshes.push({ geo: nearLights, data: nearLightData, model: -1 });
+    const sm = pathDecalMaterial(shared, tex, stex, false);
+    disposables.push(sm);
+    nearShade = addMesh(
+      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      sm,
+      'car-near-shade',
+      1,
+    );
+    for (const k of Object.keys(SIZES)) nearShade.setAttribute(k, nearLights.getAttribute(k)); // 불빛과 같은 차, 같은 크기
+    nearShade.instanceCount = 0;
     CAR_MODELS.forEach((m, model) => {
       const geo = addMesh(carGeometry(m), bmNear, `car-near-${m.name}`);
       const data = emptyPacked(NEAR_MAX);
@@ -661,6 +602,7 @@ export function buildTraffic(
     );
     if (pick.length === shown.length && pick.every((i, k) => i === shown[k])) return;
     shown = pick;
+    if (nearShade) nearShade.instanceCount = pick.length;
     for (const nm of nearMeshes) {
       let k = 0;
       for (const i of pick) {
@@ -686,7 +628,6 @@ export function buildTraffic(
   let current = 1;
   return {
     group,
-    trains: trains.length / TRAIN_CARS,
     setShare(share) {
       target = Number.isFinite(share) ? clamp(share, 0, 1) : 1;
     },

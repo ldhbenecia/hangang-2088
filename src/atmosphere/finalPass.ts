@@ -54,7 +54,7 @@ vec2 lensDropCell( vec2 uv, float scale, vec2 shift, float salt ) {
   float life = fract( cycle );
   float n = mod( floor( cycle ), lives );
   if ( hash12( id + n * 13.7 ) < 1.0 - 0.45 * uDrops ) return vec2( 0.0 );
-  float r0 = 0.06 + 0.1 * hash12( id + 9.4 + n );
+  float r0 = 0.035 + 0.06 * hash12( id + 9.4 + n );
   // 흘러내릴 자리를 두려고 위쪽 절반에서 시작
   vec2 center = vec2(
     0.05 + r0 + ( 0.9 - 2.0 * r0 ) * hash12( id + 3.3 + n ),
@@ -71,9 +71,11 @@ vec2 lensDropCell( vec2 uv, float scale, vec2 shift, float salt ) {
   float trail = run * ( 1.0 - smoothstep( 0.0, r * 0.35 + 1e-3, abs( t.x ) ) )
     * smoothstep( 0.0, r * 0.5 + 1e-3, t.y ) * ( 1.0 - smoothstep( 0.0, run * 1.4 + 1e-3, t.y ) )
     * ( 1.0 - smoothstep( 0.8, 1.0, f.y ) );
-  float q = clamp( dot( d, d ) / max( r * r, 1e-6 ), 0.0, 1.0 );
+  float ang = atan( d.y, d.x + 1e-5 );
+  float edge = r * ( 0.85 + 0.1 * sin( ang * 2.0 + h * 40.0 ) + 0.05 * sin( ang * 5.0 + n ) );
+  float q = clamp( dot( d, d ) / max( edge * edge, 1e-6 ), 0.0, 1.0 );
   // 테두리에서 굴절 0: 정지 화면에 원 경계가 안 보인다
-  vec2 bend = -d / max( r, 1e-3 ) * ( 1.0 - q ) * ( 1.0 - q ) * 0.022;
+  vec2 bend = -d / max( r, 1e-3 ) * ( 1.0 - q ) * ( 1.0 - q ) * 0.013;
   bend.x -= t.x / ( r * 0.35 + 1e-3 ) * trail * 0.004;
   // 늘어난 아래 끝이 셀 경계에 닿기 전에 사라진다
   return bend * smoothstep( 0.05, 0.2, center.y - r * ( 1.0 + 1.2 * run ) );

@@ -9,6 +9,7 @@ import {
   fillColorAt,
   fillFactorAt,
   keyLightAt,
+  lookDownGain,
   moonDirectionAt,
   skyFillAt,
   sunDirectionAt,
@@ -212,6 +213,16 @@ describe('shadow fill (env.fillFactor / fillColor)', () => {
     expect(Math.max(...dusk)).toBeCloseTo(0.005 * k, 6);
     expect(dusk[2]).toBeGreaterThan(dusk[1]);
     expect(fillColorAt(0.8, navy, floor)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('night fill when looking down', () => {
+  it('leaves level and overview views alone and grows as the sky leaves the frame', () => {
+    expect(lookDownGain(0.3, 0.5)).toBe(1);
+    expect(lookDownGain(-0.45, 0.5)).toBe(1);
+    expect(lookDownGain(-0.75, 0)).toBeGreaterThan(1);
+    expect(lookDownGain(-1, 0)).toBe(2);
+    expect(lookDownGain(-1, 0.5)).toBeGreaterThan(2);
   });
 });
 

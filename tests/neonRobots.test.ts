@@ -3,7 +3,17 @@ import { LAYOUT, buildingContaining, districtAt, terrainHeight } from '../src/ci
 import { SIZE, planStreetProps } from '../src/buildings/streetProps';
 import { BODY_KINDS, robotBody, robotTemplates } from '../src/neon/robotBodies';
 import { Joint, TPL_ROW } from '../src/neon/robotBuilder';
-import { FAR_PICK, SLOTS, STREET_PICK, YARD_PICK } from '../src/neon/robotMesh';
+import {
+  BIG_PICK,
+  FAR_BIG,
+  FAR_PICK,
+  FAR_STREET,
+  SKY_PICK,
+  SLOTS,
+  STREET_PICK,
+  YARD_PICK,
+  type RobotPick,
+} from '../src/neon/robotMesh';
 import { BigKind, ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
 import { packRobots, unpackRobots } from '../src/neon/streetLifeData';
@@ -54,15 +64,14 @@ describe('인도 로봇', () => {
     expect(unpackRobots(packRobots(some))).toEqual(some.map((r) => ({ ...r, size: r.size ?? 1 })));
   });
 
-  it('번화가 트랙에는 사람이 늘어도 로봇이 290대 이상이고 셋에 하나가 이족이며, 궁궐에는 안내 로봇만 있다', () => {
+  it('번화가 트랙에는 열에 셋 이상이 로봇이고 그 셋에 하나가 이족이며, 궁궐에는 안내 로봇만 있다', () => {
     const hot = new Set(['nightlife', 'megacore', 'corridor']);
     const busy = agents.filter((a) => hot.has(districtAt(a.a[0], a.a[2])));
     const biped = busy.filter((a) =>
       [RobotKind.biped, RobotKind.ballbot].some((k) => a.tag === `robot${k}`),
     ).length;
     const bots = busy.filter((a) => a.tag !== 'ped').length;
-    expect(bots).toBeGreaterThanOrEqual(290);
-    expect(bots / busy.length).toBeGreaterThan(0.2);
+    expect(bots / busy.length).toBeGreaterThan(0.3);
     expect(bots / busy.length).toBeLessThan(0.55);
     expect(biped / bots).toBeGreaterThan(0.25);
     expect(biped / bots).toBeLessThan(0.4);
@@ -78,8 +87,11 @@ describe('인도 로봇', () => {
     );
     expect(T.rows).toBeLessThanOrEqual(2048); // 기기가 보장하는 텍스처 한 변
     expect(T.data.length).toBe(T.rows * TPL_ROW * 12);
-    expect(STREET_PICK.max + YARD_PICK.max).toBeLessThanOrEqual(SLOTS);
-    expect(FAR_PICK.max).toBeLessThanOrEqual(SLOTS);
+    const slots = (...picks: RobotPick[]): number =>
+      picks.reduce((n, p) => n + p.max + (p.dots ?? 0), 0);
+    expect(slots(STREET_PICK, YARD_PICK, BIG_PICK, SKY_PICK)).toBeLessThanOrEqual(SLOTS);
+    expect(slots(FAR_STREET, FAR_PICK, FAR_BIG, SKY_PICK)).toBeLessThanOrEqual(SLOTS);
+    for (const [k, [, count]] of T.dot) expect(count / 3, `dot ${k}`).toBeLessThanOrEqual(26);
     for (const k of BODY_KINDS) {
       const near = (T.near.get(k)?.[1] ?? 0) / 3;
       const far = (T.far.get(k)?.[1] ?? 0) / 3;

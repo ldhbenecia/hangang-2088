@@ -13,6 +13,7 @@ import { formSpec } from './futureForm';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 
+const ROAD_FILL = 0.8; // 지면 채움빛에 대한 길과 보도의 몫
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
 const SLICE_MS = 8; // 한 프레임에 쓰는 준비 시간
 import { chunkGrid, lodDistancesFor } from './params';
@@ -46,8 +47,9 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const puddle = puddleTexture(LAYOUT.seed, pre.puddle);
   const wet = { value: 0.55 };
   const puddleNight = { value: 1 };
-  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6);
-  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7);
+  const rain = { uRain: { value: 0 }, uTime: { value: 0 } };
+  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6, rain);
+  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7, rain);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
   const roads = new THREE.Mesh(roadGeo, roadMat);
@@ -71,6 +73,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
     walkMat,
     wet,
     puddleNight,
+    rain,
     dispose(): void {
       walkTiles.dispose();
       roadGeo.dispose();
@@ -125,7 +128,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let skyworks: { dispose(): void } | null = null;
   let skyworksPending = !ci; // SKYWORKS_FRAME에 불러와 근처 청크 LOD0을 다시 만든다. 캡처가 기다린다
   let nearDetail: import('./streetNear').NearDetail | null = null;
-  let signalItems: import('./streetNear').NearItem[] = []; // nearDetail보다 먼저 올 수도, 늦게 올 수도 있다
+  const lateItems: import('./streetNear').NearItem[] = []; // 신호등과 노점. nearDetail보다 먼저 올 수도, 늦게 올 수도 있다
   let vendors: import('./streetVendors').StreetVendors | null = null;
   let frames = 0;
   let disposed = false;
@@ -153,7 +156,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       .then(async ([m, furniture, near]) => {
         if (gone()) return;
         nearDetail = near.createNearDetail(furniture.nearDetails(LAYOUT), group, facadeNear);
-        nearDetail.add(signalItems);
+        nearDetail.add(lateItems);
         const attach = (): void => furniture.addStreetFurniture(LAYOUT, lods.addLod0);
         const steps = m.skyworksSteps(LAYOUT, group, facade, lods.addLod0, attach);
         skyworks = await m.runSliced(steps, SLICE_MS, m.nextFrame, gone);
@@ -172,6 +175,8 @@ export function init(ctx: Ctx): CityModuleInstance {
           return { x: p.x, z: p.z, r: Math.hypot(w, d) / 2 };
         });
         vendors = m.createStreetVendors(LAYOUT, taken, group, facadeNear, GeoBuilder);
+        lateItems.push(...vendors.details);
+        nearDetail?.add(vendors.details);
       })
       .catch(() => undefined);
   };
@@ -197,8 +202,9 @@ export function init(ctx: Ctx): CityModuleInstance {
       void import('./streetSignals')
         .then((m) => {
           if (disposed) return;
-          signalItems = m.signalDetails(heads, dims);
-          nearDetail?.add(signalItems);
+          const items = m.signalDetails(heads, dims);
+          lateItems.push(...items);
+          nearDetail?.add(items);
         })
         .catch(() => undefined); // 없어도 기둥과 등은 neon이 그린다
     },
@@ -228,6 +234,11 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
+      // 채움빛이 없으면 밤과 노을에 길만 땅보다 검게 뚫린다
+      for (const m of [street.roadMat, street.walkMat])
+        fillColorOrNight(env, m.emissive).multiplyScalar(ROAD_FILL);
+      street.rain.uRain.value = env.rain;
+      street.rain.uTime.value = elapsed;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);
       vendors?.update(ctx.camera.position, lodDistancesFor(env.quality)[1]);
       nearDetail?.update(ctx.camera.position, lodDistancesFor(env.quality)[1] > 0);

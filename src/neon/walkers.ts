@@ -54,7 +54,7 @@ const WEIGHT: Partial<Record<DistrictKind, number>> = {
   datacenter: 0.03,
 };
 
-// 보도를 걷고 가게 앞에 서고 횡단보도에 모인 사람을 WEIGHT에 더해 이만큼 늘린다. 로봇 수는 그대로다
+// 보도를 걷고 가게 앞에 서고 횡단보도에 모인 사람을 WEIGHT에 더해 이만큼 늘린다. 로봇은 ROBOT_PER가 맞춘다
 const FOLK: Partial<Record<DistrictKind, number>> = {
   nightlife: 3,
   sangga: 3,
@@ -68,6 +68,18 @@ const FOLK: Partial<Record<DistrictKind, number>> = {
   apartment: 2.4,
   campus: 2,
   riverside: 2,
+};
+
+// 인도를 걷는 사람 한 명에 로봇이 적어도 이만큼
+const ROBOT_PER: Partial<Record<DistrictKind, number>> = {
+  nightlife: 0.55,
+  megacore: 0.55,
+  corridor: 0.55,
+  core: 0.45,
+  midtown: 0.4,
+  sangga: 0.4,
+  oldtown: 0.2,
+  brick: 0.3,
 };
 
 const CLOTHES: readonly number[] = [
@@ -809,13 +821,22 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       if ((items[at]?.gap ?? AGENT_GAP) < AGENT_GAP) continue; // 무리나 행렬 사이에 끼우지 않는다
       items.splice(at, 0, { kind: extraRobot(mix, bot.next()), gap: AGENT_GAP });
     }
-    const room = loopLength(loop) * 0.7;
+    const plus = (span / 9) * w * ((FOLK[district] ?? 1) - 1) * folk.range(0.8, 1.2);
+    const party0 = Math.round((plus * 2) / (count + 1));
+    const people = items.filter((it) => it.kind < 0).length + Math.max(party0, 0);
+    const lack =
+      Math.round(people * (ROBOT_PER[district] ?? 0)) - items.filter((it) => it.kind >= 0).length;
+    for (let i = 0; i < lack; i++) {
+      const at = bot.int(0, items.length);
+      if ((items[at]?.gap ?? AGENT_GAP) < AGENT_GAP) continue;
+      items.splice(at, 0, { kind: extraRobot(mix, bot.next()), gap: AGENT_GAP });
+    }
+    const room = loopLength(loop) * 0.75;
     let fill = items.reduce(
       (m, it) => m + (it.kind < 0 ? PED_LEN : ROBOT_LEN[it.kind as RobotKind]) + it.gap,
       0,
     );
-    const plus = (span / 9) * w * ((FOLK[district] ?? 1) - 1) * folk.range(0.8, 1.2);
-    for (let i = Math.round((plus * 2) / (count + 1)); i > 0 && fill < room;) {
+    for (let i = party0; i > 0 && fill < room;) {
       const at = folk.int(0, items.length);
       if ((items[at]?.gap ?? AGENT_GAP) < AGENT_GAP) {
         i--;

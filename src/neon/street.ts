@@ -63,12 +63,18 @@ function stallBodyGeometry(): THREE.BufferGeometry {
 }
 
 function tentGeometry(): THREE.BufferGeometry {
-  const box = new THREE.BoxGeometry(3, 1.9, 2.4).translate(0, 0.95, 0);
-  const roof = new THREE.CylinderGeometry(1.7, 1.7, 3, 3, 1)
+  // 차도 쪽(-z)은 열어 안이 보이게 한다. 가까운 속 모습은 buildings/streetStalls.ts
+  const back = new THREE.BoxGeometry(3, 1.9, 0.04).translate(0, 0.95, 1.18);
+  const sides = [-1.48, 1.48].map((x) =>
+    new THREE.BoxGeometry(0.04, 1.9, 2.4).translate(x, 0.95, 0),
+  );
+  const valance = new THREE.BoxGeometry(3, 0.32, 0.04).translate(0, 1.74, -1.18);
+  const roof = new THREE.CylinderGeometry(1, 1, 3.1, 3, 1)
     .rotateZ(Math.PI / 2)
-    .scale(1, 0.18, 0.72)
-    .translate(0, 1.95, 0);
-  return merge([box, roof]);
+    .rotateX(-Math.PI / 2)
+    .scale(1, 0.28, 1.5)
+    .translate(0, 2.04, 0); // 용마루 2.32 m, 처마 1.9 m
+  return merge([back, ...sides, valance, roof]);
 }
 
 interface StreetMeshes {
@@ -237,7 +243,7 @@ export function buildStreet(plan: StreetPlan, solidMat: THREE.ShaderMaterial): S
     sy: 1,
     sz: 1,
     rotY: s.yaw,
-    color: linearRgb(NEON.neonOrange.hex, 1.8),
+    color: linearRgb(NEON.neonOrange.hex, 0.9), // 이보다 밝으면 밤에 노란 덩어리로 날아간다
     anim: 0,
     seed: s.seed,
     zone: s.river ? 0.04 : 0.5,

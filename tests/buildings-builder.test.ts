@@ -59,3 +59,39 @@ it('버퍼가 커져도 앞의 정점이 남는다', () => {
   expect(p.count).toBe(5000);
   for (const i of [0, 1023, 1024, 2048, 4999]) expect(p.getX(i)).toBe(i);
 });
+
+it('형상을 놓은 결과가 three의 행렬 변환, 경계 계산과 같다', () => {
+  const m = new THREE.Matrix4().compose(
+    new THREE.Vector3(30, 5, -12),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, 1.1, -0.4)),
+    new THREE.Vector3(2, 7, 0.5),
+  );
+  const s = style();
+  const src = new THREE.CylinderGeometry(1, 1, 1, 8, 1);
+  const g = new GeoBuilder(0, 0);
+  g.vertex([0, 0, 0], [0, 1, 0], 0, s);
+  g.geometry(src, m, s);
+  const out = g.build()!;
+  const want = src.clone().applyMatrix4(m);
+  const P = out.getAttribute('position');
+  const N = out.getAttribute('normal');
+  const W = want.getAttribute('position');
+  const M = want.getAttribute('normal');
+  expect(P.count).toBe(W.count + 1);
+  for (let i = 0; i < W.count; i++) {
+    expect([P.getX(i + 1), P.getY(i + 1), P.getZ(i + 1)]).toEqual([
+      W.getX(i),
+      W.getY(i),
+      W.getZ(i),
+    ]);
+    expect(Math.abs(N.getX(i + 1) - M.getX(i))).toBeLessThan(0.005);
+    expect(Math.abs(N.getY(i + 1) - M.getY(i))).toBeLessThan(0.005);
+    expect(Math.abs(N.getZ(i + 1) - M.getZ(i))).toBeLessThan(0.005);
+  }
+  expect(Array.from(out.index!.array)).toEqual(Array.from(src.index!.array, (i) => i + 1));
+  const again = out.clone();
+  again.computeBoundingBox();
+  again.computeBoundingSphere();
+  expect(out.boundingBox).toEqual(again.boundingBox);
+  expect(out.boundingSphere).toEqual(again.boundingSphere);
+});

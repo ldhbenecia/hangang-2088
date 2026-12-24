@@ -8,6 +8,7 @@ export interface UxQuery {
   hud: boolean;
   stats: boolean;
   debug: boolean;
+  idleFps?: number; // 20초 동안 입력이 없을 때의 프레임 수. 없으면 늦추지 않는다
   nan: boolean; // NaN/Inf HDR 픽셀 표시, ctx.debug.nan으로 넘어간다
 }
 
@@ -35,6 +36,8 @@ export function parseUxQuery(search: string, presetCount = 8): UxQuery {
   out.nan = out.debug && flag('nan', false);
   const district = params.get('district')?.trim().toLowerCase();
   if (district && /^[a-z0-9-]{1,40}$/.test(district)) out.district = district;
+  const idle = Number(params.get('idlefps'));
+  if (idle >= 10 && idle < 60) out.idleFps = idle;
   const raw = params.get('preset');
   if (raw !== null && /^\d+$/.test(raw.trim())) {
     const n = Number(raw);

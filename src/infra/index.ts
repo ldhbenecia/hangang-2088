@@ -9,7 +9,7 @@ import {
   applyEmissiveFog,
 } from '../core/shaders/emissiveFog';
 import type { CityModuleInstance, Ctx, InfraApi, Quality } from '../core/types';
-import { fountainNozzles, railTracks } from './bridges';
+import { fountainNozzles, railTracks, trackStops } from './bridges';
 import { buildInfra } from './build';
 import { infraColors } from './colors';
 import { hwPath, visiblePoints } from './highways';
@@ -17,13 +17,13 @@ import { bridgeDetailOn, bridgeLodRange, segmentDist2, type BridgeLodRange } fro
 import type { MeshData, V3 } from './mesh';
 import type { BridgeDetail, DetailParts } from './parts';
 
-// terrain/riverMap은 여기로만 가져간다. 파일을 따로 집으면 이 묶음이 여러 조각으로 갈라진다
+// terrain/riverMap과 neon/boats는 여기로만 가져간다. 파일을 따로 집으면 이 묶음이 여러 조각으로 갈라진다
 export { bridgeFrame, pierStations } from './bridgeFrame';
 export { riverSites } from './riverworks';
 
 // 아래면, 교각, 고가 노면은 가로등과 창 빛을 못 받아 1배면 해질녘에 검게 떨어진다. 3배도 지상 도로보다 밝지 않다.
 const INFRA_FILL = 3;
-const UNDER_BOUNCE = 0.1; // 낮 땅 반사광, env.skyFill에 곱해 아래를 보는 면에 더한다(밤에는 skyFill이 0)
+const UNDER_BOUNCE = 0.1; // 낮 땅 반사광, env.skyFill에 곱해 아래를 보는 면에 더한다(밤 몫은 아주 작다)
 const BOUNCE_FRAGMENT = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += uInfraBounce * max( 0.0, -dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );`;
@@ -401,14 +401,14 @@ export function init(ctx: Ctx): CityModuleInstance {
     }
   }
   const v3 = (p: V3): Vec3 => ({ x: p[0], y: p[1], z: p[2] });
-  const tracks = new Map<string, { points: Vec3[] }[]>();
+  const tracks = new Map<string, { points: Vec3[]; stops: number[] }[]>();
   const nozzles = new Map<string, { a: Vec3; b: Vec3; outward: Vec2 }[]>();
   for (const b of L.bridges) {
     const t = railTracks(b);
     if (t.length > 0)
       tracks.set(
         b.id,
-        t.map((pts) => ({ points: pts.map(v3) })),
+        t.map((pts) => ({ points: pts.map(v3), stops: trackStops(b, pts) })),
       );
     const n = fountainNozzles(b);
     if (n.length > 0) {

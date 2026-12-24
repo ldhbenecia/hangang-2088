@@ -18,6 +18,7 @@ import { stringPoint, wallHit, type BulbString } from './strings';
 
 const MAX_DECALS = 1500;
 export const DECAL_ROAD_GAP = 0.5; // 차도 가장자리에서 이 거리(m)까지는 도로면 높이
+const SCREEN_REACH = 24; // 벽에서 차도까지 이보다 멀면 반사가 보도에 묻힌다
 const SHOP_POOL_MAX = 400;
 const SHOP_POOL_R = 3.5;
 const shopPool = linearRgb(NEON.windowWarm.hex, 0.8);
@@ -99,9 +100,9 @@ export function decalList(
     );
   };
   // 보도 위 반사는 가려지므로 차도 가장자리부터
-  const outFromWall = (x: number, z: number): number => {
+  const outFromWall = (x: number, z: number, max = 8): number => {
     const gap = roadGap(x, z);
-    return Number.isFinite(gap) ? Math.min(8, Math.max(3, gap + 0.3)) : 3;
+    return Number.isFinite(gap) ? Math.min(max, Math.max(3, gap + 0.3)) : 3;
   };
   for (const s of [...P.flats, ...street.flats]) {
     if (s.kind === 'crown' || s.wash || (s.dim ?? 1) < 0.5) continue; // 페인트 벽과 꺼진 간판은 반사 없음
@@ -126,15 +127,19 @@ export function decalList(
     });
   }
   for (const s of P.screens) {
-    const x = s.x + s.nx * 6;
-    const z = s.z + s.nz * 6;
+    const off = outFromWall(s.x, s.z, SCREEN_REACH);
+    const x = s.x + s.nx * off;
+    const z = s.z + s.nz * off;
+    // 길에서 보이는 아래 칸은 둘째 색이 주를 이룬다(screens.ts의 hue2)
+    const a = signColor(SCREEN_HUES[s.hue] ?? 'neonCyan', 0.3);
+    const b = signColor(SCREEN_HUES[(s.hue + 2) % 3] ?? 'neonMagenta', 1.4);
     out.push({
       x,
       y: ground(x, z),
       z,
       width: s.w * 0.6,
       length: 25,
-      color: signColor(SCREEN_HUES[s.hue] ?? 'neonCyan', 0.8),
+      color: [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
       h: 0,
     });
   }
@@ -200,9 +205,9 @@ export function lightCandidates(P: Placement, street: StreetPlan): LightCandidat
   for (const st of street.stalls) {
     out.push({
       group: st.river ? 'river' : 'stall',
-      x: st.x,
-      y: st.y + 1.6,
-      z: st.z,
+      x: st.x - Math.sin(st.yaw) * 4, // 천막 안에 두면 가까운 조리대가 하얗게 탄다
+      y: st.y + 2.4,
+      z: st.z - Math.cos(st.yaw) * 4,
       color: linearRgb(NEON.neonOrange.hex, 1),
       intensity: 70,
       distance: 18,

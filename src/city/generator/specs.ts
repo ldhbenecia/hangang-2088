@@ -13,7 +13,7 @@ import { riverFrame, terrainHeight } from '../river';
 import { GridHash } from '../spatial';
 import type { Block, BuildingSpec, DistrictZone, LandmarkId, Road, Side, Vec2 } from '../types';
 import type { Rng } from '../../core/random';
-import { zoneRng } from './ground';
+import { zoneRng, onRange } from './ground';
 import type { Lot } from './lotBook';
 import { type Draft, draftsFor } from './drafts';
 import { draftObb, applyBlockHeightRules } from './heightRules';
@@ -122,10 +122,9 @@ export function buildSpecs(
     const { lot } = d;
     const obb = draftObb(d);
     const { x, z, rotY } = obb;
-    const baseY = Math.min(
-      terrainHeight(x, z),
-      ...obbCorners(obb).map((p) => terrainHeight(p.x, p.z)),
-    );
+    const baseY = onRange(x, z, Math.hypot(obb.hw, obb.hd))
+      ? Math.min(terrainHeight(x, z), ...obbCorners(obb).map((p) => terrainHeight(p.x, p.z)))
+      : 0;
     const [floorH, groundFloorH0] = FLOOR_H[d.archetype];
     const piloti = d.archetype === 'apartmentSlab' && rng.chance(0.3);
     const groundFloorH = piloti ? 5 : groundFloorH0;

@@ -1,6 +1,7 @@
 import { createRng, type Rng } from '../../core/random';
 import { hashString, obbBounds, obbSegmentDistance, toLocal, toWorld, type Obb } from '../math';
-import { PALACE_RECT, isForest, MOUNTAIN_RANGES, terrainHeight } from '../river';
+import { PALACE_RECT, terrainHeight } from '../river';
+import { nearRange, openGround } from '../mountains';
 import { GridHash, segmentBounds } from '../spatial';
 import type { DistrictZone, Vec2 } from '../types';
 import { CORE_HALF_X, HALF_X } from '../constants';
@@ -56,16 +57,11 @@ export function gridRange(zone: DistrictZone): { u0: number; u1: number; v0: num
 
 export const FLAT_GROUND = 6; // m, hillside 밖 구역이 짓거나 길을 내는 최고 지면
 
-export const onRange = (x: number, z: number): boolean =>
-  MOUNTAIN_RANGES.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+export const onRange = nearRange;
 
 // 산자락은 숲으로 비워 둔다: 숲이 아니고, hillside가 아니면 FLAT_GROUND 이하만
 export function buildableGround(zone: DistrictZone, x: number, z: number): boolean {
-  if (!onRange(x, z)) return true;
-  const h = terrainHeight(x, z);
-  if (h <= 0) return true;
-  if (zone.kind !== 'hillside' && h > FLAT_GROUND) return false;
-  return !isForest(x, z);
+  return openGround(x, z, zone.kind === 'hillside' ? Infinity : FLAT_GROUND);
 }
 
 export const PALACE_FRONT_DEPTH = 24; // m, 궁 담 앞 보도와 사직로 띠

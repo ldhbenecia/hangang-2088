@@ -395,6 +395,11 @@ export const GREENBELT_COLORS = {
   soil: 0x2b2319,
   greenhouse: 0x586064, // 비닐하우스 지붕
   scrub: 0x1c2a1a, // 묵은 땅과 풀
+  sprout: 0x34502a, // 모와 어린 잎
+  leafy: 0x3f5a2c, // 밭 채소
+  paddyWater: 0x18211f, // 물 댄 논과 저수지 바닥
+  lane: 0x34332e, // 콘크리트 농로
+  channel: 0x4a4b47, // 수로 옹벽
   path: 0x151915, // 필지 사이 둑과 농로
   lawn: 0x24432a, // 공원 잔디
   pylon: 0x5a6066,
@@ -430,6 +435,8 @@ export const TERRAIN_COLORS = {
  */
 export const NIGHT_FILL_AMBIENT = [0.003, 0.005, 0.005] as const;
 
+export const NIGHT_SKY_FILL = 0.035; // 해가 낮을 때 env.skyFill의 가장 밝은 채널. 알베도를 곱해 어두운 땅·숲·벽의 결을 남긴다
+
 /**
  * Day sky fill strength: the brightest channel of env.skyFill at full day. Consumers multiply it
  * by albedo, so very dark facades in shade read instead of going black next to sunlit ones.
@@ -460,6 +467,7 @@ export const VEHICLE_SHELL = {
   train: 0xc4c8cc,
   glass: 0x26363f,
   cabin: 0x9fd8e0,
+  trainCabin: 0xffd9a6, // 열차 실내등. 청록인 대교 조명과 구별되는 따뜻한 빛
   patrol: 0x1e2c48, // 순찰차 남색 도색
   sweeper: 0xd29a1e, // 청소차 호박색 도색
   patrolBlue: 0x2a62ff, // 순찰차 경광등 파랑(빨강은 NEON.neonRed)

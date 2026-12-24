@@ -102,13 +102,18 @@ export class WalkerIndex {
     });
   }
 
-  // skip은 중심에서 본 방향(dx, dz), 거리, 트랙 반길이를 받아 뺄 것을 정한다. 정렬하기 전에 거른다
+  // 마지막 near에서 구한, 그 걷는 이가 올 수 있는 가장 가까운 거리
+  gapOf(id: number | undefined): number {
+    return id === undefined ? 0 : Math.max(this.gap[id] ?? 0, 0);
+  }
+
+  // skip은 번호, 중심에서 본 방향(dx, dz), 거리, 트랙 반길이를 받아 뺄 것을 정한다. 정렬하기 전에 거른다
   near(
     x: number,
     z: number,
     radius: number,
     max: number,
-    skip?: (dx: number, dz: number, d: number, half: number) => boolean,
+    skip?: (id: number, dx: number, dz: number, d: number, half: number) => boolean,
   ): number[] {
     const { spot, gap } = this;
     const hits: number[] = [];
@@ -120,7 +125,7 @@ export class WalkerIndex {
       const d2 = dx * dx + dz * dz;
       if (d2 > reach * reach) continue;
       const d = Math.sqrt(d2);
-      if (skip?.(dx, dz, d, half)) continue;
+      if (skip?.(i, dx, dz, d, half)) continue;
       gap[i] = d - half;
       hits.push(i);
     }
