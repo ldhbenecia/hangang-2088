@@ -16,7 +16,7 @@ import { emitStall, stallUse } from './stalls';
 import { roundLobby, shopSidesOf, storefront } from './storefronts';
 import { tree } from './trees';
 
-const OFFICES = new Set(['officeSlab', 'mediaSlab']);
+const OFFICES = new Set(['officeSlab', 'mediaSlab', 'lowOffice', 'showroomBox', 'gosiwon']);
 
 // 필로티 아래 두 칸
 function pilotiStalls(g: GeoBuilder, spec: BuildingSpec): void {
