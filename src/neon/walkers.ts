@@ -827,6 +827,17 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     claimBody(r.a, ROBOT_R);
     if (r.mode === RobotMode.cross) claimBody(r.b, ROBOT_R);
   }
+  for (const w of walkers) {
+    if (!w.stairs) continue; // 지하철 입구 앞에서 도는 줄. 걷는 쪽은 비킬 수 없다
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);
+    const [ux, uz] = [(w.b[0] - w.a[0]) / len, (w.b[2] - w.a[2]) / len];
+    for (const o of [0, w.shift / 2, w.shift])
+      for (const back of [0, 0.5, 1]) {
+        const x = w.b[0] - ux * back - uz * w.side * o;
+        const z = w.b[2] - uz * back + ux * w.side * o;
+        claimBody([x, w.b[1], z], ROBOT_R);
+      }
+  }
   const kept = walkers.filter((w) => {
     if (w.kind === WALK || (w.kind === STAND && w.sit !== 0)) return true;
     const ends = w.kind === WAIT ? [w.a, w.b] : [w.a];

@@ -97,12 +97,19 @@ export function stairLoops(p: StreetProp, g: Ground): StairLoop[] {
   const at = (lx: number, lz: number): V3 => [p.x + c * lx + n * lz, p.y, p.z - n * lx + c * lz];
   const mouth = -SIZE.subway[1] / 2;
   const reach = [1.2, 0.9, 0.7].find((d) =>
-    [-0.75, 0, 0.75].every((lx) => {
-      const [x, , z] = at(lx, mouth - d - 0.15);
-      return g.free(x, z, 0.32) && g.paved(x, z, 0.3) && !g.near(x, z, 3);
+    [-1, -0.5, 0, 0.5, 1].every((lx) => {
+      const [x, , z] = at(lx, mouth - d - 0.05);
+      return g.free(x, z, 0.4) && g.paved(x, z, 0.3) && !g.near(x, z, 3);
     }),
   );
   if (reach === undefined) return [];
+  const level = [mouth - reach, STAIR_END].every((lz) =>
+    [-1, 1].every((lx) => {
+      const [x, , z] = at(lx, lz);
+      return Math.abs(terrainHeight(x, z) + SIDEWALK_H - p.y) < 0.15;
+    }),
+  );
+  if (!level) return []; // 비탈에 선 입구는 발이 뜨거나 묻힌다
   for (const lx of [-0.75, 0, 0.75]) {
     const [x, , z] = at(lx, mouth - reach - 0.15);
     g.claim(x, z, 0.75); // 도는 몸과 그 앞에 선 사람이 닿지 않는 거리
