@@ -305,9 +305,7 @@ test('landmark chips: one per landmark; a tower opens its card, a non-building f
   await expect(page.locator('#landmark-chips button')).toHaveCount(landmarkViews().length);
   await page.click('#landmark-chips button[data-landmark="jamsil-blade"]');
   await expect(page.locator('#hud-toast')).toContainText('롯데월드타워');
-  await expect(page.locator('#hud-card [data-field="name"]')).toHaveText('롯데월드타워', {
-    timeout: 30_000,
-  });
+  await waitText(page, '#hud-card [data-field="name"]', '롯데월드타워'); // 카드는 비행이 끝나야 열린다
   if ((await page.locator('#panel-toggle').getAttribute('aria-expanded')) !== 'true') {
     await page.click('#panel-toggle');
   }
