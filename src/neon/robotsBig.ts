@@ -284,11 +284,11 @@ function riverRoute(L: Layout, rng: Rng): Robot[] {
 // 번화가에서 인도 띠 바깥의 빈터(건물 앞 빈 보도, 교차로 옆 남은 땅)를 채울 확률
 const FILL: Partial<Record<DistrictKind, number>> = {
   nightlife: 1,
-  megacore: 0.4,
+  megacore: 0.7,
   corridor: 1,
-  core: 0.4,
-  midtown: 0.25,
-  sangga: 0.3,
+  core: 0.6,
+  midtown: 0.35,
+  sangga: 0.4,
   showroom: 0.25,
   industrial: 0.12,
   datacenter: 0.15,
@@ -313,8 +313,8 @@ const SMALL_STAY: readonly RobotKind[] = [
 ];
 // 채운 자리 가운데 큰 로봇의 몫, 로봇 전체의 몫. 나머지는 사람
 const FILL_SHARE: Partial<Record<DistrictKind, readonly [number, number]>> = {
-  nightlife: [0.3, 0.5],
-  corridor: [0.2, 0.44],
+  nightlife: [0.36, 0.6],
+  corridor: [0.3, 0.56],
 };
 const FILL_STEP = 3.2; // m
 const FILL_DEPTH = 14; // m, 인도 끝에서 이만큼 안쪽까지 본다
@@ -370,7 +370,7 @@ function* fillLots(
           const d = districtAt(x, z);
           const p = [x, ground + SIDEWALK_H, z] as const;
           const yaw = Math.atan2(dz * side, -dx * side) + rng.range(-0.4, 0.4); // 길을 본다
-          const [large, robot] = FILL_SHARE[d] ?? [0.16, 0.42];
+          const [large, robot] = FILL_SHARE[d] ?? [0.22, 0.5];
           const roll = rng.next();
           if (roll > robot) {
             const n = rng.int(2, 4); // 둘러서서 이야기하는 사람들
