@@ -102,6 +102,10 @@ export function unpackRobots(rows: Float64Array): Robot[] {
 
 type RobotSet = 'street' | 'yard' | 'big' | 'sky';
 export type RobotSets = Record<RobotSet, Robot[]>;
+export interface Life {
+  people: People;
+  robots: RobotSets;
+}
 export interface PackedLife {
   people: People;
   robots: Record<RobotSet, Float64Array<ArrayBuffer>>;
@@ -147,7 +151,7 @@ function fromWorker(layout: Layout): Promise<PackedLife> {
 }
 
 // 사람과 로봇 배치는 1초 넘게 걸려 워커에서 구한다. 워커가 없으면 메인 스레드에서 나눠 계산한다
-export async function loadStreetLife(L: Layout): Promise<{ people: People; robots: RobotSets }> {
+export async function loadStreetLife(L: Layout): Promise<Life> {
   const { people, robots } = await fromWorker(L).catch(async (err: unknown) => {
     console.warn('[neon] street life worker unavailable, planning on the main thread', err);
     const { planStreetLifeLater } = await import('./walkers');

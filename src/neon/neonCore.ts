@@ -84,6 +84,8 @@ const load = {
   signals: () => late(import('./signals')),
   trafficLights: () => late(import('./trafficLights')),
   pedestrians: () => late(import('./pedestrians')),
+  streetLife: (L: Ctx['LAYOUT']) =>
+    late(import('./streetLifeData').then((m) => m.loadStreetLife(L))),
   robotsSite: () => late(import('./robotsSite')),
   skyRibbons: () => late(import('./skyRibbons')),
 };
@@ -324,6 +326,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
+  const life = env.quality === 'ci' ? null : load.streetLife(L); // 워커가 1초쯤 걸려 차 계획과 나란히 시작한다
   void load.signals().then(async ({ planTrafficLater, crossingWindows, parkedCars }) => {
     const busStops = L.slots.filter((q) => q.kind === 'busStop');
     const paths = await later(groundPathSteps(L.roads, (x, z, r) => roadHeight(r, x, z))); // 첫 프레임 뒤에 나눠 계산한다
@@ -383,11 +386,11 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposables.push(lamps.geometry, lamps.material as THREE.Material);
       publish();
     });
-    if (env.quality === 'ci') return;
+    if (!life) return;
     const windows = crossingWindows(plan, paths);
     void load.pedestrians().then(({ buildPedestrians }) => {
       if (disposed) return;
-      peds = buildPedestrians(shared, L, windows);
+      peds = buildPedestrians(shared, life, windows);
       group.add(peds.mesh);
       disposables.push(peds);
     });
