@@ -344,6 +344,10 @@ export function footAt(q: number): readonly [z: number, y: number] {
   return [-half + 2 * half * s, 0.11 * Math.sin(u * Math.PI)];
 }
 
+// 카메라에 닿을 듯한 몸을 점묘로 지운다. 반투명이 아니라 그리는 순서와 드로콜이 그대로다
+export const NEAR_FADE_GLSL =
+  'if (vFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= vFade) discard;';
+
 export const NEAR_GLSL = /* glsl */ `
 vec2 pedTurn(vec2 zy, float a) { // 앞으로 a만큼 돌린다. zy = (앞, 위)
   float c = cos(a);

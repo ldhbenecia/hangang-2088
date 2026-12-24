@@ -7,6 +7,7 @@ import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import {
+  NEAR_FADE_GLSL,
   NEAR_GLSL,
   STRIDE,
   dotPedestrianGeometry,
@@ -77,6 +78,7 @@ attribute vec3 iColor;
 attribute vec3 iUmb;
 varying vec3 vPed;
 varying vec3 vGlow;
+varying float vFade;
 uniform vec3 uPants[5];
 uniform vec3 uHair[5];
 ${TRACK_GLSL}
@@ -154,6 +156,9 @@ if (aPivot.w >= 0.0 && aPivot.w < 5.0) {
 }
 if (aPart > 1.5 && aPart < 2.5) local *= vec3(rainy, 1.0, rainy);
 if (aPart > 1.5 && aPart < 2.5) local.y = mix(1.4, local.y, rainy);
+vec3 toEye = cameraPosition - pP;
+toEye.y -= clamp(toEye.y, 0.0, 1.8);
+vFade = smoothstep(1.1, 2.4, length(toEye)); // 카메라에 붙은 사람이 화면을 가리지 않게
 float device = step(0.55, fract(iP.w * 7.13)) * (1.0 - rainy);
 if (aPart > 5.5 && aPart < 6.5) local *= device;
 float tall = 0.92 + 0.16 * iP.w;
@@ -296,8 +301,11 @@ export function buildPedestrians(
         'vec3 transformed = pP + (pR * local.x + vec3(0.0, local.y, 0.0) + pF * local.z) * show * tall;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPed;\nvarying vec3 vGlow;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vPed;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vPed;\nvarying vec3 vGlow;\nvarying float vFade;',
+      )
+      .replace('#include <color_fragment>', `diffuseColor.rgb = vPed;\n${NEAR_FADE_GLSL}`)
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;',

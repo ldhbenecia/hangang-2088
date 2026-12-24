@@ -3,6 +3,7 @@ import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
+import { NEAR_FADE_GLSL } from './pedestrianBody';
 import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
 import { BigKind, RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
@@ -376,7 +377,10 @@ export function buildRobots(
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
+      .replace(
+        '#include <color_fragment>',
+        `diffuseColor.rgb = vCol;\nfloat vFade = smoothstep(0.7, 1.9, length(vViewPosition));\n${NEAR_FADE_GLSL}`,
+      )
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;',
