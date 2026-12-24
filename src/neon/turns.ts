@@ -313,8 +313,8 @@ const poseAt = (p: Path, x: number): Pose => {
 };
 
 const CLEAR_LAPS = 8; // 부딪히는 후보를 일찍 거르려고 성기게 여러 번 훑는다
-const PED_MS = 1.5;
-const pedNeed = (width: number): number => (width + 3.2) / PED_MS + 2;
+const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
+export const pedNeed = (width: number): number => (width + 3.2) / PED_MS + 2;
 
 // 창 [w0, w0 + W]에서 막힌 구간을 뺀 가장 긴 틈(주기 위)
 export function longestGap(
