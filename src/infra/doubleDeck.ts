@@ -3,7 +3,7 @@ import { CITY, type Bridge } from '../city/layout';
 import { bridgeFrame, bridgePoint } from './bridgeFrame';
 import type { InfraColors } from './colors';
 import { deckRings, type DeckRing, type HwPath, type LampGap } from './highways';
-import type { Frame, ProfileEdge, V3 } from './mesh';
+import { at, type Frame, type ProfileEdge, type V3 } from './mesh';
 import type { InfraParts } from './parts';
 import { BARRIER, DECK_THICKNESS, barrierEdges, boxEdges, slabEdges, slabLoop } from './profile';
 
@@ -111,14 +111,6 @@ const lift = (edges: readonly ProfileEdge[], dy: number): ProfileEdge[] =>
     a: [e.a[0], e.a[1] + dy] as const,
     b: [e.b[0], e.b[1] + dy] as const,
   }));
-
-function at(f: Frame, l: number, y: number): V3 {
-  return [
-    f.p[0] + f.lat[0] * l + f.up[0] * y,
-    f.p[1] + f.lat[1] * l + f.up[1] * y,
-    f.p[2] + f.lat[2] * l + f.up[2] * y,
-  ];
-}
 
 export function buildDoubleDeck(
   paths: readonly HwPath[],
