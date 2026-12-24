@@ -14,7 +14,7 @@ import {
   YARD_PICK,
   type RobotPick,
 } from '../src/neon/robotMesh';
-import { BigKind, ROBOT_KINDS, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
+import { BigKind, ROBOT_KINDS, RideKind, RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt, type Loop } from '../src/neon/sidewalks';
 import { packRobots, unpackRobots } from '../src/neon/streetLifeData';
 import { STAND, WALK, planStreetLife } from '../src/neon/walkers';
@@ -53,8 +53,8 @@ describe('인도 로봇', () => {
   it('같은 layout은 같은 로봇을 내고 열세 종류가 모두 있다', () => {
     const again = planStreetLife({ ...LAYOUT });
     expect(again.robots).toEqual(robots);
-    const kinds = new Set(robots.map((r) => r.kind));
-    expect(kinds.size).toBe(ROBOT_KINDS);
+    const kinds = new Set<number>(robots.map((r) => r.kind));
+    expect(Object.values(RobotKind).filter((k) => kinds.has(k)).length).toBe(ROBOT_KINDS);
     expect(robots.some((r) => r.mode === RobotMode.cross)).toBe(true);
     expect(robots.length).toBeGreaterThan(6000);
   });
@@ -83,7 +83,12 @@ describe('인도 로봇', () => {
   it('몸은 종류마다 다듬은 것과 먼 것이 있고, 먼 몸은 가볍다', () => {
     const T = robotTemplates();
     expect(new Set(BODY_KINDS)).toEqual(
-      new Set([...Object.values(RobotKind), ...Object.values(YardKind), ...Object.values(BigKind)]),
+      new Set([
+        ...Object.values(RobotKind),
+        ...Object.values(YardKind),
+        ...Object.values(BigKind),
+        ...Object.values(RideKind),
+      ]),
     );
     expect(T.rows).toBeLessThanOrEqual(2048); // 기기가 보장하는 텍스처 한 변
     expect(T.data.length).toBe(T.rows * TPL_ROW * 12);

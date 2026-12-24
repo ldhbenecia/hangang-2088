@@ -16,6 +16,7 @@ import {
 import {
   ROBOT_LEN,
   ROBOT_SHELL,
+  RideKind,
   RobotKind,
   RobotMode,
   extraRobot,
@@ -31,12 +32,14 @@ import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
 import { planUtility } from '../buildings/streetWires';
 import { STAND, WAIT, WALK, type Walker } from './walkerMotion';
+import { planParkLife } from './parkLife';
 import { yardSteps } from './robotsDistrict';
 import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 
 export * from './walkerMotion';
 
 const SIDEWALK_H = 0.15;
+const HOVER_BELLY = 2.03; // m, 저공 드론 몸의 가장 낮은 곳(robotBodies.ts)
 
 const WEIGHT: Partial<Record<DistrictKind, number>> = {
   core: 1,
@@ -787,7 +790,73 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     for (const e of ends) claimBody(e, PED_R);
     return true;
   });
+  yield;
+  addPark();
   return { walkers: kept, robots, yard: yardLife.yard, big: large.ground, sky: large.sky };
+
+  // 한강공원. 난수를 따로 써서 도심의 배치가 바뀌지 않는다
+  function addPark(): void {
+    const park = planParkLife(L);
+    const own = createRng(seed ^ 0x51c3);
+    const person = (rest: Partial<Walker> & Pick<Walker, 'kind' | 'a' | 'b'>): void => {
+      kept.push({
+        speed: 0,
+        phase: 0,
+        delay: own.range(0, 6.28),
+        road: -1,
+        s: 0,
+        side: 1,
+        shift: 0,
+        yaw: 0,
+        sit: 0,
+        act: own.next(),
+        color: own.pick(CLOTHES),
+        umbrella: own.pick(UMBRELLAS),
+        ...rest,
+      });
+    };
+    for (const { p, yaw, sit } of park.seats)
+      person({ kind: STAND, a: p, b: p, yaw, sit, act: own.range(0.55, 1) }); // 새벽에는 비고 저녁에 가득하다
+    for (const { loop, speed, phases } of park.walks)
+      for (const phase of phases) person({ kind: WALK, ...loop, speed, phase });
+    const put = (
+      kind: Robot['kind'],
+      mode: RobotMode,
+      rest: Partial<Robot> & Pick<Robot, 'a'>,
+    ): void => {
+      const ride = kind === RideKind.bike || kind === RideKind.kick;
+      robots.push({
+        kind,
+        mode,
+        b: rest.a,
+        speed: 0,
+        phase: 0,
+        side: 1,
+        shift: 0,
+        yaw: 0,
+        road: -1,
+        s: 0,
+        ...rest,
+        seed: own.next(),
+        shell: ride ? own.pick(CLOTHES) : ROBOT_SHELL[kind as RobotKind],
+        accent: robotAccent('riverside', own.next()),
+      });
+    };
+    for (const { loop, speed, phases, kick } of park.rides)
+      phases.forEach((phase, i) =>
+        put(kick[i] ? RideKind.kick : RideKind.bike, RobotMode.track, { ...loop, speed, phase }),
+      );
+    for (const { p, yaw } of park.waiting) put(RobotKind.delivery, RobotMode.stay, { a: p, yaw });
+    for (const { a, b } of park.errands)
+      put(RobotKind.delivery, RobotMode.cross, { a, b, speed: 1 });
+    for (const [x, y, z] of park.pads)
+      put(RobotKind.hover, RobotMode.climb, {
+        a: [x, y - HOVER_BELLY, z],
+        b: [x, y - HOVER_BELLY + 26, z],
+        speed: 2.4,
+        yaw: own.range(0, 6.28),
+      });
+  }
 
   function fillTrack(
     loop: Loop,
