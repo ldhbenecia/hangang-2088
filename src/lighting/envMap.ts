@@ -130,6 +130,7 @@ function buildPanels(key: PaletteKey): THREE.BufferGeometry {
 export interface EnvMaps {
   get(key: EnvKey): THREE.Texture;
   bakeAll(): void; // lighting init에서, 부팅 컴파일 단계 전에 호출
+  forget(): void; // 컨텍스트가 복구되면 GPU 쪽은 이미 없어 dispose하지 않고 버린다. 다음 get()이 다시 굽는다
   dispose(): void;
 }
 
@@ -185,6 +186,10 @@ export function createEnvMaps(renderer: THREE.WebGLRenderer, size = 256): EnvMap
     },
     bakeAll() {
       for (const k of ENV_KEY_LIST) this.get(k);
+    },
+    forget() {
+      cache.clear();
+      pmrem = null;
     },
     dispose() {
       for (const t of cache.values()) t.dispose();

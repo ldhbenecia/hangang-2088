@@ -169,6 +169,14 @@ export function init(ctx: Ctx): CityModuleInstance {
   folder.close();
 
   if (!ci) envMaps.bakeAll(); // 세션 중 굽기는 프레임을 멈추므로 부팅 때 모두 굽는다(ci는 지연)
+  // three는 텍스처와 버퍼만 다시 올린다. 한 번만 그려 두는 환경맵과 그림자 맵은 여기서 다시 그린다
+  const onRestored = (): void => {
+    envMaps.forget();
+    if (!ci) envMaps.bakeAll();
+    envKey = null;
+    renderer.shadowMap.needsUpdate = true;
+  };
+  renderer.domElement.addEventListener('webglcontextrestored', onRestored);
   apply(0, true); // 다른 모듈이 자기 init에서 env를 읽는다
 
   return {
@@ -184,6 +192,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       frame++;
     },
     dispose() {
+      renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       sunShadow.dispose();
       folder.destroy();
       scene.remove(key, key.target, hemi, sky.mesh);
