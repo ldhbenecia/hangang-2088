@@ -594,6 +594,47 @@ test('an entry script that fails to load shows the boot error', async ({ page })
   await expect(page.locator('.boot-log')).toContainText('새로고침');
 });
 
+test('the canvas resolution follows a changed device pixel ratio', async ({ page }) => {
+  const errors = collectErrors(page);
+  const cdp = await page.context().newCDPSession(page);
+  const size = { width: 320, height: 240 };
+  const setDpr = (deviceScaleFactor: number): Promise<unknown> =>
+    cdp.send('Emulation.setDeviceMetricsOverride', {
+      ...size,
+      screenWidth: size.width, // 작은 화면은 low의 DPR 상한이 2라 배율 변화가 그대로 드러난다
+      screenHeight: size.height,
+      deviceScaleFactor,
+      mobile: false,
+    });
+  await setDpr(1);
+  await page.goto('./?nogui&stats&time=0&quality=low'); // ci 단계는 DPR이 고정이다
+  await waitForCity(page);
+  for (const [device, want] of [
+    [1, 1],
+    [2, 2],
+    [0.5, 0.5],
+    [3, 2],
+    [1.25, 1.25],
+  ] as const) {
+    await setDpr(device);
+    await page.waitForFunction((d) => window.devicePixelRatio === d, device);
+    await waitFrames(page, 2);
+    const got = await page.evaluate(() => {
+      const c = document.getElementById('city-canvas') as HTMLCanvasElement;
+      const s = window.__hangang?.stats();
+      return { width: c.width, height: c.height, dpr: s?.dpr, tier: s?.tier };
+    });
+    expect(got).toEqual({
+      width: size.width * want,
+      height: size.height * want,
+      dpr: want,
+      tier: 'low',
+    });
+  }
+  expect((await canvasStats(page)).mean).toBeGreaterThan(2);
+  expect(errors).toEqual([]);
+});
+
 test.describe('camera rig', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(app('nogui&stats&cam=overview&time=0.0'));

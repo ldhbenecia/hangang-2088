@@ -176,6 +176,29 @@ describe('QualityController', () => {
     expect(new QualityController('high', 1, false).state.dpr).toBe(1);
   });
 
+  it('a new device ratio follows the boot rule and keeps the tier', () => {
+    const screen = 1440 * 900;
+    const c = new QualityController('high', 2, false);
+    expect(c.setDevice(1, screen)).toEqual({ tier: 'high', dpr: 1, tierChanged: false });
+    expect(c.setDevice(4 / 3, screen)).toMatchObject({ dpr: 1.33 });
+    expect(c.setDevice(2, screen)).toMatchObject({ dpr: 1.5 });
+    expect(c.setDevice(3, screen)).toBeNull();
+    expect(c.setDevice(3, 390 * 844)).toMatchObject({ tier: 'high', dpr: 2 });
+  });
+
+  it('a new device ratio keeps an automatic step down', () => {
+    const screen = 1440 * 900;
+    const c = new QualityController('high', 2, false);
+    while (c.state.dpr === 1.5) run(c, 30, 0.1);
+    expect(c.state).toEqual({ tier: 'high', dpr: 1.25 });
+    expect(c.setDevice(3, screen)).toBeNull();
+    expect(c.setDevice(1, screen)).toMatchObject({ tier: 'high', dpr: 1 });
+    while (c.state.tier === 'high') run(c, 30, 0.1);
+    const { tier } = c.state;
+    c.setDevice(2, screen);
+    expect(c.state.tier).toBe(tier);
+  });
+
   it('a phone screen gets the pixel count of the laptop caps, at most DPR 2', () => {
     const phone = 390 * 844;
     expect([

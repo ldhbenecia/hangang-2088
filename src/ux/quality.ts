@@ -69,7 +69,7 @@ export type QualityChange = { tier: UserTier; dpr: number; tierChanged: boolean 
 export class QualityController {
   state: QualityState;
   private readonly boot: UserTier;
-  private readonly maxDpr: number;
+  private maxDpr: number;
   private frames = 0;
   private samples: number[] = [];
   private readonly sorted = new Float64Array(MAX_SAMPLES); // 중앙값용, 매 프레임 제자리 정렬
@@ -87,7 +87,7 @@ export class QualityController {
     deviceDpr: number,
     readonly manual: boolean,
     private readonly t: QualityTuning = TUNING,
-    private readonly screenPx = REFERENCE_SCREEN_PX,
+    private screenPx = REFERENCE_SCREEN_PX,
   ) {
     this.boot = tier;
     this.nextHold = t.holdS;
@@ -153,6 +153,16 @@ export class QualityController {
     const change = this.apply({ tier, dpr: this.capFor(tier) });
     this.clearWindow();
     return change;
+  }
+
+  // 창을 다른 모니터로 옮기거나 브라우저 확대를 바꿨을 때. 단계와 자동으로 낮춘 해상도는 그대로 둔다
+  setDevice(deviceDpr: number, screenPx: number): QualityChange {
+    const { tier, dpr } = this.state;
+    const atCap = dpr > this.capFor(tier) - 0.01; // state.dpr은 소수 둘째 자리로 반올림돼 있다
+    this.maxDpr = Math.max(0.5, deviceDpr);
+    this.screenPx = screenPx;
+    const cap = this.capFor(tier);
+    return this.apply({ tier, dpr: atCap ? cap : Math.min(dpr, cap) }, false);
   }
 
   clearWindow(): void {
