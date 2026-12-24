@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Builder, SIDES } from './robotBuilder';
+import { Builder } from './robotBuilder';
 
-export const PED_TRIS = 68; // 먼 몸 한 사람
+export const PED_TRIS = 152; // 먼 몸 한 사람
 export const DOT_TRIS = 6; // 멀리 있는 한 사람
 export const NEAR_TRIS_MAX = 760; // 가까운 몸 한 사람
 
@@ -35,6 +35,9 @@ export const LEG = 0.4; // m, 허벅지와 정강이가 같다
 export const ARM = 0.27; // m
 export const SHOULDER = 1.4; // m
 export const STRIDE = 5.2; // rad/m, 걸음 위상이 몸이 간 거리 1 m에 도는 각
+const UMB_R = 0.5; // m, 펼친 장우산의 반지름
+const UMB_RIM = 1.86; // m
+const UMB_TOP = 2.08;
 export const STANCE = 0.6; // 한 걸음 주기에서 발이 땅에 붙은 몫
 
 // 엉덩이 높이 0.85 m. 다리와 팔은 aPivot에서 셰이더가 흔든다(w: 위상, 0과 1은 반대 박자)
@@ -45,14 +48,63 @@ export function pedestrianGeometry(): THREE.BufferGeometry {
     [1, 1],
   ] as const) {
     B.piv = [sx * 0.08, 0.85, 0, ph];
-    B.box(sx * 0.08 - 0.055, sx * 0.08 + 0.055, 0, 0.86, -0.07, 0.07, Part.legs, SIDES);
+    loft(
+      B,
+      4,
+      Part.legs,
+      [
+        [0, 0.055, 0.075, 0.01],
+        [0.45, 0.062, 0.07],
+        [0.88, 0.085, 0.095],
+      ],
+      sx * 0.08,
+    );
     B.piv = [sx * 0.235, 1.38, 0, 1 - ph];
-    B.box(sx * 0.235 - 0.04, sx * 0.235 + 0.04, 0.84, 1.4, -0.05, 0.05, Part.arms, SIDES);
+    loft(
+      B,
+      4,
+      Part.arms,
+      [
+        [0.82, 0.036, 0.042],
+        [1.43, 0.058, 0.062],
+      ],
+      sx * 0.225,
+    );
   }
   B.piv = [0, 0, 0, -1];
-  B.prism(4, 0.2, 0.27, 0.84, 1.44, Part.body, Part.body, 1, 0.5);
-  B.box(-0.09, 0.09, 1.47, 1.71, -0.1, 0.1, Part.head);
-  B.prism(6, 0.6, 0.02, 1.98, 2.24, Part.umbrella);
+  loft(B, 6, Part.body, [
+    [0.82, 0.17, 0.125],
+    [1.08, 0.155, 0.11],
+    [1.34, 0.2, 0.128],
+    [1.5, 0.055, 0.055],
+  ]);
+  loft(B, 6, Part.head, [
+    [1.47, 0.05, 0.055],
+    [1.59, 0.08, 0.093, 0.004],
+    [1.74, 0.07, 0.085],
+  ]);
+  loft(B, 6, Part.hair, [
+    [1.67, 0.092, 0.108, -0.004],
+    [1.74, 0.076, 0.092, -0.006],
+    [1.79, 0, 0, -0.008],
+  ]);
+  loft(
+    B,
+    3,
+    Part.hair,
+    [
+      [1.53, 0.076, 0.092, -0.014],
+      [1.69, 0.092, 0.108, -0.004],
+    ],
+    0,
+    Math.PI * 0.45,
+    Math.PI * 1.55,
+  );
+  loft(B, 6, Part.umbrella, [
+    [UMB_RIM, UMB_R, UMB_R],
+    [2.0, 0.33, 0.33],
+    [UMB_TOP, 0, 0],
+  ]);
   B.box(0.1, 0.17, 1.12, 1.12, 0.12, 0.24, Part.device, ['py']);
   return toGeometry(B);
 }
@@ -263,17 +315,22 @@ export function nearPedestrianGeometry(): THREE.BufferGeometry {
   for (const x of [-0.1, 0.1]) B.bar([x, 1.1, 0.118], [x * 0.85, 1.44, 0.06], 0.03, Part.backpack);
   B.box(-0.3, -0.2, 0.74, 1.0, -0.15, 0.15, Part.tote);
   B.bar([-0.245, 1.0, 0.02], [-0.12, 1.45, 0.02], 0.025, Part.tote);
-  B.prism(8, 0.62, 0.02, 1.98, 2.24, Part.umbrella);
+  loft(B, 8, Part.umbrella, [
+    [UMB_RIM, UMB_R, UMB_R],
+    [1.97, 0.41, 0.41],
+    [2.05, 0.23, 0.23],
+    [UMB_TOP, 0, 0],
+  ]);
   for (let i = 0; i < 8; i++) {
     const [a, b] = [(i / 8) * Math.PI * 2, ((i + 1) / 8) * Math.PI * 2];
     B.tri(
-      [Math.sin(b) * 0.62, 1.98, Math.cos(b) * 0.62],
-      [Math.sin(a) * 0.62, 1.98, Math.cos(a) * 0.62],
-      [0, 2.2, 0],
+      [Math.sin(b) * UMB_R, UMB_RIM, Math.cos(b) * UMB_R],
+      [Math.sin(a) * UMB_R, UMB_RIM, Math.cos(a) * UMB_R],
+      [0, UMB_TOP - 0.03, 0],
       Part.umbrella,
     ); // 아래에서 올려다보는 안쪽
   }
-  B.bar([0.2, 1.22, 0.24], [0, 2.2, 0], 0.018, Part.shaft);
+  B.bar([0.2, 1.22, 0.24], [0, 2.05, 0], 0.018, Part.shaft);
   B.box(0.18, 0.25, 1.235, 1.245, 0.24, 0.36, Part.device, ['py', 'nz', 'pz', 'px', 'nx']);
   return toGeometry(B);
 }
