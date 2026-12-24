@@ -20,7 +20,7 @@ export interface BeamInstance {
   roll: number;
 }
 
-export interface PointInstance {
+interface PointInstance {
   p: V3;
   size: V3;
   rotY: number;

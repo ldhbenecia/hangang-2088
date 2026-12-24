@@ -68,6 +68,6 @@ export function layoutText(L: Layout): Record<FontRole, string> {
   >;
 }
 
-export function uniqueChars(s: string): string {
+function uniqueChars(s: string): string {
   return [...new Set(Array.from(s.replace(/\s/g, '')))].sort().join('');
 }

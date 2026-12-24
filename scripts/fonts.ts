@@ -8,7 +8,7 @@ import { FONT_FILES, FONT_ROLES, type FontRole } from '../src/neon/fonts';
 import { fontText } from './fontText';
 
 const SOURCE = 'https://raw.githubusercontent.com/google/fonts/main/ofl/';
-export const FONT_SOURCES: Readonly<Record<FontRole, string>> = {
+const FONT_SOURCES: Readonly<Record<FontRole, string>> = {
   title: 'blackhansans/BlackHanSans-Regular.ttf',
   sign: 'dohyeon/DoHyeon-Regular.ttf',
   round: 'jua/Jua-Regular.ttf',

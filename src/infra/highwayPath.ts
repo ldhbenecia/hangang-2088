@@ -4,7 +4,7 @@ import { clamp } from '../city/math';
 import { frameAt, norm, type Frame, type V3 } from './mesh';
 import { BARRIER } from './profile';
 
-export const RING_STEP = 6; // m
+const RING_STEP = 6; // m
 
 export const AT_GRADE_THICKNESS = 0.6; // m
 

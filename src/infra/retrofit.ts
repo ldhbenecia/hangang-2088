@@ -16,7 +16,7 @@ import { DECK_THICKNESS } from './profile';
 
 type Tint = 'cyan' | 'amber' | 'magenta' | 'white';
 
-export interface Retrofit {
+interface Retrofit {
   tint: Tint; // 칼라와 포드 색
   jacket: boolean;
   gantry: number | null; // 다리 길이의 이 비율(0..1)에 가장 가까운 경간, null이면 없음
@@ -58,18 +58,14 @@ function tintOf(c: InfraColors, t: Tint): { collar: RGB; pod: RGB } {
   }
 }
 
-export function riverPiers(b: Bridge, columns: readonly ColumnInstance[]): ColumnInstance[] {
+function riverPiers(b: Bridge, columns: readonly ColumnInstance[]): ColumnInstance[] {
   return columns.filter((col) => col.owner === b.id && col.y0 === -8); // pushPiers가 강 속 교각을 y0 -8로 묻는다
 }
 
 const COLLAR_Y = RIVER.waterY + 0.35;
 
-export function buildPierRetrofit(
-  b: Bridge,
-  parts: BridgeParts,
-  c: InfraColors,
-  r: Retrofit = retrofitOf(b),
-): void {
+export function buildPierRetrofit(b: Bridge, parts: BridgeParts, c: InfraColors): void {
+  const r = retrofitOf(b);
   const { collar, pod } = tintOf(c, r.tint);
   riverPiers(b, parts.columns).forEach((col, i) => {
     const lat: V3 = [Math.cos(col.rotY), 0, -Math.sin(col.rotY)];
@@ -127,13 +123,8 @@ export function gantrySpan(b: Bridge, f: BridgeFrame, frac: number): [number, nu
   return best;
 }
 
-export function buildGantry(
-  b: Bridge,
-  f: BridgeFrame,
-  parts: BridgeParts,
-  c: InfraColors,
-  r: Retrofit = retrofitOf(b),
-): void {
+export function buildGantry(b: Bridge, f: BridgeFrame, parts: BridgeParts, c: InfraColors): void {
+  const r = retrofitOf(b);
   if (r.gantry === null) return;
   const [s0, s1] = gantrySpan(b, f, r.gantry);
   const railL = b.width / 2 - 1.5;
