@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, surfaceHeight } from '../src/city/layout';
-import { planRiverPark } from '../src/infra/riverPark';
+import { onGreen, planRiverPark } from '../src/infra/riverPark';
 import { chords, planParkLife } from '../src/neon/parkLife';
 import { robotBody } from '../src/neon/robotBodies';
 import { RobotKind } from '../src/neon/robots';
@@ -86,6 +86,22 @@ describe('한강공원의 사람과 탈것', () => {
       }
     });
     expect(bad).toEqual([]);
+  });
+
+  it('앉은 사람, 오가는 로봇, 착륙 자리는 나무, 그늘막, 앉음 계단과 겹치지 않는다', () => {
+    const { greens } = plan;
+    expect(greens.length).toBeGreaterThan(300);
+    expect(life.seats.filter((s) => onGreen(greens, s.p, 0.25))).toEqual([]);
+    expect(life.waiting.filter((w) => onGreen(greens, w.p, 0.3))).toEqual([]);
+    expect(life.pads.filter((p) => onGreen(greens, p, 1.5))).toEqual([]);
+    const cut = life.errands.filter(({ a, b }) => {
+      const n = Math.ceil(gap(a, b) / 0.1);
+      return Array.from({ length: n + 1 }, (_, k): V3 => {
+        const t = k / n;
+        return [a[0] + (b[0] - a[0]) * t, a[1], a[2] + (b[2] - a[2]) * t];
+      }).some((p) => onGreen(greens, p, 0.3));
+    });
+    expect(cut).toEqual([]);
   });
 
   it('곧은 길은 한 토막으로 이어지고 되접힌 길은 잘린다', () => {

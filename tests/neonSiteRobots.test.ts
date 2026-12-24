@@ -9,11 +9,10 @@ import {
   planClimbers,
   planDeliveries,
   planTaxis,
-  portPlan,
   siteGeometry,
   skeletonSlabY,
-  vertiport,
 } from '../src/neon/robotsSite';
+import { portPlan, vertiport } from '../src/neon/vertiport';
 import { DRONE_MAX_H, DRONE_MAX_W, swarmAnchor } from '../src/neon/droneSwarm';
 import { waterSignedDistance } from '../src/city/river';
 import { pointSegmentDistance } from '../src/city/math';

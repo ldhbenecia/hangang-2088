@@ -10,7 +10,7 @@ export interface Walker {
   a: V3; // WALK: 트랙 시작
   b: V3;
   speed: number; // m/s
-  phase: number; // WALK: 트랙 위상 0..1
+  phase: number; // WALK: 트랙 위상 0..1, WAIT: 연석 자리(kerbCode)
   delay: number; // WAIT: 몸을 흔드는 위상
   act: number; // 0..1, 시간대 혼잡도보다 작으면 보인다
   color: number;
@@ -94,6 +94,36 @@ export function crossingAt(w: Pick<Walker, 'a' | 'b'>, plan: CrossPlan, t: numbe
   const q = Math.min(Math.max((x - k * plan.period - plan.start) / walk, 0), 1);
   return k % 2 === 0 ? q : 1 - q;
 }
+
+const KERB_DROP = 0.12; // m, 보도 윗면에서 차도까지
+const KERB_STEP = 0.35; // m, 연석을 지나 이만큼 가는 동안 내려선다
+
+// 건너는 길에서 두 연석의 자리를 수 하나에 담는다: 정수부 a 쪽 천분율, 소수부 b 쪽 비율. 0이면 턱이 없다
+export function kerbCode(fromA: number, road: number, fromB: number): number {
+  const all = fromA + road + fromB;
+  return Math.max(Math.round((fromA / all) * 1000), 1) + Math.min(fromB / all, 0.999);
+}
+
+// 셰이더의 kerbDrop과 같은 계산: 건너는 비율 s에서 보도 높이보다 내려간 만큼(m)
+export function kerbDrop(code: number, s: number, len: number): number {
+  if (code <= 0) return 0;
+  const step = (x: number): number => {
+    const q = Math.min(Math.max(x / KERB_STEP, 0), 1);
+    return q * q * (3 - 2 * q);
+  };
+  const a = (Math.floor(code) / 1000) * len;
+  const b = (1 - (code % 1)) * len;
+  return KERB_DROP * step(s * len - a) * step(b - s * len);
+}
+
+export const KERB_GLSL = /* glsl */ `
+float kerbDrop(float code, float s, float len) {
+  if (code <= 0.0) return 0.0;
+  float a = floor(code) / 1000.0 * len;
+  float b = (1.0 - fract(code)) * len;
+  return ${KERB_DROP} * smoothstep(0.0, ${KERB_STEP}, s * len - a) * smoothstep(0.0, ${KERB_STEP}, b - s * len);
+}
+`;
 
 // 카메라가 칸을 옮길 때만 가까운 순서로 다시 고른다. 프레임마다 돌리지 않는다
 export class WalkerIndex {

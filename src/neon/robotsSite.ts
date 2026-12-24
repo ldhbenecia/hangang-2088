@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { riverSites } from '../infra/riverworks';
 import { MATERIAL, NEON } from '../core/palette';
 import { mixHex } from '../core/color';
 import { createRng } from '../core/random';
@@ -12,8 +11,6 @@ import {
   type BuildingFace,
   type BuildingSpec,
   riverFrame,
-  riverWidthAt,
-  waterSignedDistance,
   type Layout,
 } from '../city/layout';
 import { pointSegmentDistance } from '../city/math';
@@ -22,7 +19,10 @@ import { planStreetProps } from '../buildings/streetProps';
 import { MAX_DECK_THICKNESS as DECK_THICKNESS } from '../city/highways';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES } from './robotBuilder';
-import { BigKind, type Robot } from './robots';
+import { BigKind, DRONE_BODY, DRONE_FADE, type Robot } from './robots';
+import { DOCK, HALL, PADS, VERTIPORT_Y, portPlan, vertiport, type Frame } from './vertiport';
+
+export type { Frame } from './vertiport';
 
 // 셰이더가 정점마다 고르는 움직임
 export const Move = {
@@ -57,12 +57,6 @@ const TOWERS: ReadonlySet<string> = new Set([
 const SHELL = mixHex(MATERIAL.dongNumber, MATERIAL.laneWhite, 0.5);
 const DARK = MATERIAL.archSteel;
 const SITE = mixHex(MATERIAL.laneYellow, MATERIAL.dongNumber, 0.2);
-
-export interface Frame {
-  o: readonly [number, number, number];
-  ax: readonly [number, number]; // 로컬 x의 수평 방향
-  az: readonly [number, number]; // 로컬 z, ax × up = az
-}
 
 interface Piece {
   move: Move;
@@ -173,7 +167,7 @@ function dot(
     return B;
   };
   const f: Frame = { o, ...FLAT };
-  G.emit(plate(4, 1.9, 0.75), f, { ...p, color: DARK, dot: true });
+  G.emit(plate(4, 1.9, 0.75), f, { color: DARK, ...p, dot: true });
   G.emit(plate(6, 1, 1), f, { ...p, color: DARK, glow, glowGain: 1.9, blink: true, dot: true });
 }
 
@@ -662,36 +656,11 @@ const TAXI_ROUTES: readonly (readonly [number, number, number, number])[] = [
   [-674, 585, -420, -180], // 여의도 - 용산, 한강 위
   [-874, 445, 1930, 280], // 여의도 - 강남 - 잠실
 ];
-const VERTIPORT_X: readonly [number, number] = [120, 420]; // m, 반포와 동호 사이 강에서 고른다
-const VERTIPORT_R = 13; // m, 떠 있는 승강장 반지름
-const VERTIPORT_Y = 1.2; // m, 수면 위 상판
-const SWARM_CLEAR = 260; // m, 드론 군집 대형과 수평으로 이만큼 떨어진 곳에 내린다
 const RIVER_STEP = 260; // m, 강 위 경유점 간격
 const RIVER_ROUTES: readonly (readonly [number, number])[] = [
   [-420, -180], // 용산 - 수상 버티포트, 용산 국제업무지구 600 m 첨탑을 곧게 넘지 않고 강으로 돈다
   [1930, 280], // 수상 버티포트 - 잠실
 ];
-
-// 한강 위 떠 있는 승강장 자리: 다리와 드론 군집에서 가장 먼 강 가운데
-export function vertiport(L: Layout): [number, number, number] {
-  const anchor = swarmAnchor(L);
-  let best: [number, number, number] = [0, 0, 0];
-  let score = -Infinity;
-  for (let x = VERTIPORT_X[0]; x <= VERTIPORT_X[1]; x += 10) {
-    const f = riverFrame(x);
-    for (const k of [-0.15, 0, 0.15]) {
-      const px = f.p.x + f.south.x * k * riverWidthAt(x);
-      const pz = f.p.z + f.south.z * k * riverWidthAt(x);
-      if (waterSignedDistance(px, pz) > -VERTIPORT_R - 25) continue;
-      if (Math.hypot(px - anchor.x, pz - anchor.z) < SWARM_CLEAR) continue;
-      let gap = Infinity;
-      for (const b of L.bridges)
-        gap = Math.min(gap, pointSegmentDistance({ x: px, z: pz }, b.landA, b.landB) - b.width / 2);
-      if (gap > score) [score, best] = [gap, [px, L.river.waterY + VERTIPORT_Y, pz]];
-    }
-  }
-  return best;
-}
 
 // 강 가운데 선을 따라 a에서 b로: 둘 다 강에서 가장 가까운 점으로 내려온다
 function riverVia(a: readonly number[], b: readonly number[]): [number, number][] {
@@ -777,51 +746,6 @@ export function planTaxis(L: Layout, seed = 0x7a61): Flight[] {
   return out;
 }
 
-// 승강장의 방향과 연결 다리: 로컬 z가 가까운 둔치 쪽, x는 강을 따라간다
-export interface Port {
-  f: Frame;
-  bank: number; // m, 다리가 둔치에 닿는 z
-  pads: readonly (readonly [number, number, number])[]; // 착륙장 상판 가운데(월드): 가운데, 강 양옆
-}
-
-const PADS = [
-  [0, 0, VERTIPORT_R],
-  [-23, 3, 9],
-  [23, 3, 9],
-] as const; // 로컬 x, z, 반지름
-
-export function portPlan(L: Layout): Port {
-  const [x, y, z] = vertiport(L);
-  const water = y - VERTIPORT_Y;
-  const sites = riverSites(L);
-  const taken = (px: number, pz: number): boolean =>
-    sites.some(({ edge, along }) => {
-      const [dx, dz] = [px - edge[0], pz - edge[2]];
-      return Math.hypot(dx, dz) < 40 && Math.abs(dx * along[0] + dz * along[2]) < 18;
-    });
-  let bank = Infinity;
-  let az: readonly [number, number] = [0, 1];
-  for (let k = 0; k < 72; k++) {
-    const a = (k / 72) * Math.PI * 2;
-    const [dx, dz] = [Math.sin(a), Math.cos(a)];
-    for (let d = 30; d < bank; d += 1) {
-      const [px, pz] = [x + dx * d, z + dz * d];
-      if (surfaceHeight(px, pz) <= L.river.parkY - 0.05) continue;
-      if (!taken(px, pz)) {
-        bank = d;
-        az = [dx, dz];
-      }
-      break;
-    }
-  }
-  const ax = [az[1], -az[0]] as const;
-  return {
-    f: { o: [x, water, z], ax, az },
-    bank: bank + 3,
-    pads: PADS.map(([lx, lz]) => [x + ax[0] * lx + az[0] * lz, y, z + ax[1] * lx + az[1] * lz]),
-  };
-}
-
 const DECK = mixHex(MATERIAL.concrete, MATERIAL.laneWhite, 0.25);
 
 function vertiportGeometry(G: SiteGeometry, L: Layout): void {
@@ -843,8 +767,6 @@ function vertiportGeometry(G: SiteGeometry, L: Layout): void {
       cb(Math.sin(a) * R, Math.cos(a) * R, i);
     }
   };
-  const HALL = [13.5, 23] as const; // 대합실 z
-  const DOCK = 26; // m, 다리가 시작하는 z
 
   add(DARK, (B) => {
     for (const [x, z, R] of PADS) B.prism(20, R - 0.9, R + 0.3, -0.7, Y - 0.35, 0, -1, 1, 1, x, z);
@@ -951,19 +873,8 @@ function vertiportGeometry(G: SiteGeometry, L: Layout): void {
     },
     lamp(MATERIAL.headlight, 0.75),
   );
-  // 유리에 비치는 의자와 기다리는 사람 그림자
+  // 문틀
   add(MATERIAL.facadeDark, (B) => {
-    for (const [x, h] of [
-      [-5.6, 1.7],
-      [-3.4, 1.62],
-      [3.1, 1.72],
-      [5.2, 1.6],
-    ] as const)
-      for (const z of [z0 - 0.05, z1 + 0.05]) {
-        const face = z < z0 ? 'nz' : 'pz';
-        B.box(x - 0.22, x + 0.22, Y + 0.45, Y + h - 0.28, z, z, 0, [face]);
-        B.box(x - 0.11, x + 0.11, Y + h - 0.25, Y + h, z, z, 0, [face]);
-      }
     for (const x of [-2.05, 0, 2.05])
       for (const z of [z0 - 0.05, z1 + 0.05])
         B.box(x - 0.05, x + 0.05, Y, H - 0.4, z, z, 0, ['nz', 'pz']);
@@ -1171,6 +1082,9 @@ function taxiBody(G: SiteGeometry, frame: Frame, fly: Omit<Piece, 'color'>): voi
 }
 
 // 곧은 항로를 나는 화물 드론의 점. 몸은 robotMesh가 가까운 것만 그린다
+const DRONE_FAR = mixHex(NEON.neonAmber.hex, DARK, 0.3); // 멀리서도 화물칸과 날개 고리의 주황으로 읽힌다
+const DRONE_PLATE = 2.6; // m, 몸을 대신하는 판의 배율. 판 너비가 날개 폭과 비슷해진다
+
 export function cargoLights(drones: readonly Robot[]): SiteGeometry {
   const G = new SiteGeometry();
   for (const r of drones) {
@@ -1184,6 +1098,7 @@ export function cargoLights(drones: readonly Robot[]): SiteGeometry {
       phase: r.phase,
       range2: r.side === 0 ? 0 : SWEEP_FADE / len,
       axis: [0, 0, dx, dz],
+      color: DRONE_FAR,
     });
   }
   return G;
@@ -1297,6 +1212,7 @@ if (sDot) {
   float px = max(${DOT_PX.toFixed(1)} * uViewH / 1080.0, 1.2) * mix(1.0, 0.7, smoothstep(700.0, 2800.0, dist));
   px *= 2.0 * dist / (projectionMatrix[1][1] * uViewH); // px → m
   px *= sShow * smoothstep(25.0, 80.0, dist / normal.z); // 몸이 작아지는 만큼 자라난다
+  if (sKind > 6.5 && !lamp) px = max(px, ${DRONE_PLATE.toFixed(1)} * sShow * smoothstep(${DRONE_FADE.toFixed(1)}, ${DRONE_BODY.toFixed(1)}, dist)); // 화물 드론의 몸이 줄어드는 만큼 판이 이어받는다
   sP += toCam * normal.z * (lamp ? 0.8 : 0.6); // 몸에 묻히지 않게 앞으로
   sP += px * (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * normal.x
     + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * normal.y);
