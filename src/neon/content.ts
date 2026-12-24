@@ -249,7 +249,7 @@ export const RING_COPY: readonly string[] = [
 ];
 
 // 고층 전광판 헤드라인(영어). 한 화면이 두 문구를 번갈아 밀어 넣는다
-export interface ScreenAd {
+interface ScreenAd {
   line: string; // 흐르는 띠
   words: readonly [string, string, string]; // 화면을 채우는 큰 낱말, 차례로 밀려 들어온다
   product: number; // 제품 실루엣: 0 운동화, 1 캔, 2 차, 3 기기, -1 없음(추상 그래픽)

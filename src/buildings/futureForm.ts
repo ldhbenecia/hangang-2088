@@ -3,10 +3,10 @@ import { seeded01 } from './params';
 import { toWorldP } from './shapes';
 
 // 2088 타워 형태(ART_DIRECTION 4.6). 원래 tier 부피 안에서만 깎아서 충돌, 피킹, 카메라 판정은 layout 그대로 맞다
-export type FutureKind = 'stack' | 'void' | 'taper' | 'overhang';
+type FutureKind = 'stack' | 'void' | 'taper' | 'overhang';
 
 export const FUTURE_MIN_H = 60; // m
-export const FUTURE_SHARE = 0.7;
+const FUTURE_SHARE = 0.7;
 const FORM_ARCHETYPES = new Set(['setbackTower', 'officeSlab']);
 const MIN_BODY = 45; // m, 첫 tier가 이보다 낮으면 그대로
 

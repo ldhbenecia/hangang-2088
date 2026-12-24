@@ -9,7 +9,7 @@ import { Kit, METAL, glow, plain } from './streetKit';
 import type { NearItem } from './streetNear';
 
 // 가로등의 기둥과 팔, 등은 neon/street.ts가 어디서나 같은 형태로 그린다. 여기서는 가까운 것에만 구역별 받침과 부착물을 입힌다
-export type LampStyle = 'smart' | 'classic' | 'banner' | 'home' | 'works';
+type LampStyle = 'smart' | 'classic' | 'banner' | 'home' | 'works';
 
 const STYLE: Readonly<Partial<Record<DistrictKind, LampStyle>>> = {
   core: 'smart',
@@ -31,7 +31,7 @@ const STYLE: Readonly<Partial<Record<DistrictKind, LampStyle>>> = {
   datacenter: 'works',
 };
 
-export const lampStyle = (kind: DistrictKind): LampStyle => STYLE[kind] ?? 'smart';
+const lampStyle = (kind: DistrictKind): LampStyle => STYLE[kind] ?? 'smart';
 
 const SILVER = plain(0x565c60, 0.35);
 const IRON = plain(0x16241e, 0.5); // 짙은 녹색 주물

@@ -12,7 +12,7 @@ const CURB_IN_M = 1.35; // 차 가운데에서 연석까지
 const NEAR_M = 10; // m, 끝이 조금 못 미쳐도 만나는 길로 친다
 const CURB_LEAST_M = 30; // 이보다 짧은 틈에는 세우지 않는다
 
-export type Row = Pick<TaxiStand, 'id' | 'roadId' | 'x' | 'z' | 'dir' | 'length' | 'bays' | 'seed'>;
+type Row = Pick<TaxiStand, 'id' | 'roadId' | 'x' | 'z' | 'dir' | 'length' | 'bays' | 'seed'>;
 
 // 신호 계획이 차를 뺀 길의 갓길: 교차로 구역 밖에서 양쪽에 한 줄씩
 export function curbRows(roads: readonly Road[], quiet: ReadonlySet<number>, first: number): Row[] {

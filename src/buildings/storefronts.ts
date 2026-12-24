@@ -16,10 +16,10 @@ export const SHOP = {
   lobby: 5,
   market: 6,
 } as const;
-export type ShopKind = (typeof SHOP)[keyof typeof SHOP];
-export type AwningKind = 'none' | 'flat' | 'slope' | 'round' | 'tent' | 'canopy';
+type ShopKind = (typeof SHOP)[keyof typeof SHOP];
+type AwningKind = 'none' | 'flat' | 'slope' | 'round' | 'tent' | 'canopy';
 
-export interface Shop {
+interface Shop {
   kind: ShopKind;
   awning: AwningKind;
   u0: number; // m, 면 왼쪽 끝부터
@@ -360,7 +360,7 @@ function stall(g: GeoBuilder, f: Front, k: Shop): void {
 }
 
 const TABLE_OUT = 0.75; // m, 벽에서 식탁 중심까지
-export const TERRACE_REACH = 1.2; // m, 이 밖은 보행자 몫
+const TERRACE_REACH = 1.2; // m, 이 밖은 보행자 몫
 
 function terrace(g: GeoBuilder, f: Front, k: Shop): void {
   const n = Math.min(2, Math.floor((k.u1 - k.u0 - 1.6) / 1.9));

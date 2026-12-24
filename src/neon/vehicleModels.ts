@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface Station {
+interface Station {
   x: number; // m, 앞이 +x
   w: number; // 단면 폭 비율
   h: number; // 단면 높이 비율

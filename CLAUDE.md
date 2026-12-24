@@ -12,7 +12,7 @@
 - `npm run test:e2e`는 워크트리마다 다른 포트로 빌드를 띄운다(`E2E_PORT`로 지정 가능, `shots`와 `perf`는 `SHOTS_PORT`, `PERF_PORT`). 이미 떠 있는 서버는 재사용하지 않는다.
 - `npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<부분 문자열>] [--burst] [--black-limit=<퍼센트>]`는 정해진 화면을 `screenshots/<label>/`에 찍는다(macOS는 기본이 실제 GPU). 화면마다 평균 휘도와 검은 픽셀 비율을 출력하고 한도를 넘으면 실패한다. `--burst`는 줌, 비행, 궤도 이동 중 프레임도 찍는다.
 - `npm run perf`는 실제 GPU에서 프레임 시간, 드로콜, 메모리, 부팅 시간을 잰다. 결과와 예산은 `docs/PERF.md`에 있다.
-- `npm run size`는 처음 받는 JS(gzip)가 400 KB를 넘으면 실패하고 350 KB를 넘으면 경고한다. `public/assets/` 에셋 예산도 검사한다(`docs/PERF.md`).
+- `npm run size`는 `index.html`이 참조하는 JS(gzip)가 400 KB를 넘거나 레이아웃 워커가 96 KB를 넘으면 실패한다. JS가 350 KB를, 부팅 청크까지 더한 첫 로드가 365 KB를 넘으면 경고한다. `public/assets/` 에셋 예산도 검사한다(`docs/PERF.md`).
 
 ## 구조
 
@@ -59,8 +59,8 @@
 - 강제 푸시와 히스토리 재작성은 하지 않는다. `.env`와 자격 증명 파일은 읽지 않는다.
 - 화면이 바뀌는 변경은 코드만 읽지 말고 스크린샷으로 확인한다. 셰이더, 후처리, 조명, 재질 변경은 실제 GPU의 최고 품질에서 정오, 노을, 밤을 멈춘 화면과 움직이는 화면으로 본다. CI는 SwiftShader의 `ci` 단계라 NaN 같은 결함이 재현되지 않는다.
 - 확인이 끝난 스크린샷과 머지된 워크트리는 바로 지운다.
-- CI(`.github/workflows/ci.yml`): PR은 `check`(format:check, lint, typecheck, 단위 테스트, build, size)만 돈다. `main` 푸시는 `check`와 `smoke`(`tests/e2e/smoke.spec.ts`, `?quality=ci`)가 돌고, 새 푸시가 오면 진행 중인 실행을 취소한다. 전체 Playwright(`ux`, `overlays`, `perf`)는 손으로만 돌린다(`e2e-full.yml` 또는 로컬 `npm run test:e2e`). 카메라, HUD, 예산을 건드리면 돌린다.
+- CI(`.github/workflows/ci.yml`): PR은 `static`(format:check, typecheck, build, size, lint)과 `unit` 3조각(단위 테스트)이 나란히 돌고, `check`가 둘의 결과를 모은다. `docs/`와 루트 `*.md`만 바꾼 PR은 포맷 검사만 한다. `main` 푸시는 여기에 `smoke` 4조각(`tests/e2e/smoke.spec.ts`, `?quality=ci`)이 더 돌고(브랜치에서는 수동 실행의 `smoke` 입력으로 켠다), 새 푸시가 오면 진행 중인 실행을 취소한다. 전체 Playwright(`ux`, `overlays`, `perf`)는 손으로만 돌린다(`e2e-full.yml` 또는 로컬 `npm run test:e2e`). 카메라, HUD, 예산을 건드리면 돌린다.
 - e2e에서는 프레임이나 조건을 기다린다(`waitFrames`, `holdUntil`, `waitMode`). 시계 시간으로 기다리지 않는다.
 - 코드 PR은 묶음으로 머지한다. 리뷰와 `check`를 통과한 PR들을 `main` 위 임시 브랜치에 합쳐 빠른 검사와 smoke를 돌린 뒤 차례로 머지한다. 각자 통과한 PR 둘이 합쳐지면 `main`이 깨질 수 있어서다. 새 DOM이나 캔버스를 넣는 PR은 `smoke.spec.ts`의 선택자와 부딪히지 않는지 본다. 문서만 바꾸는 PR은 따로 머지한다.
-- Autofix(`autofix.yml`)는 같은 저장소의 PR 브랜치에 `style: 린트 및 포맷 자동 수정` 커밋을 봇 이름으로 올리고 CI를 다시 돌린다. 다시 푸시하기 전에 pull한다.
+- Autofix(`autofix.yml`)는 같은 저장소의 PR에서 바뀐 파일을 고쳐 그 브랜치에 `style: 린트 및 포맷 자동 수정` 커밋을 봇 이름으로 올리고 CI를 다시 돌린다. 다시 푸시하기 전에 pull한다.
 - Pages(`pages.yml`)는 `main`의 CI가 통과하면 https://ldhbenecia.github.io/hangang-2088/ 에 배포한다. 배포 빌드만 `BASE_PATH=/<저장소 이름>/`을 쓰고 로컬은 `./`다.

@@ -6,7 +6,7 @@ import { band, glow, plain, rectOutline, style, type P2 } from '../shapes';
 import type { LandmarkCtx } from './kit';
 import { coexMediaWrap, frontFrame } from './coexWrap';
 
-export { coexMediaWrap, type MediaWrap } from './coexWrap';
+export { coexMediaWrap } from './coexWrap';
 
 function ribbon(c: LandmarkCtx, path: readonly P2[], y0: number, y1: number, s: Style): void {
   let u = 0;

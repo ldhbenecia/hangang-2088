@@ -4,14 +4,14 @@ import { MARK_CELL, markCellOrigin } from './roads';
 export const MARK_NEAR = 300; // m, 이보다 가까운 칸만 점선과 횡단보도 줄을 그리고 먼 칸은 띠 하나로 대신함
 const MARK_HYSTERESIS = 1.15;
 
-export interface MarkCell {
+interface MarkCell {
   x: number;
   z: number;
   near: [start: number, count: number];
   far: [start: number, count: number];
 }
 
-export interface MarkPlan {
+interface MarkPlan {
   base: [start: number, count: number];
   cells: MarkCell[];
 }
@@ -92,7 +92,7 @@ export function fillIndex(
   return { from, end: n };
 }
 
-export interface RoadMarks {
+interface RoadMarks {
   update(camera: THREE.Camera & { zoom: number }): void;
 }
 

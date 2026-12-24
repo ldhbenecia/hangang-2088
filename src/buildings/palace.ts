@@ -7,7 +7,7 @@ import { palaceWall } from './landmarks';
 import { SEOUL_COLORS, face, frame, hipRoof } from './seoul';
 import { glow, plain } from './shapes';
 
-export interface PalacePlan {
+interface PalacePlan {
   x0: number;
   x1: number;
   z0: number; // 북쪽(-z), z1이 남쪽

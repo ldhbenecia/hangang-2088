@@ -8,7 +8,7 @@ import {
 } from '../city/layout';
 import { baseArchetype, type BaseArchetype } from '../buildings/params';
 
-export interface DistrictSigns {
+interface DistrictSigns {
   zone: [number, number]; // 부팅 때 구역별 점등 지연 범위
   street: boolean;
   shops: boolean; // 오피스 슬래브에도 상가처럼 저층 간판
