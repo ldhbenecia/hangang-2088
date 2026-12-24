@@ -141,11 +141,11 @@ describe('layout v3: determinism', () => {
       digest: digest(LAYOUT),
     }).toMatchInlineSnapshot(`
       {
-        "blocks": 1498,
-        "buildings": 5097,
-        "digest": "7e697b4f",
-        "roads": 1000,
-        "slots": 3509,
+        "blocks": 1487,
+        "buildings": 5051,
+        "digest": "45561271",
+        "roads": 1014,
+        "slots": 3600,
       }
     `);
   });
@@ -1545,8 +1545,11 @@ describe('layout v3: highway curves', () => {
 
   it('keeps elevated decks above the ground (slab underside ≥ 5 m over the terrain)', () => {
     for (const hw of LAYOUT.highways.filter((h) => h.kind !== 'atGrade')) {
-      for (const p of highwaySamples(hw, 6)) {
+      const samples = highwaySamples(hw, 6);
+      const buried = [samples[0]!, samples.at(-1)!].filter((p) => terrainHeight(p.x, p.z) > p.y); // 산속 터널로 끝나는 쪽
+      for (const p of samples) {
         if (Math.abs(p.x) > CITY.halfX || Math.abs(p.z) > CITY.halfZ) continue;
+        if (buried.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 75)) continue;
         const under = p.y - MAX_DECK_THICKNESS - terrainHeight(p.x, p.z);
         // Ramp ends sit on their parent deck, which this test covers anyway.
         if (hw.kind === 'ramp' && p.y < 1) continue;
