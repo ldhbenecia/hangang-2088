@@ -25,7 +25,7 @@ import type {
 import { inKeepout, spotRng } from './ground';
 
 export const TAXI_BAY = { len: 6.5, depth: 2.5, taper: 8 } as const; // m, 정차 칸 하나와 앞뒤 드나드는 길이
-export const TAXI_GAP = 140; // m, 이 안에서 순위가 가장 높은 후보만 남는다
+const TAXI_GAP = 140; // m, 이 안에서 순위가 가장 높은 후보만 남는다
 const LANDMARK_GAP = 50; // m, 이름난 시설끼리는 이만큼만 떨어지면 둘 다 둔다
 const LOBBY_MIN_H = 90; // m, 로비 앞에 승강장을 둘 업무 빌딩
 const MEET_CLEAR = 8; // m, 다른 도로 면에서 띄우는 거리(건널목 4 m와 신호 대기 줄)
