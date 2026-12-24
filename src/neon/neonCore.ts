@@ -117,7 +117,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   shared.uScroll.value = reduce ? 0.3 : 1;
 
   const catalog = buildCatalog({ buildings: [...specs] });
-  const atlas = buildAtlas(catalog, ctx.renderer, env.quality !== 'ci');
+  const atlas = buildAtlas(catalog, ctx.renderer, env.quality !== 'ci', env.quality === 'low');
   disposables.push(atlas.texture);
   const street = planStreet(L, catalog, sidewalkH);
   const P = placeSigns(L, faces, catalog, {
@@ -446,6 +446,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const applyQuality = (q: Quality): void => {
     tier = userTier(q);
     lowFx = tier === 'low';
+    if (!lowFx) atlas.sharpen();
     lights.setBudget(LIGHT_BUDGETS[tier]);
     applyVisibility();
     bannerCables.count = lowFx ? bannerWireList.length : wires.length;

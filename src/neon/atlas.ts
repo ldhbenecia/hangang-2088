@@ -510,6 +510,7 @@ interface Atlas {
   texture: THREE.CanvasTexture;
   ready: Promise<void>; // 글자를 다 구운 뒤(글꼴을 받았거나 기다림이 끝난 뒤)
   start(): void; // 첫 프레임 뒤 한 번: 글꼴을 받고 굽는다
+  sharpen(): void; // low를 벗어나면 원래 크기로 한 번 다시 굽는다. 다시 줄이지는 않는다
 }
 
 function bake(g: G, catalog: Catalog, seed: number): void {
@@ -590,37 +591,51 @@ export function buildAtlas(
   catalog: Catalog,
   renderer: THREE.WebGLRenderer,
   waitFonts: boolean,
+  half = false, // 가로세로 절반으로 올린다(low)
   seed = 5353,
 ): Atlas {
-  const canvas = document.createElement('canvas');
-  canvas.width = catalog.width;
-  canvas.height = catalog.height;
-  const g = canvas.getContext('2d');
-  if (!g) throw new Error('2D canvas unavailable for the neon atlas');
-  g.fillStyle = css(BLACK);
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  const texture = new THREE.CanvasTexture(canvas);
+  const blank = (w: number, h: number): G => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('2D canvas unavailable for the neon atlas');
+    g.fillStyle = css(BLACK);
+    g.fillRect(0, 0, w, h);
+    return g;
+  };
+  const free = (c: HTMLCanvasElement): void => {
+    c.width = c.height = 0;
+  };
+  const texture = new THREE.CanvasTexture(blank(1, 1).canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
-  const draw = (): void => {
-    canvas.width = catalog.width;
-    canvas.height = catalog.height;
-    bake(g, catalog, seed);
-    texture.needsUpdate = true;
-    // 올린 뒤에는 캔버스(약 60 MB)를 놓아준다. 크기를 다시 정하면 그대로 다시 구울 수 있다
-    texture.onUpdate = () => {
-      canvas.width = canvas.height = 0;
-    };
-  };
   const el = renderer.domElement;
-  const redraw = (): void => {
-    if (canvas.width === 0) draw(); // three가 되찾은 컨텍스트에 텍스처를 다시 올리려 할 때 원본이 있어야 한다
+  let baked = false;
+  const draw = (): void => {
+    const full = blank(catalog.width, catalog.height);
+    bake(full, catalog, seed);
+    let image = full.canvas;
+    if (half) {
+      const small = blank(catalog.width / 2, catalog.height / 2);
+      small.imageSmoothingQuality = 'high'; // 번짐(shadowBlur)은 배율을 따르지 않아 작게 굽지 않고 줄인다
+      small.drawImage(image, 0, 0, catalog.width / 2, catalog.height / 2);
+      free(image);
+      image = small.canvas;
+    }
+    texture.dispose(); // 크기가 바뀌면 GPU 텍스처를 새로 만들어야 한다
+    texture.image = image;
+    texture.needsUpdate = true;
+    texture.onUpdate = () => {
+      free(image); // 올린 뒤에는 원본(최대 60 MB)이 필요 없다
+    };
+    baked = true;
+    el.addEventListener('webglcontextrestored', draw); // three가 되찾은 컨텍스트에 다시 올릴 원본을 굽는다
   };
-  el.addEventListener('webglcontextrestored', redraw);
   texture.addEventListener('dispose', () => {
-    el.removeEventListener('webglcontextrestored', redraw);
+    el.removeEventListener('webglcontextrestored', draw);
   });
   let started = !waitFonts;
   let done: () => void = () => {};
@@ -636,6 +651,11 @@ export function buildAtlas(
         draw();
         done();
       });
+    },
+    sharpen() {
+      if (!half) return;
+      half = false;
+      if (baked) draw();
     },
   };
 }
