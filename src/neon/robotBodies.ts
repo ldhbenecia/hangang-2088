@@ -805,9 +805,7 @@ const BODY: Record<number, (B: Builder) => void> = {
     for (let i = 0; i < 3; i++)
       for (let k = 0; k < 4; k++) {
         const [x, y] = [-0.44 + i * 0.3, 0.37 + k * 0.285];
-        B.box(x, x + 0.27, y, y + 0.25, 0.316, 0.316, (i + k * 2) % 5 === 0 ? screen : trim, [
-          'pz',
-        ]);
+        B.box(x, x + 0.27, y, y + 0.25, 0.316, 0.316, (i + k * 2) % 5 === 0 ? ring : trim, ['pz']);
         if (B.near) B.box(x + 0.03, x + 0.24, y + 0.215, y + 0.235, 0.319, 0.319, lamp, ['pz']);
       }
     B.quad(
@@ -815,8 +813,14 @@ const BODY: Record<number, (B: Builder) => void> = {
       [0.34, 1.68, 0.315],
       [0.3, 1.94, 0.285],
       [-0.3, 1.94, 0.285],
-      screen,
+      dark,
     );
+    for (const [y, x, z] of [
+      [1.86, 0.24, 0.302],
+      [1.79, 0.16, 0.309],
+      [1.73, 0.2, 0.315],
+    ] as const)
+      B.box(-0.26, -0.26 + x * 2, y, y + 0.025, z, z, accent, ['pz']); // 주문 화면의 글줄
     B.box(-0.545, 0.545, 1.56, 1.61, -0.3, 0.27, accent, ['px', 'nx']);
     B.box(-0.3, 0.3, 2.1, 2.14, -0.1, 0.02, ring);
     workArm(B, 0.6, 1.42, 0.05, 0.4, 0.1, metal, (y) => {
