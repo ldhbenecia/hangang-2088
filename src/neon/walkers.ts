@@ -40,6 +40,7 @@ import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 export * from './walkerMotion';
 
 const SIDEWALK_H = 0.15;
+const RIDER_ACCENT = mixHex(NEON.neonOrange.hex, NEON.neonWhite.hex, 0.45); // 얼굴과 신발에도 섞이는 살구빛
 const HOVER_BELLY = 2.03; // m, 저공 드론 몸의 가장 낮은 곳(robotBodies.ts)
 
 const WEIGHT: Partial<Record<DistrictKind, number>> = {
@@ -916,7 +917,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
         ...rest,
         seed: own.next(),
         shell: ride ? own.pick(CLOTHES) : ROBOT_SHELL[kind as RobotKind],
-        accent: robotAccent('riverside', own.next()),
+        accent: ride ? RIDER_ACCENT : robotAccent('riverside', own.next()),
       });
     };
     for (const { loop, speed, phases, kick } of park.rides)
