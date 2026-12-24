@@ -25,7 +25,10 @@ import type { HwPath } from './highways';
 import { DiscardMeshData, MeshData, framesAlong, type Frame, type RGB, type V3 } from './mesh';
 import {
   GUIDE_TOP,
+  PORTAL_LEN,
+  TRACK_CUT,
   buildGuideway,
+  buildPortal,
   buildStation,
   buildTubes,
   stationS,
@@ -185,6 +188,8 @@ export function lowerUse(b: Bridge): DeckUse {
   const width = Math.min(b.width, 18);
   return { width, lanes: Math.max(2, Math.min(b.lanes, 4)), tracks: 'none' };
 }
+
+export const LOW_PORTAL = 9.5; // m, 아래층 터널이 교대 벽에서 강 쪽으로 나온 길이. 뭍 쪽은 올림픽대로가 막아 교대를 더 깊게 하지 못한다
 
 function buildAbutments(
   b: Bridge,
@@ -366,10 +371,10 @@ export function railTracks(b: Bridge): V3[][] {
       );
     }
   };
-  add(upperUse(b), f.landA, f.landB, (s) => deckYAt(b, f, s));
+  add(upperUse(b), f.landA + TRACK_CUT, f.landB - TRACK_CUT, (s) => deckYAt(b, f, s));
   const low = lowerDeckY(b);
   if (low !== undefined) {
-    const h = f.spanHalf + ABUT / 2;
+    const h = f.spanHalf + ABUT - TRACK_CUT + 1;
     add(lowerUse(b), -h, h, (s) => lowerDeckAt(b, f, low, s));
   }
   return out;
@@ -498,6 +503,22 @@ export function buildBridge(
   );
   if (lowY !== undefined) buildLowerDeck(b, f, parts, c, lowY);
   BUILDERS[shape](b, f, parts, c, { roads, highways });
+  const tracks = trackCenters(upperUse(b));
+  if (tracks.length > 0)
+    for (const land of [f.landA, f.landB])
+      buildPortal(f, parts, c, tracks, land, PORTAL_LEN, deckY);
+  if (lowY !== undefined && b.rail)
+    for (const sgn of [-1, 1])
+      buildPortal(
+        f,
+        parts,
+        c,
+        trackCenters(lowerUse(b)),
+        sgn * (f.spanHalf + 0.2),
+        LOW_PORTAL + 0.2,
+        (s) => lowerDeckAt(b, f, lowY, s),
+        b.deckY - DECK_THICKNESS,
+      );
   const station = stationPlan(b, f);
   if (station) buildStation(f, parts, c, station.plan, station.y);
   buildPierRetrofit(b, parts, c);

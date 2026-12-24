@@ -1,7 +1,7 @@
 import { pathLoop, pathPoint, type Path, type Vehicle } from './lanes';
 
 export const NEAR_R = 90; // m, 이 안의 차만 새 모델과 라이트 바로 그린다
-export const LOD_BAND = 10; // m, NEAR_R 앞뒤로 두 단계가 디더로 섞이는 반폭
+export const LOD_BAND = 3; // m, NEAR_R 앞뒤로 두 단계가 디더로 섞이는 반폭
 export const NEAR_MARGIN = 30; // m, 목록을 고르는 사이 차와 카메라가 움직이는 여유
 export const NEAR_MAX = 240;
 

@@ -1,7 +1,7 @@
 name: e2e (full)
 
-# Manual only: the whole Playwright suite (ux, overlays, perf budget, smoke) on SwiftShader,
-# 15-25 minutes. CI runs only check (PRs) and check + smoke (main).
+# Manual only: the whole Playwright suite (ux, overlays, perf budget, smoke) on SwiftShader, in
+# four shards. CI runs only check (PRs) and check + smoke (main).
 on:
   workflow_dispatch:
 
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/2, 2/2]
+        shard: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,10 +43,10 @@ jobs:
       - name: E2E tests
         env:
           SHARD: ${{ matrix.shard }}
-        run: npm run test:e2e -- --shard="$SHARD"
+        run: npm run test:e2e -- --fully-parallel --shard="$SHARD"
 
       - name: Upload Playwright report
-        if: failure()
+        if: failure() || cancelled() # 시간 제한에 걸려 취소돼도 보고서를 남긴다
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ strategy.job-index }}
