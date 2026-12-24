@@ -10,6 +10,7 @@ import { createLakeside } from '../src/buildings/lakeside';
 import { buildInfra } from '../src/infra/build';
 import { infraColors } from '../src/infra/colors';
 import type { MeshData } from '../src/infra/mesh';
+import { buildRiverPark } from '../src/infra/riverPark';
 import { buildChannel, buildGround } from '../src/terrain/ground';
 import type { Layout } from '../src/city/types';
 
@@ -152,6 +153,7 @@ export function drivingSurfaces(L: Layout): SurfaceGrid {
     g.dispose();
   }
   const parts = buildInfra(L, infraColors(), true);
+  buildRiverPark(L, parts, infraColors()); // 화면에서는 첫 프레임 뒤에 따로 붙는다
   s.addMesh(parts.concrete, 'infra');
   s.addMesh(parts.steel, 'infra');
   for (const d of parts.bridgeDetail) s.addMesh(d.steel, 'infra');
