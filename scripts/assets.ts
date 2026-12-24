@@ -5,11 +5,11 @@ import { extname, join, relative } from 'node:path';
 
 export const ASSET_TARGET_MB = 3; // 경고
 export const ASSET_LIMIT_MB = 6; // 실패
-export const ASSET_FILE_TARGET_MB = 1; // 넘으면 LOD나 구역으로 나눌 만하다
-export const ASSET_FORMATS = ['.glb', '.ktx2', '.webp', '.avif', '.woff2'];
-export const LICENSES_FILE = 'LICENSES.md';
+const ASSET_FILE_TARGET_MB = 1; // 넘으면 LOD나 구역으로 나눌 만하다
+const ASSET_FORMATS = ['.glb', '.ktx2', '.webp', '.avif', '.woff2'];
+const LICENSES_FILE = 'LICENSES.md';
 
-export interface AssetReport {
+interface AssetReport {
   files: { file: string; bytes: number }[];
   totalBytes: number;
   errors: string[]; // 빌드 실패

@@ -2,9 +2,9 @@
 // Metal에서는 움직일 때 1–3프레임만 나타나 스크린샷 간격으로는 놓친다.
 import type { Page } from '@playwright/test';
 
-export type Phase = 'rest' | 'move';
+type Phase = 'rest' | 'move';
 
-export interface PhaseStats {
+interface PhaseStats {
   frames: number;
   maxBlack: number; // 64×36 축소에서 R+G+B < 6인 픽셀 비율 최댓값, 0..100
   minLum: number; // 0..255
@@ -25,7 +25,7 @@ export const BLACK_MAX = {
 } as const;
 export const LUM_MIN = 2; // 프레임 평균 밝기 하한, 0..255
 
-export type Light = keyof typeof BLACK_MAX;
+type Light = keyof typeof BLACK_MAX;
 
 export function lightAt(time: number): Light {
   const h = time * 24;

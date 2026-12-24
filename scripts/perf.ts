@@ -23,7 +23,7 @@ const TIMES = [
   [0.78, 'sunset'],
   [0.5, 'noon'],
 ] as const;
-const BUDGET = { calls: 300, triangles: 2_000_000, programs: 50, textures: 40, gpuMB: 320 };
+const BUDGET = { calls: 300, triangles: 2_000_000, programs: 50, textures: 40 };
 
 const { flags, positional, opt } = parseCli('perf', [
   '--swiftshader',

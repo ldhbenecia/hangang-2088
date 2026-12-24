@@ -1,12 +1,12 @@
 import type { HtmlTagDescriptor, Plugin } from 'vite';
 
-export const SITE_NAME = '한강 HANGANG';
+const SITE_NAME = '한강 HANGANG';
 export const SITE_TITLE = '한강 HANGANG · 2088년 서울의 밤을 날아다니는 3D 도시';
-export const OG_IMAGE = 'og-image.jpg'; // public/, 1200×630
+const OG_IMAGE = 'og-image.jpg'; // public/, 1200×630
 export const SITE_DESCRIPTION =
   '2088년 서울의 밤, 한강과 대교, 남산, 여의도, 강남의 네온 사이를 마우스와 키보드로 날아다니는 브라우저 3D 도시. Fly through a neon-lit 3D Seoul of 2088 in your browser.';
 
-export interface SeoEnv {
+interface SeoEnv {
   SITE_ORIGIN?: string;
   GITHUB_REPOSITORY_OWNER?: string; // Actions가 모든 단계에 넣어 준다
 }
@@ -78,7 +78,8 @@ export function sitemapXml(url: string): string {
   ].join('\n');
 }
 
-export function seoHead(env: SeoEnv = process.env): Plugin {
+export function seoHead(): Plugin {
+  const env: SeoEnv = process.env;
   let url: string | null = null;
   const owner = env.GITHUB_REPOSITORY_OWNER;
   return {
