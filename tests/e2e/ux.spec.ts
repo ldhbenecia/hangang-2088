@@ -312,7 +312,7 @@ test('landmark chips: one per landmark; a tower opens its card, a non-building f
     await page.click('#panel-toggle');
   }
   await page.click('#landmark-chips button[data-landmark="palace"]');
-  await expect(page.locator('#hud-district')).toHaveText('경복궁', { timeout: 30_000 });
+  await waitText(page, '#hud-district', '경복궁');
 });
 
 // 구역 경계에서 3 px 안쪽이면서 랜드마크 점의 클릭 반경에서 가장 먼 지도 위 점(css px)
@@ -375,7 +375,7 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
   await map.screenshot({ path: test.info().outputPath('minimap.png') });
   const pick = zonePoint(view.id, box);
   await map.click({ position: { x: pick.px, y: pick.py } });
-  await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
+  await waitText(page, '#hud-district', view.name);
   await page.setViewportSize({ width: 1100, height: 720 });
   await waitFrames(page, 10);
   expect(
@@ -400,7 +400,7 @@ test('minimap: clicking 여의도 between the landmark dots flies to the distric
   if (!box) throw new Error('minimap has no box');
   const { px, py } = zonePoint(view.id, box);
   await map.click({ position: { x: px, y: py } });
-  await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
+  await waitText(page, '#hud-district', view.name);
 });
 
 test('quality row: a fixed tier is applied and saved, auto goes back to the device tier', async ({
@@ -462,7 +462,7 @@ test('zone labels: shown from high up, a click flies there, gone at street level
   });
   await expect.poll(async () => (await cam(page)).position.y).toBeLessThan(before - 50);
   await yeouido.click();
-  await expect(page.locator('#hud-district')).toHaveText('여의도', { timeout: 30_000 });
+  await waitText(page, '#hud-district', '여의도');
 
   await page.goto(app('nogui&cam=street&time=0'));
   await waitForCity(page);
