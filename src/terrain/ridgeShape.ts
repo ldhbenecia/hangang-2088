@@ -66,7 +66,7 @@ function angleOffset(angle: number, from: number): number {
   return Math.atan2(Math.sin(angle - from), Math.cos(angle - from));
 }
 
-// Up to ±12% off the layout ridgeHeight; sampled on a circle of the noise so it stays seamless.
+// layout의 ridgeHeight에서 ±12%까지 벗어난다. 노이즈를 원 위에서 읽어 이음매가 없다
 export function ridgeProfile(ridge: Ridge, angle: number): number {
   const base = ridgeHeight(plainRidge(ridge), angle);
   const c = Math.cos(angle);
