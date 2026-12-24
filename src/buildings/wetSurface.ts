@@ -10,6 +10,9 @@ const DAY_WET_GATE = [0.62, 0.95] as const; // 맑은 날도 wetness가 0.55(WET
 
 const DAY_DRY_ROUGH = 0.92;
 
+const SKY_FILL_GAIN = 1.6; // 아스팔트 알베도가 밤 기준으로 어두워 지면과 같은 몫으로는 그늘진 길이 남색으로 남는다
+const SUN_GLINT_MAX = 0.6; // 선형. 젖은 길이 낮은 해를 비추는 밝기는 이 값에 다가갈 뿐 넘지 않는다
+
 // data는 도시 워커가 미리 만든 puddleData를 넘겨받는 자리
 export function puddleTexture(
   seed = 2077,
@@ -182,6 +185,7 @@ export function createWetMaterial(
   night: WetUniforms['uNight'],
   dryRough: number,
   rain: Pick<WetUniforms, 'uRain' | 'uTime'>,
+  sky: { value: THREE.Color }, // env.surfaceFill
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -196,6 +200,7 @@ export function createWetMaterial(
     shader.uniforms.uPuddle = { value: puddle };
     shader.uniforms.uRain = rain.uRain;
     shader.uniforms.uTime = rain.uTime;
+    shader.uniforms.uSurfaceFill = sky;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -220,6 +225,7 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
         float wPud;
         uniform float uRain;
         uniform float uTime;
+        uniform vec3 uSurfaceFill;
         float wFilm;
         float wGrain;
         float wRough = 0.0;
@@ -270,10 +276,22 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
         `#include <lights_fragment_maps>
         float rLum = dot(radiance, vec3(0.299, 0.587, 0.114));
         radiance = mix(radiance, mix(vec3(rLum), radiance, 0.5), wPud * uNight);
+        radiance = mix(radiance, vec3(rLum), 0.85 * (1.0 - uNight) * (1.0 - wPud)); // 어두운 아스팔트에서는 옅은 하늘 반사가 알베도보다 밝아 길이 남색이 된다
         float pGain = mix(${PUDDLE_DAY.reflection.toFixed(2)}, 1.0 + ${PUDDLE_REFLECTION.toFixed(2)} * uWet, uNight);
         radiance *= mix(1.0, pGain, wPud);`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        float glint = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
+        reflectedLight.directSpecular *= mix(1.0 / (1.0 + glint / ${SUN_GLINT_MAX.toFixed(2)}), 1.0, uNight);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * uSurfaceFill * mix(${SKY_FILL_GAIN.toFixed(2)}, 1.0, smoothstep(0.05, 0.2, diffuseColor.r)); // 흰 페인트는 그대로`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v13-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v14-${name}`;
   return m;
 }

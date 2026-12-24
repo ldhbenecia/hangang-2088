@@ -92,6 +92,11 @@ export function skyFillAt(
   return out;
 }
 
+// 노을 하늘빛의 세기(env.surfaceFill). skyFillAt이 물러나는 만큼 이어받고 해가 지면 0이라 밤 화면은 그대로다
+export function duskFillAt(sunElevation: number): number {
+  return smoothstep(-0.1, 0.1, sunElevation) * (1 - smoothstep(0.4, 0.65, sunElevation));
+}
+
 // 하늘 채움 색조: 흐리면 천정색, 맑을수록 clearTint. 둘 다 가장 밝은 채널을 1로 맞춰 섞는다
 export function blendFillTint(
   zenith: readonly [number, number, number],

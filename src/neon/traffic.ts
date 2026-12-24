@@ -52,6 +52,37 @@ export function schedTexture(data: Float32Array): THREE.DataTexture {
   return tex;
 }
 
+export interface PathTextures {
+  paths: readonly Path[];
+  tex: THREE.DataTexture;
+  stex: THREE.DataTexture;
+  dispose(): void;
+}
+
+// 차, 열차, 배가 나눠 쓰는 경로와 시간표. sched 조각은 저마다 SCHED_W의 배수라 이어 붙이면 줄이 맞는다
+export function pathTextures(
+  paths: readonly Path[],
+  scheds: readonly Float32Array[],
+): PathTextures {
+  const data = new Float32Array(scheds.reduce((n, s) => n + s.length, 0));
+  let at = 0;
+  for (const s of scheds) {
+    data.set(s, at);
+    at += s.length;
+  }
+  const tex = pathTexture(paths);
+  const stex = schedTexture(data);
+  return {
+    paths,
+    tex,
+    stex,
+    dispose() {
+      tex.dispose();
+      stex.dispose();
+    },
+  };
+}
+
 const PAINT_TOTAL = CAR_PAINT.reduce((a, [, w]) => a + w, 0);
 
 export function carPaint(seed: number): number {
@@ -481,16 +512,14 @@ export function shareOrder(list: readonly Vehicle[]): Vehicle[] {
 
 export function buildTraffic(
   shared: NeonUniforms,
-  paths: readonly Path[],
+  { paths, tex, stex }: PathTextures,
   vehicles: readonly Vehicle[],
   camera: THREE.Camera,
   sched: Float32Array,
 ): Traffic {
   const group = new THREE.Group();
   group.name = 'neon-traffic';
-  const tex = pathTexture(paths);
-  const stex = schedTexture(sched);
-  const disposables: { dispose(): void }[] = [tex, stex];
+  const disposables: { dispose(): void }[] = [];
   const flies = (v: Vehicle): boolean => paths[v.path]?.kind === 'flying';
   const cars = shareOrder(vehicles.filter((v) => !flies(v)));
   const flyers = shareOrder(vehicles.filter(flies));
@@ -570,7 +599,7 @@ export function buildTraffic(
     const sm = pathDecalMaterial(shared, tex, stex, false);
     disposables.push(sm);
     nearShade = addMesh(
-      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).deleteAttribute('normal'), // 배의 항적과 셰이더 한 벌을 나눠 쓴다
       sm,
       'car-near-shade',
       1,

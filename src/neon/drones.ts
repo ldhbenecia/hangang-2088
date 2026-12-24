@@ -11,7 +11,7 @@ import {
   swarmAnchor,
 } from './droneSwarm';
 import { DRONE_FONT, fontStack } from './fonts';
-import { setInstanceAttributes, toInstanced } from './geom';
+import { setInstanceAttributes, toInstancedUnlit } from './geom';
 import { GlowMode, glowMaterial } from './glow';
 import type { NeonUniforms } from './glsl';
 
@@ -76,7 +76,7 @@ export function buildDrones(
     iRect.set([at(c, 0), at(c, 1), at(c, 2), 0], i * 4);
     iParam.set([at(cloud, 0), at(cloud, 1), at(cloud, 2), rng.next()], i * 4);
   }
-  const geo = setInstanceAttributes(toInstanced(new THREE.PlaneGeometry(2, 2)), n, {
+  const geo = setInstanceAttributes(toInstancedUnlit(new THREE.PlaneGeometry(2, 2)), n, {
     iPos: { size: 4, data: iPos },
     iColor: { size: 4, data: iColor },
     iRect: { size: 4, data: iRect },

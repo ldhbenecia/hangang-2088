@@ -3,6 +3,8 @@ import {
   CLEAR_SKY_FILL_GAIN,
   CLEAR_SKY_FILL_TINT,
   DAY_SKY_FILL,
+  DUSK_FILL,
+  DUSK_FILL_TINT,
   NIGHT_FILL_AMBIENT,
   NIGHT_SKY_FILL,
   paletteAt,
@@ -17,6 +19,7 @@ import {
   advanceTime,
   blendFillTint,
   dayFactorAt,
+  duskFillAt,
   lampsOnAt,
   fillColorAt,
   fillFactorAt,
@@ -83,6 +86,11 @@ export function init(ctx: Ctx): CityModuleInstance {
     number,
   ];
   env.skyFill = skyFill;
+  const surfaceFill = new THREE.Color(0, 0, 0);
+  env.surfaceFill = surfaceFill;
+  const duskTint = new THREE.Color().setHex(DUSK_FILL_TINT);
+  duskTint.multiplyScalar(DUSK_FILL / Math.max(duskTint.r, duskTint.g, duskTint.b));
+  const duskFill = new THREE.Color();
   const nightFill = new THREE.Color();
   const look = new THREE.Vector3();
   let frame = 0;
@@ -118,6 +126,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     fillColor.multiplyScalar(adapt);
     nightFill.copy(fillColor).multiplyScalar(NIGHT_SKY_FILL / Math.max(...NIGHT_FILL_AMBIENT));
     skyFill.add(nightFill);
+    duskFill.copy(duskTint).multiplyScalar(duskFillAt(env.sunElevation));
+    surfaceFill.copy(skyFill).add(duskFill);
     env.neonGain = pal.neonGain;
     env.windowLitRatio = pal.windowLitRatio;
 
