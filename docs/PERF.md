@@ -32,6 +32,12 @@ Not counted: post-processing render targets, and textures that only live in an `
 Results also go to `perf-results/<label>.json` (gitignored). fps above 60 only says how much headroom is
 left. Frame and boot times move with machine load: compare only runs made back to back with main.
 
+What a visitor feels is measured with vsync on, while dragging the camera. With vsync off the p95 is the GPU
+queue filling up, not a late frame: on main 4c0cbaf, dragging for 8 s at 1728×1117 (DPR 2, app cap 1.5), six
+views (topdown, overview, 홍대, 반포, 테헤란로, 여의도) have a p95 of 16.7–16.8 ms. Wait 14 s after
+`__city.powered` before comparing frame times: until then late chunks still link shaders and upload buffers, and
+one frame can take 0.4 s.
+
 ## Screen check: full quality, several times of day, while moving
 
 Counts, fps and SwiftShader do not catch GPU-specific NaN: a shader `pow()` of a slightly negative base
@@ -74,6 +80,19 @@ Lazy chunks keep arriving after the first frame: a view left open longer draws a
 Draw calls and triangles are inside their targets (220, 1.2 M). Programs sit at or just over the target of
 42 (ceiling 50). Textures sit at the ceiling of 40, and preset 1 at night is over it.
 
+The table is older than the trains, boats, fields, river park and extra robots. Main 4c0cbaf with `?stats` at
+1600×900 (DPR 1), same machine:
+
+| view                                         | calls | tris   | programs | textures |
+| -------------------------------------------- | ----- | ------ | -------- | -------- |
+| `?time=0.02&cam=overview` (night)            | 204   | 1.06 M | 44       | 44       |
+| `?time=0.5&weather=clear&cam=hongdae` (noon) | 110   | 0.95 M | 45       | 43       |
+| 한강공원 at dusk                             | 117   | 0.92 M | 45       | 45       |
+
+Textures are over the budget of 40 in every view measured (42–45). A spot that is not a preset, the west tunnel
+portal, draws 184 calls and 1.23 M triangles. `tests/` caps the infra triangles at 300,000; they are at
+299,096.
+
 The canvas buffer is 24.7 MB (no canvas MSAA). The e2e budget check (`tests/e2e/perf.spec.ts`) uses the same
 views at the `ci` tier and one full-quality boot at topdown noon (snapshot c546911: topdown was the heaviest view,
 and night had 2 more calls than noon but no shadow pass), with ceilings of 300 calls, 2 M triangles
@@ -88,6 +107,8 @@ and 50 programs.
 - `defines`: a define on some materials only doubles the program.
 - `onBeforeCompile` patches: shared only with the same `customProgramCacheKey`.
 - mesh kind: the same material on `InstancedMesh`, `Mesh` and `BatchedMesh` is a program each.
+- geometry attributes: one material on a geometry with `normal` and on one without it is two programs. Geometries
+  that share a material carry the same attributes.
 - built-in material flags: vertexColors, map, alphaTest, side, transparent, fog, receiveShadow; castShadow
   adds a depth variant.
 - render target: one material drawn to both the canvas and the HDR target compiles both variants.
@@ -100,6 +121,9 @@ shader; only then a new program, and the PR says why the first two do not work a
 distances or render-target sizes. Light counts stay fixed (lights fade to 0), `castShadow` stays fixed (the
 sun shadow goes to `shadow.intensity = 0`), and hidden detail is compiled at boot. Toggling `castShadow`
 stalls a frame for 0.6–1.3 s.
+
+DOM that follows the camera (zone labels) has no `backdrop-filter`: the browser blurs the canvas behind every
+label again on each move, and 5–42 % of frames came late while dragging at topdown. Fixed panels keep theirs.
 
 Main turns `renderer.debug.checkShaderErrors` off for visitors, because reading the program log blocks the
 driver for about 500 ms on first use. It stays on in dev, under automation and with `?debug`, so perf and e2e
@@ -180,6 +204,12 @@ terrain data, infra computes its geometry (`prepare`). The neon and infra implem
 `import()` starts when the app chunk is evaluated and is registered with `provideBootChunk`. A failed download is
 retried once; after a second failure the city boots without that module.
 
+Heavy workers that the first frame does not need (street life placement, about 1 s) start right after the first
+frame, next to the car planning, not after it. Starting them during boot delays power-on by about 0.2 s. On main
+4c0cbaf, 홍대 at night on a quiet machine, people appear 0.28 s and robots 0.30 s after `__city.powered`. Car
+planning still runs on the main thread in 6 ms slices and people wait for its signal timetable, so on a busy
+machine the street stays empty for 1.5–2 s.
+
 **Timeouts** (`src/city/loadLayout.ts`). `WORKER_TIMEOUT_MS` = 10 s between messages. A worker that errors or
 stays silent is terminated and the main thread builds what is missing (`src/city/prebuild.ts`, a lazy chunk).
 
@@ -196,15 +226,16 @@ generation.
 
 `npm run size` (`scripts/bundle-size.ts`) reads `dist/`:
 
-| part                                            | now (main ae69078) | warns above | fails above |
+| part                                            | now (main 4c0cbaf) | warns above | fails above |
 | ----------------------------------------------- | ------------------ | ----------- | ----------- |
-| initial: scripts referenced by index.html       | 261.0 KB           | 350 KB      | 400 KB      |
-| first load: initial + boot chunks (neon, infra) | 343.6 KB           | 350 KB      | -           |
-| city worker                                     | 82.5 KB            | -           | 96 KB       |
+| initial: scripts referenced by index.html       | 269.5 KB           | 350 KB      | 400 KB      |
+| first load: initial + boot chunks (neon, infra) | 354.2 KB           | 350 KB      | -           |
+| city worker                                     | 86.8 KB            | -           | 96 KB       |
 
-Sizes are gzip. All chunks together, workers included, are 654.6 KB. Moving code into a boot chunk only shifts
-bytes, so the number that matters is the first load. What the first frame does not need (pedestrians, robots,
-traffic signals, sky holograms, far detail, the control panel) goes into lazy chunks.
+Sizes are gzip. All chunks together, workers included, are 713.5 KB. The first load is over its warning line. Two
+builds of the same commit in different worktrees differed by 2.1 KB (352.1 and 354.2 KB). Moving code into a boot
+chunk only shifts bytes, so the number that matters is the first load. What the first frame does not need
+(pedestrians, robots, traffic signals, sky holograms, far detail, the control panel) goes into lazy chunks.
 
 The build strips comments and indentation from GLSL strings (`scripts/glsl-minify.ts`) and removes three code the
 city does not use (`scripts/three-trim.ts`): WebXR, animation tracks, `Loader` statics (so every `*Loader`), and the
