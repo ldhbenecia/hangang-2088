@@ -50,7 +50,7 @@ export function collectErrors(page: Page): string[] {
   return errors;
 }
 
-const WAIT_MS = process.env.CI ? 240_000 : 60_000;
+export const WAIT_MS = process.env.CI ? 240_000 : 60_000;
 
 export async function waitForCity(page: Page, minFrames = 3): Promise<void> {
   await page.waitForFunction(

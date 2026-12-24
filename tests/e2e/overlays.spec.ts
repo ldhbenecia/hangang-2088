@@ -315,6 +315,7 @@ for (const touch of [true, false]) {
       const exit = page.locator('#hud-mode-exit');
       if (touch) {
         await expect(exit).toBeVisible();
+        expect(await page.evaluate(() => document.pointerLockElement?.id)).toBeUndefined(); // macOS 헤드리스는 잠금을 늘 거절해 리눅스에서만 잡힌다
         await exit.click();
         await waitMode(page, 'orbit');
       } else {

@@ -6,6 +6,7 @@ import { LANDMARK_PICK_R, mapRect, mapTransform } from '../../src/ux/minimap';
 import { districtViews, landmarkViews } from '../../src/ux/presets';
 import {
   SETTLE_FRAMES,
+  WAIT_MS,
   app,
   canvasStats,
   collectErrors,
@@ -305,14 +306,12 @@ test('landmark chips: one per landmark; a tower opens its card, a non-building f
   await expect(page.locator('#landmark-chips button')).toHaveCount(landmarkViews().length);
   await page.click('#landmark-chips button[data-landmark="jamsil-blade"]');
   await expect(page.locator('#hud-toast')).toContainText('롯데월드타워');
-  await expect(page.locator('#hud-card [data-field="name"]')).toHaveText('롯데월드타워', {
-    timeout: 30_000,
-  });
+  await waitText(page, '#hud-card [data-field="name"]', '롯데월드타워'); // 카드는 비행이 끝나야 열린다
   if ((await page.locator('#panel-toggle').getAttribute('aria-expanded')) !== 'true') {
     await page.click('#panel-toggle');
   }
   await page.click('#landmark-chips button[data-landmark="palace"]');
-  await expect(page.locator('#hud-district')).toHaveText('경복궁', { timeout: 30_000 });
+  await waitText(page, '#hud-district', '경복궁');
 });
 
 // 구역 경계에서 3 px 안쪽이면서 랜드마크 점의 클릭 반경에서 가장 먼 지도 위 점(css px)
@@ -360,14 +359,16 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
   const map = page.locator('#minimap');
   await expect(map).toBeVisible();
   await expect
-    .poll(() =>
-      map.evaluate((el) => {
-        const cv = el as HTMLCanvasElement;
-        const d = cv.getContext('2d')?.getImageData(0, 0, cv.width, cv.height).data;
-        let lit = 0;
-        for (let i = 3; d && i < d.length; i += 4) if ((d[i] ?? 0) > 0) lit++;
-        return lit;
-      }),
+    .poll(
+      () =>
+        map.evaluate((el) => {
+          const cv = el as HTMLCanvasElement;
+          const d = cv.getContext('2d')?.getImageData(0, 0, cv.width, cv.height).data;
+          let lit = 0;
+          for (let i = 3; d && i < d.length; i += 4) if ((d[i] ?? 0) > 0) lit++;
+          return lit;
+        }),
+      { timeout: WAIT_MS }, // 첫 픽셀 읽기는 밀린 WebGL 프레임을 기다려 느린 CI에서 30초를 넘는다
     )
     .toBeGreaterThan(1000);
   const box = await map.boundingBox();
@@ -375,7 +376,7 @@ test('minimap: drawn in the panel, and clicking a zone flies there', async ({ pa
   await map.screenshot({ path: test.info().outputPath('minimap.png') });
   const pick = zonePoint(view.id, box);
   await map.click({ position: { x: pick.px, y: pick.py } });
-  await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
+  await waitText(page, '#hud-district', view.name);
   await page.setViewportSize({ width: 1100, height: 720 });
   await waitFrames(page, 10);
   expect(
@@ -400,7 +401,7 @@ test('minimap: clicking 여의도 between the landmark dots flies to the distric
   if (!box) throw new Error('minimap has no box');
   const { px, py } = zonePoint(view.id, box);
   await map.click({ position: { x: px, y: py } });
-  await expect(page.locator('#hud-district')).toHaveText(view.name, { timeout: 30_000 });
+  await waitText(page, '#hud-district', view.name);
 });
 
 test('quality row: a fixed tier is applied and saved, auto goes back to the device tier', async ({
@@ -462,7 +463,7 @@ test('zone labels: shown from high up, a click flies there, gone at street level
   });
   await expect.poll(async () => (await cam(page)).position.y).toBeLessThan(before - 50);
   await yeouido.click();
-  await expect(page.locator('#hud-district')).toHaveText('여의도', { timeout: 30_000 });
+  await waitText(page, '#hud-district', '여의도');
 
   await page.goto(app('nogui&cam=street&time=0'));
   await waitForCity(page);
