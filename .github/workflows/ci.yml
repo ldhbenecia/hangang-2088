@@ -7,6 +7,11 @@ on:
   # Dispatched by autofix.yml after it pushes a fix commit: pushes made with
   # GITHUB_TOKEN do not trigger pull_request/push workflows, but dispatches do.
   workflow_dispatch:
+    inputs:
+      smoke:
+        description: Run the smoke job on this branch too (main always runs it)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,10 +25,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: check
+  static:
+    name: static
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,29 +44,71 @@ jobs:
       - name: Format
         run: npm run format:check
 
-      - name: Lint
-        run: npm run lint
-
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
-        run: npm test
-
       - name: Build
-        run: npx vite build # typecheck는 check 잡의 Typecheck 단계가 한 번만 돈다
+        run: npx vite build # typecheck는 Typecheck 단계가 한 번만 돈다
 
       - name: Bundle size
         run: npm run size
 
-  # Main only (push or dispatch): boot, zero console errors, a non-blank canvas. Pages deploys
-  # after check and smoke pass. The full e2e suite is manual: e2e-full.yml.
+      - name: Lint
+        run: npm run lint
+
+  unit:
+    name: unit (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: npm test -- --shard="$SHARD"
+
+  # One result for the PR: green only when static and every unit shard succeeded.
+  check:
+    name: check
+    needs: [static, unit]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          STATIC: ${{ needs.static.result }}
+          UNIT: ${{ needs.unit.result }}
+        run: |
+          echo "static=$STATIC unit=$UNIT"
+          [ "$STATIC" = success ] && [ "$UNIT" = success ]
+
+  # Main (push or dispatch), or a branch dispatched with smoke=true: boot, zero console errors, a
+  # non-blank canvas. Pages deploys after check and smoke pass. The full e2e suite is manual:
+  # e2e-full.yml.
   smoke:
-    name: smoke
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    name: smoke (${{ matrix.shard }})
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.smoke)
     # Playwright 1.55 cannot install browser deps on ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4] # 테스트 5개. 가장 긴 하나(정오와 자정 비교)가 전체 시간을 정한다
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,19 +122,22 @@ jobs:
       - run: npm ci
 
       - name: Build
-        run: npx vite build # typecheck는 check 잡의 Typecheck 단계가 한 번만 돈다
+        run: npx vite build # typecheck는 static 잡의 Typecheck 단계가 한 번만 돈다
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
 
       - name: Smoke tests
-        run: npm run test:e2e -- tests/e2e/smoke.spec.ts
+        env:
+          SHARD: ${{ matrix.shard }}
+        # --fully-parallel lets --shard split one spec file by test.
+        run: npm run test:e2e -- tests/e2e/smoke.spec.ts --fully-parallel --shard="$SHARD"
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-smoke
+          name: playwright-report-smoke-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/
