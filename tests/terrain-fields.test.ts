@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/city/layout';
+import { smoothstep } from '../src/city/math';
 import { buildBeltField, clumpRadius, treeSpots } from '../src/terrain/greenbelt';
 import { fieldAt, fromField, planFields, toField } from '../src/terrain/fieldPlan';
 import { FIELD, FIELD_SIZE } from '../src/terrain/greenbeltFormat';
-import { rimWeight } from '../src/terrain/rim';
 import {
   groundRadius,
   groundWaterDistance,
@@ -36,6 +36,7 @@ describe('field plan', () => {
   });
 
   it('lies in clear air next to the city, not only in the far haze', () => {
+    const rim = rimBand(nearRidge());
     let near = 0;
     let all = 0;
     for (let j = 0; j < cells.h; j++)
@@ -47,7 +48,7 @@ describe('field plan', () => {
         );
         all++;
         if (outsideMap(x, z) < 700) near++;
-        expect(rimWeight(Math.hypot(x, z), rimBand(nearRidge()))).toBeLessThan(0.4);
+        expect(smoothstep(rim.start, rim.end, Math.hypot(x, z))).toBeLessThan(0.4);
       }
     expect(near).toBeGreaterThan(all * 0.3);
   });
