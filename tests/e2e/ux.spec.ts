@@ -535,6 +535,13 @@ test('a blocked analytics chunk leaves the panel and the time bar working', asyn
   await expect(page.locator('#sw-analytics')).toBeHidden();
 });
 
+test('an entry script that fails to load shows the boot error', async ({ page }) => {
+  await page.route(/\/assets\/index-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui'));
+  await expect(page.locator('#boot')).toHaveClass(/is-error/);
+  await expect(page.locator('.boot-log')).toContainText('새로고침');
+});
+
 test.describe('camera rig', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(app('nogui&stats&cam=overview&time=0.0'));
