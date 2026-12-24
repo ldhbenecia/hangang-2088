@@ -18,6 +18,8 @@ import { robotTemplates } from './robotBodies';
 import { BEHIND, BESIDE, LOFT, TURN, buildRobots, type Robots } from './robotMesh';
 import { TRACK_GLSL, loopAt, type V3 } from './sidewalks';
 import {
+  KERB_GLSL,
+  kerbDrop,
   STAND,
   WAIT,
   WALK,
@@ -81,7 +83,7 @@ varying vec3 vGlow;
 varying float vFade;
 uniform vec3 uPants[5];
 uniform vec3 uHair[5];
-${TRACK_GLSL}
+${TRACK_GLSL}${KERB_GLSL}
 ${NEAR_GLSL}
 void pedFrame(out vec3 P, out vec2 F, out float moving, out float sit) {
   vec3 a = iA.xyz;
@@ -118,6 +120,7 @@ void pedFrame(out vec3 P, out vec2 F, out float moving, out float sit) {
   }
   F = (b.xz - a.xz) / len * fwd;
   P = mix(a, b, s);
+  P.y -= kerbDrop(iP.x, s, len);
   P.xz += (1.0 - moving) * vec2(F.y, -F.x) * sin(uTime * 0.7 + iP.y) * 0.04;
 }
 `;
@@ -450,6 +453,8 @@ export function buildPedestrians(
       const f = crossingAt(w, { period, t0, start, speed }, t);
       x += (w.b[0] - w.a[0]) * f;
       z += (w.b[2] - w.a[2]) * f;
+      y += (w.b[1] - w.a[1]) * f;
+      y -= kerbDrop(v(At.phase), f, Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]));
     }
     at.set(x, y, z);
     return Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z);

@@ -7,7 +7,7 @@ import { NEAR_FADE_GLSL } from './pedestrianBody';
 import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
 import { BigKind, RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
-import { WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion';
+import { KERB_GLSL, WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion';
 
 const CELL = 20; // m, 카메라가 이 칸을 넘을 때만 다시 고른다
 export const FAR_VIEW_Y = 120; // m, 카메라가 이 위면 화면 가운데 지면 둘레에서 큰 로봇만 고른다
@@ -89,7 +89,7 @@ uniform highp sampler2D uTpl;
 uniform highp sampler2D uBot;
 varying vec3 vCol;
 varying vec3 vGlow;
-${TRACK_GLSL}
+${TRACK_GLSL}${KERB_GLSL}
 void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec2 F, out float moving, out float travel, out float show) {
   vec3 a = iA.xyz;
   vec3 b = iB.xyz;
@@ -115,6 +115,7 @@ void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec
       fwd = f > walk ? -dk : dk;
     }
     P = mix(a, b, s);
+    P.y -= kerbDrop(iT.z, s, len);
     F = (b.xz - a.xz) / len * fwd;
   } else if (iA.w > 3.5) {
     float h = b.y - a.y;
