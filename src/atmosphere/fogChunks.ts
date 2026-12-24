@@ -23,12 +23,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
   uniform vec3 fogColor;
   varying float vFogDepth;
   varying vec3 vFogWorld;
-  #ifdef FOG_EXP2
-    uniform float fogDensity;
-  #else
-    uniform float fogNear;
-    uniform float fogFar;
-  #endif
+  uniform float fogDensity;
   uniform vec4 cityFogHeight;
   uniform vec4 cityFogSun;
   uniform vec3 cityFogSunColor;
@@ -54,12 +49,8 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
   }
 
   float cityFogAmount( const in float densityScale ) {
-    #ifdef FOG_EXP2
-      float fd = fogDensity * densityScale * vFogDepth;
-      float fogF = 1.0 - exp( - fd * fd );
-    #else
-      float fogF = smoothstep( fogNear, fogFar, vFogDepth ) * densityScale;
-    #endif
+    float fd = fogDensity * densityScale * vFogDepth;
+    float fogF = 1.0 - exp( - fd * fd );
     if ( cityFogHeight.w > 0.5 ) {
       float fy = cameraPosition.y + vFogWorld.y;
       float fh = mix( 1.0, cityFogHeight.y, smoothstep( 0.0, cityFogHeight.x, fy ) );

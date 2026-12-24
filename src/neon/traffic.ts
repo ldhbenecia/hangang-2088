@@ -502,10 +502,7 @@ export function bodyMaterial(
           hullP.xz *= flip;
           hullN.xz *= flip;
         }
-        vec3 objectNormal = vF * hullN.x + vec3(0.0, hullN.y, 0.0) + vR * hullN.z;
-        #ifdef USE_TANGENT
-          vec3 objectTangent = vec3(tangent.xyz);
-        #endif`,
+        vec3 objectNormal = vF * hullN.x + vec3(0.0, hullN.y, 0.0) + vR * hullN.z;`,
       )
       .replace(
         '#include <begin_vertex>',
