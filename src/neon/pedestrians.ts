@@ -7,6 +7,7 @@ import type { Layout } from '../city/layout';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import {
+  NEAR_FADE_GLSL,
   NEAR_GLSL,
   STRIDE,
   dotPedestrianGeometry,
@@ -16,7 +17,15 @@ import {
 import { robotTemplates } from './robotBodies';
 import { BEHIND, BESIDE, LOFT, TURN, buildRobots, type Robots } from './robotMesh';
 import { TRACK_GLSL, loopAt, type V3 } from './sidewalks';
-import { STAND, WAIT, WALK, crossingAt, crossingPlan, crowdAt } from './walkerMotion';
+import {
+  STAND,
+  WAIT,
+  WALK,
+  crossingAt,
+  crossingPlan,
+  crowdAt,
+  umbrellaShare,
+} from './walkerMotion';
 import { At, FIELDS, FLOATS, loadStreetLife, type People } from './streetLifeData';
 
 export const PED_MAX = 460;
@@ -47,18 +56,17 @@ const HAIR = [
   MATERIAL.deckUnderside,
   mixHex(MATERIAL.deckUnderside, NEON.neonOrange.hex, 0.12), // 짙은 갈색
   mixHex(MATERIAL.deckUnderside, NEON.neonOrange.hex, 0.28), // 갈색
-  MATERIAL.laneWhite, // 센머리
-  mixHex(MATERIAL.deckUnderside, NEON.neonMagenta.hex, 0.4), // 물들인 머리
+  mixHex(MATERIAL.laneWhite, MATERIAL.concrete, 0.55), // 센머리
+  mixHex(MATERIAL.deckUnderside, NEON.neonMagenta.hex, 0.25), // 물들인 머리
 ];
 
 const VERT_PARS = /* glsl */ `
 uniform float uTime;
-uniform float uRain;
+uniform float uUmbrella;
 uniform float uCrowd;
 uniform float uNight;
 uniform float uPower;
 uniform float uReach;
-uniform vec3 uRimGlow;
 uniform vec3 uDeviceGlow;
 attribute float aPart;
 attribute vec4 aPivot;
@@ -70,6 +78,7 @@ attribute vec3 iColor;
 attribute vec3 iUmb;
 varying vec3 vPed;
 varying vec3 vGlow;
+varying float vFade;
 uniform vec3 uPants[5];
 uniform vec3 uHair[5];
 ${TRACK_GLSL}
@@ -124,12 +133,13 @@ vec3 pP; vec2 pF2; float pMove; float pSit;
 pedFrame(pP, pF2, pMove, pSit);
 vec3 pF = vec3(pF2.x, 0.0, pF2.y);
 vec3 pR = vec3(pF2.y, 0.0, -pF2.x);
-float rainy = smoothstep(0.15, 0.4, uRain);
+float umbHash = fract(iP.w * 11.39);
+float rainy = smoothstep(umbHash, umbHash + 0.03, uUmbrella); // 우산을 편 정도
 float show = step(iP.z, uCrowd);
 float pace = iA.w > 0.5 && iA.w < 1.5 && iX.w > 0.0 ? iX.w : iB.w;
 float stride = uTime * ${STRIDE.toFixed(1)} * pace + iP.w * 6.28;
 bool dot_ = aPart > 17.5;
-bool nearBody = (aPart > 6.5 && !dot_) || aPivot.w < -1.5;
+bool nearBody = aPivot.w < -1.5 || aPivot.w > 5.0;
 vec3 rnd = fract(iP.w * vec3(23.17, 41.71, 67.33));
 vec3 local = position;
 vec3 lNormal = normal;
@@ -146,6 +156,9 @@ if (aPivot.w >= 0.0 && aPivot.w < 5.0) {
 }
 if (aPart > 1.5 && aPart < 2.5) local *= vec3(rainy, 1.0, rainy);
 if (aPart > 1.5 && aPart < 2.5) local.y = mix(1.4, local.y, rainy);
+vec3 toEye = cameraPosition - pP;
+toEye.y -= clamp(toEye.y, 0.0, 1.8);
+vFade = smoothstep(1.1, 2.4, length(toEye)); // 카메라에 붙은 사람이 화면을 가리지 않게
 float device = step(0.55, fract(iP.w * 7.13)) * (1.0 - rainy);
 if (aPart > 5.5 && aPart < 6.5) local *= device;
 float tall = 0.92 + 0.16 * iP.w;
@@ -156,9 +169,8 @@ if (dot_) {
   pF = vec3(normalize(eye.xz + vec2(1e-4)), 0.0).xzy;
   pR = vec3(pF.z, 0.0, -pF.x);
   far = smoothstep(80.0, 300.0, d);
-  bool head = aPart > 19.5;
   if (aPart < 18.5) local.x *= 1.0 + 0.5 * pMove * sin(stride);
-  if (head && rainy > 0.5) local = vec3(local.x * 5.0, local.y + (local.y > 1.6 ? 0.45 : 0.6), 0.0);
+  if (aPart > 19.5 && rainy > 0.5) local = vec3(local.x * 5.0, local.y + (local.y > 1.6 ? 0.45 : 0.6), 0.0);
   local *= clamp(1.0 + (d - 140.0) / 420.0, 1.0, 2.0);
   local *= smoothstep(0.0, 0.08, ${KEEP_GLSL} - iP.w) * (1.0 - smoothstep(uReach - 110.0, uReach - 60.0, d));
   local.z = -local.y * 0.7 * clamp(eye.y / d, 0.0, 1.0); // 내려다볼 때 판이 납작해지지 않게 눕힌다
@@ -181,13 +193,13 @@ vec3 skin = iColor * 0.35 + vec3(0.07, 0.05, 0.04);
 vPed = aPart < 0.5 || aPart > 4.5 ? iColor : (aPart < 1.5 ? skin : (aPart < 2.5 ? iUmb : pants));
 float lit = uNight * uPower;
 vGlow = vPed * 0.11 * lit; // 밤에는 실루엣 위주
-if (aPart > 1.5 && aPart < 2.5 && position.y < 2.0) vGlow = uRimGlow * lit;
+if (aPart > 1.5 && aPart < 2.5) vGlow = vec3(0.0);
 if (dot_) {
   vPed = aPart < 18.5 ? pants : aPart < 19.5 ? iColor : rainy > 0.5 ? iUmb : skin;
-  vGlow = vPed * mix(0.11, 0.5, far) * lit;
+  vGlow = vPed * mix(0.11, 0.5, far) * lit * (aPart > 19.5 && rainy > 0.5 ? 0.25 : 1.0);
   if (aPart > 18.5 && aPart < 19.5) vGlow += uDeviceGlow * device * 0.25 * far * lit;
 } else if (aPart > 6.5) {
-  vec3 hair = uHair[rnd.z > 0.95 ? 4 : rnd.z > 0.88 ? 3 : int(rnd.z * 3.4)];
+  vec3 hair = uHair[rnd.z > 0.98 ? 4 : rnd.z > 0.93 ? 3 : int(rnd.z * 3.2)];
   vPed = iColor;
   if (aPart > 7.5) vPed = vec3(0.36, 0.23, 0.165) * (0.75 + 0.4 * rnd.x);
   if (aPart > 8.5) vPed = hair;
@@ -265,7 +277,7 @@ export function buildPedestrians(
   const close = instanced(nearPedestrianGeometry(), NEAR_MAX);
   const dots = instanced(dotPedestrianGeometry(), DOT_MAX);
 
-  const uRain = { value: 0 };
+  const uUmbrella = { value: 0 };
   const uCrowd = { value: 1 };
   const uReach = { value: PED_REACH };
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
@@ -274,10 +286,9 @@ export function buildPedestrians(
       uTime: shared.uTime,
       uNight: shared.uNight,
       uPower: shared.uPower,
-      uRain,
+      uUmbrella,
       uCrowd,
       uReach,
-      uRimGlow: { value: new THREE.Color(NEON.neonTeal.hex).multiplyScalar(0.45) },
       uPants: { value: PANTS.map((c) => new THREE.Color(c)) },
       uHair: { value: HAIR.map((c) => new THREE.Color(c)) },
       uDeviceGlow: { value: new THREE.Color(NEON.neonCyan.hex).multiplyScalar(0.9) },
@@ -290,8 +301,11 @@ export function buildPedestrians(
         'vec3 transformed = pP + (pR * local.x + vec3(0.0, local.y, 0.0) + pF * local.z) * show * tall;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPed;\nvarying vec3 vGlow;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vPed;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vPed;\nvarying vec3 vGlow;\nvarying float vFade;',
+      )
+      .replace('#include <color_fragment>', `diffuseColor.rgb = vPed;\n${NEAR_FADE_GLSL}`)
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;',
@@ -515,7 +529,7 @@ export function buildPedestrians(
         lookKey = -1;
         return;
       }
-      uRain.value = env.rain;
+      uUmbrella.value = umbrellaShare(env.rain);
       uCrowd.value = crowdAt(env.timeOfDay);
       const low = env.quality === 'low';
       view.getWorldDirection(dir);

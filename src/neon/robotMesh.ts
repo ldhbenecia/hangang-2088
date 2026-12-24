@@ -3,6 +3,7 @@ import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
+import { NEAR_FADE_GLSL } from './pedestrianBody';
 import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
 import { BigKind, RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
@@ -246,7 +247,7 @@ float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}
 vec3 local = rT0.xyz;
 vec3 lNormal = rT1.xyz;
 if (rT2.w > -0.5) robotJoint(local, lNormal, rT2, rT1.w, rTravel / iK.z, rMove, iT.w);
-float lit = uGain * uPower;
+float lit = uGain * uPower * mix(0.4, 1.0, uNight); // 낮에는 도장 색으로 읽히게
 float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + iT.w * 40.0);
 vCol = iShell * 0.72; // 흰 도장이 정오 햇빛에 번지지 않게
 vGlow = iShell * 0.07 * uNight * uPower; // 밤에 흰 몸체가 사람 실루엣과 갈리게
@@ -351,7 +352,7 @@ export function buildRobots(
   const geo = new THREE.BufferGeometry();
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); // position이 좌표가 아니라 three가 계산하면 NaN이다
   let verts = new Uint16Array(0);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.2 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.1 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: shared.uTime,
@@ -376,7 +377,10 @@ export function buildRobots(
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
+      .replace(
+        '#include <color_fragment>',
+        `diffuseColor.rgb = vCol;\nfloat vFade = smoothstep(0.7, 1.9, length(vViewPosition));\n${NEAR_FADE_GLSL}`,
+      )
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;',

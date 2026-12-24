@@ -59,6 +59,7 @@ import {
   DECAL_ROAD_GAP,
   bannerWires,
   decalList,
+  parkPools,
   haloList,
   lightCandidates,
   stringWires,
@@ -245,10 +246,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   const rings = buildRings(shared, atlas.texture, catalog, P.rings);
   const holos = buildHolograms(shared, atlas.texture, catalog, P.holos);
   const halos = buildHalos(shared, haloList(P));
-  const decals = buildReflections(
-    shared,
-    decalList(P, street, faces, roadY, nearestRoadIndex(ctx.LAYOUT, DECAL_ROAD_GAP), L.buildings),
-  );
+  const decals = buildReflections(shared, [
+    ...decalList(P, street, faces, roadY, nearestRoadIndex(L, DECAL_ROAD_GAP), L.buildings),
+    ...parkPools(planRiverPark(L).items),
+  ]);
   for (const m of [screens, rings, holos, halos, decals, paint]) {
     disposables.push(m.geometry, m.material as THREE.Material);
   }

@@ -47,6 +47,7 @@ float canopyNight( vec3 n, float leaf ) {
 
 export const FIELD_SIZE = [110, 80] as const; // m, 필지 한 칸
 export const FIELD_AXIS = [0.94, 0.34] as const; // 필지 격자의 회전(cos, sin)
+export const FIELD_WARP = { u: 20, uLen: 170, v: 16, vLen: 210 } as const; // m, 농로가 곧은 격자로 보이지 않게 휜다. 셰이더도 같은 식을 쓴다
 
 // 셰이더(groundDetail.ts)가 같은 번호를 읽는다
 export const FIELD = {
@@ -58,8 +59,32 @@ export const FIELD = {
   pond: 5, // 저수지
 } as const;
 
+// 농로 가로등. 칸 난수(G)를 섞어 share / 256의 필지에만 하나씩 선다
+export const FIELD_LAMP = { u: 30, v: 4, share: 72 } as const;
+export const hasFieldLamp = (roll: number): boolean => (roll * 37) % 256 < FIELD_LAMP.share;
+
 export interface FieldCells {
   w: number;
   h: number;
   data: Uint8Array; // RGBA: FIELD, 난수 셋
+}
+
+export const FARM_STRIDE = 8; // 종류, x, y, z, 방향(rad), shade, 필지 u와 v 방향 기울기
+export const FARM = {
+  vault: 0, // 비닐하우스
+  vaultLit: 1, // 밤에 불 켠 비닐하우스
+  gable: 2, // 박공지붕 농가
+  flat: 3, // 새로 지은 농가
+  shed: 4, // 농기계 창고
+  silo: 5,
+  solar: 6, // 태양광 한 줄
+  tower: 7, // 수직 농장
+  glass: 8, // 자동화 온실. 필지 하나를 덮는다
+  post: 10, // 농로의 태양광 가로등과 로봇 충전기
+  agri: 9, // 농사를 겸하는 높은 태양광 한 줄
+} as const;
+
+export interface Plants {
+  trees: Float32Array; // TREE_STRIDE
+  farm: Float32Array; // FARM_STRIDE
 }
