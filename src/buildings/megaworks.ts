@@ -10,7 +10,7 @@ import { PROP } from './colors';
 import { band, glow, plain, rectOutline, style, toWorldP, walls } from './shapes';
 
 // 메가스트럭처(타워 묶음을 꿰는 공중 기단, 가운데 뚫린 고리, 기울어진 매스)와 옥상 버티포트·안테나 숲(ART_DIRECTION 4.6)
-export interface Podium {
+interface Podium {
   zone: string;
   members: number[]; // 기단을 뚫고 올라가는 타워
   x: number; // 로컬 원점과 축(rotY), 크기
@@ -25,7 +25,7 @@ export interface Podium {
   blade: { cell: [number, number]; h: number; lean: number } | null;
 }
 
-export interface Roof {
+interface Roof {
   kind: 'vertiport' | 'antenna';
   id: number;
 }
@@ -260,7 +260,8 @@ function leanBlade(g: GeoBuilder, p: Podium, s: Style, cap: Style, edge: Style):
   band(g, top, y1 - 0.6, 0.6, 0.12, edge);
 }
 
-export function emitPodium(g: GeoBuilder, p: Podium, floorH = 4.2): void {
+export function emitPodium(g: GeoBuilder, p: Podium): void {
+  const floorH = 4.2;
   const hex = seeded01(p.members[0] ?? 0) < 0.5 ? NEON.neonCyan.hex : NEON.neonAmber.hex;
   const deck = plain(scaleHex(MATERIAL.facadeDark, 1.15), 0.85);
   const soffit = plain(MATERIAL.concrete, 0.85); // 아랫면은 지면 반사광을 받아 형태가 읽히게 콘크리트로

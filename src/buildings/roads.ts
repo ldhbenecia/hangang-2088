@@ -139,7 +139,7 @@ export function crossingHalf(r: Road, o: Road): number {
 }
 
 // strip이 남기는 정점의 s(m). 두 가장자리 모두 직선 보간에서 TERRAIN_TOL 안이다
-export function stripStations(r: Road, s0: number, s1: number, l0: number, l1: number): number[] {
+function stripStations(r: Road, s0: number, s1: number, l0: number, l1: number): number[] {
   const n = raised(r) ? Math.max(1, Math.ceil((s1 - s0) / TERRAIN_STEP)) : 1;
   const at = (i: number): number => s0 + ((s1 - s0) * i) / n;
   if (n <= 1) return [at(0), at(n)];
@@ -245,10 +245,6 @@ export function roadMesh(r: Road): RoadMesh {
   let m = meshCache.get(r);
   if (!m) meshCache.set(r, (m = roadMeshOf(r)));
   return m;
-}
-
-export function roadMeshY(r: Road, s: number, l: number): number {
-  return roadMesh(r).y(s, l);
 }
 
 export interface TJunction {

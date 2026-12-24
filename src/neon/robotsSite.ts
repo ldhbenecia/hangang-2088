@@ -143,7 +143,7 @@ const piece = (build: (B: Builder) => void): Builder => {
   return B;
 };
 
-export interface Climber {
+interface Climber {
   face: BuildingFace;
   u: number; // m, 면 가운데에서 tangent 방향
   y0: number;
@@ -495,7 +495,7 @@ function hangerBots(G: SiteGeometry, L: Layout, rng: ReturnType<typeof createRng
   }
 }
 
-export interface Flight {
+interface Flight {
   home: readonly [number, number, number]; // 이착륙장 위(헬리패드 상판)
   to: readonly [number, number, number];
   cruise: number; // m, home 위 순항 높이
@@ -510,7 +510,7 @@ const TAXI_MS = [32, 6] as const;
 const TAXI_MAX = 450; // m, 이보다 높이 올라야 하는 노선은 두지 않는다
 
 // 수평 경로: home, 경유점, to
-export function flightPath(f: Flight): [number, number][] {
+function flightPath(f: Flight): [number, number][] {
   return [
     [f.home[0], f.home[2]],
     ...(f.via ?? []).map(([x, z]) => [x, z] as [number, number]),

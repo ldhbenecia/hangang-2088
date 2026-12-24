@@ -162,7 +162,7 @@ export function solidsOverlap(a: Solid, b: Solid, eps = 0.01): boolean {
   return true;
 }
 
-export function solidBounds(s: Solid): { minX: number; minZ: number; maxX: number; maxZ: number } {
+function solidBounds(s: Solid): { minX: number; minZ: number; maxX: number; maxZ: number } {
   if (s.kind === 'cyl') {
     return { minX: s.x - s.hw, minZ: s.z - s.hw, maxX: s.x + s.hw, maxZ: s.z + s.hw };
   }

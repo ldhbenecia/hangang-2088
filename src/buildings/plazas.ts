@@ -10,9 +10,9 @@ import { glow, plain, toWorldP } from './shapes';
 import { tree } from './trees';
 
 // 빈터(Block.open)를 구역 성격에 맞는 광장으로 채운다. 바닥 포장과 인도 테두리는 roads.ts의 보도 슬래브가 깐다
-export type PlazaKind = 'park' | 'linear' | 'sunken' | 'media' | 'market';
+type PlazaKind = 'park' | 'linear' | 'sunken' | 'media' | 'market';
 
-export interface Plaza {
+interface Plaza {
   block: number;
   kind: PlazaKind;
   seed: number;
@@ -22,7 +22,7 @@ const EDGE = 2.5; // m, 가장자리에 남기는 보도 띠
 
 const LINEAR_RATIO = 2.5; // 긴 변 / 짧은 변. 이 이상인 녹지 띠는 선형 공원
 
-export function plazaKind(b: Block, seed: number): PlazaKind {
+function plazaKind(b: Block, seed: number): PlazaKind {
   const short = Math.min(b.w, b.d);
   const long = Math.max(b.w, b.d) / short >= LINEAR_RATIO;
   switch (b.district) {
@@ -198,17 +198,9 @@ function linear(S: Site): void {
   const L = along ? hw : hd;
   const W = along ? hd : hw;
   const P = (u: number, v: number): [number, number] => (along ? [u, v] : [v, u]);
-  const box = (
-    u: number,
-    v: number,
-    lu: number,
-    h: number,
-    lv: number,
-    st: Style,
-    dy = 0,
-  ): void => {
+  const box = (u: number, v: number, lu: number, h: number, lv: number, st: Style): void => {
     const [x, z] = P(u, v);
-    S.box(x, z, along ? lu : lv, h, along ? lv : lu, st, dy);
+    S.box(x, z, along ? lu : lv, h, along ? lv : lu, st);
   };
   const lawn = plain(TERRAIN_COLORS.park, 0.95);
   const walk = plain(PLAZA.walk, 0.85);

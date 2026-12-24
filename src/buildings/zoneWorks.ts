@@ -10,9 +10,9 @@ import { glow, plain } from './shapes';
 
 // 같은 상자가 되풀이되는 구역(구로 데이터센터, 영등포 공장)의 필지마다 다른 설비.
 // 필지는 2×2 칸이고 건물이 빠진 칸을 야드로 쓴다. skyworks 청크에서 붙는다
-export type YardKind = 'cooling' | 'tanks' | 'substation' | 'containers' | 'pipes';
+type YardKind = 'cooling' | 'tanks' | 'substation' | 'containers' | 'pipes';
 
-export interface Yard {
+interface Yard {
   kind: YardKind;
   x: number;
   z: number;
@@ -20,7 +20,7 @@ export interface Yard {
   seed: number;
 }
 
-export interface Link {
+interface Link {
   kind: 'hall' | 'bridge'; // 같은 필지의 두 동을 잇는 홀, 길을 건너는 배관 다리
   ax: number; // 양 끝, 벽 안으로 0.5 m
   az: number;
@@ -31,7 +31,7 @@ export interface Link {
   width: number;
 }
 
-export interface ZoneWorks {
+interface ZoneWorks {
   yards: Yard[];
   links: Link[];
   posts: { x: number; z: number; rotY: number }[]; // 경비 초소
@@ -226,18 +226,9 @@ function coolingTower(g: GeoBuilder, x: number, y: number, z: number, r: number,
 export function emitYardWorks(g: GeoBuilder, Y: Yard): void {
   const P = frame(Y.x, Y.z, Y.rotY);
   const y = terrainHeight(Y.x, Y.z);
-  const box = (
-    u: number,
-    v: number,
-    w: number,
-    h: number,
-    d: number,
-    s: Style,
-    dy = 0,
-    yaw = 0,
-  ) => {
+  const box = (u: number, v: number, w: number, h: number, d: number, s: Style, dy = 0) => {
     const c = P(u, 0, v);
-    g.box(c[0], y + dy, c[2], w, h, d, Y.rotY + yaw, s);
+    g.box(c[0], y + dy, c[2], w, h, d, Y.rotY, s);
   };
   const cyl = (u: number, v: number, r: number, h: number, s: Style) => {
     const c = P(u, 0, v);

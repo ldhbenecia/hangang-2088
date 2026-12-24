@@ -5,7 +5,7 @@ import { face, frame } from './seoul';
 import { glow, plain } from './shapes';
 
 // 주차 칸의 쓰임: 자가용은 거의 사라지고 공유 포드, 충전 자리, 배송 로봇 보관함이 남는다
-export type StallUse = 'pod' | 'charger' | 'locker' | 'empty';
+type StallUse = 'pod' | 'charger' | 'locker' | 'empty';
 
 export const stallUse = (roll: number): StallUse =>
   roll < 0.16 ? 'pod' : roll < 0.32 ? 'charger' : roll < 0.38 ? 'locker' : 'empty';
@@ -29,10 +29,10 @@ function pod(g: GeoBuilder, x: number, y: number, z: number, yaw: number, roll: 
   const hex = POD_HEX[Math.floor(roll * 997) % POD_HEX.length] ?? 0x8a8e8c;
   const body = plain(hex, 0.35);
   const glass = plain(PLAZA.glass, 0.12);
-  const at = (sx: number, k: number, dx = 0): V3 => {
+  const at = (sx: number, k: number): V3 => {
     const [a, h] = SIDE[k] as readonly [number, number];
     const tuck = h > 1 ? 0.16 : 0; // 지붕 쪽이 좁다
-    return P(sx * (HALF - tuck + dx), y + h, a);
+    return P(sx * (HALF - tuck), y + h, a);
   };
   for (let k = 0; k + 1 < SIDE.length; k++)
     face(

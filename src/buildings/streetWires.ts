@@ -10,7 +10,7 @@ import { Kit, METAL, glow, plain } from './streetKit';
 import type { NearItem } from './streetNear';
 import { SIZE, planStreetProps } from './streetProps';
 
-export interface UtilityPole {
+interface UtilityPole {
   x: number;
   y: number;
   z: number;
@@ -123,7 +123,7 @@ export function poleBody(K: Kit, p: UtilityPole): void {
   K.box(0, p.h - ARM.top, 0, 0.08, 0.08, 1.7, METAL);
 }
 
-export function poleNear(K: Kit, p: UtilityPole): void {
+function poleNear(K: Kit, p: UtilityPole): void {
   const rng = createRng(p.seed);
   K.box(0, p.h - ARM.low, 0, 0.08, 0.08, 1.2, METAL);
   for (const z of [-0.75, 0.3, 0.75])
@@ -170,7 +170,7 @@ function ribbon(K: Kit, a: V3, b: V3, w: number): void {
   K.g.quad(b, a, up(a), up(b), [-n[0], 0, -n[2]], [0, 1, 1, 0], CABLE);
 }
 
-export function wires(K: Kit, p: UtilityPole, q: UtilityPole): void {
+function wires(K: Kit, p: UtilityPole, q: UtilityPole): void {
   const Q = new Kit(K.g, { ...q, yaw: p.yaw });
   for (const l of LINES) {
     const a = K.at(0, p.h - l.drop, l.z);

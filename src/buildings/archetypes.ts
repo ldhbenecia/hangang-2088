@@ -51,8 +51,8 @@ import { roofTopKind, wedgeRoof, latticeCrown } from './roofs';
 import { formSpec, futureKind } from './futureForm';
 
 export { industrialStacks } from './industrial';
-export { roofTopKind, type RoofKind } from './roofs';
-export type { StreetTest, Targets } from './bld';
+export { roofTopKind } from './roofs';
+export type { Targets } from './bld';
 
 const NULL = new NullBuilder(0, 0);
 

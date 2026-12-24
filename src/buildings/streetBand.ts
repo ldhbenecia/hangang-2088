@@ -9,7 +9,7 @@ import { Kit, METAL, glow, plain, type Spot } from './streetKit';
 import type { NearItem } from './streetNear';
 import { tree, treeAt } from './trees';
 
-export interface Planter extends Spot {
+interface Planter extends Spot {
   w: number; // m, 화단 폭
   wide: boolean; // 벤치를 둘 만큼 넓은 띠
   tree: boolean;
@@ -85,7 +85,7 @@ export function planterBody(K: Kit, p: Planter): void {
   tree(K.g, slot, { base: false });
 }
 
-export function planterNear(K: Kit, p: Planter): void {
+function planterNear(K: Kit, p: Planter): void {
   const rng = createRng(p.seed ^ 0x2b1);
   for (const z of [-1, 1]) K.box(0, 0.38, (z * p.w) / 2, BED + 0.08, 0.07, 0.16, METAL); // 화단 테
   const bloom = plain(rng.pick(BLOOM), 0.9);

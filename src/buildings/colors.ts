@@ -75,7 +75,6 @@ export const PROP = {
   greyMetal: 0x3a3e40,
   fireEscape: 0x24272a,
   awnings: [0x5a1a1a, 0x1a4a44, 0x5a3a12, 0x1a2a4a],
-  canopy: 0x1a1c1e,
   chimney: 0x4a4c4a,
   skylight: 0x4a5c62,
   chimneyBand: 0x6a1a1a,

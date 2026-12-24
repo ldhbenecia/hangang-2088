@@ -107,7 +107,7 @@ export function edgeNormal(a: P2, b: P2): P2 {
   return { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
 }
 
-export function edgeLength(o: Outline, i: number): number {
+function edgeLength(o: Outline, i: number): number {
   const a = o.pts[i] as P2;
   const b = o.pts[(i + 1) % o.pts.length] as P2;
   return Math.hypot(b.x - a.x, b.z - a.z);
@@ -195,7 +195,7 @@ export function parapet(g: GeoBuilder, o: Outline, y: number, h: number, s: Styl
 
 const tmpColor = new THREE.Color();
 
-export interface StyleOpts {
+interface StyleOpts {
   cellW?: number;
   cellH?: number;
   winW?: number;

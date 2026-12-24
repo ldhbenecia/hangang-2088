@@ -27,7 +27,7 @@ export const SEOUL_COLORS = {
   screenOff: 0x07090b,
 } as const;
 
-export type Frame = (lx: number, y: number, lz: number) => V3;
+type Frame = (lx: number, y: number, lz: number) => V3;
 
 export function frame(cx: number, cz: number, rotY: number): Frame {
   return (lx, y, lz) => {

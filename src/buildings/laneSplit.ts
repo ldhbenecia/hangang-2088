@@ -1,4 +1,4 @@
-export interface LaneSplit {
+interface LaneSplit {
   cars: number[]; // m, 가운데선에서 차 차로 가운데(진행 방향 오른쪽 +)
   band?: readonly [l0: number, l1: number]; // 차가 다니지 않는 띠의 두 가장자리
   service?: number; // 맨 바깥 차로 가운데: 버스 정류장, 로봇, 로보택시

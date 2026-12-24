@@ -522,7 +522,7 @@ export function placeDirectory(c: Ctx, b: BuildingSpec, rng: Rng, zone: number, 
 }
 
 // 2~4층 유리창 시트 글자. 밤에는 안쪽 불빛에 비쳐 흐리게 보인다
-export const SHEET_DIM = 0.3;
+const SHEET_DIM = 0.3;
 const MENU_DIM = 0.5;
 export function placeSheets(
   c: Ctx,
@@ -558,7 +558,7 @@ export function placeSheets(
 }
 
 export const MENU_W = 0.7;
-export const MENU_H = 1.1;
+const MENU_H = 1.1;
 const MENU_OUT = 1.1; // 벽에서 보도 쪽으로
 const MENU_CLEAR = 1.4; // 가로등, 나무, 간판 기둥과 띄울 거리
 export function placeMenuBoard(
