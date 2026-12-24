@@ -17,7 +17,7 @@ import { plazaWallLots } from '../plaza';
 import type { Bridge, DistrictZone, LandmarkId, Vec2 } from '../types';
 import { type MegaPlan, MAX_SLENDER, crowdsLandmark, TOWER_GAP } from './megaPlan';
 import { LotBook } from './lotBook';
-import { riverSweep } from './ground';
+import { onRange, riverSweep } from './ground';
 
 export const MEDIA_SLABS = 8;
 
@@ -93,7 +93,11 @@ export function towerField(book: LotBook, zone: DistrictZone, plan: MegaPlan, rn
         };
         if (placed.some((q) => obbOverlap(q, o, TOWER_GAP))) continue;
         if (t > 0 && apex && crowdsLandmark(plan, apex, o.x, o.z, h)) continue;
-        if (h > TALL_H && obbCorners(o).some((c) => terrainHeight(c.x, c.z) > TALL_GROUND))
+        if (
+          h > TALL_H &&
+          onRange(o.x, o.z, Math.hypot(o.hw, o.hd)) &&
+          obbCorners(o).some((c) => terrainHeight(c.x, c.z) > TALL_GROUND)
+        )
           continue;
         if (!book.accept(o, zone)) {
           failW[si] = o.hw;
