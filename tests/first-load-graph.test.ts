@@ -37,10 +37,11 @@ function resolveLocal(from: string, spec: string): string | null {
   throw new Error(`unresolved local import '${spec}' in ${relative(ROOT, from)}`);
 }
 
-it('keeps the layout generator out of the first-load import graph', () => {
-  const seen = new Set<string>(ENTRIES);
+/** Every local module the entries reach through static imports, and who imported it. */
+function walk(entries: string[]): { seen: Set<string>; parent: Map<string, string> } {
+  const seen = new Set<string>(entries);
   const parent = new Map<string, string>();
-  const queue = [...ENTRIES];
+  const queue = [...entries];
   while (queue.length > 0) {
     const file = queue.shift() as string;
     for (const spec of staticImports(file)) {
@@ -51,6 +52,18 @@ it('keeps the layout generator out of the first-load import graph', () => {
       queue.push(dep);
     }
   }
+  return { seen, parent };
+}
+
+// An ad blocker that drops the analytics chunk must not take the app or the lazy UI chunk with it.
+it('reaches analytics only through dynamic imports', () => {
+  const { seen } = walk([...ENTRIES, join(ROOT, 'src/ux/ui.ts')]);
+  expect(seen.has(join(ROOT, 'src/ux/controls.ts'))).toBe(true);
+  expect(seen.has(join(ROOT, 'src/ux/analytics.ts'))).toBe(false);
+});
+
+it('keeps the layout generator out of the first-load import graph', () => {
+  const { seen, parent } = walk(ENTRIES);
   const chain: string[] = [];
   for (let f: string | undefined = FORBIDDEN; f && seen.has(f); f = parent.get(f)) {
     chain.unshift(relative(ROOT, f));

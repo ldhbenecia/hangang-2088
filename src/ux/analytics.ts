@@ -71,12 +71,6 @@ export function sessionBucket(ms: number): string {
   return s < 30 ? '<30s' : s < 120 ? '30s-2m' : s < 300 ? '2-5m' : s < 900 ? '5-15m' : '>15m';
 }
 
-// timeOfDay(0 자정, 0.5 정오)를 정확한 시각 대신 네 구간으로만 보낸다.
-export function timePeriod(t: number): string {
-  const x = ((t % 1) + 1) % 1;
-  return x < 0.23 || x >= 0.85 ? 'night' : x < 0.3 ? 'dawn' : x < 0.7 ? 'day' : 'dusk';
-}
-
 type Gtag = (...args: unknown[]) => void;
 interface GaWindow {
   dataLayer?: unknown[];

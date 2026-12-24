@@ -544,6 +544,24 @@ test('missing late neon chunks leave the city running without unhandled errors',
   expect(uncaught).toEqual([]);
 });
 
+test('a blocked analytics chunk leaves the panel and the time bar working', async ({ page }) => {
+  await page.route(/\/assets\/analytics-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui&time=0'));
+  await waitForCity(page);
+  expect(await page.evaluate(() => window.__city?.ui)).toBe('ready');
+  await expect(page.locator('#timeline')).toBeVisible();
+  await page.locator('#panel-toggle').click();
+  await expect(page.locator('#panel')).toBeVisible();
+  await expect(page.locator('#sw-analytics')).toBeHidden();
+});
+
+test('an entry script that fails to load shows the boot error', async ({ page }) => {
+  await page.route(/\/assets\/index-[^/]+\.js$/, (r) => r.abort());
+  await page.goto(app('nogui'));
+  await expect(page.locator('#boot')).toHaveClass(/is-error/);
+  await expect(page.locator('.boot-log')).toContainText('새로고침');
+});
+
 test.describe('camera rig', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(app('nogui&stats&cam=overview&time=0.0'));
