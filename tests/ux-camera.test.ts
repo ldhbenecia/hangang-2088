@@ -11,7 +11,13 @@ import {
   toWorld,
   zoneAt,
 } from '../src/city/layout';
-import { CAMERA_FOV, CAMERA_PRESETS, type CameraPreset } from '../src/core/cameraPoses';
+import {
+  CAMERA_FOV,
+  CAMERA_PRESETS,
+  VIEW_BLOCK_LIMIT,
+  viewBlocked,
+  type CameraPreset,
+} from '../src/core/cameraPoses';
 import { CAMERA_LIMITS, cameraRing } from '../src/core/query';
 import { createRng } from '../src/core/random';
 import {
@@ -39,9 +45,7 @@ import {
 import {
   CINEMATIC_ORDER,
   cinematicKeys,
-  DISTRICT_BLOCK_LIMIT,
   districtViews,
-  viewBlocked,
   landmarkViews,
   DEFAULT_PRESET,
   camPose,
@@ -284,7 +288,7 @@ describe('district views', () => {
   it.each(views.map((v) => [v.id, v] as const))(
     '%s is not hidden behind a nearby building',
     (id, v) => {
-      expect(viewBlocked(LAYOUT, v, { zoneId: id })).toBeLessThanOrEqual(DISTRICT_BLOCK_LIMIT);
+      expect(viewBlocked(LAYOUT, v, { zoneId: id })).toBeLessThanOrEqual(VIEW_BLOCK_LIMIT);
     },
   );
 
