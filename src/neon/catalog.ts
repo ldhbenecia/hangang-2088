@@ -96,8 +96,8 @@ function color(i: number): NeonName {
 
 function specs(
   complexes: readonly string[],
-  towers: readonly string[] = [],
-  corps: readonly string[] = CORPS,
+  towers: readonly string[],
+  corps: readonly string[],
 ): CellSpec[] {
   const out: CellSpec[] = [];
   const add = (kind: CellKind, text: string, sub: string, c: NeonName, pw: number, ph: number) =>

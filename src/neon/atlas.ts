@@ -49,7 +49,7 @@ function glowText(
   color: number,
   maxW: number,
   mode: 'neon' | 'dark' | 'tube',
-  weight = 800,
+  weight: number,
   font = face.text,
 ): void {
   g.font = `${weight} ${size}px ${font}`;
@@ -508,7 +508,6 @@ function drawKoi(g: G, c: Cell): void {
 
 export interface Atlas {
   texture: THREE.CanvasTexture;
-  catalog: Catalog;
   ready: Promise<void>; // 글자를 다 구운 뒤(글꼴을 받았거나 기다림이 끝난 뒤)
   start(): void; // 첫 프레임 뒤 한 번: 글꼴을 받고 굽는다
 }
@@ -615,7 +614,6 @@ export function buildAtlas(
   if (!waitFonts) draw();
   return {
     texture,
-    catalog,
     ready,
     start() {
       if (started) return;

@@ -634,10 +634,9 @@ export async function planTrafficLater(
   roads: readonly Road[],
   paths: readonly Path[],
   vehicles: readonly Vehicle[],
-  stops: readonly BusStopAt[] = [],
-  sliceMs = 6,
+  stops: readonly BusStopAt[],
 ): Promise<TrafficPlan> {
-  return later(planSteps(roads, paths, vehicles, stops), sliceMs);
+  return later(planSteps(roads, paths, vehicles, stops));
 }
 
 // 지상 경로마다 방향별로 선두 차 궤적 하나를 계산하고, 차는 무리(주기마다 하나)와 자리 번호에 따라 시간과 거리를 밀어 읽는다

@@ -62,7 +62,6 @@ export interface LightPool {
   group: THREE.Group;
   update(dt: number, cam: THREE.Vector3, gain: number): void;
   setBudget(budget: LightBudget): void;
-  readonly count: number;
   dispose(): void;
 }
 
@@ -85,7 +84,6 @@ export function createLightPool(cands: readonly LightCandidate[]): LightPool {
   const camPos = { x: 0, y: 0, z: 0 };
   return {
     group,
-    count: total,
     setBudget(b) {
       budget = b;
       timer = 0;
