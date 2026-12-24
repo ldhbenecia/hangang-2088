@@ -244,7 +244,7 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks' | 'slots'>): P
 }
 
 const ROW_BACK = { walk: 4.6, bike: 3.9 } as const; // m, 길 중심에서 제방 쪽 가로수 줄까지. 산책로는 벤치(2 m) 뒤
-const ROW_EVERY = { walk: [12, 6], bike: [5, 2] } as const; // 길의 점(8 m), 한적한 곳과 거점
+const ROW_EVERY = { walk: [14, 6], bike: [6, 2] } as const; // 길의 점(8 m), 한적한 곳과 거점
 const HUB = 0.15; // parkBusy가 이보다 크면 거점으로 보고 촘촘히 채운다
 const STAIR_AT = 6; // buildings/riverPlan.ts의 제방 계단 통로: 14점마다 여섯째 점
 const REACH: Record<GreenKind, number> = { tree: 0.4, shade: 3.4, stand: 7.5, rack: 2.2 }; // m, 바닥을 차지하는 반경
@@ -316,12 +316,12 @@ function planGreens(
       };
       const stairs = Math.abs((i % 14) - STAIR_AT) < 2;
       if (path.kind === 'walk') {
-        if (i % 48 === 9 || (hub && i % 8 === 1)) make('stand', at(9));
+        if (i % 64 === 9 || (hub && i % 8 === 1)) make('stand', at(9));
         if (i % 40 === 13 || (hub && i % 8 === 5)) make('shade', at(5.2));
       } else {
         if (i % 48 === 13) make('rack', at(-3.2));
         if (!stairs && (i % 40 === 9 || (hub && i % 6 === 3))) make('shade', at(-7.4));
-        if (!stairs && rng.next() < (hub ? 0.2 : 0.01)) crowd(-rng.range(9, 13), 4);
+        if (!stairs && rng.next() < (hub ? 0.16 : 0.01)) crowd(-rng.range(9, 13), 4);
       }
       if (i % ROW_EVERY[path.kind][hub ? 1 : 0] === 0 && i % 14 !== STAIR_AT)
         make('tree', at(-ROW_BACK[path.kind], rng.range(-1, 1)), rng.range(0.85, 1.2));
@@ -538,7 +538,8 @@ function gym(S: Spot, P: InfraParts, c: InfraColors): void {
 
 function lamp(S: Spot, P: InfraParts, c: InfraColors): void {
   strut(P.steel, S.p(0, 0, 0), S.p(0, 0, 4.2), 0.12, S.it.along, c.steel);
-  strut(P.steel, S.p(0, 0, 4.15), S.p(0, 0.7, 4.15), 0.1, S.it.along, c.steel);
+  const arm = [S.p(0, 0, 4.12), S.p(0, 0.7, 4.12), S.p(0, 0.7, 4.22), S.p(0, 0, 4.22)] as const;
+  for (const s of [1, -1]) facing(P.steel, ...arm, c.steel, scale(S.it.along, s)); // 가는 팔은 판 두 장이면 된다
   strut(P.glow, S.p(0, 0.5, 4.04), S.p(0, 1, 4.04), 0.24, S.it.along, c.parkLamp);
 }
 
