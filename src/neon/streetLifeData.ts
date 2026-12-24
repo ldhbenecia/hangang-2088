@@ -46,7 +46,7 @@ export function packPeople(all: readonly Walker[]): People {
     data[o + At.phase] = w.phase;
     data[o + At.delay] = w.delay;
     data[o + At.act] = w.act;
-    data[o + At.hash] = (id % 97) / 97;
+    data[o + At.hash] = (id * 0.6180339887) % 1; // 황금비로 돌려 옆 사람끼리 차림이 겹치지 않는다
     if (w.kind === WALK) {
       data[o + At.x] = w.side;
       data[o + At.x + 1] = w.shift;

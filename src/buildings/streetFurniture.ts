@@ -10,6 +10,7 @@ import { alleyRetaining, stair } from './street';
 import { SIDEWALK_H } from './roads';
 import { Kit, METAL, TACTILE } from './streetKit';
 import { lampDetails } from './streetLamps';
+import { riverDetails } from './riverNear';
 import type { NearItem } from './streetNear';
 import { bandDetails, planPlanters, planterBody } from './streetBand';
 import { planUtility, poleBody, utilityDetails } from './streetWires';
@@ -275,6 +276,7 @@ export function nearDetails(L: Layout): NearItem[] {
     ...utilityDetails(planUtility(L)),
     ...bandDetails(planPlanters(L)),
     ...stallDetails(L),
+    ...riverDetails(L),
   ];
   for (const p of planStreetProps(L)) {
     if (p.kind === 'vending') out.push({ ...p, emit: (g) => vendingNear(new Kit(g, p), p.seed) });
