@@ -21,6 +21,7 @@ export interface Walker {
   road: number; // WAIT: 건너는 도로 id, WALK는 -1
   s: number; // m, WAIT: 그 도로 a에서 건너는 자리까지
   yaw: number; // STAND: 바라보는 방향(rotation.y)
+  stairs?: number; // m, WALK: a에서 이만큼이 내려가는 계단(지하철 입구)
   sit: number; // m, STAND: 앉으면 엉덩이를 내리는 높이, 서 있으면 0
 }
 

@@ -47,6 +47,14 @@ export const BigKind = {
 } as const;
 export type BigKind = (typeof BigKind)[keyof typeof BigKind];
 
+// 가게와 로비 둘레에 붙박이로 일하는 로봇(shopLife.ts)
+export const ShopKind = {
+  chef: 29, // 포장마차 조리대 뒤 팔
+  vendor: 30, // 무인 매장 픽업 로봇, 2.1 m
+  cart: 31, // 로비 앞 짐수레
+} as const;
+export type ShopKind = (typeof ShopKind)[keyof typeof ShopKind];
+
 // 한강공원의 탈것. 사람까지 한 몸으로 그린다(rideBodies.ts)
 export const RideKind = {
   bike: 32,
@@ -64,7 +72,7 @@ export const RobotMode = {
 export type RobotMode = (typeof RobotMode)[keyof typeof RobotMode];
 
 export interface Robot {
-  kind: RobotKind | YardKind | BigKind | RideKind;
+  kind: RobotKind | YardKind | BigKind | ShopKind | RideKind;
   mode: RobotMode;
   a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
   b: V3;

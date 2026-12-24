@@ -89,7 +89,8 @@ void pedFrame(out vec3 P, out vec2 F, out float moving, out float sit) {
   vec3 b = iB.xyz;
   sit = 0.0;
   if (iA.w < 0.5) {
-    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.z, uTime, P, F);
+    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.w, uTime, P, F);
+    if (iX.z > 0.0) P.y -= 2.3 * clamp(1.0 - dot(P.xz - a.xz, normalize(b.xz - a.xz)) / iX.z, 0.0, 1.0); // 땅이 계단을 내려간 몸을 가린다
     moving = 1.0;
     return;
   }
@@ -443,7 +444,7 @@ export function buildPedestrians(
     const w = { a: spotOf(id, 0), b: spotOf(id, 4) };
     let [x, y, z] = w.a;
     if (v(At.kind) === WALK) {
-      const loop = { ...w, side: v(At.x), shift: v(At.x + 1), bow: v(At.x + 2) };
+      const loop = { ...w, side: v(At.x), shift: v(At.x + 1), bow: v(At.x + 3) };
       ({ x, y, z } = loopAt(loop, v(At.phase), v(At.speed), t));
     } else if (v(At.kind) !== STAND) {
       const [period, t0, start, speed] = [v(At.x), v(At.x + 1), v(At.x + 2), v(At.x + 3)];
