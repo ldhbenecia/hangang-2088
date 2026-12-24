@@ -77,7 +77,6 @@ function cutWall(
   a: Vec2,
   b: Vec2,
   cuts: [number, number][],
-  kind: 'wall',
   height: number,
   width: number,
 ): PalaceWall[] {
@@ -87,10 +86,11 @@ function cutWall(
   const out: PalaceWall[] = [];
   let t = 0;
   for (const [c0, c1] of sorted) {
-    if (c0 > t && (c0 - t) * len >= 1) out.push({ a: at(t), b: at(c0), kind, height, width });
+    if (c0 > t && (c0 - t) * len >= 1)
+      out.push({ a: at(t), b: at(c0), kind: 'wall', height, width });
     t = Math.max(t, c1);
   }
-  if (t < 1 && (1 - t) * len >= 1) out.push({ a: at(t), b: at(1), kind, height, width });
+  if (t < 1 && (1 - t) * len >= 1) out.push({ a: at(t), b: at(1), kind: 'wall', height, width });
   return out;
 }
 
@@ -146,7 +146,6 @@ export function palaceWalls(roads: readonly PalaceRoad[] = []): PalaceWall[] {
       a,
       b,
       [...gates.map(([g, h]) => open(a, b, g, h)), ...roadCuts(a, b, roads, 1.6)],
-      'wall',
       4,
       1.6,
     );
@@ -163,7 +162,6 @@ export function palaceWalls(roads: readonly PalaceRoad[] = []): PalaceWall[] {
       a1,
       b1,
       [open(a1, b1, gateAt('heungnyemun'), by('heungnyemun').w / 2 + 2)],
-      'wall',
       3.2,
       1.2,
     ),
@@ -173,7 +171,7 @@ export function palaceWalls(roads: readonly PalaceRoad[] = []): PalaceWall[] {
   const s = zk(COURT.south);
   const n = zk(COURT.north);
   const corridor = (a: Vec2, b: Vec2, cuts: [number, number][] = []): PalaceWall[] =>
-    cutWall(a, b, cuts, 'wall', 3.6, 5).map((w) => ({ ...w, kind: 'corridor' as const }));
+    cutWall(a, b, cuts, 3.6, 5).map((w) => ({ ...w, kind: 'corridor' as const }));
   const sa = { x: xl, z: s };
   const sb = { x: xr, z: s };
   const na = { x: xl, z: n };
@@ -186,7 +184,7 @@ export function palaceWalls(roads: readonly PalaceRoad[] = []): PalaceWall[] {
   );
   const a2 = { x: xl, z: zk(WALL_B) };
   const b2 = { x: xr, z: zk(WALL_B) };
-  out.push(...cutWall(a2, b2, [open(a2, b2, { x: ax, z: a2.z }, 7)], 'wall', 3.2, 1.2));
+  out.push(...cutWall(a2, b2, [open(a2, b2, { x: ax, z: a2.z }, 7)], 3.2, 1.2));
   // 월대 두 단은 전각 기단(≥ 1.5 m)보다 낮고, 윗단은 전각보다 0.5 m 짧아 면이 겹치지 않는다
   const hall = by('geunjeongjeon');
   const face = hall.k - hall.d / 2;

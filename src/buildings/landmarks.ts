@@ -13,15 +13,8 @@ import {
 } from './builder';
 import { gateTower } from './gyeongbok';
 import { wash } from './shapes';
-import {
-  beacon,
-  cross,
-  prism,
-  sub,
-  unit,
-  type LandmarkCtx,
-  type WallStyle,
-} from './landmarkForms/kit';
+import { beacon, prism, type LandmarkCtx, type WallStyle } from './landmarkForms/kit';
+import { cross, sub, unit } from './landmarkForms/surface';
 import { ongseong as ongseongWall } from './landmarkForms/heunginjimun';
 import { stationFront } from './landmarkForms/seoul-station';
 import { jongnoTower } from './landmarkForms/jongno-tower';
