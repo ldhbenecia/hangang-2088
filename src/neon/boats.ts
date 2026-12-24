@@ -240,6 +240,8 @@ export function boatParts(kind: BoatKind): Part[] {
       paint: 0xd29a1e,
       hulls: [
         slab(-4, 2.4, 2.7, 0.12, 2.2),
+        lamp(-1.6, 0.6, 1.1, 0.3, 2.32, LITE.beacon), // 지붕 표시등
+        ...both((z) => lamp(-3.7, 2.1, 0.05, 0.2, 1.5, LITE.head, z), 1.33), // 옆 창의 실내등
         lamp(3.4, 3.5, 1.2, 0.1, 0.95, LITE.head),
         lamp(-5.5, -5.4, 1.8, 0.1, 0.6, LITE.tail),
         ...both((z) => lamp(-4, 2.4, 0.05, 0.08, 2.22, LITE.head, z), 1.36),
@@ -251,7 +253,7 @@ export function boatParts(kind: BoatKind): Part[] {
 export const BOAT_SIZE: Readonly<Record<BoatKind, { len: number; wid: number; top: number }>> = {
   cruise: { len: 46, wid: 9.6, top: 7.5 },
   cargo: { len: 48, wid: 8.6, top: 7 },
-  taxi: { len: 11, wid: 3.2, top: 2.4 },
+  taxi: { len: 11, wid: 3.2, top: 2.62 },
 };
 
 const INSTANCE = { iPath: 4, iMotion: 4, iExtra: 4, iPaint: 3, iDim: 3 } as const;
