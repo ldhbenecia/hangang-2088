@@ -10,6 +10,7 @@ import {
   emitVendorRow,
   glyphRects,
   planVendors,
+  vendorDetails,
 } from '../src/buildings/streetVendors';
 
 describe('노점 줄', () => {
@@ -79,5 +80,26 @@ describe('노점 줄', () => {
     const tris = (g.build()?.index?.count ?? 0) / 3;
     const carts = rows.reduce((n, r) => n + r.carts, 0);
     expect(tris / carts).toBeLessThan(260);
+  });
+
+  it('가까운 디테일은 수레마다 삼각형 340개 안이고 줄 둘레를 벗어나지 않는다', () => {
+    const items = vendorDetails(rows);
+    items.forEach((item, i) => {
+      const g = new GeoBuilder(item.x, item.z);
+      item.emit(g);
+      const geo = g.build();
+      const row = rows[i]!;
+      expect((geo?.index?.count ?? 0) / 3 / row.carts).toBeLessThan(340);
+      const pos = geo!.getAttribute('position');
+      const c = Math.cos(row.yaw);
+      const s = Math.sin(row.yaw);
+      for (let v = 0; v < pos.count; v++) {
+        const x = c * pos.getX(v) - s * pos.getZ(v);
+        const z = s * pos.getX(v) + c * pos.getZ(v);
+        expect(Math.abs(x)).toBeLessThan(5);
+        expect(Math.abs(z)).toBeLessThan(1.1);
+        expect(pos.getY(v)).toBeGreaterThan(row.y - 0.01);
+      }
+    });
   });
 });
