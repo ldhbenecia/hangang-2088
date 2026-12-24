@@ -33,6 +33,13 @@ describe('한강공원 가까운 소품', () => {
         );
   });
 
+  it('돗자리와 텐트는 포장마차 앞을 비운다', () => {
+    const stalls = LAYOUT.slots.filter((s) => s.kind === 'pojangmacha');
+    for (const i of plan.items.filter((k) => k.kind === 'mat' || k.kind === 'tent'))
+      for (const s of stalls)
+        expect(Math.hypot(s.x - i.p[0], s.z - i.p[2])).toBeGreaterThanOrEqual(5);
+  });
+
   it('매점 마당과 운동 기구는 서로 떨어져 있고 자전거 도로에 걸치지 않는다', () => {
     const yards = plan.items.filter((i) => i.kind === 'kiosk' || i.kind === 'gym');
     yards.forEach((a, k) => {

@@ -54,6 +54,7 @@ const WALK_W = 2.2;
 export const LEVEE = { back: 2.2, w: 2.4 } as const; // m, 제방 끝에서 길 중심까지와 폭
 const PARK = RIVER.parkY;
 const STALL_HALF = 4.3; // m, 둔치 가운데 선 포장마차의 의자 끝에서 자전거 도로 중심까지
+const STALL_CLEAR = 5; // m, 포장마차 중심에서 돗자리와 텐트까지
 const KIOSK_FRONT = 5; // m, 매점 중심에서 물 쪽 마당 끝까지
 const YARD_GAP = 14; // m, 매점과 운동 기구 사이
 
@@ -99,13 +100,13 @@ const flat = (p: V3): boolean => Math.abs(surfaceHeight(p[0], p[2]) - PARK) < 0.
 const planCache = new WeakMap<object, ParkPlan>();
 
 // infra와 neon(역 간판)이 같이 부르므로 layout마다 한 번만 계산한다. 결과를 고치지 않는다
-export function planRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
+export function planRiverPark(L: Pick<Layout, 'bridges' | 'landmarks' | 'slots'>): ParkPlan {
   let plan = planCache.get(L);
   if (!plan) planCache.set(L, (plan = computeRiverPark(L)));
   return plan;
 }
 
-function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
+function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks' | 'slots'>): ParkPlan {
   const rng = createRng(0x9a2c);
   const hs = hubs();
   const piers = riverSites(L as Layout).map((s) => s.edge);
@@ -193,7 +194,11 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
     }
     close();
   }
-  return { paths, levees, items };
+  const stalls = L.slots.filter((s) => s.kind === 'pojangmacha');
+  const onStall = (i: ParkItem): boolean =>
+    (i.kind === 'mat' || i.kind === 'tent') &&
+    stalls.some((s) => Math.hypot(s.x - i.p[0], s.z - i.p[2]) < STALL_CLEAR);
+  return { paths, levees, items: items.filter((i) => !onStall(i)) };
 }
 
 function ribbon(m: MeshData, pts: readonly V3[], off: number, w: number, y: number, c: RGB): void {
