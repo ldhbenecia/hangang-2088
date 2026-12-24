@@ -42,7 +42,7 @@ export function riverSites(L: Layout): RiverSite[] {
     const ez = f.p.z + f.south.z * side * inner;
     const o: V3 = [-f.south.x * side, 0, -f.south.z * side];
     const al: V3 = [f.along.x, 0, f.along.z];
-    const probe = (d: number, a = 0): { x: number; z: number } => ({
+    const probe = (d: number, a: number): { x: number; z: number } => ({
       x: ex + o[0] * d + al[0] * a,
       z: ez + o[2] * d + al[2] * a,
     });

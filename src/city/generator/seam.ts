@@ -15,7 +15,7 @@ export function seamBlocks(
   buildings: readonly BuildingSpec[],
   highways: readonly Highway[],
   firstId: number,
-  roads: readonly Road[] = [],
+  roads: readonly Road[],
 ): Block[] {
   const out: Block[] = [];
   const corridors = highways.map((hw) => ({ half: hw.corridorHalf, s: highwaySamples(hw, 8) }));

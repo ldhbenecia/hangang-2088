@@ -128,7 +128,7 @@ function roadCuts(
   return cuts;
 }
 
-export function palaceWalls(roads: readonly PalaceRoad[] = []): PalaceWall[] {
+export function palaceWalls(roads: readonly PalaceRoad[]): PalaceWall[] {
   const { x0, x1, z0, z1 } = PALACE_RECT;
   const ax = PALACE_AXIS_X;
   const open = (a: Vec2, b: Vec2, at: Vec2, half: number): [number, number] => {

@@ -20,7 +20,7 @@ function table(seed: number): Float64Array {
 }
 
 // period > 0이면 그 주기로 반복한다. period는 256 이하의 정수
-function noise1(x: number, seed: number, period = 0): number {
+function noise1(x: number, seed: number, period: number): number {
   if (period > LATTICE || !Number.isInteger(period)) {
     throw new RangeError(`noise1 period must be an integer ≤ ${LATTICE}, got ${period}`);
   }

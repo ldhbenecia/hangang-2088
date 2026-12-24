@@ -253,7 +253,7 @@ export function buildHighways(
   paths: readonly HwPath[],
   parts: InfraParts,
   c: InfraColors,
-  lampGap: LampGap | null = null,
+  lampGap: LampGap | null,
 ): void {
   for (const p of paths) buildHighway(p, paths, parts, c, lampGap);
 }

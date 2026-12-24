@@ -105,7 +105,7 @@ function sideBand(a: Vec2, b: Vec2, o0: number, o1: number, extA = 0, extB = ext
   return [p(a, -extA, o0), p(b, extB, o0), p(b, extB, o1), p(a, -extA, o1)];
 }
 
-function corridor(a: Vec2, b: Vec2, half: number, ext = 0): Vec2[] {
+function corridor(a: Vec2, b: Vec2, half: number, ext: number): Vec2[] {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
