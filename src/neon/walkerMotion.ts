@@ -17,6 +17,7 @@ export interface Walker {
   umbrella: number;
   side: number; // WALK: 트랙(sidewalks.ts Loop)
   shift: number;
+  bow?: number; // WALK: 트랙의 휨(sidewalks.ts Loop)
   road: number; // WAIT: 건너는 도로 id, WALK는 -1
   s: number; // m, WAIT: 그 도로 a에서 건너는 자리까지
   yaw: number; // STAND: 바라보는 방향(rotation.y)

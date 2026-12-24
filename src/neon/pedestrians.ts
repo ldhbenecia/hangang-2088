@@ -9,6 +9,7 @@ import type { NeonUniforms } from './glsl';
 import {
   NEAR_FADE_GLSL,
   NEAR_GLSL,
+  RUN_STRIDE,
   STRIDE,
   dotPedestrianGeometry,
   nearPedestrianGeometry,
@@ -88,7 +89,7 @@ void pedFrame(out vec3 P, out vec2 F, out float moving, out float sit) {
   vec3 b = iB.xyz;
   sit = 0.0;
   if (iA.w < 0.5) {
-    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, uTime, P, F);
+    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.w, uTime, P, F);
     if (iX.z > 0.0) P.y -= 2.3 * clamp(1.0 - dot(P.xz - a.xz, normalize(b.xz - a.xz)) / iX.z, 0.0, 1.0); // 땅이 계단을 내려간 몸을 가린다
     moving = 1.0;
     return;
@@ -138,7 +139,8 @@ float umbHash = fract(iP.w * 11.39);
 float rainy = smoothstep(umbHash, umbHash + 0.03, uUmbrella); // 우산을 편 정도
 float show = step(iP.z, uCrowd);
 float pace = iA.w > 0.5 && iA.w < 1.5 && iX.w > 0.0 ? iX.w : iB.w;
-float stride = uTime * ${STRIDE.toFixed(1)} * pace + iP.w * 6.28;
+float run = smoothstep(2.05, 2.4, pace) * pMove;
+float stride = uTime * ${STRIDE.toFixed(1)} * (run > 0.5 ? ${RUN_STRIDE.toFixed(2)} : 1.0) * pace + iP.w * 6.28;
 bool dot_ = aPart > 17.5;
 bool nearBody = aPivot.w < -1.5 || aPivot.w > 5.0;
 vec3 rnd = fract(iP.w * vec3(23.17, 41.71, 67.33));
@@ -146,7 +148,7 @@ vec3 local = position;
 vec3 lNormal = normal;
 if (aPivot.w >= 0.0 && aPivot.w < 5.0) {
   bool leg = aPart > 3.5 && aPart < 4.5;
-  float swing = (leg ? 0.42 : 0.3) * pMove * sin(stride + aPivot.w * 3.14159);
+  float swing = (leg ? 0.42 : 0.3) * (1.0 + 0.7 * run) * pMove * sin(stride + aPivot.w * 3.14159);
   float ang = pSit > 0.0 ? (leg ? -1.35 : -0.35) : swing;
   if (!leg && rainy > 0.5 && aPivot.x > 0.0) ang = -1.1; // 비 오면 오른팔로 우산을 든다
   float c = cos(ang);
@@ -163,6 +165,7 @@ vFade = smoothstep(1.1, 2.4, length(toEye)); // 카메라에 붙은 사람이 �
 float device = step(0.55, fract(iP.w * 7.13)) * (1.0 - rainy);
 if (aPart > 5.5 && aPart < 6.5) local *= device;
 float tall = 0.92 + 0.16 * iP.w;
+float drop = pSit > 0.6 ? pSit * tall : pSit;
 float far = 0.0;
 if (dot_) {
   vec3 eye = cameraPosition - pP;
@@ -177,7 +180,7 @@ if (dot_) {
   local.z = -local.y * 0.7 * clamp(eye.y / d, 0.0, 1.0); // 내려다볼 때 판이 납작해지지 않게 눕힌다
 }
 if (nearBody) {
-  if (aPivot.w > 5.0) pedLimb(local, lNormal, aPivot, stride / 6.28318, pMove, pSit, rainy + device, tall);
+  if (aPivot.w > 5.0) pedLimb(local, lNormal, aPivot, stride / 6.28318, pMove, pSit, rainy + device, tall, run);
   float worn = 1.0;
   if (aPart > 11.5 && aPart < 12.5) worn = step(0.7, rnd.x);
   if (aPart > 12.5 && aPart < 13.5) worn = step(0.5, rnd.y);
@@ -185,9 +188,10 @@ if (nearBody) {
   if (aPart > 14.5 && aPart < 15.5) worn = step(0.3, rnd.x) * step(rnd.x, 0.55);
   if (aPart > 16.5) worn = rainy;
   local *= worn;
-  pP.y -= pMove * 0.035 * tall + pSit;
+  pP.y -= pMove * 0.035 * tall + drop;
+  pP.y += run * 0.05 * (1.0 - cos(stride * 2.0)) * 0.5;
 } else {
-  pP.y += pMove * abs(sin(stride)) * 0.04 - pSit;
+  pP.y += pMove * abs(sin(stride)) * 0.04 - drop;
 }
 vec3 pants = uPants[int(rnd.y * 4.99)];
 vec3 skin = iColor * 0.35 + vec3(0.07, 0.05, 0.04);
@@ -440,7 +444,7 @@ export function buildPedestrians(
     const w = { a: spotOf(id, 0), b: spotOf(id, 4) };
     let [x, y, z] = w.a;
     if (v(At.kind) === WALK) {
-      const loop = { ...w, side: v(At.x), shift: v(At.x + 1) };
+      const loop = { ...w, side: v(At.x), shift: v(At.x + 1), bow: v(At.x + 3) };
       ({ x, y, z } = loopAt(loop, v(At.phase), v(At.speed), t));
     } else if (v(At.kind) !== STAND) {
       const [period, t0, start, speed] = [v(At.x), v(At.x + 1), v(At.x + 2), v(At.x + 3)];
