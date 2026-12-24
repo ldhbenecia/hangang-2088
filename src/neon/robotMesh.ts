@@ -5,7 +5,7 @@ import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
 import { NEAR_FADE_GLSL } from './pedestrianBody';
 import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
-import { BigKind, RobotMode, type Robot } from './robots';
+import { BigKind, DRONE_BODY, DRONE_FADE, RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';
 import { KERB_GLSL, WAIT, WalkerIndex, crossingPlan, type CrossPlan } from './walkerMotion';
 
@@ -62,7 +62,6 @@ export const BIG_PICK: RobotPick = {
   grow: 1.6,
 };
 export const SKY_PICK: RobotPick = { max: 250, low: 80, radius: 1900, near: 90, grow: 3.6 };
-const DRONE_BODY = 900; // m, 이 밖의 화물 드론은 점만 그린다
 export const DRONE_GROW = 1.5; // 화물 드론은 멀리서 robotsSite의 점이 대신 보인다
 export const FAR_PICK: RobotPick = { max: 200, low: 60, radius: 600, grow: 3 };
 export const FAR_BIG: RobotPick = {
@@ -245,7 +244,7 @@ float rEdge = uEdge[int(rShell.a)];
 float rThin = fract(rShell.a) * 1000.0; // 이 로봇을 솎아 내는 거리
 if (rThin < 998.0) rEdge = min(rEdge, rThin);
 rShow *= 1.0 - smoothstep(rEdge * 0.85, rEdge, distance(rP.xz, uFocus)); // 고르는 경계에서 갑자기 나타나지 않게
-if (iK.x == ${BigKind.cargoDrone.toFixed(1)}) rShow *= 1.0 - smoothstep(${(DRONE_BODY * 0.7).toFixed(1)}, ${DRONE_BODY.toFixed(1)}, distance(cameraPosition, rP));
+if (iK.x == ${BigKind.cargoDrone.toFixed(1)}) rShow *= 1.0 - smoothstep(${DRONE_FADE.toFixed(1)}, ${DRONE_BODY.toFixed(1)}, distance(cameraPosition, rP));
 vec3 rF = vec3(rF2.x, 0.0, rF2.y);
 vec3 rR = vec3(rF2.y, 0.0, -rF2.x);
 float high = smoothstep(${FAR_VIEW_Y.toFixed(1)}, ${(FAR_VIEW_Y * 1.5).toFixed(1)}, cameraPosition.y);
