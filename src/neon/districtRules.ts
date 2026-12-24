@@ -122,7 +122,7 @@ const ZONE_OVERRIDES: ReadonlyMap<string, Partial<DistrictSigns>> = new Map([
   ['hongdae', { rows: 1, sheets: 1 }],
   ['jongno', { rows: 0.3, sheets: 0.3 }], // 종로 대로변 상가, 한옥과 업무 빌딩은 그대로
   ['gangnam', { rows: 1, shops: true, sheets: 1 }], // 강남역 뒷길
-  ['magok', { tubeScale: 0.25, vtext: false, holos: false, campus: true }],
+  ['magok', { tubeScale: 0.12, vtext: false, holos: false, campus: true }],
   ['dongjak', { shopScale: 1.1, vtextFromH: 12, sheets: 1 }], // 노량진 고시촌: 학원·고시원 간판이 촘촘하다
   ['yeongdeungpo', { shopScale: 0.35, vtext: false }], // 문 닫은 철공소 거리
   [

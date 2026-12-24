@@ -118,9 +118,9 @@ function buildHighway(
   if (isRaised(hw)) buildPortals(path, rings, parts, c);
 }
 
-const PORTAL = { depth: 18, above: 9, opening: 7 } as const; // m
+const PORTAL = { depth: 30, above: 9, opening: 7 } as const; // m
 
-// 지도 북쪽 가장자리로 나가는 고가 데크(내부순환로)는 북쪽 산의 터널 입구로 끝난다.
+// 내부순환로는 인왕산과 북악산 비탈의 터널 입구로 끝난다. 블록 뒤쪽은 비탈에 묻힌다.
 function buildPortals(
   path: HwPath,
   rings: readonly DeckRing[],
@@ -158,13 +158,15 @@ function buildPortals(
     );
     const w = hw.width / 2 - 0.5;
     const top = p[1] + PORTAL.opening;
-    parts.concrete.quad(
-      at(-0.05, w, p[1]),
-      at(-0.05, -w, p[1]),
-      at(-0.05, -w, top),
-      at(-0.05, w, top),
-      c.underside,
-    );
+    parts.concrete.beam(at(-1, 0, y1), at(1, 0, y1), hw.width + 9, 0.9, c.concrete, lat); // 처마
+    for (const sgn of [-1, 1])
+      parts.concrete.quad(
+        at(-0.05, sgn > 0 ? w : -0.8, p[1]),
+        at(-0.05, sgn > 0 ? 0.8 : -w, p[1]),
+        at(-0.05, sgn > 0 ? 0.8 : -w, top),
+        at(-0.05, sgn > 0 ? w : -0.8, top),
+        c.underside,
+      );
     for (let l = -w + 1; l <= w - 1 + 1e-6; l += 2.5) {
       parts.points.push({
         p: at(-0.2, l, top - 0.45),
