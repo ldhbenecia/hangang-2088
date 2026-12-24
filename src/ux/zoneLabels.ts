@@ -20,7 +20,7 @@ export function labelAlpha(heightAboveGround: number): number {
   return Math.min(1, Math.max(0, (heightAboveGround - a) / (b - a)));
 }
 
-export interface LabelBox {
+interface LabelBox {
   x: number;
   y: number;
   w: number;
@@ -45,7 +45,7 @@ export function labelZones(): DistrictView[] {
   return districtViews().filter((d) => LABEL_KINDS.has(d.kind) || LABEL_IDS.has(d.id));
 }
 
-export interface ZoneLabels {
+interface ZoneLabels {
   update(camera: PerspectiveCamera, shown: boolean): void; // shown: HUD가 보이고 비행/시네마틱이 아님
   dispose(): void;
 }

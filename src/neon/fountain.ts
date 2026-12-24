@@ -14,7 +14,7 @@ function jetPhase(i: number, side: 1 | -1): number {
   return (Math.floor(i / 8) * 0.07 + (i % 8) * 0.004 + (side > 0 ? 0 : 0.5)) % 1;
 }
 
-export interface Jet {
+interface Jet {
   x: number;
   y: number;
   z: number;

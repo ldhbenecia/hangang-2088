@@ -50,7 +50,7 @@ export * from './bridgeFrame';
 
 export const railOnly = (b: Bridge): boolean => b.motif === 'railTruss';
 
-export const TRACK_BED = 8; // 도로교 가운데 복선 노반 폭(m)
+const TRACK_BED = 8; // 도로교 가운데 복선 노반 폭(m)
 
 function deckPath(f: BridgeFrame, from: number, to: number, y: (s: number) => number): V3[] {
   // 경사 꺾임점 몇 cm 옆에 6 m 지점이 있으면 면이 뒤집힌 얇은 링이 생겨 꺾임점을 우선한다.
@@ -348,16 +348,7 @@ const buildGirder: BridgeBuilder = (b, f, parts, c, obstacles) => {
   if (low === undefined) buildBoxGirder(b, f, parts, c, stations);
   // 분수(neon)가 주인공이라 교각 조명을 두지 않는다.
   if (b.motif === 'fountain') return;
-  buildPierWashes(
-    f,
-    parts,
-    c,
-    stations,
-    pierW,
-    pierD,
-    (s) => top(s) - 0.2,
-    islandWashColor(b, f, c),
-  );
+  buildPierWashes(f, parts, stations, pierW, pierD, (s) => top(s) - 0.2, islandWashColor(b, f, c));
 };
 
 export function railTracks(b: Bridge): V3[][] {

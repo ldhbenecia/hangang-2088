@@ -20,7 +20,7 @@ import { wireWeather } from './panelWeather';
 
 export { weatherStep } from './panelWeather';
 
-export interface Controls {
+interface Controls {
   update(): void;
   markDistrict(id: string): void; // ''이면 표시 없음
   dispose(): void;

@@ -12,15 +12,15 @@ export interface BulbString {
   sag: number;
 }
 
-export const STRING_MAX = 400;
-export const STRING_STEP: readonly [number, number] = [8, 12];
+const STRING_MAX = 400;
+const STRING_STEP: readonly [number, number] = [8, 12];
 export const STRING_BANNER_CLEAR = 4; // 배너와의 최소 거리(m)
 export const BULB_SPACING = 0.7;
 const REACH_STEP = 0.25;
-export const STRING_OBSTACLE_CLEAR = 0.6; // 간판, 가로등과의 여유(m)
+const STRING_OBSTACLE_CLEAR = 0.6; // 간판, 가로등과의 여유(m)
 const SAG_PER_M = 0.05;
 
-export interface StringObstacle {
+interface StringObstacle {
   x: number;
   z: number;
   y0: number;

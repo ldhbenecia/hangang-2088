@@ -20,7 +20,7 @@ export interface TapMemory {
 
 export const NO_TAP: TapMemory = { at: -1e9, x: 0, y: 0 };
 
-export type Release = 'none' | 'click' | 'tap' | 'doubleTap';
+type Release = 'none' | 'click' | 'tap' | 'doubleTap';
 
 // 손을 뗀 포인터가 클릭(마우스), 탭, 두 번 탭 중 무엇인지. 드래그와 긴 누름은 none.
 export function classifyRelease(
@@ -44,7 +44,7 @@ export function classifyRelease(
   return { release: moved >= CLICK_PX ? 'none' : 'click', last };
 }
 
-export interface TouchTracker {
+interface TouchTracker {
   down(id: number, type: string): boolean; // 지금 제스처에 두 손가락 이상이 닿았는지
   release(id: number): boolean; // 떼기 직전 기준
 }

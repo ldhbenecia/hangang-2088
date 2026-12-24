@@ -23,7 +23,7 @@ import { DEG, clamp } from '../city/math';
 import { fitPolar, type Pose } from './motion';
 import { poseInLimits, type UxQuery } from './query';
 
-export interface RigPreset extends Pose {
+interface RigPreset extends Pose {
   key: number;
   name: string;
   cam: CameraPreset; // 통계 키: 프리셋 이름을 바꿔도 집계가 갈리지 않게
@@ -37,7 +37,7 @@ export function camPose(name: CameraPreset): Pose {
   return { position: v(p.position), target: v(p.target) };
 }
 
-export function safePose(L: Layout, pose: Pose): Pose {
+function safePose(L: Layout, pose: Pose): Pose {
   const p = { ...pose.position };
   p.y = Math.max(p.y, cameraFloor(p.x, p.z));
   const position = resolveCollision(L, p) ?? p;
@@ -126,7 +126,7 @@ function districtCenter(L: Layout, zone: DistrictZone): { x: number; z: number }
   return { x: cx, z: cz };
 }
 
-export function districtView(L: Layout, zone: DistrictZone): DistrictView {
+function districtView(L: Layout, zone: DistrictZone): DistrictView {
   const at = districtCenter(L, zone);
   const north = isNorthOfRiver(at.x, at.z);
   return lazyPose({ id: zone.id, name: zone.name, kind: zone.kind, north, at }, () =>
@@ -170,9 +170,9 @@ function districtPose(L: Layout, zone: DistrictZone, cx: number, cz: number, nor
       if (Math.hypot(fitted.position.x, fitted.position.z) > cameraRing()) continue;
       const blocked = viewBlocked(L, fitted, { zoneId: zone.id });
       if (!best || blocked < best.blocked) best = { pose: fitted, blocked };
-      if (blocked <= DISTRICT_BLOCK_LIMIT) break;
+      if (blocked <= VIEW_BLOCK_LIMIT) break;
     }
-    if (best && best.blocked <= DISTRICT_BLOCK_LIMIT) break;
+    if (best && best.blocked <= VIEW_BLOCK_LIMIT) break;
   }
   return (
     best?.pose ??
@@ -183,11 +183,7 @@ function districtPose(L: Layout, zone: DistrictZone, cx: number, cz: number, nor
   );
 }
 
-export { viewBlocked };
-
 const DISTRICT_LIFTS = [1, 1.5, 2.2, 3] as const;
-const DISTRICT_BLOCK_LIMIT = VIEW_BLOCK_LIMIT;
-export { DISTRICT_BLOCK_LIMIT };
 
 export function terrainClear({ position: p, target: t }: Pose): boolean {
   for (let i = 1; i < 32; i++) {
@@ -235,7 +231,7 @@ const LANDMARK_FRONT: Readonly<Record<string, number>> = {
 
 const FAR = 1000; // m, 방위만 전하는 가상 카메라까지의 거리
 
-export function landmarkView(L: Layout, lm: Landmark): LandmarkView {
+function landmarkView(L: Layout, lm: Landmark): LandmarkView {
   const north = isNorthOfRiver(lm.x, lm.z);
   const front = LANDMARK_FRONT[lm.id];
   const bearing = front !== undefined ? lm.rotY + front : north ? 0 : Math.PI;

@@ -97,7 +97,7 @@ export function underLowDeck(
 const RAMP_RUN = 90; // m, 진입로 끝에서 곧게 이어 가는 도로 길이(buildRoads 끝)
 
 // 진입로 끝(land)에서 꺾여 나가는 도로는 진입로 낮은 끝 밑을 지난다. 곧게 이어 가는 도로 위에서 진입로를 비키는 곳까지 갈림목을 민다
-export function offRamp(br: Bridge, e: Vec2, other: Vec2, width: number): Vec2 {
+function offRamp(br: Bridge, e: Vec2, other: Vec2, width: number): Vec2 {
   const ends = [
     [br.landA, br.a],
     [br.landB, br.b],

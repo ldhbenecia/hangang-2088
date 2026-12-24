@@ -5,7 +5,7 @@ import { glslFloat } from './glsl';
 import { FAR_EMISSIVE } from '../palette';
 
 export const EMISSIVE_FOG_DENSITY_SCALE = 0.55;
-export const EMISSIVE_FOG_GLOW = 0.25;
+const EMISSIVE_FOG_GLOW = 0.25;
 
 export const HEIGHT_FOG = {
   heightTop: 260,
@@ -30,7 +30,7 @@ const ramp = (a: number, b: number, x: number): number => {
 };
 
 /** ∫₀^y of the thinning (1 − density factor) with the `top` floor: (1 − top)·min(y / heightTop, 1). */
-export function heightFogFloorIntegral(y: number): number {
+function heightFogFloorIntegral(y: number): number {
   const { heightTop: H, top } = HEIGHT_FOG;
   if (y <= 0) return 0;
   return (1 - top) * (y < H ? (y * y) / (2 * H) : y - H / 2);
@@ -53,7 +53,7 @@ export function heightFogThinIntegral(y: number): number {
 }
 
 /** Share of the clear-air thinning a ray of this steepness (|Δy| / distance) gets. */
-export function clearAirWeight(steep: number): number {
+function clearAirWeight(steep: number): number {
   return ramp(HEIGHT_FOG.clearSteep[0], HEIGHT_FOG.clearSteep[1], steep);
 }
 
@@ -120,7 +120,7 @@ export const EMISSIVE_FOG_FRAGMENT = /* glsl */ `
 #endif
 `;
 
-export interface ShaderSource {
+interface ShaderSource {
   fragmentShader: string;
 }
 

@@ -32,7 +32,7 @@ interface Rect {
   z1: number;
 }
 
-export interface BlueHousePlan {
+interface BlueHousePlan {
   y: number; // 터 윗면
   site: Rect;
   hall: { x: number; z: number; w: number; d: number; h: number };

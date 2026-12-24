@@ -47,7 +47,7 @@ export const ZONE_STATIONS: Readonly<Record<string, readonly string[]>> = {
 const FALLBACK = '여의나루역';
 const NEAR = 600; // m, 역이 없는 구역(한강공원 등)은 이 안의 가장 가까운 입구 이름을 빌린다
 
-export interface Placed {
+interface Placed {
   x: number;
   z: number;
 }
@@ -89,22 +89,4 @@ function nearestName(
     }
   });
   return best;
-}
-
-// 버스 정류장 이름: 가까운 지하철 입구의 역 이름, 없으면 구역의 첫 역
-export function stationNear(
-  x: number,
-  z: number,
-  entrances: readonly (Placed & { station: string })[],
-): string {
-  let best: string | null = null;
-  let bestD = NEAR;
-  for (const e of entrances) {
-    const d = Math.hypot(e.x - x, e.z - z);
-    if (d < bestD) {
-      bestD = d;
-      best = e.station;
-    }
-  }
-  return best ?? ZONE_STATIONS[zoneAt(x, z).id]?.[0] ?? FALLBACK;
 }

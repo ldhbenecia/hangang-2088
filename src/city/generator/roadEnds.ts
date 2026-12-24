@@ -7,7 +7,7 @@ import type { Bridge, Road, Vec2 } from '../types';
 import { buildableGround, hasGrid, inKeepout } from './ground';
 import { underLowDeck } from './roads';
 
-export type EndKind =
+type EndKind =
   | 'joined'
   | 'bridge'
   | 'edge'
@@ -38,7 +38,7 @@ const unit = (r: Road): { len: number; dx: number; dz: number } => {
   return { len, dx: (r.b.x - r.a.x) / len, dz: (r.b.z - r.a.z) / len };
 };
 
-export function onRoad(o: Road, x: number, z: number, pad: number): boolean {
+function onRoad(o: Road, x: number, z: number, pad: number): boolean {
   const { len, dx, dz } = unit(o);
   const rx = x - o.a.x;
   const rz = z - o.a.z;

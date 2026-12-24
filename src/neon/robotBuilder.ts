@@ -30,7 +30,7 @@ export type Face = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
 export const SIDES: readonly Face[] = ['px', 'nx', 'pz', 'nz'];
 const NO_BOTTOM: readonly Face[] = ['px', 'nx', 'py', 'pz', 'nz'];
 
-export type P3 = readonly [number, number, number];
+type P3 = readonly [number, number, number];
 
 export class Builder {
   pos: number[] = [];

@@ -31,7 +31,7 @@ const PARK_TREE_STEP = 11; // m, 공원 나무 지터 격자
 const FLOOR_LIFT = 0.12; // m, 지면 위 공원 바닥. 물가 산책로(LAKE_LIFT)보다 낮다
 const PATH_W = 4; // m
 
-export interface LakesidePlan {
+interface LakesidePlan {
   castle: { x: number; z: number; y: number } | null;
   bridge: { a: Vec2; b: Vec2; y: number } | null;
   trees: { x: number; z: number; y: number; s: number }[];

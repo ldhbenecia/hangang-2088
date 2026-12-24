@@ -1,4 +1,4 @@
-export interface BootStage {
+interface BootStage {
   name: string;
   weight: number;
 }

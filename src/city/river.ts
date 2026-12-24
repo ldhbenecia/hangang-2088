@@ -13,11 +13,7 @@ export {
   MOUNTAIN_RANGES,
   PALACE_RECT,
   PLAZA_FLAT,
-  CHEONGWA_FLAT,
   terrainHeight,
-  terrainSlope,
-  FOREST_SLOPE,
-  FOREST_LINE,
   TALL_GROUND,
   TALL_H,
   isForest,
@@ -380,9 +376,9 @@ export const SAETGANG: Readonly<SideChannel> = {
   width: SAETGANG_WIDTH,
 };
 
-function sideChannelDistance(ch: SideChannel, x: number, z: number): number {
+function saetgangDistance(x: number, z: number): number {
   const p = { x, z };
-  const c = ch.centerline;
+  const c = SAETGANG.centerline;
   const first = c[0] as Vec2;
   const last = c[c.length - 1] as Vec2;
   if (x < first.x - 200 || x > last.x + 200 || z < first.z - 600 || z > first.z + 900) {
@@ -402,15 +398,15 @@ function sideChannelDistance(ch: SideChannel, x: number, z: number): number {
   for (let i = hi; i < c.length - 1 && (c[i] as Vec2).x - x < best; i++) {
     best = Math.min(best, pointSegmentDistance(p, c[i] as Vec2, c[i + 1] as Vec2));
   }
-  return best - ch.width / 2;
+  return best - SAETGANG.width / 2;
 }
 
 export function waterSignedDistance(x: number, z: number): number {
-  return Math.min(riverSignedDistance(x, z), sideChannelDistance(SAETGANG, x, z));
+  return Math.min(riverSignedDistance(x, z), saetgangDistance(x, z));
 }
 
 export function waterClear(x: number, z: number, margin: number): boolean {
-  if (sideChannelDistance(SAETGANG, x, z) < margin) return false;
+  if (saetgangDistance(x, z) < margin) return false;
   if (riverDistanceLowerBound(x, z) - MAX_HALF >= margin) return true;
   return riverSignedDistance(x, z) >= margin;
 }
@@ -427,7 +423,8 @@ export const RIVER: Readonly<River> = {
   channels: [SAETGANG],
 };
 
-function ellipse(cx: number, k: number, rx: number, rz: number, n = 24): Vec2[] {
+function ellipse(cx: number, k: number, rx: number, rz: number): Vec2[] {
+  const n = 24;
   const { p, south, along } = riverFrame(cx);
   const c = { x: p.x + south.x * k, z: p.z + south.z * k };
   return Array.from({ length: n }, (_, i) => {
@@ -500,7 +497,7 @@ export function surfaceHeight(x: number, z: number): number {
   CALLS.surfaceHeight++;
   const isl = islandAt(x, z);
   if (isl && isl.kind !== 'land') return isl.y;
-  const ds = sideChannelDistance(SAETGANG, x, z);
+  const ds = saetgangDistance(x, z);
   if (ds >= 0 && riverBeyondBounds(x, z).lo >= 0) return terrainHeight(x, z);
   const { f: d, cx } = bankScan(x, z);
   if (ds < 0) {

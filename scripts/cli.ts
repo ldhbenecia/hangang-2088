@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { preview, type PreviewServer } from 'vite';
 
-export interface Cli {
+interface Cli {
   flags: Set<string>;
   positional: string[];
   opt: (name: string) => string | undefined;

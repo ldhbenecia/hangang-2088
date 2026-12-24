@@ -5,9 +5,9 @@ import type { Catalog } from './catalog';
 import { firstHit, type Solid } from './solids';
 
 export const Anim = { none: 0, flicker: 1, scroll: 2, broken: 3, fill: 4 } as const;
-export type AnimMode = (typeof Anim)[keyof typeof Anim];
+type AnimMode = (typeof Anim)[keyof typeof Anim];
 
-export type FlatKind = 'band' | 'blade' | 'vtext' | 'crown' | 'panel' | 'ad' | 'tent';
+type FlatKind = 'band' | 'blade' | 'vtext' | 'crown' | 'panel' | 'ad' | 'tent';
 
 export interface FlatSign {
   kind: FlatKind;
@@ -35,7 +35,7 @@ export interface FlatSign {
   dim?: number; // 밤 밝기 배수: 없으면 1, 0이면 꺼진 간판
 }
 
-export interface Tube {
+interface Tube {
   building: number;
   face: number;
   x: number;
@@ -50,7 +50,7 @@ export interface Tube {
   vol: Solid;
 }
 
-export interface Cross {
+interface Cross {
   building: number;
   x: number;
   z: number;
@@ -186,7 +186,7 @@ export interface Rect {
   y1: number;
 }
 
-export function overlaps(a: Rect, b: Rect): boolean {
+function overlaps(a: Rect, b: Rect): boolean {
   return a.u0 < b.u1 && b.u0 < a.u1 && a.y0 < b.y1 && b.y0 < a.y1;
 }
 

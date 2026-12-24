@@ -72,7 +72,8 @@ const rect = (x0: number, x1: number, z0: number, z1: number): Vec2[] => [
   { x: x0, z: z1 },
 ];
 
-function circle(cx: number, cz: number, r: number, n = 32): Vec2[] {
+function circle(cx: number, cz: number, r: number): Vec2[] {
+  const n = 32;
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2;
     return { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r };

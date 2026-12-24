@@ -11,7 +11,7 @@ function leg(
   z: number,
   phase: number,
   w: number,
-  bend: 1 | -1 = 1,
+  bend: 1 | -1,
   skin: number = dark,
 ): void {
   const l = L * 0.52;

@@ -44,7 +44,7 @@ const ACCENT: Record<BigKind, number> = {
 
 type Rest = Partial<Robot> & Pick<Robot, 'a'>;
 
-export function bigRobot(rng: Rng, kind: BigKind, mode: RobotMode, rest: Rest): Robot {
+function bigRobot(rng: Rng, kind: BigKind, mode: RobotMode, rest: Rest): Robot {
   return {
     kind,
     mode,
@@ -64,7 +64,7 @@ export function bigRobot(rng: Rng, kind: BigKind, mode: RobotMode, rest: Rest): 
 }
 
 // 바깥 차로의 빈 구간: 교차로 구역을 빼고, 정류장이 있는 방향은 쓰지 않는다. l은 (-dz, dx) 쪽이 +
-export interface ServiceSpan {
+interface ServiceSpan {
   r: Road;
   s0: number;
   s1: number;
@@ -319,7 +319,7 @@ const FILL_STEP = 3.2; // m
 const FILL_DEPTH = 14; // m, 인도 끝에서 이만큼 안쪽까지 본다
 const SIDEWALK_H = 0.15; // m
 
-export interface Yard {
+interface Yard {
   walk(d: DistrictKind): number; // m, 인도 띠 폭
   paved(x: number, z: number, r: number): boolean;
   free(x: number, z: number, r: number): boolean;
@@ -327,7 +327,7 @@ export interface Yard {
   near(x: number, z: number, r: number): boolean; // 거리 높이 카메라가 r 안에 있다
 }
 
-export interface Standing {
+interface Standing {
   p: readonly [number, number, number];
   yaw: number;
 }
@@ -428,7 +428,7 @@ function* fillLots(
   return { big, street, people };
 }
 
-export interface BigRobots {
+interface BigRobots {
   street: Robot[]; // 빈터에 선 인도 로봇
   ground: Robot[];
   sky: Robot[]; // 외벽과 하늘: 멀리서도 고른다

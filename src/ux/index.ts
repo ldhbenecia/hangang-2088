@@ -1,12 +1,12 @@
 import { smoothstep } from '../city/math';
 import type { CameraPreset } from '../core/query';
 import type { Ctx, Quality } from '../core/types';
-import { createCameraRig, type CameraRig } from './cameraRig';
-import { createHud, type Hud } from './hud';
+import { createCameraRig } from './cameraRig';
+import { createHud } from './hud';
 import { reducedMotion } from '../core/reducedMotion';
 import { nextFrame } from './loader';
 import type { UserTier } from './quality';
-import { createPerf, type Perf } from './perf';
+import { createPerf } from './perf';
 import { LAYOUT, placeAt, riverSignedDistance, riversideHalfAt, zoneAt } from '../city/layout';
 import { startPose } from './presets';
 import { parseUxQuery } from './query';
@@ -16,9 +16,6 @@ export { createLoader, nextFrame } from './loader';
 export { parseUxQuery } from './query';
 
 export interface Ux {
-  rig: CameraRig;
-  hud: Hud;
-  perf: Perf;
   beforeUpdate(dt: number, elapsed: number): void;
   afterUpdate(dt: number, elapsed: number): void;
   frameStart(): void;
@@ -29,7 +26,7 @@ export interface Ux {
   dispose(): void;
 }
 
-export interface UxOptions {
+interface UxOptions {
   cam?: CameraPreset;
   resize: () => void;
   manualQuality: boolean; // ?quality= 또는 저장된 선택이면 자동 조절이 건드리지 않는다
@@ -102,9 +99,6 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
   let power: { t: number } | null = null;
   let powered = false;
   return {
-    rig,
-    hud,
-    perf,
     get powered() {
       return powered && uiState === 'ready';
     },

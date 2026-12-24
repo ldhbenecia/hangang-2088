@@ -5,7 +5,7 @@ export const BRIDGE_LOD_NEAR = 600; // 이보다 가까우면 켠다(m, 'high')
 export const BRIDGE_LOD_FAR = 660; // 이보다 멀면 끈다(m, 'high')
 
 // 켜는 거리(m). 'low'는 만든 세부를 숨기고 'ci'는 아예 만들지 않는다.
-export const BRIDGE_LOD_NEAR_BY_QUALITY: Readonly<Record<Quality, number>> = {
+const BRIDGE_LOD_NEAR_BY_QUALITY: Readonly<Record<Quality, number>> = {
   high: BRIDGE_LOD_NEAR,
   medium: 400,
   low: 0,

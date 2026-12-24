@@ -14,9 +14,9 @@ import type { InfraColors } from './colors';
 import { add, scale, type MeshData, type RGB, type V3 } from './mesh';
 import type { InfraParts } from './parts';
 
-export type RiverworkKind = 'pier' | 'deck' | 'stage' | 'pool';
+type RiverworkKind = 'pier' | 'deck' | 'stage' | 'pool';
 
-export interface RiverSite {
+interface RiverSite {
   kind: RiverworkKind;
   x: number;
   side: -1 | 1; // 1이면 남쪽 둔치
@@ -162,15 +162,9 @@ class Frame2 {
 const WATER = RIVER.waterY;
 const PARK = RIVER.parkY;
 
-function walkway(
-  F: Frame2,
-  P: InfraParts,
-  c: InfraColors,
-  a: number,
-  d0: number,
-  d1: number,
-  w: number,
-): void {
+function walkway(F: Frame2, P: InfraParts, c: InfraColors, a: number, d1: number): void {
+  const d0 = -1;
+  const w = 3;
   F.slab(P.concrete, a, (d0 + d1) / 2, w, d1 - d0, WATER - 0.4, WATER + 0.5, c.deckWood);
   for (const sa of [-1, 1]) {
     F.line(P.steel, a + (sa * w) / 2, d0, a + (sa * w) / 2, d1, WATER + 1.5, 0.06, 0.06, c.steel);
@@ -231,7 +225,7 @@ function deck(F: Frame2, P: InfraParts, c: InfraColors): void {
 function stage(F: Frame2, P: InfraParts, c: InfraColors): void {
   const y = WATER + 0.7;
   const d = 40;
-  walkway(F, P, c, 0, -1, d - 15, 3);
+  walkway(F, P, c, 0, d - 15);
   F.disc(P.concrete, 0, d, 16, y, 16, c.pontoon);
   F.ring(P.concrete, 0, d, 16, y - 0.6, 16, 0.6, 1.2, c.pontoon);
   F.ring(P.glow, 0, d, 16.2, y - 0.05, 24, 0.12, 0.1, c.stageRing);
@@ -255,7 +249,7 @@ function stage(F: Frame2, P: InfraParts, c: InfraColors): void {
 function pool(F: Frame2, P: InfraParts, c: InfraColors): void {
   const y = WATER + 0.8;
   const d = 34;
-  walkway(F, P, c, -8, -1, d - 10, 3);
+  walkway(F, P, c, -8, d - 10);
   F.slab(P.concrete, 0, d, 40, 20, WATER - 0.6, y, c.pontoon);
   F.slab(P.glow, 0, d + 1, 30, 11, y - 0.05, y + 0.02, c.poolWater);
   for (let i = 1; i < 5; i++) {

@@ -8,7 +8,7 @@ import { groundAxes, groundVertex } from './shape';
 export const MOUNTAIN_CELL = 8; // 산지 셀 최대 변 길이(m)
 const MOUNTAIN_RISE = 2; // 이만큼(m) 솟은 셀만 나눈다
 
-export function raisedPoint(x: number, z: number): boolean {
+function raisedPoint(x: number, z: number): boolean {
   for (const r of MOUNTAIN_RANGES) {
     if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)
       return terrainHeight(x, z) > MOUNTAIN_RISE;

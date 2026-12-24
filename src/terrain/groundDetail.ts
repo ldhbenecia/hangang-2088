@@ -19,7 +19,7 @@ function noiseTexture(): THREE.DataTexture {
   return tex;
 }
 
-export interface GroundDetail {
+interface GroundDetail {
   patch(material: THREE.Material, city?: boolean): void; // 재질의 기존 onBeforeCompile(rim 패치) 다음에 돈다
   update(skyFill: THREE.Color | undefined, night: number): void;
   dispose(): void;

@@ -165,7 +165,7 @@ export class MeshData {
   }
 }
 
-function at(f: Frame, l: number, y: number): V3 {
+export function at(f: Frame, l: number, y: number): V3 {
   return [
     f.p[0] + f.lat[0] * l + f.up[0] * y,
     f.p[1] + f.lat[1] * l + f.up[1] * y,

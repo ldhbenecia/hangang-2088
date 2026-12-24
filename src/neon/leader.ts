@@ -8,9 +8,9 @@ export const LANE_LAG_S = 0.8; // 차로마다 무리 전체를 늦추는 최대
 export const STAND_GAP_M = 2.5; // 멈춘 차 사이
 export const EXIT_MARGIN_S = 0.5;
 const TAIL_S = 5; // 줄 끝 차가 떠난 뒤 다음 무리가 그 자리에 닿기까지
-export const ACC = 1.8; // m/s²
-export const DEC = 3;
-export const MOVE_BIN_S = 0.5;
+const ACC = 1.8; // m/s²
+const DEC = 3;
+const MOVE_BIN_S = 0.5;
 export const MOVE_BINS = CYCLE_S / MOVE_BIN_S;
 export const LEN_MAX = Math.max(...CAR_MODELS.map((m) => modelSize(m).len));
 
@@ -30,7 +30,7 @@ export interface Zone {
   c: number; // 단계
 }
 
-export interface Seg {
+interface Seg {
   t: number;
   x: number;
   v: number;
@@ -44,7 +44,7 @@ export interface Slow {
   v: number; // m/s
 }
 
-export class Leader {
+class Leader {
   segs: Seg[] = [];
   constructor(
     public t: number,
@@ -176,7 +176,7 @@ export const hiddenStops = (L: Leader): number =>
 export const restTime = (D: number, V: number): number => goTime(0, D, V);
 
 // 속도 v에서 V까지 가속한 뒤 등속으로 D를 가는 시간
-export function goTime(v: number, D: number, V: number): number {
+function goTime(v: number, D: number, V: number): number {
   if (D <= 0) return 0;
   const da = (V * V - v * v) / (2 * ACC);
   if (v >= V) return D / V;
@@ -222,7 +222,7 @@ export interface Built {
   head: number; // s, 앞뒤 차가 같은 자리를 지나는 간격
 }
 
-export function zoneOk(L: Leader, z: TravelZone, back: number, lag: number): boolean {
+function zoneOk(L: Leader, z: TravelZone, back: number, lag: number): boolean {
   const enter = L.tin(z.x0 + 1e-3);
   const G = greenAt(z.J, z.c, enter);
   if (!G) return false;

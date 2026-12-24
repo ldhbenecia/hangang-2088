@@ -12,6 +12,8 @@ export function init(ctx: Ctx): CityModuleInstance {
 }
 ```
 
+A module may also export `prepare(layout, quality)`: pure work that main starts while boot waits for the city worker (infra uses it).
+
 `src/main.ts` calls `init` in this order: **lighting → terrain → buildings → infra → neon → atmosphere**, and each frame runs
 `ux.beforeUpdate` (camera rig) → every module's `update` in the same order → `ux.afterUpdate` (HUD) → `ctx.render()`.
 `src/ux/` is not in the module list: main drives it directly (`createLoader()` for boot stages, `initUx(ctx)` for the
@@ -22,11 +24,12 @@ camera rig and HUD), so feature PRs never need to edit `src/main.ts`.
 | key                                      | meaning                                                                                                                                           |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scene, camera, renderer, controls, gui` | three.js objects; `gui` is lil-gui with `?debug`, otherwise a chainable no-op stand-in (add your folder, never read values back)                  |
-| `CITY, LAYOUT`                           | constants and the deterministic layout v2 from `src/city/layout.ts` (read only)                                                                   |
+| `CITY, LAYOUT`                           | constants and the deterministic layout from `src/city/layout.ts` (read only)                                                                      |
 | `env`                                    | shared environment state, one owner per field (table below)                                                                                       |
 | `buildings`                              | `BuildingsApi` published by buildings during its init; undefined before that                                                                      |
 | `infra`                                  | `InfraApi` published by infra during its init (drawn highway curves, `deckHeightAt`, optional `railTracks` and `fountainNozzles`); else undefined |
 | `render()`                               | default `renderer.render`; atmosphere replaces with the post-processing composer                                                                  |
+| `requestShadowUpdate()`                  | ask for a shadow map redraw; never set `shadowMap.needsUpdate` directly                                                                           |
 | `onResize(fn)`                           | register `(w, h) => {}`                                                                                                                           |
 | `onQuality(fn)`                          | register `(quality) => {}` for runtime `env.quality` changes; returns the unsubscribe function                                                    |
 
@@ -69,8 +72,8 @@ Besides its `env` fields, lighting owns a few pieces of shared renderer / scene 
 
 | state                                                      | meaning                                                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scene.environment`                                        | PMREM environment map (teal dome + neon panel band), baked once per palette key at init (4 bakes). `MeshStandardMaterial`s get it free                                                                                                                                      |
-| `scene.environmentIntensity`                               | palette `envMapIntensity` (night 0.6 → day 1.0)                                                                                                                                                                                                                             |
+| `scene.environment`                                        | PMREM environment map (teal dome + neon panel band), baked once per palette key at init (5 bakes: night, dawn, day, sunset, clear day). `MeshStandardMaterial`s get it free                                                                                                 |
+| `scene.environmentIntensity`                               | palette `envMapIntensity` (night 0.6, day 1.0, clear day 1.2)                                                                                                                                                                                                               |
 | `renderer.toneMappingExposure`                             | palette `toneMappingExposure × env.powerOn`                                                                                                                                                                                                                                 |
 | `renderer.shadowMap` (`type`, `autoUpdate`, `needsUpdate`) | `autoUpdate = false`; lighting sets `needsUpdate` when the shadow frustum moves or the sun moves ≥ 0.5° (≤ 1 Hz). Others set `castShadow` / `receiveShadow` on meshes and ask for a redraw only through `ctx.requestShadowUpdate()` (lighting skips it without sun shadows) |
 
@@ -81,14 +84,15 @@ The only moon disc is drawn by lighting's sky dome; atmosphere draws stars (and 
 Parsed by `parseQuery` in `src/core/query.ts` (pure, unit tested) and applied by `src/main.ts`. Camera presets and limits live in `src/core/cameraPoses.ts` (re-exported by `query.ts`).
 They exist for deterministic screenshots, e2e tests and debugging.
 
-| param         | effect                                                                                               |
-| ------------- | ---------------------------------------------------------------------------------------------------- |
-| `?time=0..1`  | initial `env.timeOfDay` and sets `env.timeLocked = true` (cycle paused)                              |
-| `?cam=name`   | camera preset from `CAMERA_PRESETS`: overview, street, core, topdown, skyline                        |
-| `?rain=0..1`  | initial `env.rain` and `env.rainTarget`                                                              |
-| `?weather=`   | `clear`, `overcast` (default) or `rain`: initial `clear` and rain; `?rain` overrides the rain amount |
-| `?nogui`      | hides the lil-gui panel                                                                              |
-| `?quality=ci` | software-GL test tier for CI e2e: see below; `high\|medium\|low` pick a user tier                    |
+| param          | effect                                                                                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `?time=0..1`   | initial `env.timeOfDay` and sets `env.timeLocked = true` (cycle paused)                                                                                                             |
+| `?cam=name`    | camera preset from `CAMERA_PRESETS`: banpo, yeouido, namsan, teheran, seongsu, jamsil, hongdae, bugak, overview, topdown; aliases skyline = banpo, core = yeouido, street = hongdae |
+| `?rain=0..1`   | initial `env.rain` and `env.rainTarget`                                                                                                                                             |
+| `?weather=`    | `clear`, `overcast` (default) or `rain`: initial `clear` and rain; `?rain` overrides the rain amount                                                                                |
+| `?nogui`       | keeps lil-gui off even with `?debug` (the HUD stays; use `?hud=0` for that)                                                                                                         |
+| `?screen=0..3` | pins the media screens to one scene (0 product, 1 abstract, 2 festival, 3 information)                                                                                              |
+| `?quality=ci`  | software-GL test tier for CI e2e: see below; `high\|medium\|low` pick a user tier                                                                                                   |
 
 Numbers are clamped to 0..1; invalid values are ignored.
 
@@ -98,7 +102,9 @@ Numbers are clamped to 0..1; invalid values are ignored.
 | ---------------------------- | ------------------------------------------------------------------------------ |
 | `?pose=px,py,pz,tx,ty,tz`    | initial camera position and target; wins over `?cam` and `?preset` (see below) |
 | `?preset=1..8`               | rig preset (number keys)                                                       |
+| `?district=id`               | starts at that district's view (`LAYOUT.districts` ids)                        |
 | `?hud=0`, `?stats`, `?debug` | hide the HUD, show the perf overlay and `window.__hangang`, show lil-gui       |
+| `?debug&nan`                 | marks NaN / Inf pixels of the HDR target                                       |
 
 `?pose=` is used only with 6 finite numbers whose distance is within `CAMERA_LIMITS`
 (20..maxDistance m). It then goes through `safePose` (outside buildings, above ground, within
@@ -108,35 +114,39 @@ pulls it out of the distance limits. Like `?cam`, it disables the intro dolly an
 `env.quality === 'ci'` is the CI tier (SwiftShader renders the full city at a few fps). Quality
 branches are owned by perf and stay minimal: DPR 0.5 and no MSAA (ux/main), no shadow map and one
 lazy 64 px PMREM bake (lighting), no post chain, rain, clouds or searchlights (atmosphere; fog and
-stars stay), flat river water without noise normals (terrain). All e2e specs use it through
+stars stay), flat river water without noise normals and no greenbelt (terrain), no LOD0 (buildings), no
+bridge detail (infra), no pedestrians or site robots (neon). All e2e specs use it through
 `app()` in `tests/e2e/helpers.ts`, except one full-quality budget check in `perf.spec.ts`
 (overview at noon, shadow pass included).
 
 ## Test hook: `window.__city`
 
-`src/main.ts` sets `window.__city = { ready: true, frames }` at the end of every frame (the type lives in `src/global.d.ts`, which both tsconfigs include).
+`src/main.ts` sets `window.__city` (`ready`, `frames`, `powered`, `ui`, `cpu`, `lod0Pending`) at the end of every frame (the type lives in `src/global.d.ts`, which both tsconfigs include).
 The Playwright e2e tests (`tests/e2e/`) and the screenshot script (`scripts/screenshot.ts`, `npm run shots`)
 wait on it before asserting or capturing. Keep it in place.
 
 ## Coordinates and layout
 
-Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-2200, 2200]` on X and `[-1300, 1300]` on Z (`CITY.extentX = 4400`, `extentZ = 2600`). That extent sizes the camera, fog, clouds and the neon budget. The content reaches past it (north of the river to about z -1740), so code that must cover every building, road or block (chunk grids, culling) reads `LAYOUT.bounds` (`minX/maxX/minZ/maxZ`, footprints included) instead. The pre-extension edge `CORE_HALF_X = 2000` still anchors the old zones: `zoneAt` clamps points past it to it (lots already reached x -2087 and 2268), and seeded river sweeps (`riverSweep`) visit the old range first, so widening the map does not reshuffle the old city. Only the edge zones south of the river use the new strips: `botanic`, `magok`, `gangseo` (x < -2120), and `gangdong` takes the east strip (x > 2000). Their blocks and roads stop at the map edge and their heights fade toward it (`edgeFactor`). `LAYOUT.blocks` lists the built blocks first, then blocks that have lots but no buildings with `open: true` (open ground: parks, plazas, green); code that needs buildings skips those. The band between the old map edge and the edge strips is also left as `open` blocks (`generator/seam.ts`, 50 m rows, at most 120 m wide) with trees, a linear park for terrain and buildings to paint.
+Y up, ground at `y = 0`, 1 unit = 1 m, north = -Z, east = +X. The map spans `[-2200, 2200]` on X and `[-1300, 1300]` on Z (`CITY.extentX = 4400`, `extentZ = 2600`). That extent sizes the camera, fog, clouds and the neon budget. The content reaches past it (north of the river to about z -1760), so code that must cover every building, road or block (chunk grids, culling) reads `LAYOUT.bounds` (`minX/maxX/minZ/maxZ`, footprints included) instead. The pre-extension edge `CORE_HALF_X = 2000` still anchors the old zones: `zoneAt` clamps points past it to it (lots already reached x -2087 and 2268), and seeded river sweeps (`riverSweep`) visit the old range first, so widening the map does not reshuffle the old city. Only the edge zones south of the river use the new strips: `botanic`, `magok`, `gangseo` (x < -2120), and `gangdong` takes the east strip (x > 2000). Their blocks and roads stop at the map edge and their heights fade toward it (`edgeFactor`). `LAYOUT.blocks` lists the built blocks first, then blocks that have lots but no buildings with `open: true` (open ground: parks, plazas, green); code that needs buildings skips those. The band between the old map edge and the edge strips is also left as `open` blocks (`generator/seam.ts`, 50 m rows, at most 120 m wide) with trees, a linear park for terrain and buildings to paint.
 `rotY` / `gridAngle` follow three.js `rotation.y`; `w` is the local X extent and `d` the local Z extent.
 
 `LAYOUT` is published once at boot: `src/boot.ts` (the entry in `index.html`) generates it in the city worker (`src/city/loadLayout.ts`, main-thread fallback), while the app chunks (`src/main.ts` and its imports) are evaluated in parallel, then calls `setLayout` and `start()`. It is `undefined` until then, so no module may read it while it is evaluated (`tests/layout-import.test.ts`); derive layout constants on first use. Unit tests publish it in `tests/setup-layout-vitest.ts` (generated once by `tests/global-layout.ts`), Playwright specs in `tests/setup-layout.ts` (no vitest imports). The layout must stay plain data (no class instances or functions) so the worker's structured clone keeps it intact (`tests/load-layout.test.ts`).
 
 `src/city/` is the single source of truth (data types in `src/city/types.ts`, all re-exported by `src/city/layout.ts`):
 
-| data               | what                                                                                                                                    |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `LAYOUT.districts` | zone outlines; `zoneAt` / `districtAt` classify (riverside band first, then definition order), each zone with its own rotated road grid |
-| `LAYOUT.river`     | 한강 control points (x increasing), width and park width per point, 샛강, water y -4                                                    |
-| `LAYOUT.bridges`   | the real 한강 bridges: abutments `a/b`, approach landings `landA/landB`, deck heights                                                   |
-| `LAYOUT.highways`  | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                                                                 |
-| `LAYOUT.ridges`    | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                                                         |
-| `LAYOUT.roads`     | straight segments in any direction (`a`, `b`, `width`, `kind`)                                                                          |
-| `LAYOUT.buildings` | `BuildingSpec`: footprint, `rotY`, `baseY`, archetype, `tiers` (setbacks), tags                                                         |
-| `LAYOUT.slots`     | street prop slots (street lights, trees, sign poles, 포장마차, bus stops, stair lamps)                                                  |
+| data                | what                                                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `LAYOUT.districts`  | zone outlines; `zoneAt` / `districtAt` classify (riverside band first, then definition order), each zone with its own rotated road grid |
+| `LAYOUT.river`      | 한강 control points (x increasing), width and park width per point, 샛강, water y -4                                                    |
+| `LAYOUT.bridges`    | the real 한강 bridges: abutments `a/b`, approach landings `landA/landB`, deck heights                                                   |
+| `LAYOUT.highways`   | Catmull-Rom control points (`highwayCurve`), pillars, no-build corridor                                                                 |
+| `LAYOUT.ridges`     | 3 far ridge rings (`ridgeHeight`, `ridgePoint`)                                                                                         |
+| `LAYOUT.roads`      | straight segments in any direction (`a`, `b`, `width`, `kind`)                                                                          |
+| `LAYOUT.buildings`  | `BuildingSpec`: footprint, `rotY`, `baseY`, archetype, `tiers` (setbacks), tags                                                         |
+| `LAYOUT.landmarks`  | named places with a position and height; `src/buildings/landmarks.ts` and `landmarkForms/` draw most of them                            |
+| `LAYOUT.namedRoads` | 세종대로, 종로, 테헤란로 and the other named arterials                                                                                  |
+| `LAYOUT.skyLanes`   | flying traffic loops and the river lane                                                                                                 |
+| `LAYOUT.slots`      | street prop slots (street lights, trees, sign poles, 포장마차, bus stops, stair lamps)                                                  |
 
 Pure queries: `terrainHeight`, `surfaceHeight`, `riverSignedDistance`, `buildingsInAabb`, `buildingContaining`,
 `raycastBuildings`, `buildingFaces`, `deckHeightAt`. Never place objects with hard-coded coordinates that bypass them.
@@ -150,16 +160,16 @@ a layout change updates it on purpose. Comments are short Korean notes on units,
 
 ## Ownership
 
-| folder            | owner                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| `src/city/`       | layout v2: zones, river, bridges, highways, roads, buildings, slots, pure queries (2 reviewers)   |
-| `src/lighting/`   | sky, sun/moon, hemisphere, shadows, exposure, environment map; also `src/core/palette.ts`         |
-| `src/terrain/`    | ground heightfield, river water, embankments and parks, far ridges and their beacons              |
-| `src/buildings/`  | roads, sidewalks, stairs, building geometry, window shader, rooftop/facade props, trees, LOD      |
-| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the Han bridges, maglev stations             |
-| `src/neon/`       | signs, screens, holograms, halos, street lights, reflections, traffic, PointLights, selection     |
-| `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts` |
-| `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`  |
+| folder            | owner                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `src/city/`       | the layout: zones, river, bridges, highways, roads, buildings, slots, pure queries (2 reviewers)                           |
+| `src/lighting/`   | sky, sun/moon, hemisphere, shadows, exposure, environment map; also `src/core/palette.ts`                                  |
+| `src/terrain/`    | ground heightfield, river water, embankments and parks, the greenbelt past the map edge, far ridges and their beacons      |
+| `src/buildings/`  | roads, sidewalks, stairs, building geometry, window shader, rooftop/facade props, trees, LOD                               |
+| `src/infra/`      | elevated highway decks, pillars, ramps, sound walls, the Han bridges, maglev stations                                      |
+| `src/neon/`       | signs, screens, holograms, halos, street lights, reflections, traffic, pedestrians, robots, drones, PointLights, selection |
+| `src/atmosphere/` | fog chunks, rain, clouds, stars, searchlights, post-processing; `src/core/shaders/emissiveFog.ts`                          |
+| `src/ux/`         | loader, camera rig, HUD, favicon, `?stats`; boot/loop in `src/main.ts`, `scripts/`, `tests/e2e/`                           |
 
 ### Environment folders (lighting, terrain, atmosphere)
 
@@ -170,9 +180,10 @@ a layout change updates it on purpose. Comments are short Korean notes on units,
 
 ### `src/neon/` files
 
-- `index.ts` only wires `init/update/dispose`; `instances.ts` turns the placement into halo, reflection, light and cable lists.
+- `index.ts` is a shell in the app chunk: it starts the download of `neonCore.ts` (the boot chunk that wires `init/update/dispose`). `instances.ts` turns the placement into halo, reflection, light and cable lists.
 - Placement is pure and seeded: `placement.ts` (`placeSigns`) assembles `wallSigns.ts`, `towerSigns.ts`, `banners.ts` and `budget.ts` on top of `signBase.ts` (types, face fit, collision volumes, reservation), `districtRules.ts` and `roadIndex.ts`. `placement.ts` re-exports the names tests use. Street props come from `streetPlan.ts`, bulb strings from `strings.ts`, lanes and vehicles from `lanes.ts`.
 - Ground traffic obeys junction signals: `signals.ts` (lazy, time-sliced after the first frame) groups crossings into junctions with phases, spreads the offsets on long avenues so cars keep moving somewhere, plans one leader trajectory per lane (at most one short platoon per 80 s cycle, followers shifted in time and distance; the kerb lane from `serviceLane` stays empty for robots), and packs them into the texture `schedU` in `glsl.ts` reads (CPU mirror in `vehicleLod.ts`). Turning cars (`turns.ts`) get their own prebuilt path (lane, arc, lane) appended to `plan.paths` and only fill gaps the straight cars leave; `leader.ts` holds the trajectory maths. Pedestrian windows come from the same plan (`crossingWindows`).
+- Pedestrians and robots: `walkers.ts` plans both (`streetLife.worker.ts` runs it off the main thread, `streetLifeData.ts` hands the result over), `pedestrians.ts` draws them, and `robotsBig.ts`, `robotsDistrict.ts` and `robotsSite.ts` add the large, district and work-site robots. Traffic signals, pedestrians, drones, sky holograms and station signs are lazy chunks.
 - GPU builders (`signs.ts`, `screens.ts`, `street.ts`, `traffic.ts`, `fountain.ts`, `paint.ts`, `selection.ts`) share uniforms and GLSL chunks from `glsl.ts`. Halos, holograms, reflections, vehicle lights, fountains and wall paint share one program in `glow.ts`, and only their uniforms may differ.
 - Refactors must keep placement output identical: same seeds, rng calls in the same order, same float expressions.
 
@@ -185,12 +196,12 @@ a layout change updates it on purpose. Comments are short Korean notes on units,
 
 ## CI and deployment
 
-| workflow                         | trigger                                                   | what it does                                                                                                                                                                                                                       |
-| -------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/ci.yml`       | pull_request, push to main, dispatch                      | job `check` (format, lint, typecheck, unit tests, build, size) always; job `smoke` (`tests/e2e/smoke.spec.ts`) on main only. A newer commit on the same PR or on main cancels the run in progress; Pages deploys a green main head |
-| `.github/workflows/e2e-full.yml` | dispatch (manual only)                                    | the full Playwright suite (ux, overlays, perf budget, smoke), 2 shards                                                                                                                                                             |
-| `.github/workflows/autofix.yml`  | pull_request (same-repo only)                             | `lint:fix` + `format`; if anything changed, commits `style: 린트 및 포맷 자동 수정` as github-actions[bot], pushes to the PR branch and dispatches `ci.yml` for it (GITHUB_TOKEN pushes do not trigger CI)                         |
-| `.github/workflows/pages.yml`    | CI succeeded on a push to main (`workflow_run`), dispatch | deploys only if the tested commit is still main's head (a failing newest commit pauses deploys), builds it with `BASE_PATH=/<repository name>/` and deploys `dist/`; dispatch only from main                                       |
+| workflow                         | trigger                                                   | what it does                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/ci.yml`       | pull_request, push to main, dispatch                      | `static` (format, typecheck, build, size, lint) and `unit` (vitest, 3 shards) run side by side; `check` passes only if all of them did. A PR that only touches `docs/` or root `*.md` runs the format check alone. `smoke` (`tests/e2e/smoke.spec.ts`, 4 shards) runs on main, or on a branch dispatched with `smoke=true`. A newer commit on the same PR or on main cancels the run in progress; Pages deploys a green main head |
+| `.github/workflows/e2e-full.yml` | dispatch (manual only)                                    | the full Playwright suite (ux, overlays, perf budget, smoke), 2 shards                                                                                                                                                                                                                                                                                                                                                            |
+| `.github/workflows/autofix.yml`  | pull_request (same-repo only)                             | `eslint --fix` and `prettier --write` on the files that differ from the base branch (on everything if the lint, format or package setup changed); if anything changed, commits `style: 린트 및 포맷 자동 수정` as github-actions[bot], pushes to the PR branch and dispatches `ci.yml` for it (GITHUB_TOKEN pushes do not trigger CI)                                                                                             |
+| `.github/workflows/pages.yml`    | CI succeeded on a push to main (`workflow_run`), dispatch | deploys only if the tested commit is still main's head (a failing newest commit pauses deploys), builds it with `BASE_PATH=/<repository name>/` and deploys `dist/`; dispatch only from main                                                                                                                                                                                                                                      |
 
 Local e2e, `npm run shots` and `npm run perf` each serve `dist/` on a per-worktree port
 (`localPort` in `tests/e2e/helpers.ts`, 4200–4979, never reusing a running server). If two worktrees

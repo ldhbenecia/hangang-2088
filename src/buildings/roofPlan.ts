@@ -32,7 +32,7 @@ const MIX = [
   [ROOF.garden, ROOF.garden],
 ] as const;
 
-export interface RoofPlan {
+interface RoofPlan {
   a: number; // 로컬 x가 split보다 작은 쪽
   b: number;
   split: number; // m

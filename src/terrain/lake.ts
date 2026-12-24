@@ -87,7 +87,7 @@ export function offsetPolygon(poly: readonly Vec2[], d: number): Vec2[] {
   return poly.map((p, i) => ({ x: p.x + (n[i] as Vec2).x * d, z: p.z + (n[i] as Vec2).z * d }));
 }
 
-export interface LakeShore {
+interface LakeShore {
   pos: number[];
   nrm: number[];
   col: number[];
@@ -188,7 +188,7 @@ export function buildLakeShore(
   return out;
 }
 
-export const LAKE_PARK_REACH = 80; // m, 물가 산책로 바깥으로 공원 바닥을 펴는 최대 폭. 도로와 블록 앞에서 멈춘다
+const LAKE_PARK_REACH = 80; // m, 물가 산책로 바깥으로 공원 바닥을 펴는 최대 폭. 도로와 블록 앞에서 멈춘다
 const PARK_CURB = 1.5; // m, 도로 연석과 블록 경계에서 띄우는 폭
 
 export interface LakePark {

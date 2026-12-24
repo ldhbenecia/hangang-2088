@@ -3,7 +3,8 @@
   // tsconfig.json without Node types. DOM stays in lib for Playwright page callbacks.
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "tsBuildInfoFile": "node_modules/.cache/tsc/node.tsbuildinfo"
   },
   "include": ["tests", "scripts", "*.ts", "src/global.d.ts"]
 }

@@ -1,4 +1,4 @@
-// The ridge shader ignores scene fog on purpose: FogExp2 would erase the ridges entirely.
+// 능선 셰이더는 장면 안개를 일부러 쓰지 않는다: FogExp2를 넣으면 능선이 통째로 지워진다
 import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
 import { NEON, RIDGE_BEACON_HDR, RIDGE_COLORS } from '../core/palette';
@@ -50,8 +50,7 @@ void main() {
   vec3 base = mix(vMetro.y > 1.5 ? vec3(0.0) : vColor, horizon * vMetro.x, uDay);
   float mist = (1.0 - smoothstep(0.0, 0.7, vTop)) * 0.22;
   float fog = clamp(vFog + (1.0 - vFog) * mist, 0.0, 1.0) * (1.0 - 0.45 * uClear);
-  // Rain thickens the scene fog over the buildings; the ridges sink into it the same way.
-  fog = 1.0 - (1.0 - fog) * (1.0 - 0.75 * uRain);
+  fog = 1.0 - (1.0 - fog) * (1.0 - 0.75 * uRain); // 비에 짙어지는 장면 안개만큼 능선도 잠긴다
   vec3 col = mix(base, mix(horizon, uFogColor, uRain), fog);
   if (vMetro.y > 0.5) {
     vec3 glow = vColor * 0.8;
@@ -103,13 +102,13 @@ void main() {
 }
 `;
 
-export const BEACON_COUNT = 6;
+const BEACON_COUNT = 6;
 const RIDGE_SHADE = 0.28; // 낮 능선 = 지평선 색 × 이 값
 const WINDOW_GAIN = 0.22; // 원경 창 불빛(선형), 블룸 문턱 아래
 const BEACON_PX = 9;
 const SKIRT = 2000; // m, baseY 아래로 늘인 밑동. 높은 카메라의 시선이 앞 능선을 넘어 뒤 능선 아래로 빠지면 하늘이 띠로 보인다
 
-export interface Ridges {
+interface Ridges {
   group: THREE.Group;
   material: THREE.ShaderMaterial; // 수도권 원경이 같은 프로그램으로 그린다
   update(elapsed: number, env: RidgeEnv, pixelRatio: number): void;
@@ -150,8 +149,7 @@ function ringGeometry(ridges: readonly Ridge[]): THREE.BufferGeometry {
       metro.push(RIDGE_SHADE, 0, 0, RIDGE_SHADE, 0, 0, RIDGE_SHADE, 0, 0);
       if (i > 0) {
         const t0 = base + (i - 1) * 3;
-        // Wound to face inward, toward the city.
-        idx.push(t0, t0 + 1, t0 + 3, t0 + 1, t0 + 4, t0 + 3);
+        idx.push(t0, t0 + 1, t0 + 3, t0 + 1, t0 + 4, t0 + 3); // 앞면이 안쪽(도시)을 본다
         idx.push(t0 + 1, t0 + 2, t0 + 4, t0 + 2, t0 + 5, t0 + 4);
       }
     }
@@ -216,9 +214,7 @@ export function createRidges(ridges: readonly Ridge[]): Ridges {
     fragmentShader: RIDGE_FRAGMENT,
     vertexColors: true,
     fog: false,
-    // The orbit target is not clamped: from outside the map the near rings must still hide the
-    // ground disc's edge.
-    side: THREE.DoubleSide,
+    side: THREE.DoubleSide, // 지도 밖에서 봐도 가까운 능선이 지면 원판의 끝을 가려야 한다
   });
   const rings = new THREE.Mesh(ringGeo, ringMat);
   rings.name = 'ridge-rings';

@@ -53,7 +53,7 @@ export interface TurnBusy {
   dt: number;
 }
 
-export interface TurnLeg {
+interface TurnLeg {
   road: number;
   dir: 1 | -1;
   x0: number; // m, 경로 위 이 구간은 그 길 위에 있다
@@ -131,7 +131,7 @@ function faceY(p: Path, w: Way, x: number, z: number): number {
   return pathPoint(p, uu).y + bank * l;
 }
 
-export interface TurnShape {
+interface TurnShape {
   points: Vec[]; // 등간격
   length: number;
   arc0: number; // m, 호가 시작하는 자리
@@ -140,7 +140,7 @@ export interface TurnShape {
 }
 
 // 두 차로 가운데선을 원호로 잇는다. 차 네 모서리가 두 차도 안에 남는 가장 큰 반지름을 쓴다
-export function turnShape(
+function turnShape(
   A: Way,
   la: number,
   halfA: number,
@@ -220,7 +220,7 @@ const U_MS = 3;
 const U_END_M = HALF_WID + 0.6; // 가장 멀리 나간 차 옆과 길 끝 사이
 
 // 자기 길의 맞은편 차로로 돌아 나온다
-export function uShape(A: Way, lane: number, half: number): TurnShape | null {
+function uShape(A: Way, lane: number, half: number): TurnShape | null {
   const arc0 = A.len - lane - U_END_M;
   if (arc0 < LEAD_M || Math.hypot(lane + HALF_WID, HALF_LEN) > half - CURB_M) return null;
   const arc = Math.PI * lane;
@@ -313,8 +313,8 @@ const poseAt = (p: Path, x: number): Pose => {
 };
 
 const CLEAR_LAPS = 8; // 부딪히는 후보를 일찍 거르려고 성기게 여러 번 훑는다
-const PED_MS = 1.5;
-const pedNeed = (width: number): number => (width + 3.2) / PED_MS + 2;
+const PED_MS = 1.5; // 보행 신호 길이를 정하는 보행 속도(walkers는 2 m/s까지 서두른다)
+export const pedNeed = (width: number): number => (width + 3.2) / PED_MS + 2;
 
 // 창 [w0, w0 + W]에서 막힌 구간을 뺀 가장 긴 틈(주기 위)
 export function longestGap(

@@ -71,7 +71,7 @@ function tentGeometry(): THREE.BufferGeometry {
   return merge([box, roof]);
 }
 
-export interface StreetMeshes {
+interface StreetMeshes {
   group: THREE.Group;
   extraPoles(capacity: number): (mats: readonly THREE.Matrix4[]) => void; // 나중에 오는 기둥(신호등)을 같은 인스턴스 메시 뒤쪽 칸에 쓴다: 드로콜 +0
   dispose(): void;

@@ -52,7 +52,7 @@ export interface NearDetail {
   dispose(): void;
 }
 
-export interface Baked {
+interface Baked {
   geo: THREE.BufferGeometry; // 같은 때 구운 소품들이 함께 쓴다. GPU에는 올리지 않는다
   ox: number;
   oz: number;

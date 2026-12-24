@@ -1,11 +1,13 @@
 import { createRng } from '../core/random';
 
-export function tileableFbm(size: number, seed: number, octaves = 5): Uint8Array {
+const OCTAVES = 5;
+
+export function tileableFbm(size: number, seed: number): Uint8Array {
   const rng = createRng(seed);
   const out = new Float32Array(size * size);
   let amp = 0.5;
   let total = 0;
-  for (let o = 0; o < octaves; o++) {
+  for (let o = 0; o < OCTAVES; o++) {
     const cells = 4 << o;
     const lattice = new Float32Array(cells * cells);
     for (let i = 0; i < lattice.length; i++) lattice[i] = rng.next();

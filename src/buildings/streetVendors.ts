@@ -15,7 +15,7 @@ export { glyphRects };
 // streetProps, shapes, roads, builder는 main 청크에만 있어서 여기서 부르면 초기 청크가 갈라져 커진다:
 // 필요한 것만 따로 두고 GeoBuilder와 기존 소품 자리는 index.ts가 넘긴다
 
-export interface Circle {
+interface Circle {
   x: number;
   z: number;
   r: number;
@@ -23,7 +23,7 @@ export interface Circle {
 
 const SIDEWALK_LIFT = 0.15; // m, roads.ts의 SIDEWALK_H와 같다(테스트가 확인)
 
-export interface VendorRow {
+interface VendorRow {
   x: number;
   y: number;
   z: number;

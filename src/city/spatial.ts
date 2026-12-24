@@ -1,6 +1,6 @@
 import type { Vec2 } from './types';
 
-export const HASH_CELL = 64;
+const HASH_CELL = 64;
 
 export interface Bounds {
   minX: number;

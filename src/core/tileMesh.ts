@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface TileRange {
+interface TileRange {
   start: number;
   count: number;
   sphere: THREE.Sphere;

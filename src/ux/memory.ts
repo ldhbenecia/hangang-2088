@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 
-export interface MemoryEstimate {
+interface MemoryEstimate {
   geometryBytes: number;
   textureBytes: number;
   canvasBytes: number;

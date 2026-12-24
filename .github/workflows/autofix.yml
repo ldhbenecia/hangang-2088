@@ -21,6 +21,7 @@ jobs:
       actions: write # dispatch CI for the fix commit (see below)
     env:
       HEAD_REF: ${{ github.head_ref }}
+      BASE_REF: ${{ github.base_ref }}
       BOT_NAME: github-actions[bot]
       BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
@@ -39,6 +40,20 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Files identical to the base branch already passed there, so only the others need fixing.
+      # A change to the lint or format setup can affect every file: then fix the whole tree.
+      - name: List changed files
+        id: files
+        if: steps.guard.outputs.skip == 'false'
+        run: |
+          git fetch -q --depth=1 origin "refs/heads/$BASE_REF"
+          git diff --name-only --no-renames --diff-filter=ACMT -z FETCH_HEAD HEAD > "$RUNNER_TEMP/changed"
+          if tr '\0' '\n' < "$RUNNER_TEMP/changed" | grep -qE '^(package(-lock)?\.json|eslint\.config\.ts|tsconfig[^/]*\.json|\.prettier[^/]*)$'; then
+            echo "all=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "all=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v7
         if: steps.guard.outputs.skip == 'false'
         with:
@@ -50,10 +65,17 @@ jobs:
 
       - name: Fix lint and formatting
         if: steps.guard.outputs.skip == 'false'
+        env:
+          ALL: ${{ steps.files.outputs.all }}
         # lint:fix may leave unfixable errors; CI reports those, autofix only fixes.
         run: |
-          npm run lint:fix || true
-          npm run format
+          if [ "$ALL" = true ]; then
+            npm run lint:fix || true
+            npm run format
+            exit 0
+          fi
+          grep -zE '\.(ts|js)$' "$RUNNER_TEMP/changed" | xargs -0 -r npx eslint --fix --no-warn-ignored -- || true
+          xargs -0 -r npx prettier --write --ignore-unknown -- < "$RUNNER_TEMP/changed"
 
       - name: Commit and push
         id: push

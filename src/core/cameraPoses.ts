@@ -23,7 +23,7 @@ export interface CameraPose {
 type Pose = CameraPose;
 
 const TOPDOWN_Y = Math.max(CITY.extentX, CITY.extentZ) / 2 + 700;
-export const POLAR_MARGIN = 0.01; // rad, 모든 프리셋이 maxPolarAngle 아래로 두는 여유(ux fitPolar와 공유)
+const POLAR_MARGIN = 0.01; // rad, 모든 프리셋이 maxPolarAngle 아래로 두는 여유(ux fitPolar와 공유)
 
 export const CAMERA_FOV = 55;
 const FIT_DISTANCE = Math.ceil(
@@ -272,8 +272,6 @@ export function viewBlocked(
   L: Layout,
   pose: { readonly position: Xyz; readonly target: Xyz },
   opts: { zoneId?: string; near?: number } = {}, // near: 이 거리(m) 안의 건물만 센다(대상까지 거리 비율 대신)
-  fovDeg = CAMERA_FOV,
-  aspect = 16 / 9,
 ): number {
   const { zoneId, near } = opts;
   const p = pose.position;
@@ -287,8 +285,8 @@ export function viewBlocked(
   const f = { x: fx / fl, y: fy / fl, z: fz / fl };
   const r = { x: -fz / horiz, y: 0, z: fx / horiz };
   const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
-  const ty = Math.tan((fovDeg / 2) * DEG);
-  const tx = ty * aspect;
+  const ty = Math.tan((CAMERA_FOV / 2) * DEG);
+  const tx = ty * (16 / 9);
   let blocked = 0;
   const ahead = buildingsAhead(L, p, f, near ?? fl * Math.max(VIEW_FOREIGN, VIEW_NEAR));
   for (const ny of VIEW_ROWS) {

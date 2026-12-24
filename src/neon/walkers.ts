@@ -199,7 +199,7 @@ const SEED = 0x9ed;
 const LOBBY_MIN_H = 80; // m, 로비 앞 안내·경비·도어맨 로봇을 세우는 타워
 const LOBBY_REACH = 40; // m
 // 보도를 파낸 택시 승강장 자리. 사람과 로봇이 차 자리에 서지 않게 원으로 덮는다
-export function taxiDiscs(L: Layout, t: TaxiStand): { x: number; z: number; r: number }[] {
+function taxiDiscs(L: Layout, t: TaxiStand): { x: number; z: number; r: number }[] {
   const r = L.roads[t.roadId];
   if (!r) return [];
   const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) || 1;

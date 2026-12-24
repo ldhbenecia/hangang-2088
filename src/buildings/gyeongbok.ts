@@ -4,7 +4,7 @@ import type { GeoBuilder, Style, V3 } from './builder';
 import { SEOUL_COLORS, face, frame, hipRoof } from './seoul';
 import { band, glow, plain, tierOutline, wash } from './shapes';
 
-export type PalaceForm =
+type PalaceForm =
   | 'main'
   | 'council'
   | 'quarters'

@@ -9,7 +9,7 @@ import {
   type ProgressState,
 } from './progress';
 
-export interface Loader {
+interface Loader {
   stage(name: string, weight: number): void;
   detail(name: string, text: string): void;
   done(): Promise<void>;
