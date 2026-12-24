@@ -43,12 +43,11 @@ export { fitScale } from './generator/drafts';
 export { NEIGHBOUR_GAP, tooSimilar } from './generator/heightRules';
 export { SKY_LANE_CLEAR, SKY_LANE_MARGIN } from './generator/skyLanes';
 
-/** Angle in `ridgeHeight`'s atan2(z, x) convention of a compass heading (0° = north) in degrees. */
-const bearing = (deg: number): number => ((deg - 90) * Math.PI) / 180;
+const bearing = (deg: number): number => ((deg - 90) * Math.PI) / 180; // 나침반 각(0° = 북)을 ridgeHeight의 atan2(z, x) 각으로
 
 function makeRidges(seed: number): Ridge[] {
   const rng = zoneRng(seed, 'ridges');
-  // Named peaks (SEOUL.md 5.2): real elevation × 0.6. Compass 0° = north (-Z).
+  // 이름 있는 봉우리(SEOUL.md 5.2): 높이는 실제 해발 × 0.6
   const peak = (deg: number, height: number, widthDeg: number, form?: PeakForm): RidgePeak => ({
     angle: bearing(deg),
     height,

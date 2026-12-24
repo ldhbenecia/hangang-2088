@@ -584,7 +584,7 @@ function datacenterDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
   }
 }
 
-// tallShare가 있는 산동네(관악)는 비탈 위까지 빽빽하게, 일부는 5층 캡슐 더미로 쌓는다(산동네는 5층까지). 없으면(이태원) 난수 소비가 예전과 같다
+// tallShare가 있는 산동네(관악)는 비탈 위까지 빽빽하게, 일부는 5층 캡슐 더미로 쌓는다(산동네는 5층까지). 없으면(이태원) 난수를 더 쓰지 않는다
 function hillsideDrafts({ lots, rng, H, drafts, make }: DraftCtx): void {
   const stacked = H.tallShare > 0;
   for (const lot of lots) {

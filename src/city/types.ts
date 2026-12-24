@@ -246,11 +246,9 @@ export interface Highway {
 export type PeakForm = 'bukhan' | 'dobong' | 'surak';
 
 export interface RidgePeak {
-  /** Bearing from the map center, radians (rotY convention). */
-  angle: number;
+  angle: number; // rad, 지도 중심에서 본 방위(rotY 규약)
   height: number;
-  /** Angular half width (radians). */
-  width: number;
+  width: number; // rad, 각도 반폭
   form?: PeakForm; // terrain/peakForms.ts의 실루엣, 없으면 둥근 혹
 }
 
@@ -261,12 +259,9 @@ export interface Ridge {
   peakSouth: number;
   segments: number;
   seed: number;
-  /** Fixed fog mix toward env.horizonColor (0..1). */
-  fog: number;
-  /** Bottom of the vertical strip. */
-  baseY: number;
-  /** Named peaks stamped onto the profile (v3); empty in v2. */
-  peaks: RidgePeak[];
+  fog: number; // 0..1, env.horizonColor 쪽으로 늘 섞는 비율
+  baseY: number; // 세로 띠의 아래 끝
+  peaks: RidgePeak[]; // 능선 윤곽에 찍는 이름 있는 봉우리
 }
 
 export interface Road {
