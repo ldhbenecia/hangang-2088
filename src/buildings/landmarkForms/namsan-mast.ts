@@ -90,7 +90,7 @@ export function namsanMast(
       [13.3, 0.046],
       [0, 0.046],
     ],
-    rim,
+    plain(0x85888a, 0.7),
   );
   turn(
     [
