@@ -8,6 +8,8 @@ import {
   surfaceHeight,
   zoneAt,
 } from '../src/city/layout';
+import { SIZE, planStreetProps } from '../src/buildings/streetProps';
+import { planVendors } from '../src/buildings/streetVendors';
 import { pointSegmentDistance } from '../src/city/math';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -75,9 +77,9 @@ describe('parseQuery', () => {
 });
 
 describe('CAMERA_PRESETS', () => {
-  it('places the street camera just past the curb of an anchor-kind street, looking along it toward the far curb', () => {
+  it('places the Hongdae camera just past the curb of an anchor-kind street, looking along it toward the far curb', () => {
     const anchor = usedAnchor();
-    const { position, target } = CAMERA_PRESETS.street;
+    const { position, target } = CAMERA_PRESETS.hongdae;
     const p = { x: position[0], z: position[2] };
     const tx = target[0] - position[0];
     const tz = target[2] - position[2];
@@ -93,14 +95,17 @@ describe('CAMERA_PRESETS', () => {
     expect(along).toBe(true);
   });
 
-  it('keeps the street camera off every carriageway, so traffic never drives through it', () => {
-    const [x, , z] = CAMERA_PRESETS.street.position;
-    expect(onCarriageway(x, z)).toBe(false);
-    for (const r of LAYOUT.roads) {
-      if (r.kind !== 'street' && r.kind !== 'arterial') continue;
-      expect(pointSegmentDistance({ x, z }, r.a, r.b), `road ${r.id}`).toBeGreaterThanOrEqual(
-        r.width / 2,
-      );
+  it('keeps the Hongdae and Jongno cameras off every carriageway, so traffic never drives through it', () => {
+    for (const name of ['hongdae', 'street'] as const) {
+      const [x, , z] = CAMERA_PRESETS[name].position;
+      expect(onCarriageway(x, z), name).toBe(false);
+      for (const r of LAYOUT.roads) {
+        if (r.kind !== 'street' && r.kind !== 'arterial') continue;
+        expect(
+          pointSegmentDistance({ x, z }, r.a, r.b),
+          `${name} road ${r.id}`,
+        ).toBeGreaterThanOrEqual(r.width / 2);
+      }
     }
   });
 
@@ -110,6 +115,70 @@ describe('CAMERA_PRESETS', () => {
       expect(buildingContaining(LAYOUT, x, y, z), name).toBeNull();
       expect(y, name).toBeGreaterThan(surfaceHeight(x, z) + 2);
     }
+  });
+
+  it('starts every preset clear of walls, decks, street furniture and trees', () => {
+    const props = planStreetProps(LAYOUT);
+    const taken = props.map((q) => ({ x: q.x, z: q.z, r: Math.hypot(...SIZE[q.kind]) / 2 }));
+    const solids = [
+      ...taken.map((q) => ({ ...q, top: 4 })),
+      ...planVendors(LAYOUT, taken).map((q) => ({ x: q.x, z: q.z, r: 4.7, top: 4 })),
+      ...LAYOUT.slots.map((q) => ({ x: q.x, z: q.z, r: 1, top: q.kind === 'tree' ? 14 : 10 })),
+    ];
+    const decks = [
+      ...LAYOUT.bridges.map((b) => ({
+        line: [
+          { x: b.landA.x, y: b.deckY, z: b.landA.z },
+          { x: b.landB.x, y: b.deckY, z: b.landB.z },
+        ],
+        half: b.width / 2,
+        up: b.structureH,
+      })),
+      ...LAYOUT.highways.map((h) => ({ line: h.points, half: h.width / 2, up: 6 })),
+    ];
+    for (const name of Object.keys(CAMERA_PRESETS) as CameraPreset[]) {
+      const [x, y, z] = CAMERA_PRESETS[name].position;
+      const ground = surfaceHeight(x, z);
+      for (const dy of [-2, 0, 2])
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 8) * Math.PI;
+          const wall = buildingContaining(LAYOUT, x + Math.cos(a) * 3, y + dy, z + Math.sin(a) * 3);
+          expect(wall, `${name} wall`).toBeNull();
+        }
+      const hit = solids.filter(
+        (q) => y < ground + q.top + 1 && Math.hypot(q.x - x, q.z - z) < q.r + 1.5,
+      );
+      expect(hit, `${name} props`).toEqual([]);
+      for (const { line, half, up } of decks)
+        for (let i = 1; i < line.length; i++) {
+          const [a, b] = [line[i - 1]!, line[i]!];
+          if (pointSegmentDistance({ x, z }, a, b) > half + 3) continue;
+          const low = Math.min(a.y, b.y) - 5;
+          const high = Math.max(a.y, b.y) + up + 1;
+          expect(y < low || y > high, `${name} deck`).toBe(true);
+        }
+    }
+  });
+
+  it('frames the Banpo bridge and the river park up close, and the Jongno stalls', () => {
+    const angle = (name: CameraPreset, x: number, z: number): number => {
+      const { position: p, target: t } = CAMERA_PRESETS[name];
+      const d = Math.atan2(x - p[0], z - p[2]) - Math.atan2(t[0] - p[0], t[2] - p[2]);
+      return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+    };
+    const br = LAYOUT.bridges.find((b) => b.id === 'br-banpo')!;
+    const [bx, , bz] = CAMERA_PRESETS.banpo.position;
+    expect(pointSegmentDistance({ x: bx, z: bz }, br.a, br.b)).toBeLessThan(220);
+    for (const end of [br.a, br.b]) expect(angle('banpo', end.x, end.z)).toBeLessThan(0.75);
+    const isles = LAYOUT.landmarks.find((l) => l.id === 'banpo-floating')!;
+    expect(angle('banpo', isles.x, isles.z)).toBeLessThan(0.75);
+    const props = planStreetProps(LAYOUT);
+    const taken = props.map((q) => ({ x: q.x, z: q.z, r: Math.hypot(...SIZE[q.kind]) / 2 }));
+    const [sx, , sz] = CAMERA_PRESETS.street.position;
+    const stalls = planVendors(LAYOUT, taken).filter(
+      (q) => Math.hypot(q.x - sx, q.z - sz) < 60 && angle('street', q.x, q.z) < 0.5,
+    );
+    expect(stalls.length).toBeGreaterThan(0);
   });
 
   it('aims the Seoul presets at their landmarks, road and bridge (SEOUL.md 6)', () => {
@@ -131,10 +200,8 @@ describe('CAMERA_PRESETS', () => {
     expect(sp[1]).toBeGreaterThan(br.deckY + br.structureH + 10); // 트러스 꼭대기 위
     const mid = { x: (br.a.x + br.b.x) / 2, z: (br.a.z + br.b.z) / 2 };
     expect(Math.hypot(sp[0] - mid.x, sp[2] - mid.z)).toBeLessThan(br.width / 2 + 80); // 다리 바로 옆
-    // Old names stay as aliases.
-    expect(CAMERA_PRESETS.skyline).toEqual(CAMERA_PRESETS.banpo);
+    // An old name stays as an alias.
     expect(CAMERA_PRESETS.core).toEqual(CAMERA_PRESETS.yeouido);
-    expect(CAMERA_PRESETS.street).toEqual(CAMERA_PRESETS.hongdae);
   });
 
   it('exposes every preset through cameraPreset() and falls back without a street', () => {
@@ -143,21 +210,24 @@ describe('CAMERA_PRESETS', () => {
     }
     expect(streetPose([], usedAnchor())).toBeNull();
     expect(streetAnchors([])).toEqual([]);
-    expect(cameraPreset('street')).not.toEqual(streetFallback());
+    expect(cameraPreset('hongdae')).not.toEqual(streetFallback());
   });
 
-  it('sees the street target over the terrain', () => {
-    const { position: p, target: t } = CAMERA_PRESETS.street;
-    for (let i = 1; i < 20; i++) {
-      const f = i / 20;
-      const y = p[1] + (t[1] - p[1]) * f;
-      expect(surfaceHeight(p[0] + (t[0] - p[0]) * f, p[2] + (t[2] - p[2]) * f)).toBeLessThan(y);
+  it('sees the target of the low presets over the terrain', () => {
+    for (const name of ['hongdae', 'street', 'banpo'] as const) {
+      const { position: p, target: t } = CAMERA_PRESETS[name];
+      for (let i = 1; i < 20; i++) {
+        const f = i / 20;
+        const y = p[1] + (t[1] - p[1]) * f;
+        const ground = surfaceHeight(p[0] + (t[0] - p[0]) * f, p[2] + (t[2] - p[2]) * f);
+        expect(ground, name).toBeLessThan(y);
+      }
     }
   });
 
-  it('snaps the street preset near its anchor point', () => {
+  it('snaps the Hongdae preset near its anchor point', () => {
     const anchor = usedAnchor();
-    const [x, , z] = cameraPreset('street').position;
+    const [x, , z] = cameraPreset('hongdae').position;
     expect(Math.hypot(x - anchor.want.x, z - anchor.want.z)).toBeLessThan(60);
   });
 
@@ -175,19 +245,29 @@ describe('CAMERA_PRESETS', () => {
   });
 
   it('keeps the street view inside maxPolarAngle with margin', () => {
-    const { position: p, target: t } = CAMERA_PRESETS.street;
-    const polar = Math.atan2(Math.hypot(t[0] - p[0], t[2] - p[2]), p[1] - t[1]);
-    expect(polar).toBeLessThan(CAMERA_LIMITS.maxPolarAngle);
+    for (const name of ['hongdae', 'street'] as const) {
+      const { position: p, target: t } = CAMERA_PRESETS[name];
+      const polar = Math.atan2(Math.hypot(t[0] - p[0], t[2] - p[2]), p[1] - t[1]);
+      expect(polar, name).toBeLessThan(CAMERA_LIMITS.maxPolarAngle);
+    }
   });
 
   it('keeps trees and buildings out of the near view of the framed presets', () => {
-    for (const name of ['banpo', 'jamsil', 'teheran', 'hongdae'] as const) {
+    for (const name of ['skyline', 'banpo', 'jamsil', 'teheran', 'hongdae'] as const) {
       expect(nearBlockers(CAMERA_PRESETS[name]), name).toBe(0);
     }
   });
 
   it('keeps near tower walls off the screen of the high presets', () => {
-    for (const name of ['namsan', 'yeouido', 'jamsil', 'banpo', 'bugak', 'overview'] as const) {
+    for (const name of [
+      'namsan',
+      'yeouido',
+      'jamsil',
+      'skyline',
+      'banpo',
+      'bugak',
+      'overview',
+    ] as const) {
       const { position: p, target: t } = CAMERA_PRESETS[name];
       const pose = {
         position: { x: p[0], y: p[1], z: p[2] },
@@ -202,7 +282,7 @@ describe('CAMERA_PRESETS', () => {
   it('fits the whole landmark tower in the frame of the river presets', () => {
     const half = (CAMERA_FOV / 2) * (Math.PI / 180);
     for (const [name, id] of [
-      ['banpo', 'yongsan-apex'],
+      ['skyline', 'yongsan-apex'],
       ['jamsil', 'jamsil-blade'],
     ] as const) {
       const { position: p, target: t } = CAMERA_PRESETS[name];
