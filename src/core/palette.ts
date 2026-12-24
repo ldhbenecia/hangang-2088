@@ -459,6 +459,9 @@ export const NIGHT_FILL_AMBIENT = [0.003, 0.005, 0.005] as const;
 
 export const NIGHT_SKY_FILL = 0.035; // 해가 낮을 때 env.skyFill의 가장 밝은 채널. 알베도를 곱해 어두운 땅·숲·벽의 결을 남긴다
 
+export const DUSK_FILL = 0.6; // 노을에 땅과 지붕이 받는 하늘빛(env.surfaceFill)의 가장 밝은 채널. 알베도에 곱한다
+export const DUSK_FILL_TINT = 0xe6bfa8; // 주황 지평선과 남색 천정이 섞인 빛. 지평선색 그대로면 숲의 초록이 갈색이 된다
+
 /**
  * Day sky fill strength: the brightest channel of env.skyFill at full day. Consumers multiply it
  * by albedo, so very dark facades in shade read instead of going black next to sunlit ones.
