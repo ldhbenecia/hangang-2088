@@ -51,12 +51,14 @@ export interface StreetAnchor {
   want: Vec2;
 }
 
+const HONGDAE_CROSSING: Vec2 = { x: -1203, z: -649 }; // 가게와 횡단보도가 한눈에 들어오는 네거리 모퉁이
+
 export function streetAnchors(
   zones: readonly Pick<DistrictZone, 'kind' | 'name' | 'origin'>[],
 ): StreetAnchor[] {
   const out: StreetAnchor[] = [];
   const night = zones.find((z) => z.kind === 'nightlife');
-  if (night) out.push({ kind: 'nightlife', name: night.name, want: night.origin });
+  if (night) out.push({ kind: 'nightlife', name: night.name, want: HONGDAE_CROSSING });
   const sangga = zones.find((z) => z.kind === 'sangga');
   if (sangga) out.push({ kind: 'sangga', name: sangga.name, want: { x: -760, z: -360 } });
   return out;
@@ -90,6 +92,7 @@ export function onCarriageway(x: number, z: number): boolean {
 
 // 홍대 배너(길 위 6~9 m)와 줄 전구(4.8~6.2 m, 처짐 포함) 아래에서 올려다보는 높이
 const STREET_EYE = 3.5; // m
+const HONGDAE_LIFT = 4.5; // m, 횡단 대기 군중과 노점 지붕 위로 올려 본다
 const STREET_LOOK = 60; // m, 이 거리에서 maxPolarAngle 여유를 지키려면 타깃이 눈보다 1.6 m 넘게 낮아야 해 비탈길이 탈락하지 않게 짧게 둔다
 const STREET_TARGET_Y = 0.5; // m
 const STREET_CURB = 0.6; // m, 연석 바깥으로 비켜 선 거리
@@ -203,7 +206,7 @@ export function streetPose(roads: readonly Road[], anchor: StreetAnchor): Pose |
   return null;
 }
 
-const STREET_REACH = 380;
+const STREET_REACH = 60; // m, 도로 배치가 바뀌어도 다른 네거리로 옮겨 가지 않게
 const STREET_SHIFTS = [0, ...[10, 20, 30, 40, 60, 80, 100, 120].flatMap((d) => [d, -d])]; // m
 
 function findStreet(): { pose: Pose; anchor: StreetAnchor } | null {
@@ -535,7 +538,10 @@ export const CAMERA_PRESETS = Object.defineProperties(
     ...Object.getOwnPropertyDescriptors(seoulGetters),
     ...Object.getOwnPropertyDescriptors({
       get hongdae(): Pose {
-        return streetPreset()?.pose ?? streetFallback();
+        const found = streetPreset()?.pose;
+        if (!found) return streetFallback();
+        const [x, y, z] = found.position;
+        return { position: [x, y + HONGDAE_LIFT, z], target: found.target };
       },
       // e2e, 스크린샷, 옛 링크가 쓰는 별칭
       get skyline(): Pose {
