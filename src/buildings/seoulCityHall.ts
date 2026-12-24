@@ -34,7 +34,7 @@ const PROFILE: readonly (readonly [number, number])[] = [
 ];
 const FRONT_FROM = 3; // PROFILE의 이 점부터가 유리 앞면
 
-export interface CityHallPlan {
+interface CityHallPlan {
   x: number;
   z: number;
   rotY: number;

@@ -235,7 +235,7 @@ function subwayNear(K: Kit): void {
     K.box(x, EAVE.back - 0.02, 0.2, 0.08, 0.03, 3.6, glow(NEON.neonWhite.hex, 0.9));
 }
 
-export function busStopNear(K: Kit, seed: number): void {
+function busStopNear(K: Kit, seed: number): void {
   const rng = createRng(seed ^ 0x3c6ef3);
   for (let k = 0; k <= 4; k++) K.box(-1.9 + k * 0.95, 0, 0.85, 0.05, 2.5, 0.05, METAL);
   for (const y of [0.3, 1.0, 2.4]) K.box(0, y, 0.85, 3.85, 0.05, 0.06, METAL);

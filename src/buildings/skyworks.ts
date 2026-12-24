@@ -26,9 +26,9 @@ import { band, glow, plain, rectOutline, style, walls } from './shapes';
 
 // 2088 공중 구조물(ART_DIRECTION 4.6): 이웃 고층을 잇는 통로, 넓은 공중 데크, 꼭대기를 잇는 문 모양 메가 블록.
 // 첫 프레임 뒤에 동적 import로 불러와 초기 묶음을 늘리지 않는다
-export type SpanKind = 'walk' | 'deck' | 'gate';
+type SpanKind = 'walk' | 'deck' | 'gate';
 
-export interface Span {
+interface Span {
   kind: SpanKind;
   a: number;
   b: number;
@@ -41,7 +41,7 @@ export interface Span {
   width: number;
 }
 
-export const SPAN_MIN_H = 120; // m, 두 동 모두
+const SPAN_MIN_H = 120; // m, 두 동 모두
 export const WALK_Y = [100, 300] as const; // m, 지면 위
 export const SPAN_GAP = [10, 70] as const; // m, 면 사이
 export const MAX_SPANS = 64;
@@ -248,7 +248,7 @@ export function emitSpan(g: GeoBuilder, s: Span, floorH = 4): void {
 
 // 구역마다 메시 하나(드로콜 = 구역 수), 원거리용 facade 재질을 같이 쓴다
 // 구역마다 메시를 나누면 드로콜이 구역 수만큼 는다. 큰 칸으로 묶어 몇 개로 줄이고 칸 단위 컬링만 남긴다
-export const SKYWORKS_CELL = 1600; // m
+const SKYWORKS_CELL = 1600; // m
 
 // 여러 프레임에 나눠 돈다(slices.ts). 중간에 닫으면 만든 메시를 치운다
 export function* skyworksSteps(
