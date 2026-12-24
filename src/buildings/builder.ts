@@ -38,46 +38,57 @@ class Growable<T extends Buf> {
   }
 }
 
-// 이어지는 정점은 거의 같은 스타일이라 바로 앞의 변환 결과를 다시 쓴다. 스타일 객체는 고쳐 쓰이므로 값으로 비교한다
-class Memo {
-  private readonly from = [NaN, NaN, NaN, NaN];
-  private readonly bits = [0, 0, 0, 0];
-  constructor(
-    private readonly size: 3 | 4,
-    private readonly convert: (v: number) => number,
-  ) {}
-  write(
-    out: Growable<Uint8Array> | Growable<Uint16Array>,
-    a: number,
-    b: number,
-    c: number,
-    d = 0,
-  ): void {
-    const { from, bits } = this;
-    if (a !== from[0] || b !== from[1] || c !== from[2] || d !== from[3]) {
-      from[0] = a;
-      from[1] = b;
-      from[2] = c;
-      from[3] = d;
-      for (let i = 0; i < this.size; i++) bits[i] = this.convert(Math.fround(from[i] as number));
+// 이어지는 정점은 거의 같은 스타일이라 바로 앞의 변환 결과를 다시 쓴다. 스타일 객체는 고쳐 쓰이므로 값으로 비교한다.
+// 실수를 인자로 넘기면 호출마다 힙에 상자가 생겨서 객체째 받아 비교한다
+class StyleBits {
+  readonly rgb = new Uint8Array(3); // sRGB 바이트: 선형 바이트는 어두운 파사드에 띠가 생김
+  readonly win = new Uint16Array(4);
+  readonly info = new Uint16Array(4);
+  private readonly from = new Float64Array(11).fill(NaN);
+
+  load(s: Style): void {
+    const { from, rgb, win, info } = this;
+    const c = s.color;
+    if (c.r !== from[0] || c.g !== from[1] || c.b !== from[2]) {
+      from[0] = c.r;
+      from[1] = c.g;
+      from[2] = c.b;
+      for (let i = 0; i < 3; i++)
+        rgb[i] = Math.round(linearToSrgb(Math.fround(from[i] as number)) * 255);
     }
-    const k = out.take(this.size);
-    for (let i = 0; i < this.size; i++) out.arr[k + i] = bits[i] as number;
+    if (s.cellW !== from[3] || s.cellH !== from[4] || s.winW !== from[5] || s.winH !== from[6]) {
+      from[3] = s.cellW;
+      from[4] = s.cellH;
+      from[5] = s.winW;
+      from[6] = s.winH;
+      for (let i = 0; i < 4; i++) win[i] = half(from[3 + i] as number);
+    }
+    const kind = s.type * 2 + (s.storefront ? 1 : 0);
+    if (kind !== from[7] || s.seed !== from[8] || s.lit !== from[9] || s.param !== from[10]) {
+      from[7] = kind;
+      from[8] = s.seed;
+      from[9] = s.lit;
+      from[10] = s.param;
+      info[0] = half(kind);
+      info[1] = half(Math.round(s.seed * 1024) / 1024); // half float이 2 미만에서 정확한 격자
+      info[2] = half(s.lit);
+      info[3] = half(s.param);
+    }
   }
 }
+
+const half = (v: number): number => THREE.DataUtils.toHalfFloat(Math.fround(v));
 
 export class GeoBuilder {
   // 정점마다 GPU 형식으로 바로 쓴다: 다 모은 뒤 한꺼번에 바꾸면 build()가 한 프레임을 오래 잡는다
   private pos = new Growable(new Float32Array(3 * 1024));
   private nrm = new Growable(new Int8Array(3 * 1024));
-  private col = new Growable(new Uint8Array(3 * 1024)); // sRGB 바이트: 선형 바이트는 어두운 파사드에 띠가 생김
+  private col = new Growable(new Uint8Array(3 * 1024));
   private face = new Growable(new Float32Array(2 * 1024));
   private win = new Growable(new Uint16Array(4 * 1024));
   private info = new Growable(new Uint16Array(4 * 1024));
   private idx = new Growable(new Uint32Array(1536));
-  private readonly rgb = new Memo(3, (v) => Math.round(linearToSrgb(v) * 255));
-  private readonly winBits = new Memo(4, (v) => THREE.DataUtils.toHalfFloat(v));
-  private readonly infoBits = new Memo(4, (v) => THREE.DataUtils.toHalfFloat(v));
+  private readonly bits = new StyleBits();
   private count = 0;
   constructor(
     readonly ox: number,
@@ -117,15 +128,16 @@ export class GeoBuilder {
     k = this.face.take(2);
     this.face.arr[k] = u;
     this.face.arr[k + 1] = y - s.windowY;
-    this.rgb.write(this.col, s.color.r, s.color.g, s.color.b);
-    this.winBits.write(this.win, s.cellW, s.cellH, s.winW, s.winH);
-    this.infoBits.write(
-      this.info,
-      s.type * 2 + (s.storefront ? 1 : 0),
-      Math.round(s.seed * 1024) / 1024, // half float이 2 미만에서 정확한 격자
-      s.lit,
-      s.param,
-    );
+    this.bits.load(s);
+    const { rgb, win, info } = this.bits;
+    k = this.col.take(3);
+    for (let i = 0; i < 3; i++) this.col.arr[k + i] = rgb[i] as number;
+    k = this.win.take(4);
+    this.info.take(4);
+    for (let i = 0; i < 4; i++) {
+      this.win.arr[k + i] = win[i] as number;
+      this.info.arr[k + i] = info[i] as number;
+    }
     return this.count++;
   }
 
@@ -145,10 +157,10 @@ export class GeoBuilder {
     u: readonly [number, number, number, number],
     s: Style,
   ): void {
-    const i0 = this.vertex(a, n, u[0], s);
-    const i1 = this.vertex(b, n, u[1], s);
-    const i2 = this.vertex(c, n, u[2], s);
-    const i3 = this.vertex(d, n, u[3], s);
+    const i0 = this.put(a[0], a[1], a[2], n[0], n[1], n[2], u[0], s);
+    const i1 = this.put(b[0], b[1], b[2], n[0], n[1], n[2], u[1], s);
+    const i2 = this.put(c[0], c[1], c[2], n[0], n[1], n[2], u[2], s);
+    const i3 = this.put(d[0], d[1], d[2], n[0], n[1], n[2], u[3], s);
     this.tri(i0, i1, i2);
     this.tri(i0, i2, i3);
   }
@@ -170,11 +182,16 @@ export class GeoBuilder {
     if (len < 1e-4 || y1 - y0 < 1e-4) return;
     const tx = (bx - ax) / len;
     const tz = (bz - az) / len;
-    const n: V3 = [-tz, 0, tx];
-    const i0 = this.vertex([ax, y0, az], na ?? n, u0, s);
-    const i1 = this.vertex([bx, y0, bz], nb ?? n, u0 + len, s);
-    const i2 = this.vertex([bx, y1, bz], nb ?? n, u0 + len, s);
-    const i3 = this.vertex([ax, y1, az], na ?? n, u0, s);
+    const ax1 = na ? na[0] : -tz;
+    const ay1 = na ? na[1] : 0;
+    const az1 = na ? na[2] : tx;
+    const bx1 = nb ? nb[0] : -tz;
+    const by1 = nb ? nb[1] : 0;
+    const bz1 = nb ? nb[2] : tx;
+    const i0 = this.put(ax, y0, az, ax1, ay1, az1, u0, s);
+    const i1 = this.put(bx, y0, bz, bx1, by1, bz1, u0 + len, s);
+    const i2 = this.put(bx, y1, bz, bx1, by1, bz1, u0 + len, s);
+    const i3 = this.put(ax, y1, az, ax1, ay1, az1, u0, s);
     this.tri(i0, i1, i2);
     this.tri(i0, i2, i3);
   }
@@ -227,25 +244,70 @@ export class GeoBuilder {
     const round = Math.PI * 2 * ts.setFromMatrixScale(m).x; // 원통은 둘레 길이로 편다
     nm.getNormalMatrix(m);
     const base = this.count;
-    for (let i = 0; i < P.count; i++) {
-      tv.fromBufferAttribute(P, i).applyMatrix4(m);
-      tn.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      const u =
-        s.type === FACADE.emissive
-          ? tv.y // 발광 상자의 마디는 높이를 따라 난다
-          : uv
-            ? uv.getX(i) * round
-            : tn.x * tv.z - tn.z * tv.x; // 옆면을 따라 재지 않으면 외벽 질감이 가로 줄무늬가 된다
-      this.put(tv.x, tv.y, tv.z, tn.x, tn.y, tn.z, u, s);
-    }
-    const I = g.getIndex();
-    if (I) {
-      for (let i = 0; i < I.count; i += 3) {
-        this.tri(base + I.getX(i), base + I.getX(i + 1), base + I.getX(i + 2));
+    const verts = P.count;
+    const from = floats(P);
+    const dirs = floats(N);
+    const uvs = uv ? floats(uv) : null;
+    const e = m.elements;
+    const f = nm.elements;
+    this.bits.load(s); // 한 번에 놓는 형상은 스타일이 하나다
+    const { rgb, win, info } = this.bits;
+    const glow = s.type === FACADE.emissive;
+    const p0 = this.pos.take(verts * 3);
+    this.nrm.take(verts * 3);
+    this.col.take(verts * 3);
+    const f0 = this.face.take(verts * 2);
+    const w0 = this.win.take(verts * 4);
+    this.info.take(verts * 4);
+    const pos = this.pos.arr;
+    const nrm = this.nrm.arr;
+    const col = this.col.arr;
+    const face = this.face.arr;
+    const wins = this.win.arr;
+    const infos = this.info.arr;
+    // Vector3.applyMatrix4, applyMatrix3, normalize와 같은 순서로 셈한다. 메서드로 부르면 정점마다 실수가 힙에 놓인다
+    for (let i = 0; i < verts; i++) {
+      const k = i * 3;
+      const lx = from[k] as number;
+      const ly = from[k + 1] as number;
+      const lz = from[k + 2] as number;
+      const x = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+      const y = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+      const z = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      const nx = dirs[k] as number;
+      const ny = dirs[k + 1] as number;
+      const nz = dirs[k + 2] as number;
+      const gx = f[0] * nx + f[3] * ny + f[6] * nz;
+      const gy = f[1] * nx + f[4] * ny + f[7] * nz;
+      const gz = f[2] * nx + f[5] * ny + f[8] * nz;
+      const inv = 1 / (Math.sqrt(gx * gx + gy * gy + gz * gz) || 1);
+      const ux = gx * inv;
+      const uy = gy * inv;
+      const uz = gz * inv;
+      const o = p0 + k;
+      pos[o] = x - this.ox;
+      pos[o + 1] = y;
+      pos[o + 2] = z - this.oz;
+      nrm[o] = Math.round(Math.fround(ux) * 127);
+      nrm[o + 1] = Math.round(Math.fround(uy) * 127);
+      nrm[o + 2] = Math.round(Math.fround(uz) * 127);
+      for (let j = 0; j < 3; j++) col[o + j] = rgb[j] as number;
+      face[f0 + i * 2] = glow
+        ? y // 발광 상자의 마디는 높이를 따라 난다
+        : uvs
+          ? (uvs[i * 2] as number) * round
+          : ux * z - uz * x; // 옆면을 따라 재지 않으면 외벽 질감이 가로 줄무늬가 된다
+      face[f0 + i * 2 + 1] = y - s.windowY;
+      for (let j = 0; j < 4; j++) {
+        wins[w0 + i * 4 + j] = win[j] as number;
+        infos[w0 + i * 4 + j] = info[j] as number;
       }
-    } else {
-      for (let i = 0; i < P.count; i += 3) this.tri(base + i, base + i + 1, base + i + 2);
     }
+    this.count += verts;
+    const I = g.getIndex()?.array;
+    const n = I ? I.length : verts;
+    const t = this.idx.take(n);
+    for (let i = 0; i < n; i++) this.idx.arr[t + i] = base + (I ? (I[i] as number) : i);
   }
 
   beam(p: V3, q: V3, sx: number, sy: number, side: V3, s: Style): void {
@@ -311,8 +373,7 @@ export class GeoBuilder {
     g.setIndex(
       new THREE.BufferAttribute(this.count < 65536 ? new Uint16Array(idx) : idx.slice(), 1),
     );
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    setBounds(g, this.pos.arr, this.pos.len);
     return g;
   }
 }
@@ -322,9 +383,46 @@ function linearToSrgb(v: number): number {
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 }
 
+// computeBoundingBox, computeBoundingSphere와 같은 값을 정점마다 할당하지 않고 구한다
+function setBounds(g: THREE.BufferGeometry, p: Float32Array, len: number): void {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  let z1 = -Infinity;
+  for (let i = 0; i < len; i += 3) {
+    x0 = Math.min(x0, p[i] as number);
+    y0 = Math.min(y0, p[i + 1] as number);
+    z0 = Math.min(z0, p[i + 2] as number);
+    x1 = Math.max(x1, p[i] as number);
+    y1 = Math.max(y1, p[i + 1] as number);
+    z1 = Math.max(z1, p[i + 2] as number);
+  }
+  const box = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  const c = box.getCenter(new THREE.Vector3());
+  const { x, y, z } = c;
+  let far = 0;
+  for (let i = 0; i < len; i += 3) {
+    const dx = x - (p[i] as number);
+    const dy = y - (p[i + 1] as number);
+    const dz = z - (p[i + 2] as number);
+    far = Math.max(far, dx * dx + dy * dy + dz * dz);
+  }
+  g.boundingBox = box;
+  g.boundingSphere = new THREE.Sphere(c, Math.sqrt(far));
+}
+
+function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
+  if (a instanceof THREE.BufferAttribute && a.array instanceof Float32Array) return a.array;
+  const out = new Float32Array(a.count * a.itemSize);
+  for (let i = 0; i < out.length; i++)
+    out[i] = a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize);
+  return out;
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 const tv = new THREE.Vector3();
-const tn = new THREE.Vector3();
 const ta = new THREE.Vector3();
 const tb = new THREE.Vector3();
 const tc = new THREE.Vector3();
