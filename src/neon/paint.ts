@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { NEON } from '../core/palette';
 import type { Catalog } from './catalog';
-import { setInstanceAttributes, toInstanced } from './geom';
+import { setInstanceAttributes, toInstancedUnlit } from './geom';
 import type { NeonUniforms } from './glsl';
 import { GlowMode, glowMaterial } from './glow';
 import type { FlatSign } from './signBase';
@@ -25,7 +25,7 @@ export function buildPaint(
     iRect.set(cat.cells[s.cell]?.uv ?? [0, 0, 0, 0], i * 4);
   });
   const geo = setInstanceAttributes(
-    toInstanced(new THREE.PlaneGeometry(1, 1, 8, 8).translate(0, 0.5, 0)),
+    toInstancedUnlit(new THREE.PlaneGeometry(1, 1, 8, 8).translate(0, 0.5, 0)),
     n,
     {
       iPos: { size: 4, data: iPos },

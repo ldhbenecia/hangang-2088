@@ -10,6 +10,11 @@ export function toInstanced(g: THREE.BufferGeometry): THREE.InstancedBufferGeome
   return ig;
 }
 
+// 빛과 판(glow.ts, pathDecal.ts)은 normal을 읽지 않는다. 형상마다 있고 없으면 같은 셰이더가 두 벌 컴파일된다
+export function toInstancedUnlit(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
+  return toInstanced(g.deleteAttribute('normal'));
+}
+
 export function setInstanceAttributes(
   g: THREE.InstancedBufferGeometry,
   count: number,
