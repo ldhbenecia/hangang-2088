@@ -6,7 +6,7 @@ import type { Ctx, Road } from '../core/types';
 import { GeoBuilder } from './builder';
 import { NullBuilder } from './lod';
 import { emitBuilding, industrialStacks } from './archetypes';
-import { namsanMast } from './landmarks';
+import { namsanMast } from './landmarkForms/namsan-mast';
 import { banpoIslands } from './landmarkForms/banpo-floating';
 import { palaceGrounds, palacePlan } from './palace';
 import { chunkCenter, chunkIndex, type ChunkGrid } from './params';
@@ -76,7 +76,7 @@ export function collectChunks(
     const y0 = terrainHeight(l.x, l.z);
     namsanMast(c.l1, l.x, y0, l.z, l.h, 1);
     namsanMast(c.l2, l.x, y0, l.z, l.h, 2);
-    c.lod0.push((g) => namsanMast(g, l.x, y0, l.z, l.h, 1)); // LOD0이 LOD1을 대신하므로 여기도 그림
+    c.lod0.push((g) => namsanMast(g, l.x, y0, l.z, l.h, 0));
   }
   const plan = palacePlan(LAYOUT);
   if (plan) {
