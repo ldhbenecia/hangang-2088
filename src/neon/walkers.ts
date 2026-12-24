@@ -33,6 +33,7 @@ import { crossingHalf } from '../buildings/roads';
 import { planUtility } from '../buildings/streetWires';
 import { STAND, WAIT, WALK, type Walker } from './walkerMotion';
 import { planParkLife } from './parkLife';
+import { planPortLife } from './vertiport';
 import { yardSteps } from './robotsDistrict';
 import { lobbyCargo, stairLoops, stallLife, vendorSteps, type Ground } from './shopLife';
 import { bigSteps, serviceSpans, type Corner } from './robotsBig';
@@ -924,6 +925,14 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
       phases.forEach((phase, i) =>
         put(kick[i] ? RideKind.kick : RideKind.bike, RobotMode.track, { ...loop, speed, phase }),
       );
+    const port = planPortLife(L);
+    for (const { p, yaw } of port.waiting)
+      person({ kind: STAND, a: p, b: p, yaw, act: own.range(0, 0.8) });
+    for (let i = 0; i < 7; i++)
+      person({ kind: WALK, ...port.walk, speed: 1.2, phase: (i + own.range(0, 0.6)) / 7 });
+    put(RobotKind.guide, RobotMode.stay, { a: port.guide.p, yaw: port.guide.yaw });
+    for (const { a, b } of port.porters)
+      put(RobotKind.delivery, RobotMode.cross, { a, b, speed: 0.8 });
     for (const { p, yaw } of park.waiting) put(RobotKind.delivery, RobotMode.stay, { a: p, yaw });
     for (const { a, b } of park.errands)
       put(RobotKind.delivery, RobotMode.cross, { a, b, speed: 1 });

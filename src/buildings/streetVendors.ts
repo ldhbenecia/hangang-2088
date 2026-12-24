@@ -46,7 +46,7 @@ const CART_GAP = 2.25;
 const BACK = 0.8; // m, 가로등 줄에서 보도 안쪽으로
 const GAP = 40; // m, 줄 사이 최소 거리
 const CHANCE = 0.5;
-const MARKET_ZONE = 'dongdaemun'; // 시장 거리인데 설 자리가 몇 곳뿐이라 추첨하지 않고 다 쓴다
+const MARKET_ZONES: ReadonlySet<string> = new Set(['dongdaemun', 'hongdae']); // 붐비는 거리인데 설 자리가 몇 곳뿐이라 추첨하지 않고 다 쓴다
 const STALL_CLEAR = 7; // m, 네온 포장마차 천막과 떨어뜨림
 
 function placer(L: Layout) {
@@ -148,7 +148,7 @@ export function planVendors(L: Layout, taken: readonly Circle[]): VendorRow[] {
   );
   for (const s of poles) {
     const rng = createRng(s.seed ^ 0x1f3a9c55);
-    if (rng.chance(CHANCE) || zoneAt(s.x, s.z).id === MARKET_ZONE) place(s, rng);
+    if (rng.chance(CHANCE) || MARKET_ZONES.has(zoneAt(s.x, s.z).id)) place(s, rng);
   }
   return out;
 }

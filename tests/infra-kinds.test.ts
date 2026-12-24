@@ -1,7 +1,7 @@
 // Layout v3 bridge kinds (SEOUL.md 3.3), tunnel portals, sparse highway rings and the geometry
 // guards against NaN in shaders (unit normals, no zero-scale instances).
 import { describe, expect, it } from 'vitest';
-import { CITY, LAYOUT, RIVER, islandAt, type Bridge } from '../src/city/layout';
+import { CITY, LAYOUT, RIVER, islandAt, terrainHeight, type Bridge } from '../src/city/layout';
 import { archSpans } from '../src/infra/bridgeArches';
 import {
   bridgeFrame,
@@ -215,14 +215,26 @@ describe('infra: geometry neon matches (InfraApi)', () => {
 describe('infra: tunnel portals and sparse rings', () => {
   const parts = buildInfra(LAYOUT, C);
 
-  it('내부순환로 ends in a tunnel portal at the north edge, lamps lit', () => {
+  it('내부순환로는 산비탈에 묻힌 터널 입구로 끝나고 등이 켜진다', () => {
     const lamps = parts.points.filter((p) => p.color === C.tunnelLamp);
     for (const id of ['hw-naebu-w', 'hw-naebu-e']) {
-      const end = LAYOUT.highways.find((hw) => hw.id === id)!.points;
-      const north = end.reduce((a, b) => (b.z < a.z ? b : a));
-      const near = lamps.filter((p) => Math.hypot(p.p[0] - north.x, p.p[2] - north.z) < 120);
+      const path = paths.find((p) => p.hw.id === id)!;
+      const [d0, d1] = path.drawn;
+      const w = id === 'hw-naebu-w';
+      const mouth = path.pts[w ? d1 : d0]!;
+      const end = path.pts[w ? path.pts.length - 1 : 0]!;
+      const run = Math.hypot(end[0] - mouth[0], end[2] - mouth[2]);
+      const dir = [(end[0] - mouth[0]) / run, (end[2] - mouth[2]) / run] as const;
+      const near = lamps.filter((p) => Math.hypot(p.p[0] - mouth[0], p.p[2] - mouth[2]) < 14);
       expect(near.length, id).toBeGreaterThan(3);
-      for (const p of near) expect(Math.abs(p.p[2])).toBeLessThan(CITY.halfZ + 20);
+      expect(run, id).toBeGreaterThan(30);
+      // 입구 블록의 뒤쪽 모서리까지 땅 밑이라 평지에 선 상자로 보이지 않는다
+      for (const l of [-15, 0, 15]) {
+        const x = mouth[0] + dir[0] * 30 - dir[1] * l;
+        const z = mouth[2] + dir[1] * 30 + dir[0] * l;
+        expect(terrainHeight(x, z), `${id} ${l}`).toBeGreaterThan(mouth[1] + 9);
+      }
+      expect(terrainHeight(mouth[0], mouth[2]), id).toBeLessThan(mouth[1]);
     }
   });
 
@@ -264,10 +276,13 @@ describe('infra: traffic curves stop where the decks stop', () => {
   it('each highway has one drawn stretch; its curve covers it and nothing beyond', () => {
     for (const path of paths) {
       const vis = visiblePoints(path);
-      const inside = path.pts.filter((p) => inMap(p, 10));
+      const inside = path.pts.filter(
+        (p) =>
+          inMap(p, 10) && (path.hw.kind !== 'elevated' || terrainHeight(p[0], p[2]) <= p[1] - 1),
+      );
       expect(path.hw.closed, path.hw.id).toBe(false);
       // One run: every sample inside the map is on the curve (no second stretch dropped).
-      const onCurve = vis.filter((p) => inMap(p, 10));
+      const onCurve = vis.filter((p) => path.pts.includes(p));
       expect(onCurve.length, path.hw.id).toBe(inside.length);
       // Only a tunnel portal extension may poke past the pad, by PORTAL_TRAFFIC.
       for (const p of vis) expect(inMap(p, 10 + 6 + 1e-6), path.hw.id).toBe(true);
@@ -298,9 +313,12 @@ describe('infra: traffic curves stop where the decks stop', () => {
 
   it('내부순환로 traffic ends inside its tunnel portal block', () => {
     for (const id of ['hw-naebu-w', 'hw-naebu-e']) {
-      const vis = visiblePoints(paths.find((p) => p.hw.id === id)!);
-      const north = vis.reduce((a, b) => (b[2] < a[2] ? b : a));
-      expect(north[2]).toBeLessThan(-CITY.halfZ);
+      const path = paths.find((p) => p.hw.id === id)!;
+      const vis = visiblePoints(path);
+      const w = id === 'hw-naebu-w';
+      const last = vis[w ? vis.length - 1 : 0]!;
+      const mouth = path.pts[path.drawn[w ? 1 : 0]]!;
+      expect(Math.hypot(last[0] - mouth[0], last[2] - mouth[2]), id).toBeCloseTo(6, 6);
     }
   });
 });

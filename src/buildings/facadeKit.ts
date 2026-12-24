@@ -31,6 +31,7 @@ const boxTiers = (s: BuildingSpec): Tier[] => s.tiers.filter((t) => t.shape !== 
 const cut = (t: Tier): number =>
   t.shape === 'chamfer' ? Math.min(t.chamfer, t.w * 0.225, t.d * 0.225) : 0; // rectOutline과 같은 제한
 
+const EXO_MIN = 20; // m, 이보다 낮은 단에는 외골격을 두르지 않는다
 const shadeFrom = (s: BuildingSpec): number => s.baseY + s.groundFloorH + s.floorH * 1.9; // m, 맨 아래 차양
 
 // 수직 정원 띠의 크기. 너무 낮거나 좁은 단에는 두지 않는다
@@ -48,8 +49,10 @@ export function planKits(L: Layout, skip: ReadonlySet<number>): Kit[] {
     const s = formSpec(raw);
     const p = seeded01(s.seed + 611);
     if (TOWERS.has(s.archetype) && s.h >= 90 && boxTiers(s).length > 0) {
-      if (p < 0.22) out.push({ kind: 'exo', id: s.id, v: 0 });
-      else if (p < 0.5) out.push({ kind: 'seams', id: s.id, v: 0 });
+      if (p < 0.22) {
+        if (boxTiers(s).some((t) => t.y1 - t.y0 >= EXO_MIN))
+          out.push({ kind: 'exo', id: s.id, v: 0 });
+      } else if (p < 0.5) out.push({ kind: 'seams', id: s.id, v: 0 });
       else if (p < 0.8) {
         const v = [0, 1, 2, 3].find((i) => liftFits(L, s, i));
         if (v !== undefined) out.push({ kind: 'lift', id: s.id, v });
@@ -117,7 +120,7 @@ function exo(g: GeoBuilder, s: BuildingSpec): void {
   const seam = glow(accent(s.seed), 1.2);
   const step = (s.floorH || 3.6) * 4;
   for (const t of boxTiers(s)) {
-    if (t.y1 - t.y0 < 20) continue;
+    if (t.y1 - t.y0 < EXO_MIN) continue;
     for (const c of corners(t, s.rotY, -1))
       g.box(c.x, t.y0, c.z, 2.6, t.y1 - t.y0, 2.6, s.rotY, steel);
     const o = rectOutline(t.x, t.z, t.w, t.d, s.rotY, cut(t));
