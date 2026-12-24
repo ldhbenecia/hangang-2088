@@ -19,7 +19,7 @@ import { planStreetProps } from '../buildings/streetProps';
 import { MAX_DECK_THICKNESS as DECK_THICKNESS } from '../city/highways';
 import type { NeonUniforms } from './glsl';
 import { Builder, SIDES } from './robotBuilder';
-import { BigKind, type Robot } from './robots';
+import { BigKind, DRONE_BODY, DRONE_FADE, type Robot } from './robots';
 import { DOCK, HALL, PADS, VERTIPORT_Y, portPlan, vertiport, type Frame } from './vertiport';
 
 export type { Frame } from './vertiport';
@@ -167,7 +167,7 @@ function dot(
     return B;
   };
   const f: Frame = { o, ...FLAT };
-  G.emit(plate(4, 1.9, 0.75), f, { ...p, color: DARK, dot: true });
+  G.emit(plate(4, 1.9, 0.75), f, { color: DARK, ...p, dot: true });
   G.emit(plate(6, 1, 1), f, { ...p, color: DARK, glow, glowGain: 1.9, blink: true, dot: true });
 }
 
@@ -1082,6 +1082,9 @@ function taxiBody(G: SiteGeometry, frame: Frame, fly: Omit<Piece, 'color'>): voi
 }
 
 // 곧은 항로를 나는 화물 드론의 점. 몸은 robotMesh가 가까운 것만 그린다
+const DRONE_FAR = mixHex(NEON.neonAmber.hex, DARK, 0.3); // 멀리서도 화물칸과 날개 고리의 주황으로 읽힌다
+const DRONE_PLATE = 2.6; // m, 몸을 대신하는 판의 배율. 판 너비가 날개 폭과 비슷해진다
+
 export function cargoLights(drones: readonly Robot[]): SiteGeometry {
   const G = new SiteGeometry();
   for (const r of drones) {
@@ -1095,6 +1098,7 @@ export function cargoLights(drones: readonly Robot[]): SiteGeometry {
       phase: r.phase,
       range2: r.side === 0 ? 0 : SWEEP_FADE / len,
       axis: [0, 0, dx, dz],
+      color: DRONE_FAR,
     });
   }
   return G;
@@ -1208,6 +1212,7 @@ if (sDot) {
   float px = max(${DOT_PX.toFixed(1)} * uViewH / 1080.0, 1.2) * mix(1.0, 0.7, smoothstep(700.0, 2800.0, dist));
   px *= 2.0 * dist / (projectionMatrix[1][1] * uViewH); // px → m
   px *= sShow * smoothstep(25.0, 80.0, dist / normal.z); // 몸이 작아지는 만큼 자라난다
+  if (sKind > 6.5 && !lamp) px = max(px, ${DRONE_PLATE.toFixed(1)} * sShow * smoothstep(${DRONE_FADE.toFixed(1)}, ${DRONE_BODY.toFixed(1)}, dist)); // 화물 드론의 몸이 줄어드는 만큼 판이 이어받는다
   sP += toCam * normal.z * (lamp ? 0.8 : 0.6); // 몸에 묻히지 않게 앞으로
   sP += px * (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * normal.x
     + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * normal.y);

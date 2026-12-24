@@ -5,6 +5,7 @@ import {
   isNorthOfRiver,
   onBridge,
   parkWidthAt,
+  riverCenterDistance,
   riverFrame,
   riverWidthAt,
   surfaceHeight,
@@ -31,6 +32,18 @@ export interface ParkItem {
   tone: number; // 0..1, 색 고르기용
 }
 
+export type GreenKind = 'tree' | 'shade' | 'stand' | 'rack';
+
+// 멀리서도 공원으로 읽히게 하는 큰 것들. 산책로를 기준으로 놓는다
+export interface ParkGreen {
+  kind: GreenKind;
+  p: V3;
+  along: V3;
+  out: V3;
+  size: number;
+  tone: number;
+}
+
 interface ParkPath {
   kind: 'bike' | 'walk';
   pts: V3[]; // 둔치 위 중심선, 끊긴 곳에서 새 경로
@@ -41,6 +54,7 @@ interface ParkPlan {
   paths: ParkPath[];
   levees: V3[][]; // 제방 위 길의 중심선, y = 0. 둔치 계단이 여기에 닿는다
   items: ParkItem[];
+  greens: ParkGreen[];
 }
 
 export const PARK_HUBS = ['yeouido', 'apt-banpo', 'seongsu', 'apt-jamsil'] as const; // 여의도·반포·뚝섬·잠실 한강공원
@@ -92,6 +106,29 @@ function inward(x: number, side: -1 | 1, q: number): V3 {
   const k = side * (riverWidthAt(x) / 2 - q);
   return [f.p.x + f.south.x * k, PARK, f.p.z + f.south.z * k];
 }
+
+const isLeisure = (i: ParkItem): boolean => i.kind === 'mat' || i.kind === 'tent';
+
+// o를 중심으로 강 방향 a, 물 방향 d 안에 드는지
+function within(o: Pick<ParkItem, 'p' | 'along' | 'out'>, p: V3, a: number, d: number): boolean {
+  const v = sub(p, o.p);
+  return Math.abs(dotH(v, o.along)) < a && Math.abs(dotH(v, o.out)) < d;
+}
+
+const FOOT: Record<GreenKind, readonly [number, number]> = {
+  tree: [0.3, 0.3],
+  shade: [2.7, 1.8],
+  stand: [7, 1.5],
+  rack: [2.1, 0.4],
+}; // m, 강 방향과 물 방향으로 바닥을 차지하는 절반
+
+// 나무, 그늘막, 앉음 계단, 거치대에서 r m 안인지. 사람과 로봇이 비켜 서는 데 쓴다
+export const onGreen = (greens: readonly ParkGreen[], p: V3, r: number): boolean =>
+  greens.some((g) => within(g, p, FOOT[g.kind][0] + r, FOOT[g.kind][1] + r));
+
+// 매점의 물 쪽 간판을 가리는 자리
+const inFront = (k: ParkItem, p: V3, r: number): boolean =>
+  dotH(sub(p, k.p), k.out) > 0 && within(k, p, 5 + r, 17);
 
 const isYard = (k: ParkItemKind): boolean => k === 'kiosk' || k === 'gym';
 
@@ -196,9 +233,122 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks' | 'slots'>): P
   }
   const stalls = L.slots.filter((s) => s.kind === 'pojangmacha');
   const onStall = (i: ParkItem): boolean =>
-    (i.kind === 'mat' || i.kind === 'tent') &&
-    stalls.some((s) => Math.hypot(s.x - i.p[0], s.z - i.p[2]) < STALL_CLEAR);
-  return { paths, levees, items: items.filter((i) => !onStall(i)) };
+    isLeisure(i) && stalls.some((s) => Math.hypot(s.x - i.p[0], s.z - i.p[2]) < STALL_CLEAR);
+  const kept = items.filter((i) => !onStall(i));
+  for (const path of paths) if (path.kind === 'bike') kept.push(...bikeLamps(path, kept, clear));
+  const greens = planGreens(paths, kept, stalls, clear, hs);
+  const stands = greens.filter((g) => g.kind === 'stand');
+  const underStand = (i: ParkItem): boolean =>
+    isLeisure(i) && stands.some((g) => within(g, i.p, REACH.stand + 1.4, 3.4));
+  return { paths, levees, items: kept.filter((i) => !underStand(i)), greens };
+}
+
+const ROW_BACK = { walk: 4.6, bike: 3.9 } as const; // m, 길 중심에서 제방 쪽 가로수 줄까지. 산책로는 벤치(2 m) 뒤
+const ROW_EVERY = { walk: [14, 6], bike: [6, 2] } as const; // 길의 점(8 m), 한적한 곳과 거점
+const HUB = 0.15; // parkBusy가 이보다 크면 거점으로 보고 촘촘히 채운다
+const STAIR_AT = 6; // buildings/riverPlan.ts의 제방 계단 통로: 14점마다 여섯째 점
+const REACH: Record<GreenKind, number> = { tree: 0.4, shade: 3.4, stand: 7.5, rack: 2.2 }; // m, 바닥을 차지하는 반경
+const ITEM_R: Record<ParkItemKind, number> = { lamp: 2.2, mat: 1.4, tent: 2, kiosk: 6.5, gym: 5 };
+
+// 길의 점마다 강 방향과 물 쪽
+function heading(path: ParkPath, i: number): { along: V3; water: V3 } {
+  const p = path.pts[i] as V3;
+  const [a, b] = i + 1 < path.pts.length ? [p, path.pts[i + 1] as V3] : [path.pts[i - 1] as V3, p];
+  const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
+  const along: V3 = [(b[0] - a[0]) / l, 0, (b[2] - a[2]) / l];
+  const n: V3 = [-along[2], 0, along[0]];
+  const far = (k: number): number =>
+    Math.abs(riverCenterDistance(p[0] + n[0] * k, p[2] + n[2] * k));
+  return { along, water: far(1) < far(-1) ? n : scale(n, -1) };
+}
+
+// 자전거 도로의 제방 쪽 가로등, 64 m마다
+function bikeLamps(
+  path: ParkPath,
+  items: readonly ParkItem[],
+  clear: (p: V3) => boolean,
+): ParkItem[] {
+  return path.pts.flatMap((q, i): ParkItem[] => {
+    if (i % 8 !== 3) return [];
+    const { along, water } = heading(path, i);
+    const p = add(q, scale(water, -BIKE_W / 2 - 0.7));
+    const near = (o: ParkItem): boolean =>
+      Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) < ITEM_R[o.kind] + 0.5;
+    if (!clear(p) || items.some(near)) return [];
+    const side = isNorthOfRiver(p[0], p[2]) ? -1 : 1;
+    return [{ kind: 'lamp', at: p[0], side, p, along, out: water, size: 1, tone: 0.5 }];
+  });
+}
+
+function planGreens(
+  paths: readonly ParkPath[],
+  items: readonly ParkItem[],
+  stalls: readonly { x: number; z: number }[],
+  clear: (p: V3) => boolean,
+  hs: readonly Hub[],
+): ParkGreen[] {
+  const rng = createRng(0x71e5);
+  const out: ParkGreen[] = [];
+  const gap = (p: V3, x: number, z: number): number => Math.hypot(p[0] - x, p[2] - z);
+  const put = (g: ParkGreen): void => {
+    const r = REACH[g.kind];
+    const ends = [-r, r].map((a) => add(g.p, scale(g.along, a)));
+    if (![g.p, ...ends].every(clear)) return;
+    const soft = (i: ParkItem): boolean => g.kind === 'stand' && isLeisure(i); // 겹친 돗자리는 나중에 치운다
+    if (items.some((i) => !soft(i) && gap(g.p, i.p[0], i.p[2]) < r + ITEM_R[i.kind])) return;
+    if (items.some((i) => i.kind === 'kiosk' && inFront(i, g.p, r))) return;
+    if (stalls.some((s) => gap(g.p, s.x, s.z) < r + STALL_HALF)) return;
+    const room = g.kind === 'tree' ? 3 : 1.5; // 나무끼리는 수관이 겹치지 않게
+    if (out.some((o) => gap(g.p, o.p[0], o.p[2]) < r + REACH[o.kind] + room)) return;
+    out.push(g);
+  };
+  for (const path of paths) {
+    path.pts.forEach((p, i) => {
+      const { along, water } = heading(path, i);
+      const busy = parkBusy(p[0], isNorthOfRiver(p[0], p[2]) ? -1 : 1, hs);
+      const hub = busy > HUB;
+      const at = (d: number, a = 0): V3 => add(add(p, scale(water, d)), scale(along, a));
+      const make = (kind: GreenKind, where: V3, size = 1): void =>
+        put({ kind, p: where, along, out: water, size, tone: rng.next() });
+      const crowd = (d: number, n: number): void => {
+        for (let k = 0; k < n; k++)
+          make('tree', at(d + rng.range(-2, 2), k * 4.4 - 6), rng.range(0.7, 1.35));
+      };
+      const stairs = Math.abs((i % 14) - STAIR_AT) < 2;
+      if (path.kind === 'walk') {
+        if (i % 64 === 9 || (hub && i % 8 === 1)) make('stand', at(9));
+        if (i % 40 === 13 || (hub && i % 8 === 5)) make('shade', at(5.2));
+      } else {
+        if (i % 48 === 13) make('rack', at(-3.2));
+        if (!stairs && (i % 40 === 9 || (hub && i % 6 === 3))) make('shade', at(-7.4));
+        if (!stairs && rng.next() < (hub ? 0.16 : 0.01)) crowd(-rng.range(9, 13), 4);
+      }
+      if (i % ROW_EVERY[path.kind][hub ? 1 : 0] === 0 && i % 14 !== STAIR_AT)
+        make('tree', at(-ROW_BACK[path.kind], rng.range(-1, 1)), rng.range(0.85, 1.2));
+    });
+  }
+  return out;
+}
+
+const BEND = 0.06; // m, 길이 곧은 구간은 이만큼 어긋날 때까지 한 띠로 합친다
+
+export function thin(pts: readonly V3[]): V3[] {
+  const out = pts.slice(0, 1);
+  let from = 0;
+  for (let i = 2; i < pts.length; i++) {
+    const [a, b] = [pts[from] as V3, pts[i] as V3];
+    const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+    const off = (q: V3): number => {
+      const t = ((q[0] - a[0]) * dx + (q[2] - a[2]) * dz) / (dx * dx + dz * dz || 1);
+      const k = Math.min(1, Math.max(0, t)); // 안쪽 굽이에서는 점이 되돌아가기도 한다
+      return Math.hypot(q[0] - a[0] - dx * k, q[2] - a[2] - dz * k);
+    };
+    if (pts.slice(from + 1, i).every((q) => off(q) < BEND)) continue;
+    out.push(pts[i - 1] as V3);
+    from = i - 1;
+  }
+  if (pts.length > 1) out.push(pts.at(-1) as V3);
+  return out;
 }
 
 function ribbon(m: MeshData, pts: readonly V3[], off: number, w: number, y: number, c: RGB): void {
@@ -235,7 +385,7 @@ function dashes(m: MeshData, pts: readonly V3[], y: number, c: RGB): void {
 }
 
 class Spot {
-  constructor(readonly it: ParkItem) {}
+  constructor(readonly it: Pick<ParkItem, 'p' | 'along' | 'out' | 'size' | 'tone'>) {}
   p(a: number, d: number, y: number): V3 {
     const { p, along, out } = this.it;
     return add(add([p[0], PARK + y, p[2]], scale(along, a)), scale(out, d));
@@ -260,7 +410,28 @@ class Spot {
     );
   }
   post(m: MeshData, a: number, d: number, y0: number, y1: number, w: number, c: RGB): void {
-    m.beam(this.p(a, d, y0), this.p(a, d, y1), w, w, c, this.it.along);
+    strut(m, this.p(a, d, y0), this.p(a, d, y1), w, this.it.along, c);
+  }
+}
+
+// 가는 기둥. 삼각기둥이라 beam의 절반만 쓴다
+function strut(m: MeshData, a: V3, b: V3, w: number, side: V3, col: RGB): void {
+  const d = sub(b, a);
+  const l = Math.hypot(d[0], d[1], d[2]) || 1;
+  const u = scale(d, 1 / l);
+  const v: V3 = [
+    u[1] * side[2] - u[2] * side[1],
+    u[2] * side[0] - u[0] * side[2],
+    u[0] * side[1] - u[1] * side[0],
+  ];
+  const dir = (k: number): V3 => {
+    const t = (k * Math.PI * 2) / 3;
+    return add(scale(side, Math.cos(t)), scale(v, Math.sin(t)));
+  };
+  const rad = w * 0.6;
+  for (let k = 0; k < 3; k++) {
+    const [p, q] = [scale(dir(k), rad), scale(dir(k + 1), rad)];
+    facing(m, add(a, p), add(a, q), add(b, q), add(b, p), col, dir(k + 0.5));
   }
 }
 
@@ -366,23 +537,138 @@ function gym(S: Spot, P: InfraParts, c: InfraColors): void {
 }
 
 function lamp(S: Spot, P: InfraParts, c: InfraColors): void {
-  S.post(P.steel, 0, 0, 0, 4.2, 0.12, c.steel);
-  P.steel.beam(S.p(0, 0, 4.15), S.p(0, 0.7, 4.15), 0.1, 0.1, c.steel, S.it.along);
-  P.glow.beam(S.p(0, 0.55, 4.02), S.p(0, 0.95, 4.02), 0.28, 0.1, c.parkLamp, S.it.along);
+  strut(P.steel, S.p(0, 0, 0), S.p(0, 0, 4.2), 0.12, S.it.along, c.steel);
+  const arm = [S.p(0, 0, 4.12), S.p(0, 0.7, 4.12), S.p(0, 0.7, 4.22), S.p(0, 0, 4.22)] as const;
+  for (const s of [1, -1]) facing(P.steel, ...arm, c.steel, scale(S.it.along, s)); // 가는 팔은 판 두 장이면 된다
+  strut(P.glow, S.p(0, 0.5, 4.04), S.p(0, 1, 4.04), 0.24, S.it.along, c.parkLamp);
 }
 
-export function buildRiverPark(L: Layout, P: InfraParts, c: InfraColors): ParkPlan {
-  const plan = planRiverPark(L);
+const CROWN = 5; // 각수
+const RINGS = [
+  [2.4, 0.9],
+  [3.8, 0.85],
+] as const; // [높이 m, 반지름 비율]
+
+function tree(S: Spot, P: InfraParts, c: InfraColors): void {
+  const { size: k, tone } = S.it;
+  strut(P.concrete, S.p(0, 0, 0), S.p(0, 0, 2.2 * k), 0.26 * k, S.it.along, c.parkTrunk);
+  const m = P.concrete;
+  const col = pick(c.parkLeaf, tone);
+  const r = 1.75 * k;
+  const at = (j: number, y: number, rad: number): V3 => {
+    const a = ((j + tone) / CROWN) * Math.PI * 2;
+    return S.p(Math.cos(a) * rad, Math.sin(a) * rad, y * k);
+  };
+  const mid = S.p(0, 0, 3 * k);
+  const v = (q: V3): number => {
+    const d = sub(q, mid);
+    const l = Math.hypot(d[0], d[1], d[2]) || 1;
+    return m.vertex(q, scale(d, 1 / l), col); // 둥글게 이어 칠한다
+  };
+  const rings = RINGS.map(([y, w], n) =>
+    Array.from({ length: CROWN }, (_, j) => v(at(j + n * 0.5, y, r * w))),
+  );
+  const top = v(S.p(0, 0, 4.9 * k));
+  const low = v(S.p(0, 0, 1.6 * k));
+  // along × out이 아래를 보는 둔치에서는 감는 방향이 뒤집힌다
+  const { along, out } = S.it;
+  const flip = along[2] * out[0] - along[0] * out[2] > 0;
+  const tri = (a: number, b: number, d: number): void => (flip ? m.tri(a, d, b) : m.tri(a, b, d));
+  for (let n = 0; n < rings.length; n++) {
+    const lo = rings[n] as number[];
+    const hi = rings[n + 1];
+    for (let j = 0; j < CROWN; j++) {
+      const a = lo[j] as number;
+      const b = lo[(j + 1) % CROWN] as number;
+      if (n === 0) tri(low, a, b);
+      if (!hi) tri(a, top, b);
+      else {
+        tri(a, hi[j] as number, b);
+        tri(b, hi[j] as number, hi[(j + 1) % CROWN] as number);
+      }
+    }
+  }
+}
+
+// 그늘막: 물 쪽으로 들린 천과 네 기둥
+function shade(S: Spot, P: InfraParts, c: InfraColors): void {
+  for (const a of [-2.6, 2.6])
+    for (const [d, h] of [
+      [-1.7, 2.5],
+      [1.7, 3],
+    ] as const)
+      strut(P.steel, S.p(a, d, 0), S.p(a, d, h), 0.1, S.it.along, c.steel);
+  const col = pick(c.parkTent, S.it.tone);
+  const q = [
+    S.p(-3, -2.1, 2.45),
+    S.p(3, -2.1, 2.45),
+    S.p(3, 2.1, 3.06),
+    S.p(-3, 2.1, 3.06),
+  ] as const;
+  facing(P.concrete, ...q, col, UP);
+  facing(P.concrete, ...q, col, [0, -1, 0]);
+}
+
+// 강을 보고 앉는 세 단 계단. 밑면과 단 사이의 뒷면은 보이지 않아 그리지 않는다
+function stand(S: Spot, P: InfraParts, c: InfraColors): void {
+  const col = c.kioskTable;
+  const [w, run, rise] = [7, 0.9, 0.42];
+  const back = 1.45 - 3 * run;
+  for (let k = 0; k < 3; k++) {
+    const [d, y0, y] = [1.45 - k * run, k * rise, (k + 1) * rise];
+    const e = d - run;
+    facing(P.concrete, S.p(-w, d, y0), S.p(w, d, y0), S.p(w, d, y), S.p(-w, d, y), col, S.it.out);
+    facing(P.concrete, S.p(-w, d, y), S.p(w, d, y), S.p(w, e, y), S.p(-w, e, y), col, UP);
+    for (const a of [-1, 1])
+      facing(
+        P.concrete,
+        S.p(a * w, d, y0),
+        S.p(a * w, back, y0),
+        S.p(a * w, back, y),
+        S.p(a * w, d, y),
+        col,
+        scale(S.it.along, a),
+      );
+  }
+  const top = 3 * rise;
+  const rear = [S.p(-w, back, 0), S.p(w, back, 0), S.p(w, back, top), S.p(-w, back, top)] as const;
+  facing(P.concrete, ...rear, col, scale(S.it.out, -1));
+}
+
+function rack(S: Spot, P: InfraParts, c: InfraColors): void {
+  strut(P.steel, S.p(-2, 0, 0.05), S.p(2, 0, 0.05), 0.08, S.it.out, c.steel);
+  for (let k = 0; k < 6; k++) {
+    const a = -1.9 + k * 0.76;
+    const hoop = [
+      S.p(a, -0.3, 0),
+      S.p(a, 0.3, 0),
+      S.p(a, 0.22, 0.75),
+      S.p(a, -0.22, 0.75),
+    ] as const;
+    facing(P.steel, ...hoop, c.gymFrame, S.it.along);
+    facing(P.steel, ...hoop, c.gymFrame, scale(S.it.along, -1));
+  }
+}
+
+const GREEN = { tree, shade, stand, rack } as const;
+
+export function buildRiverPark(
+  L: Layout,
+  P: InfraParts,
+  c: InfraColors,
+  plan: ParkPlan = planRiverPark(L),
+): ParkPlan {
   for (const path of plan.paths) {
     const y = PARK + 0.02;
+    const line = thin(path.pts);
     if (path.kind === 'bike') {
-      ribbon(P.markings, path.pts, 0, path.width, y, c.bikePath);
+      ribbon(P.markings, line, 0, path.width, y, c.bikePath);
       dashes(P.markings, path.pts, y + 0.01, c.bikeCenter);
       for (const s of [-1, 1])
-        ribbon(P.glow, path.pts, (s * path.width) / 2, 0.08, y + 0.01, c.bikeEdge);
-    } else ribbon(P.markings, path.pts, 0, path.width, y, c.walkPath);
+        ribbon(P.glow, line, (s * path.width) / 2, 0.08, y + 0.01, c.bikeEdge);
+    } else ribbon(P.markings, line, 0, path.width, y, c.walkPath);
   }
-  for (const pts of plan.levees) ribbon(P.markings, pts, 0, LEVEE.w, 0.04, c.walkPath);
+  for (const pts of plan.levees) ribbon(P.markings, thin(pts), 0, LEVEE.w, 0.04, c.walkPath);
   for (const it of plan.items) {
     const S = new Spot(it);
     if (it.kind === 'mat') mat(S, P, c);
@@ -391,5 +677,6 @@ export function buildRiverPark(L: Layout, P: InfraParts, c: InfraColors): ParkPl
     else if (it.kind === 'gym') gym(S, P, c);
     else lamp(S, P, c);
   }
+  for (const g of plan.greens) GREEN[g.kind](new Spot(g), P, c);
   return plan;
 }

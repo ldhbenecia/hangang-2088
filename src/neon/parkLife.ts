@@ -1,7 +1,7 @@
 import { createRng } from '../core/random';
 import { surfaceHeight, type Layout } from '../city/layout';
 import { parkBenches } from '../buildings/riverPlan';
-import { planRiverPark, type ParkItem } from '../infra/riverPark';
+import { onGreen, planRiverPark, type ParkItem } from '../infra/riverPark';
 import type { Loop, V3 } from './sidewalks';
 
 export const JOG_MS = 2.8; // m/s
@@ -213,6 +213,7 @@ export function planParkLife(L: Layout, seed = 0x9a7c): ParkLife {
       if (inTent(p, 0.5) || seats.some((s) => flat(s.p, p) < 0.8)) return false;
       if (mats.some((m) => m !== own && flat(m.p, p) < m.size / 2 + 0.4)) return false;
       if (solid.some((s) => flat(s.p, p) < 1.2)) return false;
+      if (onGreen(plan.greens, p, 0.4)) return false;
       if (life.errands.some((e) => flat(e.a, p) < 1.5 || flat(e.b, p) < 1.5)) return false;
     }
     return true;
@@ -240,6 +241,7 @@ export function planParkLife(L: Layout, seed = 0x9a7c): ParkLife {
     if (!dry(p) || offWalk(p) < LAND_R + 1.5 || inTent(p, LAND_R)) continue;
     if (mats.some((q) => flat(q.p, p) < q.size / 2 + LAND_R - 0.8)) continue;
     if (solid.some((q) => flat(q.p, p) < LAND_R + 1)) continue;
+    if (onGreen(plan.greens, p, LAND_R)) continue;
     if (life.pads.some((q) => flat(q, p) < 12)) continue;
     if (life.errands.some((e) => [e.a, e.b].some((q) => flat(q, p) < LAND_R))) continue;
     life.pads.push(p);
