@@ -97,9 +97,8 @@ export interface Ctx {
   debug?: { readonly nan: boolean }; // ?debug 개발자 보기(src/ux/query.ts)
 }
 
-// scene.userData.compile: atmosphere가 후처리 프로그램 변형을 미리 컴파일하게 내놓고 main이 부팅 중 기다린다.
-// late를 주면 그 물체만 컴파일한다. 첫 프레임 뒤에 오는 물체는 이것을 기다렸다 장면에 넣어야 처음 그릴 때 멈추지 않는다
-export type CompileHook = (late?: THREE.Object3D) => void | Promise<void>;
+// scene.userData.compile: atmosphere가 후처리 프로그램 변형을 미리 컴파일하게 내놓고 main이 부팅 중 기다린다
+export type CompileHook = () => void | Promise<void>;
 
 export interface CityModuleInstance {
   update?(dt: number, elapsed: number): void;

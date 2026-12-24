@@ -357,7 +357,6 @@ export function buildRobots(
   const geo = new THREE.BufferGeometry();
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity); // position이 좌표가 아니라 three가 계산하면 NaN이다
   let verts = new Uint16Array(0);
-  geo.setAttribute('position', new THREE.BufferAttribute(verts, 2)); // 없으면 three가 다른 프로그램으로 쳐서 예열이 헛돈다
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.1 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {

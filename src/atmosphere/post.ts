@@ -11,7 +11,6 @@ import {
   SRGBTransfer,
   Vector2,
   WebGLRenderTarget,
-  type Object3D,
   type ToneMapping,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -33,7 +32,6 @@ interface PostSettings {
 interface Post {
   render(): void;
   warmup(): Promise<void>;
-  warmupLate(late: Object3D): Promise<void>;
   update(elapsed: number, s: PostSettings): void;
   setTier(tier: number): void;
   dispose(): void;
@@ -148,13 +146,6 @@ export function createPost(ctx: Ctx): Post | null {
       finalHolder.clear();
       quadGeo.dispose();
       await Promise.all([sceneReady, bloomReady, finalReady]);
-    },
-    async warmupLate(late) {
-      const bound = renderer.getRenderTarget();
-      renderer.setRenderTarget(sceneTarget);
-      const ready = renderer.compileAsync(late, camera, scene);
-      renderer.setRenderTarget(bound);
-      await ready;
     },
     render() {
       syncPixelRatio();

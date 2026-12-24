@@ -10,7 +10,7 @@ import {
   type Vec3,
 } from '../city/layout';
 import { MATERIAL, NEON, SCREEN_MIN_GAIN } from '../core/palette';
-import type { CityModuleInstance, CompileHook, Ctx, Quality } from '../core/types';
+import type { CityModuleInstance, Ctx, Quality } from '../core/types';
 import { buildAtlas } from './atlas';
 import { fontStack, STATION_FONT } from './fonts';
 import { buildCatalog } from './catalog';
@@ -329,17 +329,6 @@ export function init(ctx: Ctx): CityModuleInstance {
   disposables.push(streetMeshes);
 
   const sky = skyPaths(L.skyLanes);
-  const warm = async (o: THREE.Object3D): Promise<void> => {
-    try {
-      await (scene.userData as { compile?: CompileHook }).compile?.(o);
-    } catch (err) {
-      console.warn('[neon] late shader warm-up failed; linking on first draw', err);
-    }
-  };
-  const addWarm = async (o: THREE.Object3D): Promise<void> => {
-    await warm(o);
-    if (!disposed) group.add(o);
-  };
   let traffic: Traffic | null = null;
   let trains: Trains | null = null;
   let boats: Boats | null = null;
@@ -387,7 +376,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     if (river) boats = river.buildBoats(shared, fleet, moving);
     for (const m of [traffic, trains, boats]) {
       if (!m) continue;
-      void addWarm(m.group);
+      group.add(m.group);
       disposables.push(m);
     }
     disposables.push(moving);
@@ -413,8 +402,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     const windows = crossingWindows(plan, paths);
     void load.pedestrians().then(({ buildPedestrians }) => {
       if (disposed) return;
-      peds = buildPedestrians(shared, life, windows, warm);
-      void addWarm(peds.mesh);
+      peds = buildPedestrians(shared, life, windows);
+      group.add(peds.mesh);
       disposables.push(peds);
     });
   });
