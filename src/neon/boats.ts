@@ -4,10 +4,10 @@ import { smoothstep } from '../city/math';
 import { riverNearest } from '../city/river';
 import { VEHICLE_SHELL } from '../core/palette';
 import { bridgeFrame, pierStations } from '../infra';
-import { SCHED_W, type NeonUniforms } from './glsl';
+import type { NeonUniforms } from './glsl';
 import { resample, type Path, type Vehicle } from './lanes';
 import { pathDecalMaterial } from './pathDecal';
-import { bodyMaterial, pack, pathTexture, schedTexture } from './traffic';
+import { bodyMaterial, pack, type PathTextures } from './traffic';
 import { LITE, PLAIN, box, hullGeometry, upright, type HullSpec } from './vehicleModels';
 
 export type BoatKind = 'cruise' | 'cargo' | 'taxi';
@@ -120,11 +120,11 @@ export interface Boat extends Vehicle {
   kind: BoatKind;
 }
 
-export function planBoats(paths: readonly Path[]): Boat[] {
+export function planBoats(paths: readonly Path[], path0 = 0): Boat[] {
   return ROUTES.flatMap((r, path) =>
     r.boats.map((kind, i) => ({
       kind,
-      path,
+      path: path0 + path,
       u0: (i + 0.15 * (i % 2)) / r.boats.length, // 고르되 한 치도 어긋나지 않는 간격은 피한다
       speed: r.speed / (paths[path] as Path).length,
       dir: 1 as const,
@@ -346,13 +346,13 @@ export interface Boats {
   dispose(): void;
 }
 
-export function buildBoats(shared: NeonUniforms, L: Pick<Layout, 'bridges'>): Boats {
+export function buildBoats(
+  shared: NeonUniforms,
+  boats: readonly Boat[],
+  { paths, tex, stex }: PathTextures,
+): Boats {
   const group = new THREE.Group();
   group.name = 'neon-boats';
-  const paths = boatPaths(L);
-  const boats = planBoats(paths);
-  const tex = pathTexture(paths);
-  const stex = schedTexture(new Float32Array(SCHED_W * 4));
   const cabinLight = new THREE.Color(VEHICLE_SHELL.trainCabin).multiplyScalar(0.3);
   const mat = bodyMaterial(shared, tex, stex, 0, cabinLight);
   const geo = fleetGeometry(paths, boats);
@@ -370,7 +370,7 @@ export function buildBoats(shared: NeonUniforms, L: Pick<Layout, 'bridges'>): Bo
   return {
     group,
     dispose() {
-      for (const d of [tex, stex, mat, geo, wakeGeo, wakeMat]) d.dispose();
+      for (const d of [mat, geo, wakeGeo, wakeMat]) d.dispose();
     },
   };
 }

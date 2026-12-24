@@ -4,7 +4,7 @@ import type { Vec3 } from '../core/types';
 import { SCHED_W, type NeonUniforms } from './glsl';
 import { toInstanced } from './geom';
 import { resample, type Path, type Vehicle } from './lanes';
-import { attach, bodyMaterial, pack, pathTexture, schedTexture } from './traffic';
+import { attach, bodyMaterial, pack, type PathTextures } from './traffic';
 import {
   LITE,
   PLAIN,
@@ -105,20 +105,25 @@ export function trainRun(length: number, stops: readonly number[]): Run {
   return { period, loop: x, segs };
 }
 
-export function planTrains(lines: readonly RailLine[]): { cars: Vehicle[]; sched: Float32Array } {
+// path0, texel0: 다른 교통과 나눠 쓰는 경로·시간표 텍스처에서 열차 몫이 시작하는 줄과 텍셀
+export function planTrains(
+  lines: readonly RailLine[],
+  path0 = 0,
+  texel0 = 0,
+): { cars: Vehicle[]; sched: Float32Array } {
   const texels: number[] = [];
   const cars: Vehicle[] = [];
   lines.forEach(({ path, stops }, i) => {
     const L = path.length;
     const run = trainRun(L, stops);
-    const base = texels.length / 4;
+    const base = texel0 + texels.length / 4;
     texels.push(run.period, run.loop / L, run.segs.length, TRAIN_LEN / L);
     for (const q of run.segs) texels.push(q.t, q.x / L, q.v / L, q.a / L);
     const shift = ((i * 0.618) % 1) * TRAIN_HEADWAY_S; // 나란한 선로의 열차가 한꺼번에 지나가지 않게
     for (let n = 0; n < run.period / TRAIN_HEADWAY_S; n++)
       for (let k = 0; k < TRAIN_CARS; k++)
         cars.push({
-          path: i,
+          path: path0 + i,
           u0: 0,
           speed: 0,
           dir: path.oneWay ?? 1,
@@ -219,15 +224,13 @@ export interface Trains {
   dispose(): void;
 }
 
-export function buildTrains(shared: NeonUniforms, tracks: Tracks): Trains {
+export function buildTrains(
+  shared: NeonUniforms,
+  cars: readonly Vehicle[],
+  { paths, tex, stex }: PathTextures,
+): Trains {
   const group = new THREE.Group();
   group.name = 'neon-trains';
-  const lines = railLines(tracks);
-  const { cars, sched } = planTrains(lines);
-  if (!cars.length) return { group, count: 0, dispose: () => undefined };
-  const paths = lines.map((l) => l.path);
-  const tex = pathTexture(paths);
-  const stex = schedTexture(sched);
   const cabin = new THREE.Color(VEHICLE_SHELL.trainCabin).multiplyScalar(0.3);
   const mat = bodyMaterial(shared, tex, stex, 0, cabin);
   const geos = (['nose', 'middle', 'tail'] as const).map((kind) => {
@@ -256,7 +259,7 @@ export function buildTrains(shared: NeonUniforms, tracks: Tracks): Trains {
     group,
     count: cars.length / TRAIN_CARS,
     dispose() {
-      for (const d of [tex, stex, mat, ...geos]) d.dispose();
+      for (const d of [mat, ...geos]) d.dispose();
     },
   };
 }
