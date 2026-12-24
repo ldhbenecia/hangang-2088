@@ -32,7 +32,7 @@ import { crossingHalf } from '../buildings/roads';
 import { planUtility } from '../buildings/streetWires';
 import { STAND, WAIT, WALK, type Walker } from './walkerMotion';
 import { yardSteps } from './robotsDistrict';
-import { lobbyCargo, stairLoops, stallChefs, vendorSteps, type Ground } from './shopLife';
+import { lobbyCargo, stairLoops, stallLife, vendorSteps, type Ground } from './shopLife';
 import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 
 export * from './walkerMotion';
@@ -422,7 +422,26 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     if (r.mode === RobotMode.cross) claimBody(r.b, ROBOT_R);
   };
   const shop = createRng(seed ^ 0x2b0d);
-  stallChefs(L).forEach(post);
+  const stalls = stallLife(L);
+  stalls.chefs.forEach(post);
+  for (const { p, yaw } of stalls.guests)
+    walkers.push({
+      kind: STAND,
+      a: p,
+      b: p,
+      speed: 0,
+      phase: 0,
+      delay: shop.range(0, 6.28),
+      road: -1,
+      s: 0,
+      side: 1,
+      shift: 0,
+      yaw,
+      sit: BENCH_DROP,
+      act: shop.next(),
+      color: shop.pick(CLOTHES),
+      umbrella: shop.pick(UMBRELLAS),
+    });
   for (const st of L.slots) {
     if (st.kind !== 'busStop') continue;
     const w = WEIGHT[districtAt(st.x, st.z)] ?? 0.15;

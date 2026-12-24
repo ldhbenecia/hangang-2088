@@ -766,7 +766,7 @@ const BODY: Record<number, (B: Builder) => void> = {
   },
 
   // 차 한 대 크기의 거리 청소 로봇: 앞 솔 둘, 뒤 흡입 탱크, 지붕 경광등
-  // 조리대 뒤 기둥에 팔 하나. 키는 가림막 아래 1.5 m 안쪽
+  // 꼬치 화로 앞에 선 기둥에 팔 하나
   [ShopKind.chef](B) {
     const n = B.near ? 10 : 6;
     B.prism(n, 0.2, 0.17, 0, 0.12, dark, dark);
@@ -781,6 +781,16 @@ const BODY: Record<number, (B: Builder) => void> = {
     );
     B.box(-0.1, 0.1, 1.2, 1.29, 0.145, 0.145, screen, ['pz']);
     B.box(-0.162, 0.162, 1.08, 1.11, -0.1, 0.1, accent, ['px', 'nx']);
+    B.box(-0.42, 0.42, 0.62, 0.84, 0.34, 0.76, metal, [...SIDES, 'ny']);
+    B.box(-0.38, 0.38, 0.8, 0.8, 0.38, 0.72, ring, ['py']); // 숯불
+    for (const x of [-0.37, 0.37])
+      for (const z of [0.39, 0.71])
+        B.box(x - 0.02, x + 0.02, 0, 0.62, z - 0.02, z + 0.02, dark, SIDES);
+    for (let i = 0; i < (B.near ? 6 : 3); i++) {
+      const x = -0.32 + i * (B.near ? 0.125 : 0.3);
+      B.box(x - 0.025, x + 0.025, 0.85, 0.89, 0.42, 0.68, trim);
+      if (B.near) B.box(x - 0.006, x + 0.006, 0.865, 0.875, 0.68, 0.82, dark, ['py', 'pz']);
+    }
     workArm(B, 0.2, 1.27, 0.02, 0.36, 0.09, shell, (y) => {
       B.box(0.17, 0.23, y - 0.03, y + 0.05, -0.02, 0.06, dark, SIDES);
       B.box(0.185, 0.215, y - 0.16, y - 0.03, 0.005, 0.035, metal, SIDES); // 국자 자루

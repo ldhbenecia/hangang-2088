@@ -9,6 +9,7 @@ import {
   type Road,
 } from '../city/layout';
 import { SIZE, type StreetProp } from '../buildings/streetProps';
+import { planRiverPark } from '../infra/riverPark';
 import type { DistrictKind } from '../city/types';
 import { RobotMode, ShopKind, YardKind, robotAccent, type Robot } from './robots';
 import type { V3 } from './sidewalks';
@@ -48,27 +49,51 @@ function shopRobot(
 }
 
 const SIDEWALK_H = 0.15; // m
-const CHEF_Z = 0.95; // m, 포장마차 조리대 뒤(streetVendors.ts 로컬 좌표)
-const CHEF_X = 0.4;
+const CHEF_X = 2.35; // m, 천막 옆. 카메라가 지면 2 m 위에 있어 천막 안쪽은 가려진다
+const CHEF_Z = -0.3;
+const LAMP_GAP = 1.6; // m
+const STOOLS = [-0.6, 0.6] as const; // m, 의자(streetStalls.ts seats)
+const STOOL_Z = -2.2;
 
-export function stallChefs(L: Pick<Layout, 'slots'>, seed = 0xc4ef): Robot[] {
+export interface Seat {
+  p: V3;
+  yaw: number;
+}
+
+// 천막 옆에서 꼬치를 굽는 로봇과 탁자 앞 의자에 앉은 손님
+export function stallLife(
+  L: Pick<Layout, 'slots' | 'bridges' | 'landmarks'>,
+  seed = 0xc4ef,
+): { chefs: Robot[]; guests: Seat[] } {
   const rng = createRng(seed);
-  const out: Robot[] = [];
+  const items = planRiverPark(L).items;
+  const chefs: Robot[] = [];
+  const guests: Seat[] = [];
   for (const s of L.slots) {
     if (s.kind !== 'pojangmacha') continue;
     const [c, n] = [Math.cos(s.rotY), Math.sin(s.rotY)];
-    const sides = rng.chance(0.35) ? [-1, 1] : [rng.chance(0.5) ? 1 : -1];
-    for (const k of sides) {
-      const lx = k * CHEF_X;
-      out.push(
-        shopRobot(rng, ShopKind.chef, RobotMode.stay, districtAt(s.x, s.z), {
-          a: [s.x + c * lx + n * CHEF_Z, s.y + SIDEWALK_H, s.z - n * lx + c * CHEF_Z],
+    const at = (lx: number, lz: number, y: number): V3 => [
+      s.x + c * lx + n * lz,
+      s.y + y,
+      s.z - n * lx + c * lz,
+    ];
+    const first = rng.chance(0.5) ? 1 : -1;
+    const spot = [first, -first]
+      .map((k) => at(k * CHEF_X, CHEF_Z, 0))
+      .find((p) => items.every((i) => Math.hypot(i.p[0] - p[0], i.p[2] - p[2]) > LAMP_GAP));
+    if (spot)
+      chefs.push({
+        ...shopRobot(rng, ShopKind.chef, RobotMode.stay, districtAt(s.x, s.z), {
+          a: spot,
           yaw: s.rotY + Math.PI, // 손님 쪽을 본다
         }),
-      );
-    }
+        accent: NEON.neonOrange.hex, // 숯불과 꼬치도 이 색이다
+      });
+    for (const lx of STOOLS)
+      if (rng.chance(0.7))
+        guests.push({ p: at(lx, STOOL_Z, 0), yaw: s.rotY + rng.range(-0.2, 0.2) });
   }
-  return out;
+  return { chefs, guests };
 }
 
 export interface Ground {
@@ -140,7 +165,7 @@ const VENDOR_DEPTH = 9; // m, 인도 띠 바깥 빈 보도까지 벽을 찾는 �
 
 export interface Vendor {
   robot: Robot;
-  buyers: { p: V3; yaw: number }[];
+  buyers: Seat[];
 }
 
 // 가게 벽을 등지고 선 픽업 로봇과 물건을 받는 사람

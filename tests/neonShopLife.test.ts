@@ -2,30 +2,42 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, districtAt } from '../src/city/layout';
 import { SIZE, planStreetProps } from '../src/buildings/streetProps';
 import { RobotMode, ShopKind, YardKind } from '../src/neon/robots';
+import { planRiverPark } from '../src/infra/riverPark';
 import { loopAt } from '../src/neon/sidewalks';
-import { planStreetLife } from '../src/neon/walkers';
+import { STAND, planStreetLife } from '../src/neon/walkers';
 
 const { walkers, robots } = planStreetLife(LAYOUT);
 const of = (k: number) => robots.filter((r) => r.kind === k);
 
 describe('가게와 지하철 입구, 로비의 로봇', () => {
-  it('조리 로봇은 포장마차마다 있고 천막 안에서 손님 쪽을 본다', () => {
+  it('조리 로봇은 천막 옆에서 손님 쪽을 보고, 손님은 탁자를 보고 앉는다', () => {
     const stalls = LAYOUT.slots.filter((s) => s.kind === 'pojangmacha');
     const chefs = of(ShopKind.chef);
-    expect(stalls.length).toBeGreaterThan(20);
+    const items = planRiverPark(LAYOUT).items;
+    const local = (s: (typeof stalls)[number], p: readonly number[]): [number, number] => {
+      const [dx, dz] = [(p[0] ?? 0) - s.x, (p[2] ?? 0) - s.z];
+      const [c, n] = [Math.cos(s.rotY), Math.sin(s.rotY)];
+      return [dx * c - dz * n, dx * n + dz * c];
+    };
+    expect(chefs.length).toBeGreaterThan(stalls.length * 0.9);
+    let guests = 0;
     for (const s of stalls) {
-      const mine = chefs.filter((c) => Math.hypot(c.a[0] - s.x, c.a[2] - s.z) < 1.2);
-      expect(mine.length).toBeGreaterThan(0);
-      for (const c of mine) {
-        const [dx, dz] = [c.a[0] - s.x, c.a[2] - s.z];
-        const back = dx * Math.sin(s.rotY) + dz * Math.cos(s.rotY);
-        const wide = dx * Math.cos(s.rotY) - dz * Math.sin(s.rotY);
-        expect(back + 0.2).toBeLessThan(1.2); // 뒷벽
-        expect(back - 0.2).toBeGreaterThan(0.7); // 조리대 뒤쪽
-        expect(Math.abs(wide) + 0.2).toBeLessThan(1.5);
+      for (const c of chefs) {
+        if (Math.hypot(c.a[0] - s.x, c.a[2] - s.z) > 3) continue;
+        const [x] = local(s, c.a);
+        expect(Math.abs(x) - 0.45).toBeGreaterThan(1.6); // 화로가 천막 벽과 누름돌 바깥
         expect(Math.sin(c.yaw - s.rotY - Math.PI)).toBeCloseTo(0);
+        expect(items.every((i) => Math.hypot(i.p[0] - c.a[0], i.p[2] - c.a[2]) > 1.5)).toBe(true);
+      }
+      for (const w of walkers) {
+        if (w.kind !== STAND || w.sit === 0) continue;
+        if (Math.hypot(w.a[0] - s.x, w.a[2] - s.z) > 3) continue;
+        guests++;
+        expect(local(s, w.a)[1]).toBeCloseTo(-2.2);
+        expect(Math.cos(w.yaw - s.rotY)).toBeGreaterThan(0.9);
       }
     }
+    expect(guests).toBeGreaterThan(stalls.length);
   });
 
   it('픽업 로봇은 벽을 등지고 여러 구역에 흩어져 있다', () => {
