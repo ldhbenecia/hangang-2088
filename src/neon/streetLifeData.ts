@@ -50,6 +50,7 @@ export function packPeople(all: readonly Walker[]): People {
     if (w.kind === WALK) {
       data[o + At.x] = w.side;
       data[o + At.x + 1] = w.shift;
+      data[o + At.x + 2] = w.stairs ?? 0;
     } else if (w.kind === STAND) {
       data[o + At.x] = w.yaw;
       data[o + At.x + 1] = w.sit;

@@ -80,6 +80,7 @@ void pedFrame(out vec3 P, out vec2 F, out float moving, out float sit) {
   sit = 0.0;
   if (iA.w < 0.5) {
     trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, uTime, P, F);
+    if (iX.z > 0.0) P.y -= 2.3 * clamp(1.0 - dot(P.xz - a.xz, normalize(b.xz - a.xz)) / iX.z, 0.0, 1.0); // 땅이 계단을 내려간 몸을 가린다
     moving = 1.0;
     return;
   }

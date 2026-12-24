@@ -32,6 +32,7 @@ import { crossingHalf } from '../buildings/roads';
 import { planUtility } from '../buildings/streetWires';
 import { STAND, WAIT, WALK, type Walker } from './walkerMotion';
 import { yardSteps } from './robotsDistrict';
+import { lobbyCargo, stairLoops, stallChefs, vendorSteps, type Ground } from './shopLife';
 import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 
 export * from './walkerMotion';
@@ -407,6 +408,19 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     still(x, z, y, yaw, 0);
     return true;
   };
+  const ground: Ground = {
+    free: (x, z, r) => obstacles.freeAt(x, z, r) && bodyFree([x, 0, z], r),
+    paved: (x, z, r) => pave.on(x, z, r),
+    claim: (x, z, r) => obstacles.add({ x, z, r }),
+    near: (x, z, r) => cams.some((c) => Math.hypot(x - c.x, z - c.z) < r),
+  };
+  const post = (r: Robot): void => {
+    robots.push(r);
+    claimBody(r.a, ROBOT_R);
+    if (r.mode === RobotMode.cross) claimBody(r.b, ROBOT_R);
+  };
+  const shop = createRng(seed ^ 0x2b0d);
+  stallChefs(L).forEach(post);
   for (const st of L.slots) {
     if (st.kind !== 'busStop') continue;
     const w = WEIGHT[districtAt(st.x, st.z)] ?? 0.15;
@@ -444,6 +458,30 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     const district = districtAt(p.x, p.z);
     const guide = p.kind === 'subway';
     if (guide) {
+      const flow = Math.round(2 + 3 * (WEIGHT[district] ?? 0.15));
+      for (const { a, b, side, shift, stairs } of stairLoops(p, ground)) {
+        const speed = shop.range(0.95, 1.15);
+        const p0 = shop.next();
+        for (let i = 0; i < flow; i++)
+          walkers.push({
+            kind: WALK,
+            a,
+            b,
+            side,
+            shift,
+            stairs,
+            speed,
+            phase: (p0 + (i + shop.range(-0.25, 0.25)) / flow + 1) % 1,
+            delay: 0,
+            road: -1,
+            s: 0,
+            yaw: 0,
+            sit: 0,
+            act: shop.next(),
+            color: shop.pick(CLOTHES),
+            umbrella: shop.pick(UMBRELLAS),
+          });
+      }
       const [sw, sd] = SIZE[p.kind];
       const n = Math.round(folk.range(3, 7) * (WEIGHT[district] ?? 0.15));
       for (let i = 0; i < n; i++) {
@@ -452,7 +490,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
         gather(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, p.y, folk.range(0, Math.PI * 2));
       }
     }
-    if (!bot.chance(guide ? 0.5 : 0.6)) continue;
+    if (!bot.chance(guide ? 0.9 : 0.6)) continue;
     const [w, d] = SIZE[p.kind];
     const dir = bot.chance(0.5) ? 1 : -1;
     const r = guide ? 0.45 : 0.7;
@@ -507,8 +545,20 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
         yaw: face,
       });
     }
+    if (walk >= 3 && s0 > 24 && s0 < len - 24 && shop.chance(0.6)) {
+      const o = side * (r.width / 2 + walk - 1);
+      const along = (u: number): [number, number] => [
+        r.a.x + dx * (s0 + u) - dz * o,
+        r.a.z + dz * (s0 + u) + dx * o,
+      ];
+      lobbyCargo(shop, b.district, along, ground).forEach(post);
+    }
   }
   yield;
+  for (const v of yield* vendorSteps(L, roads, (d) => SIDEWALK[d] ?? 2, ground)) {
+    post(v.robot);
+    for (const q of v.buyers) still(q.p[0], q.p[2], q.p[1], q.yaw, 0);
+  }
   const yardLife = yield* yardSteps(
     L,
     (x, z, r) => obstacles.freeAt(x, z, r),
@@ -558,11 +608,8 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     }
   }
   const large = yield* bigSteps(L, corners, serviceSpans(L, crossCuts, freeSpans), {
+    ...ground,
     walk: (d) => SIDEWALK[d] ?? 2,
-    paved: (x, z, r) => pave.on(x, z, r),
-    free: (x, z, r) => obstacles.freeAt(x, z, r) && bodyFree([x, 0, z], r),
-    claim: (x, z, r) => obstacles.add({ x, z, r }),
-    near: (x, z, r) => cams.some((c) => Math.hypot(x - c.x, z - c.z) < r),
   });
   robots.push(...large.street);
   for (const q of large.people) still(q.p[0], q.p[2], q.p[1], q.yaw, 0);

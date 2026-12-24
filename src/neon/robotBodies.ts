@@ -1,5 +1,5 @@
 import { Builder, Joint, Part, SIDES, packTemplates, type Templates } from './robotBuilder';
-import { BigKind, RobotKind, YardKind } from './robots';
+import { BigKind, RobotKind, ShopKind, YardKind } from './robots';
 
 const { shell, dark, accent, beacon, screen, ring, metal, trim, lamp } = Part;
 
@@ -766,6 +766,96 @@ const BODY: Record<number, (B: Builder) => void> = {
   },
 
   // 차 한 대 크기의 거리 청소 로봇: 앞 솔 둘, 뒤 흡입 탱크, 지붕 경광등
+  // 조리대 뒤 기둥에 팔 하나. 키는 가림막 아래 1.5 m 안쪽
+  [ShopKind.chef](B) {
+    const n = B.near ? 10 : 6;
+    B.prism(n, 0.2, 0.17, 0, 0.12, dark, dark);
+    B.prism(n, 0.1, 0.09, 0.12, 1.02, metal);
+    B.shell(
+      [
+        { y: 1.0, x: 0.13, z0: -0.13, z1: 0.12, c: 0.03 },
+        { y: 1.2, x: 0.16, z0: -0.15, z1: 0.14, c: 0.05 },
+        { y: 1.36, x: 0.13, z0: -0.13, z1: 0.1, c: 0.05 },
+      ],
+      shell,
+    );
+    B.box(-0.1, 0.1, 1.2, 1.29, 0.145, 0.145, screen, ['pz']);
+    B.box(-0.162, 0.162, 1.08, 1.11, -0.1, 0.1, accent, ['px', 'nx']);
+    workArm(B, 0.2, 1.27, 0.02, 0.36, 0.09, shell, (y) => {
+      B.box(0.17, 0.23, y - 0.03, y + 0.05, -0.02, 0.06, dark, SIDES);
+      B.box(0.185, 0.215, y - 0.16, y - 0.03, 0.005, 0.035, metal, SIDES); // 국자 자루
+      B.box(0.14, 0.26, y - 0.2, y - 0.16, -0.04, 0.08, metal);
+    });
+  },
+  // 칸마다 불이 켜진 보관함. 옆의 팔이 물건을 꺼내 건넨다
+  [ShopKind.vendor](B) {
+    if (B.near)
+      for (const x of [-0.42, 0.42])
+        for (const z of [-0.2, 0.2]) B.wheel(x, 0.1, z, 0.1, 0.08, dark, metal);
+    B.box(-0.5, 0.5, 0.06, 0.22, -0.28, 0.26, dark, SIDES);
+    B.shell(
+      [
+        { y: 0.22, x: 0.52, z0: -0.34, z1: 0.3, c: 0.06 },
+        { y: 1.62, x: 0.54, z0: -0.35, z1: 0.31, c: 0.07 },
+        { y: 2.1, x: 0.44, z0: -0.3, z1: 0.24, c: 0.09 },
+      ],
+      shell,
+    );
+    B.box(-0.46, 0.46, 0.34, 1.5, 0.312, 0.312, dark, ['pz']);
+    for (let i = 0; i < 3; i++)
+      for (let k = 0; k < 4; k++) {
+        const [x, y] = [-0.44 + i * 0.3, 0.37 + k * 0.285];
+        B.box(x, x + 0.27, y, y + 0.25, 0.316, 0.316, (i + k * 2) % 5 === 0 ? screen : trim, [
+          'pz',
+        ]);
+        if (B.near) B.box(x + 0.03, x + 0.24, y + 0.215, y + 0.235, 0.319, 0.319, lamp, ['pz']);
+      }
+    B.quad(
+      [-0.34, 1.68, 0.315],
+      [0.34, 1.68, 0.315],
+      [0.3, 1.94, 0.285],
+      [-0.3, 1.94, 0.285],
+      screen,
+    );
+    B.box(-0.545, 0.545, 1.56, 1.61, -0.3, 0.27, accent, ['px', 'nx']);
+    B.box(-0.3, 0.3, 2.1, 2.14, -0.1, 0.02, ring);
+    workArm(B, 0.6, 1.42, 0.05, 0.4, 0.1, metal, (y) => {
+      B.box(0.52, 0.68, y - 0.03, y + 0.03, -0.07, 0.09, dark);
+      B.box(0.49, 0.71, y - 0.2, y - 0.03, -0.09, 0.13, trim, [...SIDES, 'ny']);
+    });
+  },
+  [ShopKind.cart](B) {
+    if (B.near)
+      for (const x of [-0.48, 0.48])
+        for (const z of [-0.8, 0, 0.8]) B.wheel(x, 0.14, z, 0.14, 0.1, dark, metal);
+    B.box(-0.44, 0.44, 0.06, 0.24, -1.05, 1.05, dark, SIDES);
+    B.shell(
+      [
+        { y: 0.24, x: 0.56, z0: -1.12, z1: 1.12, c: 0.1 },
+        { y: 0.38, x: 0.56, z0: -1.12, z1: 1.12, c: 0.1 },
+      ],
+      shell,
+    );
+    B.box(-0.565, 0.565, 0.29, 0.34, -1.0, 1.0, accent, ['px', 'nx']);
+    for (const x of [-0.5, 0.5]) B.box(x - 0.04, x + 0.04, 0.38, 1.7, -1.08, -1.0, metal, SIDES);
+    B.box(-0.54, 0.54, 1.7, 1.78, -1.1, -0.98, dark);
+    B.box(-0.3, 0.3, 1.5, 1.6, -0.995, -0.995, lamp, ['pz']);
+    for (const [x0, x1, y0, y1, z0, z1, p] of [
+      [-0.5, 0.02, 0.38, 0.9, -0.92, -0.2, trim],
+      [0.06, 0.5, 0.38, 0.78, -0.92, -0.3, shell],
+      [-0.46, 0.0, 0.9, 1.3, -0.9, -0.3, shell],
+      [0.05, 0.48, 0.78, 1.36, -0.88, -0.36, trim],
+      [-0.48, 0.44, 0.38, 0.82, -0.12, 0.5, trim],
+      [-0.4, 0.2, 0.82, 1.12, -0.06, 0.42, shell],
+      [-0.44, 0.1, 0.38, 0.7, 0.58, 1.02, shell],
+    ] as const) {
+      B.box(x0, x1, y0, y1, z0, z1, p);
+      if (B.near) {
+        const m = (x0 + x1) / 2;
+        B.box(m - 0.04, m + 0.04, y0, y1 + 0.003, z0 - 0.003, z1 + 0.003, dark, ['py', 'pz', 'nz']); // 포장 띠
+      }
+    }
+  },
   [BigKind.sweeper](B) {
     for (const x of [-0.86, 0.86])
       for (const z of [-1.4, 1.1]) B.wheel(x, 0.42, z, 0.42, 0.24, dark, accent);
