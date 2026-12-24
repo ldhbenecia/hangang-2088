@@ -31,7 +31,7 @@ import { SIDEWALK } from '../city/constants';
 import { GridHash, segmentBounds } from '../city/spatial';
 import { crossingHalf } from '../buildings/roads';
 import { planUtility } from '../buildings/streetWires';
-import { STAND, WAIT, WALK, type Walker } from './walkerMotion';
+import { STAND, WAIT, WALK, kerbCode, type Walker } from './walkerMotion';
 import { planParkLife } from './parkLife';
 import { yardSteps } from './robotsDistrict';
 import { lobbyCargo, stairLoops, stallLife, vendorSteps, type Ground } from './shopLife';
@@ -792,6 +792,12 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
         const more = FOLK[district] ?? 1;
         const n = Math.round(rng.range(2, 5) * w * Math.min(more, 2.4));
         const rows = walk >= 3 ? [...WAIT_L, ...WAIT_DEEP] : WAIT_L;
+        const kerbs = (a: V3, b: V3): number => {
+          const from = (p: V3): number =>
+            Math.abs((p[0] - r.a.x) * (r.b.z - r.a.z) - (p[2] - r.a.z) * (r.b.x - r.a.x)) / len -
+            hw;
+          return kerbCode(from(a), 2 * hw, from(b));
+        };
         const cells = (side: number): V3[] =>
           WAIT_S.flatMap((ds) => rows.map((dl) => Q(edge + dir * ds, side * (hw + dl))));
         const pick = (side: number): V3 | null => {
@@ -816,7 +822,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             a,
             b,
             speed: rng.range(1.1, 1.5),
-            phase: 0,
+            phase: kerbs(a, b),
             delay: rng.range(0, 6.28),
             road: r.id,
             s,
@@ -839,7 +845,14 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             bot.chance(0.65) ? RobotKind.delivery : RobotKind.biped,
             look1(a[0], a[2]),
           );
-          robot(kind, RobotMode.cross, district, { a, b, speed: 1.2, road: r.id, s });
+          robot(kind, RobotMode.cross, district, {
+            a,
+            b,
+            speed: 1.2,
+            phase: kerbs(a, b),
+            road: r.id,
+            s,
+          });
         }
       }
     }
