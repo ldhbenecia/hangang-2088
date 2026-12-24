@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { terrainHeight } from '../city/layout';
 import { pointSegmentDistance } from '../city/math';
 import { GridHash, segmentBounds } from '../city/spatial';
@@ -28,6 +29,7 @@ export interface Chunk {
   l1: GeoBuilder;
   l2: GeoBuilder;
   lod0: ((b: GeoBuilder) => void)[];
+  built?: (THREE.BufferGeometry | null)[]; // 미리 만든 [l1, l2] 형상
 }
 
 const NULL = new NullBuilder(0, 0);

@@ -58,7 +58,7 @@ export function createChunkLods(
     const group = new THREE.Group();
     group.name = `chunk ${chunk.i},${chunk.j}`;
     group.position.set(chunk.o.x, 0, chunk.o.z);
-    const built = [chunk.l1.build(), chunk.l2.build()];
+    const built = chunk.built ?? [chunk.l1.build(), chunk.l2.build()];
     built.forEach((g, k) => {
       if (!g) return;
       geometries.push(g);
