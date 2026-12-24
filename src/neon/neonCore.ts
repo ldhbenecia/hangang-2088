@@ -52,7 +52,7 @@ import {
 import { buildStreet } from './street';
 import { planStreet } from './streetPlan';
 import { bulbPositions, bulbStrings, stringObstacles } from './strings';
-import { buildTraffic, FLEET, type Traffic } from './traffic';
+import { buildTraffic, FLEET, pathTextures, type Traffic } from './traffic';
 import type { Boats } from './boats';
 import type { Trains } from './trains';
 import {
@@ -319,6 +319,8 @@ export function init(ctx: Ctx): CityModuleInstance {
 
   const sky = skyPaths(L.skyLanes);
   let traffic: Traffic | null = null;
+  let trains: Trains | null = null;
+  let boats: Boats | null = null;
   let polesNear: ((x: number, z: number) => void) | null = null;
   const poleCam = new THREE.Vector3(Infinity, 0, 0);
   const camNow = new THREE.Vector3();
@@ -332,18 +334,38 @@ export function init(ctx: Ctx): CityModuleInstance {
     }
     paths.push(...sky);
     const streams = vehicleStreams(paths, L.highways, { fleet: FLEET });
-    const plan = await planTrafficLater(L.roads, paths, streams, busStops);
+    // 열차나 배 청크를 못 받아도 차는 다닌다
+    const [plan, rail, river] = await Promise.all([
+      planTrafficLater(L.roads, paths, streams, busStops),
+      infra?.railTracks ? import('./trains').catch(() => null) : null,
+      infra ? import('./boats').catch(() => null) : null,
+    ]);
     if (disposed) return;
     const parked = parkedCars(plan, L.taxiStands, L.roads, roadHeight, FLEET.seedOf);
+    const routes = [...plan.paths, ...parked.paths];
+    const lines = rail && infra?.railTracks ? rail.railLines(infra.railTracks) : [];
+    const railPlan = rail?.planTrains(lines, routes.length, plan.sched.length / 4);
+    routes.push(...lines.map((l) => l.path));
+    const lanes = river?.boatPaths(L) ?? [];
+    const fleet = river?.planBoats(lanes, routes.length) ?? [];
+    routes.push(...lanes);
+    const moving = pathTextures(routes, [plan.sched, ...(railPlan ? [railPlan.sched] : [])]);
     traffic = buildTraffic(
       shared,
-      [...plan.paths, ...parked.paths],
+      moving,
       [...plan.vehicles, ...parked.vehicles],
       ctx.camera,
       plan.sched,
     );
-    group.add(traffic.group);
-    disposables.push(traffic);
+    if (rail && railPlan?.cars.length) trains = rail.buildTrains(shared, railPlan.cars, moving);
+    if (river) boats = river.buildBoats(shared, fleet, moving);
+    for (const m of [traffic, trains, boats]) {
+      if (!m) continue;
+      group.add(m.group);
+      disposables.push(m);
+    }
+    disposables.push(moving);
+    applyVisibility();
     applyQuality(env.quality);
     void load.trafficLights().then((tl) => {
       if (disposed) return;
@@ -370,27 +392,6 @@ export function init(ctx: Ctx): CityModuleInstance {
       disposables.push(peds);
     });
   });
-  let trains: Trains | null = null;
-  const tracks = infra?.railTracks;
-  if (tracks)
-    void import('./trains').then(({ buildTrains }) => {
-      if (disposed) return;
-      trains = buildTrains(shared, tracks);
-      group.add(trains.group);
-      disposables.push(trains);
-      applyVisibility();
-      publish();
-    });
-  let boats: Boats | null = null;
-  if (infra)
-    void import('./boats').then(({ buildBoats }) => {
-      if (disposed) return;
-      boats = buildBoats(shared, L);
-      group.add(boats.group);
-      disposables.push(boats);
-      applyVisibility();
-      publish();
-    });
   let siteRobots: THREE.Mesh | null = null;
   if (env.quality !== 'ci')
     void load.robotsSite().then(({ buildSiteRobots }) => {
