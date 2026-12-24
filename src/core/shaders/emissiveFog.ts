@@ -1,6 +1,6 @@
 // Usage: material.onBeforeCompile = (s) => applyEmissiveFog(s). ShaderMaterials put
 // EMISSIVE_FOG_FRAGMENT where <fog_fragment> would go and spread FOG_UNIFORMS next to
-// UniformsLib.fog.
+// UniformsLib.fog (without them the chunk falls back to plain FogExp2).
 import { glslFloat } from './glsl';
 import { FAR_EMISSIVE } from '../palette';
 
