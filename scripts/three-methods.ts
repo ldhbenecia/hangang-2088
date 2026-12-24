@@ -165,8 +165,14 @@ export function threeMethods(target: 'page' | 'worker'): Plugin {
       if (out !== code) dropped++;
       return { code: out, map: null };
     },
-    generateBundle() {
-      if (dropped === 0) this.error('three-methods: no three module was trimmed, paths changed');
+    generateBundle(_options, bundle) {
+      // 나무 아틀라스 워커처럼 three를 쓰지 않는 묶음은 뺄 것이 없는 게 맞다
+      const usesThree = Object.values(bundle).some(
+        (c) => c.type === 'chunk' && c.moduleIds.some((id) => id.includes('/node_modules/three/')),
+      );
+      if (usesThree && dropped === 0) {
+        this.error('three-methods: no three module was trimmed, paths changed');
+      }
     },
   };
 }
