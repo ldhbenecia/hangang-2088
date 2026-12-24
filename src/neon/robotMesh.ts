@@ -50,14 +50,15 @@ export const FAR_STREET: RobotPick = {
   dots: 650,
   grow: 1.4,
 };
-export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 260 };
+export const YARD_PICK: RobotPick = { max: 80, low: 40, radius: 600, dots: 120, dotAt: 260 };
+// 카메라가 FAR_VIEW_Y를 지날 때 모양과 크기가 바뀌지 않게 FAR_BIG과 수, 상자 거리, 배율을 맞춘다
 export const BIG_PICK: RobotPick = {
-  max: 90,
-  low: 40,
+  max: 150,
+  low: 60,
   radius: 700,
   near: 45,
   dots: 250,
-  dotAt: 120,
+  dotAt: 500,
   grow: 1.6,
 };
 export const SKY_PICK: RobotPick = { max: 250, low: 80, radius: 1900, near: 90, grow: 3.6 };
@@ -70,7 +71,7 @@ export const FAR_BIG: RobotPick = {
   radius: 800,
   dots: 250,
   dotAt: 500,
-  grow: 1.25,
+  grow: 1.6,
 };
 
 const VERT_PARS = /* glsl */ `
@@ -243,7 +244,9 @@ rShow *= 1.0 - smoothstep(rEdge * 0.85, rEdge, distance(rP.xz, uFocus)); // 고�
 if (iK.x == ${BigKind.cargoDrone.toFixed(1)}) rShow *= 1.0 - smoothstep(${(DRONE_BODY * 0.7).toFixed(1)}, ${DRONE_BODY.toFixed(1)}, distance(cameraPosition, rP));
 vec3 rF = vec3(rF2.x, 0.0, rF2.y);
 vec3 rR = vec3(rF2.y, 0.0, -rF2.x);
-float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}, 1.0, iK.w) * rShow;
+float high = smoothstep(${FAR_VIEW_Y.toFixed(1)}, ${(FAR_VIEW_Y * 1.5).toFixed(1)}, cameraPosition.y);
+float rGrow = rShell.a >= 2.0 ? mix(1.0, iK.w, high) : iK.w; // 마당과 거리 로봇은 높은 화면에서만 커지므로 높이에 따라 서서히
+float grow = iK.z * clamp(distance(cameraPosition, rP) / ${GROW_FROM.toFixed(1)}, 1.0, rGrow) * rShow;
 vec3 local = rT0.xyz;
 vec3 lNormal = rT1.xyz;
 if (rT2.w > -0.5) robotJoint(local, lNormal, rT2, rT1.w, rTravel / iK.z, rMove, iT.w);
@@ -266,7 +269,6 @@ if (aPart > ${Part.ring}.5 - 1.0 && aPart < ${Part.ring}.5) {
 if (aPart > ${Part.metal}.5 - 1.0 && aPart < ${Part.metal}.5) { vCol = iShell * 0.42 + 0.03; vGlow *= 0.4; }
 if (aPart > ${Part.trim}.5 - 1.0 && aPart < ${Part.trim}.5) { vCol = mix(iShell, iAccent, 0.75) * 0.55; vGlow = vCol * 0.09 * uNight * uPower; }
 if (aPart > ${Part.lamp}.5 - 1.0) { vCol = uLamp * 0.6; vGlow = uLamp * mix(0.25, 1.5, uNight) * uPower; }
-float high = smoothstep(${FAR_VIEW_Y.toFixed(1)}, ${(FAR_VIEW_Y * 1.5).toFixed(1)}, cameraPosition.y);
 float flow = smoothstep(0.55, 0.95, fract(uTime * 0.45 - dot(rP.xz, vec2(0.011, 0.007)))); // 높은 화면에서는 작업등이 거리를 따라 흐른다
 if (aPart > ${Part.dark}.5) vGlow *= mix(1.0, 0.5 + 2.6 * flow, high);
 vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
