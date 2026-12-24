@@ -62,6 +62,9 @@ export const RideKind = {
 } as const;
 export type RideKind = (typeof RideKind)[keyof typeof RideKind];
 
+export const DRONE_BODY = 900; // m, 이 밖의 화물 드론은 점만 그린다(robotsSite.ts cargoLights)
+export const DRONE_FADE = 630; // m, 여기서부터 몸이 줄고 점의 판이 그만큼 커진다
+
 export const RobotMode = {
   track: 0,
   cross: 1,
