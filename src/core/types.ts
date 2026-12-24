@@ -26,6 +26,7 @@ export interface Env {
   fillFactor?: number; // lighting(init), 그림자 채움 가중치. nightFactor 대신 이것을 읽는다
   fillColor?: THREE.Color; // lighting(init), 발광으로 더할 선형 HDR 채움(fillFactor 적용됨)
   skyFill?: THREE.Color; // lighting(init), 낮 하늘 채움. 알베도를 곱해 더한다
+  surfaceFill?: THREE.Color; // lighting(init), skyFill에 노을 몫을 더한 것. 땅·길·건물이 읽는다(간판은 skyFill로 낮을 가려 노을 몫을 빼 둔다)
   neonGain: number; // lighting, 간판 발광 배율
   windowLitRatio: number; // lighting, 도시 전체 창 점등 비율. buildings가 구역별로 곱한다
   rain: number; // atmosphere, 0..1
