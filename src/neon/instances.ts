@@ -8,6 +8,7 @@ import {
 } from '../city/layout';
 import { MATERIAL, NEON, type NeonName } from '../core/palette';
 import { linearRgb } from '../core/color';
+import type { ParkItem } from '../infra/riverPark';
 import type { LightCandidate } from './lights';
 import type { nearestRoadIndex } from './roadIndex';
 import type { FlatSign, Placement } from './signBase';
@@ -22,6 +23,10 @@ const SCREEN_REACH = 24; // 벽에서 차도까지 이보다 멀면 반사가 �
 const SHOP_POOL_MAX = 400;
 const SHOP_POOL_R = 3.5;
 const shopPool = linearRgb(NEON.windowWarm.hex, 0.8);
+
+const lampPool = linearRgb(MATERIAL.streetLightCore, 0.24);
+const kioskPool = linearRgb(NEON.windowWarm.hex, 0.4);
+const PARK_POOL_LIFT = 0.07; // m, 둔치 길과 매점 마당보다 위
 
 const SCREEN_HUES: readonly NeonName[] = ['neonCyan', 'neonOrange', 'neonMagenta'];
 
@@ -172,6 +177,27 @@ export function decalList(
   }
   out.sort((a, b) => a.h - b.h);
   return [...out.slice(0, MAX_DECALS), ...pools]; // 상점 웅덩이는 별도 상한
+}
+
+// 산책로 가로등과 매점 앞 바닥의 빛. PointLight 없이 밤의 둔치가 읽히게 한다(250 m 밖에서는 사라진다)
+export function parkPools(items: readonly ParkItem[]): DecalInstance[] {
+  const out: DecalInstance[] = [];
+  const add = (i: ParkItem, reach: number, width: number, color: DecalInstance['color']): void => {
+    const [x, y, z] = i.p;
+    out.push({
+      x: x + i.out[0] * reach,
+      y: y + PARK_POOL_LIFT,
+      z: z + i.out[2] * reach,
+      width,
+      length: -1,
+      color,
+    });
+  };
+  for (const i of items) {
+    if (i.kind === 'lamp') add(i, 0.75, 7.5, lampPool);
+    else if (i.kind === 'kiosk') add(i, 3.6, 6.5, kioskPool);
+  }
+  return out;
 }
 
 export function lightCandidates(P: Placement, street: StreetPlan): LightCandidate[] {

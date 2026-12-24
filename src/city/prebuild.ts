@@ -3,11 +3,12 @@ import { addLanes } from '../buildings/groundLanes';
 import { buildRoads, buildSidewalks } from '../buildings/roadGeo';
 import { PUDDLE_SIZE, puddleData } from '../buildings/puddle';
 import { buildChannel, buildGround } from '../terrain/ground';
-import { buildGreenbeltData, buildTrees } from '../terrain/greenbelt';
+import { buildGreenbeltData, buildPlants } from '../terrain/greenbelt';
 import type { BuildingsPrebuilt, TerrainPrebuilt } from './loadLayout';
+import type { Plants } from '../terrain/greenbeltFormat';
 import type { Layout } from './types';
 
-export { buildTrees };
+export { buildPlants };
 
 // 도시 워커가 만들고, 워커가 실패하면 메인 스레드가 지연 청크로 불러 만든다. 둘 다 setLayout 뒤에 부른다
 export function terrainPrebuilt(layout: Layout): TerrainPrebuilt {
@@ -15,8 +16,8 @@ export function terrainPrebuilt(layout: Layout): TerrainPrebuilt {
   return { ground: packGeometry(buildGround()), channel: packGeometry(buildChannel()), greenbelt };
 }
 
-export function treesPrebuilt(layout: Layout): Float32Array {
-  return buildTrees(layout, buildGreenbeltData(layout).field);
+export function treesPrebuilt(layout: Layout): Plants {
+  return buildPlants(layout, buildGreenbeltData(layout).field);
 }
 
 export function buildingsPrebuilt(layout: Layout): BuildingsPrebuilt {

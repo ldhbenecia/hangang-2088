@@ -3,7 +3,7 @@ import { unpackGeometry } from '../core/packedGeometry';
 import { takePrebuilt } from '../core/prebuilt';
 import { DRAW_LAST } from '../core/drawOrder';
 import { tileMesh } from '../core/tileMesh';
-import { type Layout } from '../city/layout';
+import { CITY, type Layout } from '../city/layout';
 import { fillColorOrNight } from '../core/color';
 import { reducedMotion } from '../core/reducedMotion';
 import type { BuildingsApi, CityModuleInstance, Ctx } from '../core/types';
@@ -108,15 +108,29 @@ const LAZY_SITES: readonly {
   },
 ];
 
+// 배치만 읽는 계산. 지면 높이도 읽으므로 배치가 공개된 뒤에만 부른다
+function plan(L: Layout) {
+  const onStreet = streetTest(L.roads);
+  const grid = chunkGrid(L, CITY.chunkSize);
+  const chunks = collectChunks(L, grid, onStreet);
+  for (const c of chunks) c.built = [c.l1.build(), c.l2.build()];
+  return { L, onStreet, grid, chunks };
+}
+
+let ready: ReturnType<typeof plan> | null = null;
+
+export function prepare(L: Layout): void {
+  ready = plan(L);
+}
+
 export function init(ctx: Ctx): CityModuleInstance {
-  const { scene, LAYOUT, CITY, env, gui } = ctx;
+  const { scene, LAYOUT, env, gui } = ctx;
   const group = new THREE.Group();
   group.name = 'buildings';
   scene.add(group);
 
-  const onStreet = streetTest(LAYOUT.roads);
-  const grid = chunkGrid(LAYOUT, CITY.chunkSize);
-  const chunks = collectChunks(LAYOUT, grid, onStreet);
+  const { onStreet, grid, chunks } = ready?.L === LAYOUT ? ready : plan(LAYOUT);
+  ready = null; // 청크의 빌더는 한 번만 쓸 수 있다
   const ci = env.quality === 'ci'; // 부팅 때 고정, 중간에 바뀌지 않음
 
   const uniforms = createFacadeUniforms();
