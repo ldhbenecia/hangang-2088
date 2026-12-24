@@ -261,6 +261,7 @@ export function buildPedestrians(
   shared: NeonUniforms,
   loading: Promise<Life>,
   windowAt: (roadId: number, s: number) => CrossingWindow,
+  warm: (late: THREE.Object3D) => Promise<void>,
 ): Pedestrians {
   let packed: People | null = null;
   let found = new Float32Array(0); // 고르는 동안 쓰는 사람마다의 거리, 안 그리면 -1
@@ -504,11 +505,14 @@ export function buildPedestrians(
     await pause();
     if (gone()) return;
     robots = buildRobots(shared, life.robots, windowAt, bodies);
+    await warm(robots.mesh);
+    if (gone()) return;
     group.add(robots.mesh);
-    await pause();
     const { buildCargoLights } = await import('./robotsSite');
     if (gone()) return;
     cargo = buildCargoLights(shared, life.robots.sky);
+    await warm(cargo.mesh);
+    if (gone()) return;
     group.add(cargo.mesh);
   };
   start().catch((err: unknown) => {

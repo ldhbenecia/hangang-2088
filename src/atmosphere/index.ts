@@ -1,5 +1,5 @@
 // env.rainTarget은 ux 소유. main이 ?rain으로 둘 다 채워서 사용자가 바꿀 때까지 그 값을 유지한다
-import { Color } from 'three';
+import { Color, type Object3D } from 'three';
 import { NIGHT, paletteAt, type PaletteSample } from '../core/palette';
 import type { CityModuleInstance, CompileHook, Ctx } from '../core/types';
 import { compileShown, createClouds, idleSpots } from './clouds';
@@ -73,7 +73,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (post) ctx.render = () => post.render();
   // main이 renderer.compile 대신 부르고 Promise를 기다린다: HDR 타깃은 캔버스와 프로그램 변형이 다르다
   const userData = scene.userData as { compile?: CompileHook };
-  const warmup = async (): Promise<void> => {
+  const warmup = async (late?: Object3D): Promise<void> => {
+    if (late) {
+      await (post ? post.warmupLate(late) : ctx.renderer.compileAsync(late, camera, scene));
+      return;
+    }
     await extras;
     // 프로그램은 호출 안에서 동기로 만들어지고 링크만 기다린다
     await compileShown(
