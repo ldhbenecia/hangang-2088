@@ -184,6 +184,31 @@ if ( uGroundCity > 0.5 ) {
 }
 `;
 
+// 둔치와 섬의 잔디(초록이 붉은색의 두 배쯤인 꼭짓점 색). 돌 사면과 습지 둘레는 그대로 둔다.
+// 가까이서는 풀포기, 중간 거리에서는 토끼풀과 밟혀 마른 자리로 읽히고, 픽셀이 커지면 평균으로 바뀐다
+const LAWN_GLSL = /* glsl */ `
+if ( uGroundCity < 0.5 ) {
+  float lawn = smoothstep( 1.9, 2.6, vColor.g / max( vColor.r, 1e-4 ) );
+  if ( lawn > 0.0 ) {
+    float px = sqrt( gw.x * gw.y ); // 비스듬히 볼 때 긴 쪽만 재면 풀 결이 몇 m 앞에서 사라진다
+    float mid = 1.0 - smoothstep( 0.4, 1.6, px );
+    float near = 1.0 - smoothstep( 0.07, 0.3, px );
+    float clover = smoothstep( 0.5, 0.75, groundNoise( vGroundXZ / 3.1 + 57.0 ) );
+    float bare = smoothstep( 0.6, 0.8, 0.6 * groundNoise( vGroundXZ / 5.3 + 131.0 ) + 0.4 * n2 );
+    vec3 turf = diffuseColor.rgb * vec3( 1.5, 1.0, 0.85 );
+    turf *= mix( vec3( 1.0 ), vec3( 0.84, 0.92, 0.95 ), mid * clover );
+    turf = mix( turf, ${lin(GB.ripe)} * 0.62, 0.4 * bare );
+    if ( near > 0.0 ) {
+      float tuft = groundNoise( vGroundXZ / 0.31 );
+      float clump = groundNoise( mat2( 0.8, -0.6, 0.6, 0.8 ) * vGroundXZ / 0.11 );
+      float blade = mix( 0.5, groundNoise( vGroundXZ / vec2( 0.03, 0.05 ) + 19.0 ), 1.0 - smoothstep( 0.012, 0.05, px ) );
+      turf *= mix( 1.0, ( 0.85 + 0.3 * tuft ) * ( 0.62 + 0.76 * clump ) * ( 0.7 + 0.6 * blade ), near );
+    }
+    diffuseColor.rgb = mix( diffuseColor.rgb, turf, lawn );
+  }
+}
+`;
+
 export function createGroundDetail(belt?: BeltField): GroundDetail {
   const uSkyFill = { value: new THREE.Color(0, 0, 0) };
   const uNight = { value: 0 };
@@ -243,6 +268,7 @@ if ( max( belt.r, belt.g ) < 0.999 ) { // 그린벨트 안은 아래에서 색�
   float n2 = groundNoise( vGroundXZ / 2.3 );
   diffuseColor.rgb *= ${lo} + ${span} * smoothstep( 0.25, 0.75, 0.55 * n37 + 0.3 * n9 + 0.15 * n2 );
   ${CITY_GLSL}
+  ${LAWN_GLSL}
 }
 ${BELT_GLSL}
 `;
