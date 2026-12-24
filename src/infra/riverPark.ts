@@ -11,6 +11,7 @@ import {
   zoneById,
   type Layout,
 } from '../city/layout';
+import { bankPoint } from '../city/river';
 import { createRng } from '../core/random';
 import type { InfraColors } from './colors';
 import { add, scale, sub, type MeshData, type RGB, type V3 } from './mesh';
@@ -38,6 +39,7 @@ interface ParkPath {
 
 interface ParkPlan {
   paths: ParkPath[];
+  levees: V3[][]; // 제방 위 길의 중심선, y = 0. 둔치 계단이 여기에 닿는다
   items: ParkItem[];
 }
 
@@ -49,7 +51,15 @@ const BIKE_AT = 0.42; // 둔치 폭 비율, 제방 쪽에서
 const WALK_AT = 0.72;
 const BIKE_W = 3.2;
 const WALK_W = 2.2;
+export const LEVEE = { back: 2.2, w: 2.4 } as const; // m, 제방 끝에서 길 중심까지와 폭
 const PARK = RIVER.parkY;
+const STALL_HALF = 4.3; // m, 둔치 가운데 선 포장마차의 의자 끝에서 자전거 도로 중심까지
+const KIOSK_FRONT = 5; // m, 매점 중심에서 물 쪽 마당 끝까지
+const YARD_GAP = 14; // m, 매점과 운동 기구 사이
+
+// 제방에서 자전거 도로 중심까지. 포장마차(slots.ts)는 둔치 폭의 절반에 서므로 그 앞을 지나가게 한다
+const bikeAt = (pw: number): number =>
+  Math.min(pw * BIKE_AT + EMBANK_SLOPE * 0.5, pw * 0.5 - STALL_HALF);
 
 interface Hub {
   x: number;
@@ -82,6 +92,8 @@ function inward(x: number, side: -1 | 1, q: number): V3 {
   return [f.p.x + f.south.x * k, PARK, f.p.z + f.south.z * k];
 }
 
+const isYard = (k: ParkItemKind): boolean => k === 'kiosk' || k === 'gym';
+
 const flat = (p: V3): boolean => Math.abs(surfaceHeight(p[0], p[2]) - PARK) < 0.01;
 
 const planCache = new WeakMap<object, ParkPlan>();
@@ -98,6 +110,7 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
   const hs = hubs();
   const piers = riverSites(L as Layout).map((s) => s.edge);
   const paths: ParkPath[] = [];
+  const levees: V3[][] = [];
   const items: ParkItem[] = [];
   const nearPier = (p: V3): boolean => piers.some((e) => Math.hypot(e[0] - p[0], e[2] - p[2]) < 24);
   const clear = (p: V3): boolean =>
@@ -112,12 +125,23 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
       bike = [];
       walk = [];
     };
+    let top: V3[] = [];
+    for (let x = -HALF_X + 40; x <= HALF_X - 40; x += STEP) {
+      const [px, , pz] = inward(x, side, -LEVEE.back);
+      const ok =
+        Math.abs(surfaceHeight(px, pz)) < 0.05 && !onBridge(L.bridges, { x: px, z: pz }, 3);
+      if (ok) top.push([px, 0, pz]);
+      if (ok && x + STEP <= HALF_X - 40) continue;
+      if (top.length > 1) levees.push(top);
+      top = [];
+    }
     let i = 0;
     let lastKiosk = -1e9;
     const served = new Set<Hub>(); // 거점마다 편의점 하나, 막히면 다음 샘플에서 다시
     for (let x = -HALF_X + 40; x <= HALF_X - 40; x += STEP, i++) {
       const pw = parkWidthAt(x);
-      const b = inward(x, side, pw * BIKE_AT + EMBANK_SLOPE * 0.5);
+      const bank = bankPoint(x, side, -bikeAt(pw)); // 포장마차와 같은 기준선이라야 굽이에서도 간격이 맞는다
+      const b: V3 = [bank.x, PARK, bank.z];
       const w = inward(x, side, pw * WALK_AT + EMBANK_SLOPE * 0.5);
       const edge = inward(x, side, EMBANK_SLOPE + 1);
       const shore = inward(x, side, pw - 1);
@@ -135,7 +159,10 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
         const base = inward(x, side, q);
         const p = add(base, scale(along, a));
         if (!clear(p)) return false;
-        items.push({ kind, at: x, side, p, along, out, size, tone: rng.next() });
+        const tone = rng.next(); // 버리는 자리에서도 뽑아 뒤 소품의 난수가 밀리지 않게 한다
+        const apart = (o: ParkItem): boolean => Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) > YARD_GAP;
+        if (isYard(kind) && !items.filter((o) => isYard(o.kind)).every(apart)) return false;
+        items.push({ kind, at: x, side, p, along, out, size, tone });
         return true;
       };
       const busy = parkBusy(x, side, hs);
@@ -154,18 +181,19 @@ function computeRiverPark(L: Pick<Layout, 'bridges' | 'landmarks'>): ParkPlan {
           put('tent', q0 + rng.range(-2.5, 2.5), rng.range(-3.5, 3.5), rng.range(1.6, 2.4));
       }
 
+      const yard = (): number => rng.range(EMBANK_SLOPE + 2, bikeAt(pw) - BIKE_W / 2 - KIOSK_FRONT);
       const hub = hs.find((h) => h.side === side && !served.has(h) && x >= h.x - STEP / 2);
       if (hub || (x - lastKiosk > 700 && rng.next() < 0.02)) {
-        if (put('kiosk', lawn(0.02, BIKE_AT - 0.12), 0, 1)) {
+        if (put('kiosk', yard(), 0, 1)) {
           lastKiosk = x;
           if (hub) served.add(hub);
         }
       }
-      if (rng.next() < 0.004 + busy * 0.05) put('gym', lawn(0.02, BIKE_AT - 0.12), 0, 1);
+      if (rng.next() < 0.004 + busy * 0.05) put('gym', yard(), 0, 1);
     }
     close();
   }
-  return { paths, items };
+  return { paths, levees, items };
 }
 
 function ribbon(m: MeshData, pts: readonly V3[], off: number, w: number, y: number, c: RGB): void {
@@ -349,6 +377,7 @@ export function buildRiverPark(L: Layout, P: InfraParts, c: InfraColors): ParkPl
         ribbon(P.glow, path.pts, (s * path.width) / 2, 0.08, y + 0.01, c.bikeEdge);
     } else ribbon(P.markings, path.pts, 0, path.width, y, c.walkPath);
   }
+  for (const pts of plan.levees) ribbon(P.markings, pts, 0, LEVEE.w, 0.04, c.walkPath);
   for (const it of plan.items) {
     const S = new Spot(it);
     if (it.kind === 'mat') mat(S, P, c);
