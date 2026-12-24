@@ -7,7 +7,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { buildDist, parseCli, safeLabel, startPreview } from './cli';
 import { SWIFTSHADER_ARGS, collectErrors, waitFrames, localPort } from '../tests/e2e/helpers';
 
-const NIGHT_LIMIT = 40; // 밤 실측 최대 약 35 %(#74, #77), 잡으려는 NaN 사각형은 92-97 %
+const NIGHT_LIMIT = 40; // 밤 실측 최대 약 35 %, 잡으려는 NaN 사각형은 92-97 %
 
 const SHOTS: { name: string; query: string; limit?: number }[] = [
   { name: 'night-overview', query: 'time=0.0&cam=overview&rain=0.4', limit: NIGHT_LIMIT },

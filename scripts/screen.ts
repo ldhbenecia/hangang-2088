@@ -17,7 +17,7 @@ export interface ScreenCheck {
   failures: string[];
 }
 
-// 시간대별 검은 픽셀 상한(%), 고친 빌드의 Metal 측정(#63, #64) 기준. 버그는 낮과 해 질 녘에 94–100 %였다.
+// 시간대별 검은 픽셀 상한(%), 정상 빌드의 Metal 측정 기준. 잡으려는 NaN 사각형은 낮과 해 질 녘에 94–100 %다
 export const BLACK_MAX = {
   day: { rest: 30, move: 50 },
   dusk: { rest: 50, move: 70 },
