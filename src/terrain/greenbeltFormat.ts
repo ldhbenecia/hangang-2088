@@ -33,7 +33,7 @@ export const ATLAS_CELL = 128; // px
 export const ATLAS_PITCH = [0.14, 0.9] as const; // rad, 줄마다 내려다보는 각. 아래 줄은 옆, 위 줄은 하늘에서
 
 export interface TreeFill {
-  sky: Color; // env.skyFill, 알베도에 곱한다
+  sky: Color; // env.surfaceFill, 알베도에 곱한다
   night: Color; // env.fillColor, 발광으로 더한다
 }
 

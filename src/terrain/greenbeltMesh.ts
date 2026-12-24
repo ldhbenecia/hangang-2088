@@ -256,7 +256,7 @@ vLeafAt = ( instanceMatrix * vec4( transformed, 1.0 ) ).xyz;
   return {
     group,
     update(camera, env) {
-      if (env.skyFill) fill.sky.copy(env.skyFill);
+      if (env.surfaceFill) fill.sky.copy(env.surfaceFill);
       fillColorOrNight(env, fill.night);
       updates++;
       if (updates === 2) {

@@ -4,6 +4,7 @@ import {
   advanceTime,
   blendFillTint,
   dayFactorAt,
+  duskFillAt,
   lampsOnAt,
   envKeyAt,
   fillColorAt,
@@ -261,6 +262,27 @@ describe('day sky fill (env.skyFill)', () => {
     const mid = skyFillAt(0.52, sky, 0.35);
     expect(Math.max(...mid)).toBeGreaterThan(0);
     expect(Math.max(...mid)).toBeLessThan(0.35);
+  });
+});
+
+describe('dusk surface fill (env.surfaceFill)', () => {
+  it('lights the ground through the sunset views and leaves noon and night alone', () => {
+    for (const t of [0.74, 0.76, 0.776]) {
+      expect(duskFillAt(sunDirectionAt(t).y), `time ${t}`).toBeGreaterThan(0.8);
+    }
+    expect(duskFillAt(sunDirectionAt(0.5).y)).toBe(0);
+    expect(duskFillAt(sunDirectionAt(0.02).y)).toBe(0);
+  });
+
+  it('hands over from the day fill without a dark gap or a jump', () => {
+    const white: [number, number, number] = [1, 1, 1];
+    let prev = duskFillAt(-0.2);
+    for (let e = -0.2; e <= 0.9; e += 0.01) {
+      const k = duskFillAt(e);
+      expect(Math.abs(k - prev)).toBeLessThan(0.1);
+      if (e >= 0.1) expect(k + skyFillAt(e, white, 1)[0]).toBeCloseTo(1, 6);
+      prev = k;
+    }
   });
 });
 
