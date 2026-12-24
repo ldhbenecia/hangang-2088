@@ -73,12 +73,8 @@ function columnGeometry(): THREE.BufferGeometry {
 
 const WASH_FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
-  #ifdef FOG_EXP2
     float washFogD = fogDensity * ${EMISSIVE_FOG_DENSITY_SCALE.toFixed(4)} * vFogDepth;
     float washFog = 1.0 - exp( - washFogD * washFogD );
-  #else
-    float washFog = smoothstep( fogNear, fogFar, vFogDepth );
-  #endif
   gl_FragColor.rgb *= 1.0 - washFog;
 #endif
 `;

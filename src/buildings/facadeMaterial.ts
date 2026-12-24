@@ -114,6 +114,5 @@ export function createFacadeMaterial(
   };
   material.customProgramCacheKey = () =>
     interior ? 'hangang-facade-near-v14' : 'hangang-facade-v13';
-  material.userData.uLitRatio = uniforms.uLitRatio;
   return material;
 }
