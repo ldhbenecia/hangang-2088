@@ -37,6 +37,24 @@ describe('수도권 원경', () => {
     }
   });
 
+  it('도시마다 가장자리가 가운데보다 낮고 성겨 성벽처럼 고르지 않다', () => {
+    let from = 0;
+    for (const c of METRO_CLUSTERS) {
+      const mine = plan.boxes.slice(from, from + c.count);
+      from += c.count;
+      const side = (b: { x: number; z: number }): number => {
+        const deg = (Math.atan2(b.z, b.x) * 180) / Math.PI + 90 - c.bearing;
+        return Math.abs(((((deg + 180) % 360) + 360) % 360) - 180) / c.spread;
+      };
+      const inner = mine.filter((b) => side(b) < 0.5);
+      const outer = mine.filter((b) => side(b) >= 0.5);
+      const top = (bs: typeof mine): number => Math.max(...bs.map((b) => b.h));
+      expect(inner.length, c.name).toBeGreaterThan(outer.length);
+      expect(outer.length, c.name).toBeGreaterThan(0);
+      expect(top(inner), c.name).toBeGreaterThan(top(outer));
+    }
+  });
+
   it('삼각형 3만 개 안', () => {
     expect(metroTriangles(plan)).toBeLessThanOrEqual(30_000);
     const a = buildMetroArrays(plan);
