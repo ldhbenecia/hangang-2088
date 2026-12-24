@@ -133,6 +133,9 @@ most one step per 3 s. Frames over 0.25 s are ignored.
 smaller screen gets the DPR that gives the same pixel count, rounded to 0.25, at most 2 and never above the
 device ratio: a 390×844 phone gets low 1.5, medium 2, high 2.
 
+When the device ratio changes (another monitor, browser zoom), the cap and the render size are worked out again
+before the next frame; the tier stays.
+
 **MSAA** (`msaaSamplesFor`). Only when drawing at the screen's own ratio: 4 samples at DPR ≤ 1, 2 below 1.5, 0
 above. Drawing below the screen's ratio uses none, because MSAA there cost more than the lower DPR saved. The
 canvas itself has no MSAA unless the GPU cannot run the post chain.
@@ -188,13 +191,13 @@ generation.
 
 `npm run size` (`scripts/bundle-size.ts`) reads `dist/`:
 
-| part                                            | now (main a4ad4d8) | warns above | fails above |
+| part                                            | now (main ae69078) | warns above | fails above |
 | ----------------------------------------------- | ------------------ | ----------- | ----------- |
-| initial: scripts referenced by index.html       | 279.0 KB           | 350 KB      | 400 KB      |
-| first load: initial + boot chunks (neon, infra) | 361.9 KB           | 365 KB      | -           |
-| city worker                                     | 82.6 KB            | -           | 96 KB       |
+| initial: scripts referenced by index.html       | 261.0 KB           | 350 KB      | 400 KB      |
+| first load: initial + boot chunks (neon, infra) | 343.6 KB           | 350 KB      | -           |
+| city worker                                     | 82.5 KB            | -           | 96 KB       |
 
-Sizes are gzip. All chunks together, workers included, are 673.2 KB. Moving code into a boot chunk only shifts
+Sizes are gzip. All chunks together, workers included, are 654.6 KB. Moving code into a boot chunk only shifts
 bytes, so the number that matters is the first load. What the first frame does not need (pedestrians, robots,
 traffic signals, sky holograms, far detail, the control panel) goes into lazy chunks.
 
