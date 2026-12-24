@@ -3,6 +3,7 @@ import { MATERIAL, NEON, type NeonName } from '../core/palette';
 import type { Quality } from '../core/types';
 import type { StreetProp } from '../buildings/streetProps';
 import type { ParkItem } from '../infra/riverPark';
+export { planRiverPark } from '../infra/riverPark'; // neonCore는 부팅 청크라 직접 가져오지 않는다
 import type { NeonUniforms } from './glsl';
 import type { FlatSign } from './signBase';
 import type { buildFlatSigns } from './signs';

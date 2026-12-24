@@ -46,7 +46,7 @@ function footing(K: Kit, st: typeof METAL): void {
     [0.17, 0.17],
     [-0.17, 0.17],
   ] as const)
-    K.box(x, 0.05, z, 0.05, 0.05, 0.05, SILVER); // 앵커 볼트
+    K.mat(x, 0.055, z, 0.05, 0.05, SILVER); // 앵커 볼트. 등마다 넷이라 판으로만 그린다
 }
 
 const EMIT: Readonly<Record<LampStyle, (K: Kit, rng: ReturnType<typeof createRng>) => void>> = {
