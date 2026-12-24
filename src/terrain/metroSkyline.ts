@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Ridge } from '../city/layout';
 import { buildMetroArrays, planMetro } from './metroPlan';
 
-export interface MetroSkyline {
+interface MetroSkyline {
   mesh: THREE.Mesh;
   dispose(): void;
 }

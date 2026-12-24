@@ -4,9 +4,9 @@ import type { Ridge } from '../city/layout';
 import { createRng } from '../core/random';
 import { ridgeProfile } from './shape';
 
-export type MetroLit = 0 | 1; // 0 불 없음, 1 창 불빛. 글자와 조명선(MetroGlyph)은 통째로 빛난다
+type MetroLit = 0 | 1; // 0 불 없음, 1 창 불빛. 글자와 조명선(MetroGlyph)은 통째로 빛난다
 
-export interface MetroCluster {
+interface MetroCluster {
   name: string;
   bearing: number; // 나침 방위(도), 0 = 북(-Z)
   spread: number; // 방위 폭(도)
@@ -105,7 +105,7 @@ export const INCHEON_BRIDGE = {
   span: 300, // 주탑 사이(화면용, 실제 800 m)
 } as const;
 
-export interface MetroBox {
+interface MetroBox {
   x: number;
   z: number;
   w: number; // 중심을 향한 면의 폭
@@ -117,7 +117,7 @@ export interface MetroBox {
   shade: number; // 낮 실루엣 밝기(지평선 색 배율), 능선은 0.28
 }
 
-export interface MetroGlyph {
+interface MetroGlyph {
   x: number;
   z: number;
   y: number;
@@ -129,14 +129,14 @@ export interface MetroGlyph {
 }
 
 // near와 mid 능선 사이를 메우는 땅(고리). 없으면 높은 카메라가 앞 능선 너머로 보는 틈이 연무뿐이라 동이 떠 보인다
-export interface MetroGround {
+interface MetroGround {
   r0: number;
   r1: number;
   fog0: number; // 안쪽 가장자리 aFog
   fog1: number;
 }
 
-export interface MetroPlan {
+interface MetroPlan {
   boxes: MetroBox[];
   glyphs: MetroGlyph[];
   ground: MetroGround | null;
@@ -155,12 +155,12 @@ const FONT: Readonly<Record<string, readonly number[]>> = {
   R: [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
 };
 
-export const SIGN_COLORS: Readonly<Record<string, number>> = {
+const SIGN_COLORS: Readonly<Record<string, number>> = {
   KAKAO: 0xffd23c,
   NAVER: 0x2ee07a,
 };
 
-export const SIGN_PIXEL = 2.6; // m, 글자 높이 7픽셀 = 18 m
+const SIGN_PIXEL = 2.6; // m, 글자 높이 7픽셀 = 18 m
 const SIGN_LIFT = 4; // 옥상 위 간격(m)
 
 // 같은 행에서 이어진 픽셀은 사각형 하나로 합친다
@@ -187,7 +187,7 @@ export function signRuns(text: string): { col: number; row: number; len: number 
   return runs;
 }
 
-export const signWidth = (text: string): number => (text.length * 6 - 1) * SIGN_PIXEL;
+const signWidth = (text: string): number => (text.length * 6 - 1) * SIGN_PIXEL;
 
 function placeSign(text: string, top: MetroBox, out: MetroGlyph[]): void {
   const color = SIGN_COLORS[text] ?? 0xffffff;
@@ -301,10 +301,10 @@ export function planMetro(ridges: readonly Ridge[], seed = 7307): MetroPlan {
   return { boxes, glyphs, ground };
 }
 
-export const GROUND_SEGMENTS = 128;
-export const GROUND_TRIANGLES = GROUND_SEGMENTS * 2;
-export const BOX_TRIANGLES = 10; // 옆면 4 + 지붕 1, 바닥 없음
-export const GLYPH_TRIANGLES = 2;
+const GROUND_SEGMENTS = 128;
+const GROUND_TRIANGLES = GROUND_SEGMENTS * 2;
+const BOX_TRIANGLES = 10; // 옆면 4 + 지붕 1, 바닥 없음
+const GLYPH_TRIANGLES = 2;
 
 export function metroTriangles(plan: MetroPlan): number {
   return (
@@ -314,7 +314,7 @@ export function metroTriangles(plan: MetroPlan): number {
   );
 }
 
-export interface MetroArrays {
+interface MetroArrays {
   position: Float32Array;
   color: Float32Array;
   fog: Float32Array;

@@ -9,7 +9,7 @@ export interface BeamParams {
   lean: number;
 }
 
-export interface Mount {
+interface Mount {
   x: number;
   y: number;
   z: number;

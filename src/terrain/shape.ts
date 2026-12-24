@@ -338,7 +338,7 @@ export interface ProfilePoint {
 }
 
 /** Widest park column (m): a quad cut out at a 샛강 mouth or an island moat stays this small. */
-export const PARK_COLUMN = 8;
+const PARK_COLUMN = 8;
 
 // One count for the whole river: every slice's profile must have the same length.
 const PARK_COLUMNS = Math.max(
@@ -385,7 +385,7 @@ export function waterEdgeD(x: number): number {
 const MOUTH_INTO_WATER = 15;
 const MOUTH_MAX_RUN = 200;
 
-export interface SideStrip {
+interface SideStrip {
   /** Centerline with both mouths run on into the main river. */
   line: Vec2[];
   half: number;
@@ -481,7 +481,7 @@ export function sideDistance(x: number, z: number): number {
 }
 
 /** groundWaterDistance reports at least this far for points outside the river band. */
-export const FAR_FROM_WATER = 60;
+const FAR_FROM_WATER = 60;
 
 // z range the river channel can reach within each 20 m column of x (padded by FAR_FROM_WATER):
 // outside it the exact distance query, the costliest per-vertex call, is skipped.
@@ -568,7 +568,7 @@ export const SIDE_REACH = 40;
 export const SIDE_WATER_UNDER = 12;
 
 /** Width of the ring of water cut around an island that sits on the park strip. */
-export const MOAT = 10;
+const MOAT = 10;
 /** How far the moat's water plane runs past the moat, under the park (see SIDE_WATER_UNDER). */
 export const MOAT_WATER_UNDER = 12;
 

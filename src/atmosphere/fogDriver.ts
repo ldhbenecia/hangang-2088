@@ -9,7 +9,7 @@ import { installFogChunks } from './fogChunks';
 export const setSrgb = (c: Color, rgb: RGB, k = 1): Color =>
   c.setRGB(rgb[0] * k, rgb[1] * k, rgb[2] * k, SRGBColorSpace);
 
-export interface FogDriver {
+interface FogDriver {
   readonly sunDir: Vector3; // clouds가 읽는다
   readonly scatter: number;
   update(palette: PaletteSample, rain: number, scale: number, heightFog: boolean): FogState;

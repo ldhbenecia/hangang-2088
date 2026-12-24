@@ -127,7 +127,7 @@ function buildPanels(key: PaletteKey): THREE.BufferGeometry {
   return merged;
 }
 
-export interface EnvMaps {
+interface EnvMaps {
   get(key: EnvKey): THREE.Texture;
   bakeAll(): void; // lighting init에서, 부팅 컴파일 단계 전에 호출
   dispose(): void;

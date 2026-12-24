@@ -5,7 +5,7 @@ import { shadowFrameFor, shadowKnobs, shouldRefreshShadow, type ShadowFrame } fr
 export const LIGHT_DISTANCE = 2500;
 const ORIGIN_FRAME = { cx: 0, cz: 0 } as const;
 
-export interface SunShadow {
+interface SunShadow {
   readonly allowed: boolean;
   update(dt: number, on: boolean, warmup: boolean): { cx: number; cz: number }; // 광원 타깃 중심
   dispose(): void;

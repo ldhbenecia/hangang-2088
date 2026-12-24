@@ -2,7 +2,7 @@ import type GUI from 'lil-gui';
 import type { RigMode } from './hud';
 import { DEFAULT_PRESET, rigPresets } from './presets';
 
-export interface RigGuiActions {
+interface RigGuiActions {
   cinematic(on: boolean): void;
   fly(on: boolean): void;
   preset(key: number): void;

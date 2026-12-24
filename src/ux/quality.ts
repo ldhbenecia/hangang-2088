@@ -2,13 +2,13 @@
 import type { Quality } from '../core/types';
 
 export type UserTier = Exclude<Quality, 'ci'>;
-export const TIERS: readonly UserTier[] = ['low', 'medium', 'high'];
+const TIERS: readonly UserTier[] = ['low', 'medium', 'high'];
 
 // 단계별 DPR 상한. 단계를 내리기 전에 단계 안에서 DPR부터 낮춘다.
 export const TIER_DPR: Readonly<Record<UserTier, number>> = { high: 1.5, medium: 1, low: 0.75 };
 const DPR_STEP = 0.25;
-export const REFERENCE_SCREEN_PX = 1440 * 900; // TIER_DPR의 기준 화면(CSS px, 1440×900 노트북)
-export const MAX_DPR = 2; // 2를 넘는 픽셀은 휴대폰을 가까이 들어도 보이지 않는다
+const REFERENCE_SCREEN_PX = 1440 * 900; // TIER_DPR의 기준 화면(CSS px, 1440×900 노트북)
+const MAX_DPR = 2; // 2를 넘는 픽셀은 휴대폰을 가까이 들어도 보이지 않는다
 
 // 작은 화면(휴대폰)은 기준 화면과 같은 픽셀 수까지 DPR을 올린다. TIER_DPR 아래로는 내리지 않는다.
 export function tierDprCap(tier: UserTier, screenPx: number): number {
@@ -28,7 +28,7 @@ export function tierFromRenderer(renderer: string | null | undefined, touch = fa
   return 'medium';
 }
 
-export interface QualityTuning {
+interface QualityTuning {
   windowS: number; // 프레임 시간 중앙값 창(초)
   slowMs: number;
   fastMs: number; // rAF 간격은 화면 주사율 아래로 못 가므로 그보다 커야 한다

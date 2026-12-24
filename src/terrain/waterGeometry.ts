@@ -20,7 +20,7 @@ import {
 import { lakeDistance } from './lake';
 
 const LAKE_WATER_UNDER = 0.4; // m, 수면 가장자리를 호안 벽 밑으로 밀어 넣어 틈이 보이지 않게
-export const LAKE_SHORE_FADE = 14; // m, aShore가 1이 되는 물가 거리
+const LAKE_SHORE_FADE = 14; // m, aShore가 1이 되는 물가 거리
 const LAKE_RINGS = [0.45, 0.7, 0.85, 0.94, 1]; // 중심에서 물가까지 비율. 물가 가까이 촘촘해야 aShore 보간이 맞는다
 
 function appendBand(

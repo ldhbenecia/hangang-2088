@@ -21,7 +21,7 @@ import { TIME_WRAP, wrapTime } from './time';
 import { createBloom } from './bloom';
 import { FINAL_FRAGMENT, FINAL_VERTEX, toneMappingDefine } from './finalPass';
 
-export interface PostSettings {
+interface PostSettings {
   strength: number;
   radius: number;
   threshold: number;
@@ -29,7 +29,7 @@ export interface PostSettings {
   drops: number;
 }
 
-export interface Post {
+interface Post {
   render(): void;
   warmup(): Promise<void>;
   update(elapsed: number, s: PostSettings): void;

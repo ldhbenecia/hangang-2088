@@ -89,7 +89,7 @@ void main() {
 }
 `;
 
-export interface Rain {
+interface Rain {
   update(elapsed: number, rain: number, fogColor: Color, altitudeFade: number): void;
   setTier(tier: number): void;
   dispose(): void;

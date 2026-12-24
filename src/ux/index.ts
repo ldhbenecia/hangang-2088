@@ -26,7 +26,7 @@ export interface Ux {
   dispose(): void;
 }
 
-export interface UxOptions {
+interface UxOptions {
   cam?: CameraPreset;
   resize: () => void;
   manualQuality: boolean; // ?quality= 또는 저장된 선택이면 자동 조절이 건드리지 않는다

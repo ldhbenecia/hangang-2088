@@ -79,7 +79,7 @@ void main() {
 }
 `;
 
-export interface SkyUniforms {
+interface SkyUniforms {
   uZenith: THREE.IUniform<THREE.Color>;
   uHorizon: THREE.IUniform<THREE.Color>;
   uHorizonAnti: THREE.IUniform<THREE.Color>;
@@ -95,7 +95,7 @@ export interface SkyUniforms {
   uLinearOut: THREE.IUniform<number>;
 }
 
-export interface Sky {
+interface Sky {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   uniforms: SkyUniforms;
   dispose(): void;
