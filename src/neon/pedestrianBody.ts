@@ -38,6 +38,8 @@ export const STRIDE = 5.2; // rad/m, 걸음 위상이 몸이 간 거리 1 m에 �
 const UMB_R = 0.5; // m, 펼친 장우산의 반지름
 const UMB_RIM = 1.86; // m
 const UMB_TOP = 2.08;
+export const RUN_STRIDE = 0.58; // 달릴 때 STRIDE에 곱한다. 한 주기에 2.1 m
+const RUN_STANCE = 0.35;
 export const STANCE = 0.6; // 한 걸음 주기에서 발이 땅에 붙은 몫
 
 // 엉덩이 높이 0.85 m. 다리와 팔은 aPivot에서 셰이더가 흔든다(w: 위상, 0과 1은 반대 박자)
@@ -354,22 +356,24 @@ vec2 pedTurn(vec2 zy, float a) { // 앞으로 a만큼 돌린다. zy = (앞, 위)
   float s = sin(a);
   return vec2(zy.x * c - zy.y * s, zy.y * c + zy.x * s);
 }
-void pedLimb(inout vec3 v, inout vec3 n, vec4 pv, float cycle, float moving, float sit, float held, float tall) {
+void pedLimb(inout vec3 v, inout vec3 n, vec4 pv, float cycle, float moving, float sit, float held, float tall, float run) {
   float q = fract(cycle + fract(pv.w));
   vec2 p = vec2(v.z, v.y - pv.y);
   vec2 m = vec2(n.z, n.y);
   if (pv.w < 39.5) {
-    float half_ = ${((STANCE * Math.PI) / STRIDE).toFixed(5)} / tall;
-    float u = clamp((q - ${STANCE.toFixed(1)}) / ${(1 - STANCE).toFixed(1)}, 0.0, 1.0);
-    float z = q < ${STANCE.toFixed(1)} ? mix(half_, -half_, q / ${STANCE.toFixed(1)}) : mix(-half_, half_, smoothstep(0.0, 1.0, u));
+    float st = mix(${STANCE.toFixed(2)}, ${RUN_STANCE.toFixed(2)}, run);
+    float half_ = st * ${(Math.PI / STRIDE).toFixed(5)} / mix(1.0, ${RUN_STRIDE.toFixed(2)}, run) / tall;
+    float u = clamp((q - st) / (1.0 - st), 0.0, 1.0);
+    float z = q < st ? mix(half_, -half_, q / st) : mix(-half_, half_, smoothstep(0.0, 1.0, u));
     float reach = ${(LEG * 2 - 0.002).toFixed(4)};
     z *= moving;
-    float y = -${(LEG * 2).toFixed(2)} + 0.035 * moving + 0.11 * sin(u * 3.14159) * moving;
+    float y = -${(LEG * 2).toFixed(2)} + 0.035 * moving + mix(0.11, 0.3, run) * sin(u * 3.14159) * moving;
     y = max(y, -sqrt(max(reach * reach - z * z, 0.01))); // 다리가 닿지 않으면 뒤꿈치가 들린다
     float bend = acos(clamp(length(vec2(z, y)) / ${(LEG * 2).toFixed(2)}, 0.0, 1.0));
     float base = atan(z, -y);
-    float thigh = sit > 0.0 ? 1.45 : base + bend;
-    float shin = sit > 0.0 ? 0.05 : base - bend;
+    bool ground = sit > 0.6; // 돗자리에 무릎을 세우고 앉는다
+    float thigh = ground ? 1.95 : sit > 0.0 ? 1.45 : base + bend;
+    float shin = ground ? 1.19 : sit > 0.0 ? 0.05 : base - bend;
     float foot = sit > 0.0 ? 0.0 : (u > 0.0 ? shin * 0.6 : min(shin + 0.2, 0.0) * 0.5) * moving;
     if (pv.w < 19.5) {
       p = pedTurn(p, thigh);
@@ -383,8 +387,8 @@ void pedLimb(inout vec3 v, inout vec3 n, vec4 pv, float cycle, float moving, flo
       m = pedTurn(m, a);
     }
   } else {
-    float arm = 0.42 * cos(q * 6.28318) * moving;
-    float elbow = 0.12 + 0.3 * moving + 0.25 * max(arm, 0.0);
+    float arm = mix(0.42, 0.75, run) * cos(q * 6.28318) * moving;
+    float elbow = 0.12 + mix(0.3, 1.25, run) * moving + 0.25 * max(arm, 0.0);
     if (sit > 0.0) { arm = 0.45; elbow = 0.75; }
     if (held > 0.0 && pv.x > 0.0) { arm = 0.25; elbow = 1.35; } // 우산이나 단말을 든 오른팔
     if (pv.w > 49.5) {

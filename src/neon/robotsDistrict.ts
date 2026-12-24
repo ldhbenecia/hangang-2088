@@ -293,11 +293,14 @@ export function* yardSteps(
         });
       } else if (roll < 0.75) {
         const e = path.pts[Math.min(path.pts.length - 1, i + 4)] as V3;
+        const el = Math.hypot(e[0] - p[0], e[2] - p[2]) || 1;
+        const bow = ((q[2] - p[2]) * (e[0] - p[0]) - (q[0] - p[0]) * (e[2] - p[2])) / el; // 굽은 산책로를 따른다
         add(street, RobotKind.delivery, RobotMode.track, 'riverside', {
           a: [p[0] - nx * 0.2, p[1], p[2] - nz * 0.2],
           b: [e[0] - nx * 0.2, e[1], e[2] - nz * 0.2],
           side: -tz * nx + tx * nz >= 0 ? -1 : 1, // 돌아오는 차선은 제방 쪽
           shift: 0.6,
+          bow,
           speed: 1.1,
           phase: rng.next(),
         });

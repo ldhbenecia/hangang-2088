@@ -1,5 +1,6 @@
 import { Builder, Joint, Part, SIDES, packTemplates, type Templates } from './robotBuilder';
-import { BigKind, RobotKind, YardKind } from './robots';
+import { bikeBody, kickBody } from './rideBodies';
+import { BigKind, RideKind, RobotKind, YardKind } from './robots';
 
 const { shell, dark, accent, beacon, screen, ring, metal, trim, lamp } = Part;
 
@@ -87,6 +88,8 @@ function eyes(B: Builder, y: number, z: number, gap: number, s: number): void {
 }
 
 const BODY: Record<number, (B: Builder) => void> = {
+  [RideKind.bike]: bikeBody,
+  [RideKind.kick]: kickBody,
   // 바퀴 여섯 배달 상자, 허리 높이. 뚜껑 이음매가 빛나고 깃대가 선다
   [RobotKind.delivery](B) {
     for (const x of [-0.27, 0.27])

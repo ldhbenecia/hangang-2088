@@ -47,6 +47,13 @@ export const BigKind = {
 } as const;
 export type BigKind = (typeof BigKind)[keyof typeof BigKind];
 
+// 한강공원의 탈것. 사람까지 한 몸으로 그린다(rideBodies.ts)
+export const RideKind = {
+  bike: 32,
+  kick: 33,
+} as const;
+export type RideKind = (typeof RideKind)[keyof typeof RideKind];
+
 export const RobotMode = {
   track: 0,
   cross: 1,
@@ -57,7 +64,7 @@ export const RobotMode = {
 export type RobotMode = (typeof RobotMode)[keyof typeof RobotMode];
 
 export interface Robot {
-  kind: RobotKind | YardKind | BigKind;
+  kind: RobotKind | YardKind | BigKind | RideKind;
   mode: RobotMode;
   a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
   b: V3;
@@ -65,6 +72,7 @@ export interface Robot {
   phase: number; // track: 0..1
   side: number;
   shift: number;
+  bow?: number; // track: 트랙의 휨(sidewalks.ts Loop)
   yaw: number; // stay: 바라보는 방향(rotation.y)
   road: number; // cross: 건너는 도로 id
   s: number;

@@ -50,6 +50,7 @@ export function packPeople(all: readonly Walker[]): People {
     if (w.kind === WALK) {
       data[o + At.x] = w.side;
       data[o + At.x + 1] = w.shift;
+      data[o + At.x + 2] = w.bow ?? 0;
     } else if (w.kind === STAND) {
       data[o + At.x] = w.yaw;
       data[o + At.x + 1] = w.sit;
@@ -64,13 +65,16 @@ export function packPeople(all: readonly Walker[]): People {
   return { data, spot, waits: new Float32Array(waits) };
 }
 
-const ROBOT_FLOATS = 19;
+const ROBOT_FLOATS = 20;
 
 export function packRobots(robots: readonly Robot[]): Float64Array<ArrayBuffer> {
   const out = new Float64Array(robots.length * ROBOT_FLOATS);
   robots.forEach((r, i) => {
     const rest = [r.kind, r.mode, r.speed, r.phase, r.side, r.shift, r.yaw, r.road, r.s, r.seed];
-    out.set([...r.a, ...r.b, ...rest, r.shell, r.accent, r.size ?? 1], i * ROBOT_FLOATS);
+    out.set(
+      [...r.a, ...r.b, ...rest, r.shell, r.accent, r.size ?? 1, r.bow ?? 0],
+      i * ROBOT_FLOATS,
+    );
   });
   return out;
 }
@@ -95,6 +99,7 @@ export function unpackRobots(rows: Float64Array): Robot[] {
       shell: v(16),
       accent: v(17),
       size: v(18),
+      ...(v(19) === 0 ? {} : { bow: v(19) }),
     });
   }
   return out;
