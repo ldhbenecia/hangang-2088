@@ -209,6 +209,13 @@ hash to the same port the server fails to start: set `E2E_PORT`, `SHOTS_PORT` or
 
 `vite.config.ts` uses `base: process.env.BASE_PATH ?? './'`, so dev, preview, e2e and screenshots run with a relative base.
 
+## Failure and recovery
+
+- Entry script not loaded: an inline script in `index.html` shows the boot error and a reload hint.
+- Analytics chunk blocked: `controls.ts` loads it with its own `import()`, so the panel and timeline still appear; only the analytics switch stays hidden.
+- Lazy neon chunk not loaded: the city runs without that part.
+- WebGL context restored: lighting bakes the environment maps again and redraws the shadow map. three does not bring back render targets that are drawn only once, so a new one needs the same handling.
+
 ## ux folder layout
 
 - `src/ux/index.ts` wires the rig, HUD, perf and the lazy UI chunk (`ui.ts`); pure decisions sit in tested functions (`startPose` in `presets.ts`, `QualityController` in `quality.ts`, `cardInfo.ts`), `?stats` hooks in `statsHooks.ts`.

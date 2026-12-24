@@ -8,11 +8,11 @@
 `package.json`의 스크립트 그대로다. 알아 둘 점만 적는다.
 
 - `npm run build`는 typecheck를 포함한다. 커밋 전에 `format:check`, `lint`, `typecheck`, `test`, `build`가 모두 통과해야 한다.
-- `npm run typecheck`는 `tsconfig.json`(src: DOM, Node 타입 없음)과 `tsconfig.node.json`(tests, scripts, 설정: Node 타입)을 둘 다 검사한다.
+- `npm run typecheck`는 `tsconfig.json`(src: DOM, Node 타입 없음)과 `tsconfig.node.json`(tests, scripts, 설정: Node 타입)을 둘 다 검사한다. 쓰지 않는 지역 변수와 인자도 오류다(`_`로 시작하는 인자는 예외).
 - `npm run test:e2e`는 워크트리마다 다른 포트로 빌드를 띄운다(`E2E_PORT`로 지정 가능, `shots`와 `perf`는 `SHOTS_PORT`, `PERF_PORT`). 이미 떠 있는 서버는 재사용하지 않는다.
 - `npm run shots -- [label] [--swiftshader|--gpu] [--no-build] [--only=<부분 문자열>] [--burst] [--black-limit=<퍼센트>]`는 정해진 화면을 `screenshots/<label>/`에 찍는다(macOS는 기본이 실제 GPU). 화면마다 평균 휘도와 검은 픽셀 비율을 출력하고 한도를 넘으면 실패한다. `--burst`는 줌, 비행, 궤도 이동 중 프레임도 찍는다.
 - `npm run perf`는 실제 GPU에서 프레임 시간, 드로콜, 메모리, 부팅 시간을 잰다. 결과와 예산은 `docs/PERF.md`에 있다.
-- `npm run size`는 `index.html`이 참조하는 JS(gzip)가 400 KB를 넘거나 레이아웃 워커가 96 KB를 넘으면 실패한다. JS가 350 KB를, 부팅 청크까지 더한 첫 로드가 365 KB를 넘으면 경고한다. `public/assets/` 에셋 예산도 검사한다(`docs/PERF.md`).
+- `npm run size`는 `index.html`이 참조하는 JS(gzip)가 400 KB를 넘거나 레이아웃 워커가 96 KB를 넘으면 실패한다. 이 JS나 부팅 청크까지 더한 첫 로드가 350 KB를 넘으면 경고한다. `public/assets/` 에셋 예산도 검사한다(`docs/PERF.md`).
 
 ## 구조
 
