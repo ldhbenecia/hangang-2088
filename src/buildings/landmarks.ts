@@ -216,8 +216,8 @@ function jamsilBlade(c: Ctx): void {
             const w = width(t);
             return P((sx * 0.5 + sz * off) * w, y0 + t * bodyH, (sz * 0.5 + sx * off) * w);
           };
-          g.beam(at(k / m), at((k + 1) / m), 0.7, 0.7, [1, 0, 0], rib);
-        } // 둥근 모서리가 시작되는 자리의 세로 줄
+          g.beam(at(Math.max(k / m, 0.002)), at((k + 1) / m), 0.7, 0.7, [1, 0, 0], rib);
+        } // 둥근 모서리가 시작되는 자리의 세로 줄. 기울어진 밑동이 지면 아래로 나오지 않게 조금 띄운다
   }
   g.cap(
     lo.p.map((p) => ({ x: p[0], z: p[2] })),
