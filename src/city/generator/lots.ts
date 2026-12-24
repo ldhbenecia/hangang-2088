@@ -88,7 +88,7 @@ export function buildLots(
   obstacles: Obstacles,
   bridges: readonly Bridge[],
   sites: ReadonlyMap<LandmarkId, Obb>,
-  open: readonly Obb[] = [],
+  open: readonly Obb[],
 ): LotsResult {
   const book = new LotBook(obstacles, [...sites.values()], open);
   placeLandmarks(book, sites);

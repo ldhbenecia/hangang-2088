@@ -334,7 +334,8 @@ function bankPoints(side: -1 | 1, outside: number, y: number): Vec3[] {
     .map((p) => ({ x: p.x, y, z: p.z }));
 }
 
-function bezierPoints(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, n = 12): Vec3[] {
+function bezierPoints(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3): Vec3[] {
+  const n = 16;
   return Array.from({ length: n }, (_, i) => {
     const t = i / (n - 1);
     const u = 1 - t;
@@ -381,15 +382,8 @@ function parentAt(parent: readonly Vec3[], x: number): { p: Vec3; dir: Vec2 } {
   return { p, dir: { x: (n.x - p.x) / len, z: (n.z - p.z) / len } };
 }
 
-function tangentRamp(
-  a: Vec3,
-  da: Vec2,
-  outA: number,
-  b: Vec3,
-  db: Vec2,
-  outB: number,
-  reach: number,
-): Vec3[] {
+function tangentRamp(a: Vec3, da: Vec2, outA: number, b: Vec3, db: Vec2, outB: number): Vec3[] {
+  const reach = 110; // m
   const left = (d: Vec2): Vec2 => ({ x: d.z, z: -d.x });
   const la = left(da);
   const lb = left(db);
@@ -398,17 +392,16 @@ function tangentRamp(
     { x: a.x + da.x * reach + la.x * outA, y: 0, z: a.z + da.z * reach + la.z * outA },
     { x: b.x - db.x * reach + lb.x * outB, y: 0, z: b.z - db.z * reach + lb.z * outB },
     b,
-    16,
   );
 }
 
 // 본선 상판 안에 든 진입로 구간은 본선 높이에 두고, 본선을 완전히 벗어난 뒤부터 길이에 비례해 오르내린다(진입로 링은 본선 안에서 그리지 않는다)
-function holdOnParent(pts: Vec3[], parent: readonly Vec3[], clear: number): Vec3[] {
+function holdOnParent(pts: Vec3[], parent: readonly Vec3[]): Vec3[] {
   const on = pts.map((p) => {
     let d = Infinity;
     for (let i = 1; i < parent.length; i++)
       d = Math.min(d, pointSegmentDistance(p, parent[i - 1] as Vec3, parent[i] as Vec3));
-    return d < clear;
+    return d < RAMP_CLEAR;
   });
   const fromStart = on[0] === true;
   const order = fromStart ? pts.map((_, i) => i) : pts.map((_, i) => pts.length - 1 - i);
@@ -446,8 +439,8 @@ function rampWest(): Vec3[] {
   const nx = (NAEBU_W[1] as Vec3).x - end.x;
   const nz = (NAEBU_W[1] as Vec3).z - end.z;
   const nl = Math.hypot(nx, nz);
-  const pts = tangentRamp(p, dir, 80, end, { x: nx / nl, z: nz / nl }, 0, 110);
-  return holdOnParent(pts, gangbyeonPoints(), RAMP_CLEAR);
+  const pts = tangentRamp(p, dir, 80, end, { x: nx / nl, z: nz / nl }, 0);
+  return holdOnParent(pts, gangbyeonPoints());
 }
 
 function rampEast(): Vec3[] {
@@ -462,9 +455,8 @@ function rampEast(): Vec3[] {
     p,
     dir,
     80,
-    110,
   );
-  return holdOnParent(pts, gangbyeonPoints(), RAMP_CLEAR);
+  return holdOnParent(pts, gangbyeonPoints());
 }
 
 interface HwDef {
