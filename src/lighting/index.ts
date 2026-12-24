@@ -4,6 +4,7 @@ import {
   CLEAR_SKY_FILL_TINT,
   DAY_SKY_FILL,
   NIGHT_FILL_AMBIENT,
+  NIGHT_SKY_FILL,
   paletteAt,
   type PaletteSample,
   type RGB,
@@ -22,6 +23,7 @@ import {
   envKeyAt,
   keyLightAt,
   moonDirectionAt,
+  lookDownGain,
   skyFillAt,
   sunDirectionAt,
   type EnvKey,
@@ -40,7 +42,7 @@ function setSrgb(color: THREE.Color, rgb: RGB, scale = 1): THREE.Color {
 }
 
 export function init(ctx: Ctx): CityModuleInstance {
-  const { scene, renderer, gui, env } = ctx;
+  const { scene, renderer, camera, gui, env } = ctx;
   const ci = env.quality === 'ci';
 
   const settings = {
@@ -81,6 +83,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     number,
   ];
   env.skyFill = skyFill;
+  const nightFill = new THREE.Color();
+  const look = new THREE.Vector3();
   let frame = 0;
   let pal: PaletteSample = paletteAt(env.timeOfDay, env.clear);
   let palTime = env.timeOfDay;
@@ -110,6 +114,10 @@ export function init(ctx: Ctx): CityModuleInstance {
     const skyFillMax = DAY_SKY_FILL * (1 + (CLEAR_SKY_FILL_GAIN - 1) * env.clear);
     blendFillTint(zenithRgb, clearTint, env.clear, fillTint);
     skyFill.fromArray(skyFillAt(env.sunElevation, fillTint, skyFillMax, skyFillRgb));
+    const adapt = lookDownGain(camera.getWorldDirection(look).y, env.dayFactor);
+    fillColor.multiplyScalar(adapt);
+    nightFill.copy(fillColor).multiplyScalar(NIGHT_SKY_FILL / Math.max(...NIGHT_FILL_AMBIENT));
+    skyFill.add(nightFill);
     env.neonGain = pal.neonGain;
     env.windowLitRatio = pal.windowLitRatio;
 

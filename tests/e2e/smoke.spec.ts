@@ -63,3 +63,15 @@ test('looking straight down at the river at night is not a black screen', async 
   await waitFrames(page, SETTLE_FRAMES);
   expect((await canvasStats(page)).mean).toBeGreaterThan(2); // 0..255, 물만 보이는 자리
 });
+
+for (const [name, query] of [
+  ['a forest on a rainy night', 'time=0.02&weather=rain&pose=-61,194,-271,-58,67,-300'],
+  ['rooftops at dusk', 'time=0.78&pose=100,233,-475,100,13,-475'],
+] as const) {
+  test(`looking down at ${name} is not a black screen`, async ({ page }) => {
+    await page.goto(app(`nogui&${query}`));
+    await waitForCity(page);
+    await waitFrames(page, SETTLE_FRAMES);
+    expect((await canvasStats(page)).mean).toBeGreaterThan(7); // 채움빛이 없던 때는 4.0, 4.8이었다
+  });
+}

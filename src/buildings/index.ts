@@ -13,6 +13,7 @@ import { formSpec } from './futureForm';
 import { createFacadeMaterial, createFacadeUniforms } from './facadeMaterial';
 import { createFacadeDetail } from './facadeDetail';
 
+const ROAD_FILL = 0.8; // 지면 채움빛에 대한 길과 보도의 몫
 const SKYWORKS_FRAME = 4; // 첫 프레임 뒤에 동적 import
 const SLICE_MS = 8; // 한 프레임에 쓰는 준비 시간
 import { chunkGrid, lodDistancesFor } from './params';
@@ -233,6 +234,9 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
+      // 채움빛이 없으면 밤과 노을에 길만 땅보다 검게 뚫린다
+      for (const m of [street.roadMat, street.walkMat])
+        fillColorOrNight(env, m.emissive).multiplyScalar(ROAD_FILL);
       street.rain.uRain.value = env.rain;
       street.rain.uTime.value = elapsed;
       lods.update(ci ? 0 : LOD0_BUDGET_MS);

@@ -109,6 +109,11 @@ export function blendFillTint(
   return out;
 }
 
+// 밤·노을 채움 배율. 하늘이 화면에서 빠질 만큼 내려다보면 눈이 어둠에 익듯 키운다. 전경 구도(-0.45 안팎)는 1로 둔다
+export function lookDownGain(lookY: number, dayFactor: number): number {
+  return 1 + (1 + 4 * dayFactor) * smoothstep(0.55, 0.95, -lookY); // 노을 채움은 남색이라 같은 세기로는 안 읽힌다
+}
+
 // 밤 곡선을 0.2 늦춘 것: 낮은 해의 역광도 채우고, nightFactor 아래로 내려가지 않는다(테스트가 확인)
 export function fillFactorAt(sunElevation: number): number {
   return 1 - smoothstep(0.1, 0.35, sunElevation);

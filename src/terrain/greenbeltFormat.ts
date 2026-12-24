@@ -41,7 +41,7 @@ export interface TreeFill {
 export const CANOPY_NIGHT = /* glsl */ `
 float canopyNight( vec3 n, float leaf ) {
   float up = 0.5 + 0.5 * dot( n, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );
-  return ( 0.5 + 2.2 * up * up ) * ( 0.55 + 0.9 * leaf );
+  return ( 0.5 + 1.3 * up * up ) * ( 0.55 + 0.9 * leaf );
 }
 `;
 
