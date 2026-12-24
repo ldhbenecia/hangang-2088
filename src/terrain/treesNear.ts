@@ -174,7 +174,7 @@ export function createNearTrees(
 
 // 굽는 데 수십 ms가 걸려 워커에서 한다. 워커를 못 쓰면 여기서 굽는다
 export function loadTreeAtlas(): Promise<TreeAtlas> {
-  return new Promise((resolve) => {
+  return new Promise<TreeAtlas>((resolve, reject) => {
     const w = new Worker(new URL('./treeAtlas.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<TreeAtlas>) => {
       w.terminate();
@@ -182,9 +182,9 @@ export function loadTreeAtlas(): Promise<TreeAtlas> {
     };
     w.onerror = () => {
       w.terminate();
-      resolve(bakeTreeAtlas());
+      reject(new Error('tree atlas worker failed'));
     };
-  });
+  }).catch(() => bakeTreeAtlas()); // new Worker가 던져도 이리로 온다
 }
 
 // 먼 카드와 가까운 나무를 함께 늦게 불러온다. material은 송전탑과 나눠 쓰는 재질이다
