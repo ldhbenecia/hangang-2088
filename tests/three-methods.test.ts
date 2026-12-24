@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parseSync } from 'vite';
 import { describe, expect, it } from 'vitest';
-import { dropMethods, unusedMethods } from '../scripts/three-methods';
+import { assertAudited, dropMethods, unusedMethods } from '../scripts/three-methods';
 
 const drop = (code: string, dead: ReadonlySet<string>): string =>
   dropMethods(code, parseSync('x.js', code).program, dead);
@@ -39,8 +39,21 @@ describe('three-methods', () => {
   });
 
   it('three가 바뀌어 이름만으로 셀 수 없으면 실패한다', () => {
-    expect(() => unusedMethods(['a[ name ]();'], '', 0)).toThrow(/computed name/);
+    for (const bad of ['a[ name ]()', 'a[ m ].call( b )', 'a[ m ].apply( b )', 'a[ m ].bind( b )'])
+      expect(() => unusedMethods([bad], '', 0), bad).toThrow(/computed name/);
+    for (const ok of [
+      'list[ i ].call( b )',
+      'list[ 0 ]()',
+      'iba[ setters[ k ] ]( c )',
+      'a.b.call( c )',
+    ])
+      expect(() => unusedMethods([ok], '', 0), ok).not.toThrow();
     expect(() => unusedMethods([code], '', 100)).toThrow(/three changed/);
+  });
+
+  it('감사하지 않은 three 버전이면 실패한다', () => {
+    expect(() => assertAudited('0.187.3')).not.toThrow();
+    expect(() => assertAudited('0.188.0')).toThrow(/다시 감사하라/);
   });
 
   it('설치된 three에서 렌더러가 부르는 메서드는 남는다', () => {

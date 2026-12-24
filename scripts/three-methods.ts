@@ -17,9 +17,10 @@ interface Node {
   value?: unknown;
   callee?: Node;
   property?: Node;
+  object?: Node;
 }
 
-const IMPLICIT = ['toString', 'valueOf', 'toJSON', 'then']; // 언어가 이름 없이 부른다
+const IMPLICIT = ['toString', 'valueOf', 'toJSON', 'then', 'handleEvent']; // 언어가 이름 없이 부른다
 const MIN_METHODS = { page: 500, worker: 150 }; // 이보다 적게 찾으면 three의 구조가 바뀐 것이다
 const WORD = /[A-Za-z_$][\w$]*/g;
 const SHADER_LENGTH = 400; // 이보다 긴 문자열은 셰이더라 메서드 이름으로 보지 않는다
@@ -36,16 +37,34 @@ function visit(value: unknown, enter: (n: Node) => boolean): void {
 const removable = (n: Node): boolean =>
   n.type === 'MethodDefinition' && !n.computed && n.kind !== 'constructor' && !!n.key?.name;
 
-// 이름을 계산해 부르는 호출(a[b]())이 three에 있으면 이름만 세서는 안전하지 않다
-function rejectComputedCall(n: Node): void {
-  const callee = n.type === 'CallExpression' ? n.callee : undefined;
-  if (
-    callee?.type === 'MemberExpression' &&
-    callee.computed &&
-    callee.property?.type !== 'Literal'
-  ) {
-    throw new Error('three-methods: three calls a method by a computed name, names are not enough');
-  }
+const AUDITED = /^0\.187\./; // 계산된 접근을 모두 읽어 본 three 버전
+// 메서드 이름 배열이 바로 위에 문자열로 있어 이름을 셀 때 잡힌다(BufferGeometryUtils)
+const AUDITED_CALLS = ['attribute[ getters[ k ] ]', 'iba[ setters[ k ] ]'];
+
+export function assertAudited(version: string): void {
+  if (AUDITED.test(version)) return;
+  throw new Error(
+    `three-methods: three ${version} is not the audited 0.187.x. 다시 감사하라: 계산된 이름(a[b])으로 ` +
+      '클래스 메서드에 닿는 자리가 있는지 읽고 scripts/three-methods.ts의 AUDITED를 고친다',
+  );
+}
+
+const isIndex = (n: Node | undefined): boolean =>
+  n?.type === 'Literal' || (n?.type === 'Identifier' && /^[ijkln]$/.test(n.name ?? ''));
+const isComputed = (n: Node | undefined): n is Node =>
+  n?.type === 'MemberExpression' && !!n.computed && !isIndex(n.property);
+
+// a[b]()와 a[b].call()처럼 이름을 계산해 부르는 호출이 있으면 이름만 세서는 안전하지 않다
+function rejectComputedCall(n: Node, code: string): void {
+  if (n.type !== 'CallExpression') return;
+  const via = n.callee;
+  const borrowed =
+    via?.type === 'MemberExpression' && /^(?:call|apply|bind)$/.test(via.property?.name ?? '');
+  const target = borrowed ? via.object : via;
+  if (!isComputed(target)) return;
+  const text = code.slice(target.start, target.end);
+  if (AUDITED_CALLS.includes(text)) return;
+  throw new Error(`three-methods: three calls ${text}(), a computed name. Names are not enough`);
 }
 
 export function unusedMethods(
@@ -61,9 +80,9 @@ export function unusedMethods(
       throw new Error(`three-methods: cannot parse three: ${errors[0]?.message}`);
     return program;
   });
-  for (const p of programs) {
+  for (const [i, p] of programs.entries()) {
     visit(p, (n) => {
-      rejectComputedCall(n);
+      rejectComputedCall(n, sources[i] ?? '');
       if (removable(n)) names.add(n.key?.name ?? '');
       return true;
     });
@@ -142,20 +161,23 @@ export function threeMethods(target: 'page' | 'worker'): Plugin {
     name: `hangang-three-methods-${target}`,
     apply: 'build',
     buildStart() {
+      assertAudited(
+        (JSON.parse(read('node_modules/three/package.json')) as { version: string }).version,
+      );
       const src = srcText();
+      const jsm = reachable(imported(src, /from '(three\/examples\/jsm\/[^']+)'/g)).map(read);
       if (target === 'worker') {
         // vite.config.ts threeLite가 Object3D를 빈 클래스로 바꾼다
         const files = reachable(imported(src, /from '(three\/src\/[^']+)'/g), /\/Object3D\.js$/);
-        dead = unusedMethods(files.map(read), src, MIN_METHODS.worker);
+        dead = unusedMethods([...files.map(read), ...jsm], src, MIN_METHODS.worker);
         return;
       }
-      const jsm = reachable(imported(src, /from '(three\/examples\/jsm\/[^']+)'/g)).map(read);
       const trimmed = (file: string, trim: typeof trimCore): string => {
         const code = read(`node_modules/three/build/${file}`);
         return trim(code, parseSync(file, code).program.body);
       };
       const three = [trimmed('three.core.js', trimCore), trimmed('three.module.js', trimRenderer)];
-      dead = unusedMethods(three, [src, ...jsm].join('\n'), MIN_METHODS.page);
+      dead = unusedMethods([...three, ...jsm], src, MIN_METHODS.page);
     },
     transform(code, id) {
       const path =
