@@ -270,7 +270,7 @@ export function createGroundMaterial(ctx: Ctx): GroundMaterial {
     set: 'floor',
     quality: ctx.env.quality,
     onQuality: ctx.onQuality,
-    wanted: () => ctx.camera.position.y < FLOOR_ALTITUDE,
+    wanted: () => ctx.env.powerOn >= 1 && ctx.camera.position.y < FLOOR_ALTITUDE,
   });
   const uniforms = {
     uSurface: { value: SURFACES.map((k) => new THREE.Color(SURFACE_COLORS[k])) },
