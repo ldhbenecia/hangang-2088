@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Env } from '../../core/types';
+import { createRng } from '../../core/random';
 import { Surface } from './surfaces';
 
 export const WATER_TOWERS = 16; // 물에 비치는 타워 수. 셰이더 배열의 길이
@@ -25,35 +26,47 @@ export function pickTowers<T extends WaterTower>(
   return [...towers].sort((a, b) => size(b) - size(a)).slice(0, max);
 }
 
+const WAVE_CELLS = 32; // 칸 크기(m)와 곱한 값이 512의 약수라야 타일 사이가 이어진다
+const WAVE_TEXELS = 256;
+const SLOPE_MAX = 1.5; // 한 칸을 1로 본 기울기의 끝
+
+// 사방으로 이어지는 물결의 기울기. RG에 -SLOPE_MAX..SLOPE_MAX를 담는다
+export function waveSlopes(): Uint8Array<ArrayBuffer> {
+  const rng = createRng(0x3a7e);
+  const n = WAVE_CELLS;
+  const lattice = Float32Array.from({ length: n * n }, () => rng.next());
+  const at = (x: number, y: number): number => lattice[(y % n) * n + (x % n)] ?? 0;
+  const out = new Uint8Array(WAVE_TEXELS * WAVE_TEXELS * 4).fill(255);
+  const enc = (v: number): number => Math.round(127.5 + (v * 127.5) / SLOPE_MAX);
+  for (let j = 0; j < WAVE_TEXELS; j++) {
+    for (let i = 0; i < WAVE_TEXELS; i++) {
+      const [qx, qy] = [((i + 0.5) * n) / WAVE_TEXELS, ((j + 0.5) * n) / WAVE_TEXELS];
+      const [ix, iy] = [Math.floor(qx), Math.floor(qy)];
+      const [fx, fy] = [qx - ix, qy - iy];
+      const [ux, uy] = [fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)];
+      const [a, b, c, d] = [at(ix, iy), at(ix + 1, iy), at(ix, iy + 1), at(ix + 1, iy + 1)];
+      const o = (j * WAVE_TEXELS + i) * 4;
+      out[o] = enc(6 * fx * (1 - fx) * (b - a + (d - c - b + a) * uy));
+      out[o + 1] = enc(6 * fy * (1 - fy) * (c - a + (d - b - c + a) * ux));
+    }
+  }
+  return out;
+}
+
 const WATER_PARS = /* glsl */ `
 uniform vec3 uWaterLow;
 uniform vec3 uWaterHigh;
+uniform vec3 uWaterAnti; // 해 반대쪽 지평선
+uniform vec3 uWaterSun;
+uniform sampler2D uWaves;
 uniform vec4 uTowerAt[ ${WATER_TOWERS} ]; // xyz: 카메라에서 잰 타워 밑, w: 폭의 절반
 uniform vec4 uTowerGlow[ ${WATER_TOWERS} ]; // rgb: 빛, a: 높이(m). 0이면 빈 자리
 vec2 gWave = vec2( 0.0 ); // 물결의 기울기
 float wPx = 0.0; // 한 픽셀이 덮는 m
 float gVar = 0.0; // 픽셀보다 작아 그리지 못한 기울기의 분산
 
-float wHash( vec2 p ) {
-  vec3 q = fract( vec3( p.xyx ) * 0.1031 );
-  q += dot( q, q.yzx + 33.33 );
-  return fract( ( q.x + q.y ) * q.z );
-}
-// 격자 한 칸을 1로 본 기울기. 512 m에서 되풀이된다
-vec2 wSlope( vec2 p, float step_ ) {
-  float n = 512.0 / step_;
-  vec2 q = p / step_;
-  vec2 i = floor( q );
-  vec2 f = q - i;
-  vec2 u = f * f * ( 3.0 - 2.0 * f );
-  vec2 du = 6.0 * f * ( 1.0 - f );
-  vec2 a = mod( i, n );
-  vec2 b = mod( i + 1.0, n );
-  float h00 = wHash( a );
-  float h10 = wHash( vec2( b.x, a.y ) );
-  float h01 = wHash( vec2( a.x, b.y ) );
-  float h11 = wHash( b );
-  return du * vec2( mix( h10 - h00, h11 - h01, u.y ), mix( h01 - h00, h11 - h10, u.x ) );
+vec2 wSlope( vec2 p, float cell ) {
+  return texture2D( uWaves, p / ( cell * ${WAVE_CELLS}.0 ) ).rg * ${(2 * SLOPE_MAX).toFixed(1)} - ${SLOPE_MAX.toFixed(1)};
 }
 void wAdd( vec2 slope, float wave, float steep ) {
   float lost = smoothstep( 0.1, 0.5, wPx / wave );
@@ -94,7 +107,9 @@ if ( gKind == ${Surface.water} ) {
   float rise = abs( r.y ) / flat_;
   float sig = sqrt( gVar );
   float fr = 0.02 + 0.98 * pow( 1.0 - clamp( dot( n, toEye ), 0.0, 1.0 ), 5.0 * exp( -2.69 * sig ) ) / ( 1.0 + 22.7 * pow( sig, 1.5 ) );
-  vec3 sky = mix( uWaterLow, uWaterHigh, 1.0 - exp( -3.2 * ( abs( r.y ) + 0.5 * sig ) ) );
+  float sunward = 0.5 + 0.5 * dot( dir, uWaterSun.xz ) / max( length( uWaterSun.xz ), 1e-3 );
+  vec3 low = mix( uWaterAnti, uWaterLow, smoothstep( 0.0, 1.0, sunward ) );
+  vec3 sky = mix( low, uWaterHigh, 1.0 - exp( -3.2 * ( abs( r.y ) + 0.5 * sig ) ) );
   vec3 lights = vec3( 0.0 );
   float shade = 0.0;
   for ( int i = 0; i < ${WATER_TOWERS}; i ++ ) {
@@ -106,6 +121,7 @@ if ( gKind == ${Surface.water} ) {
     if ( s <= 0.0 ) continue;
     float miss = abs( to.x * dir.y - to.y * dir.x );
     float soft_ = 1.0 + s * ( 0.01 + 0.35 * sig );
+    if ( miss > at.w + soft_ ) continue;
     float hy = s * rise + from.y - at.y;
     float tall = 2.0 + 2.0 * s * sig;
     float body = ( 1.0 - smoothstep( at.w - soft_, at.w + soft_, miss ) ) * at.w / ( at.w + 0.5 * soft_ )
@@ -113,14 +129,14 @@ if ( gKind == ${Surface.water} ) {
     shade = max( shade, body );
     lights += glow.rgb * body;
   }
-  vec3 deep = mix( uWaterLow, uWaterHigh, 0.5 ) * vec3( 0.05, 0.094, 0.086 );
+  vec3 deep = mix( low, uWaterHigh, 0.5 ) * vec3( 0.05, 0.094, 0.086 );
   // 물가는 바닥이 비쳐 밝고 푸르다
   deep = mix( deep * vec3( 2.2, 2.6, 2.1 ), deep, smoothstep( 0.0, 22.0, vRoad.x ) );
   reflectedLight.indirectDiffuse = deep * ( 1.0 - fr ) + vec3( 0.002, 0.007, 0.008 ) * uLamps;
   reflectedLight.indirectSpecular = ( sky * ( 1.0 - 0.75 * shade ) + lights * uLamps ) * fr;
   vec3 ds = reflectedLight.directSpecular;
   float peak = max( max( ds.r, ds.g ), max( ds.b, 1e-4 ) );
-  reflectedLight.directSpecular = ds * mix( 0.6 / ( 0.6 + peak ), min( 1.0, 0.05 / peak ), uLamps ); // 해와 달이 한 덩어리로 날아가지 않게 누른다
+  reflectedLight.directSpecular = ds * mix( 0.6 / ( 0.6 + peak ), 0.07 / ( 0.25 + peak ), uLamps ); // 해와 달이 한 덩어리로 날아가지 않게 누른다
 }
 `;
 
@@ -129,15 +145,26 @@ const EMPTY = new THREE.Vector4();
 export interface RiverWater {
   setTowers(list: readonly WaterTower[]): void;
   update(env: Env, camera: THREE.Vector3): void;
+  dispose(): void;
 }
 
 // 땅 재질에 물을 얹는다. material.ts의 셰이더가 정한 gKind, vTile, uTime, uLamps, uWetness를 읽는다
 export function createRiverWater(material: THREE.Material): RiverWater {
   const at = Array.from({ length: WATER_TOWERS }, () => new THREE.Vector4());
   const glow = Array.from({ length: WATER_TOWERS }, () => new THREE.Vector4());
+  const waves = new THREE.DataTexture(waveSlopes(), WAVE_TEXELS, WAVE_TEXELS);
+  waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+  waves.magFilter = THREE.LinearFilter;
+  waves.minFilter = THREE.LinearMipmapLinearFilter;
+  waves.generateMipmaps = true;
+  waves.anisotropy = 4;
+  waves.needsUpdate = true;
   const uniforms = {
+    uWaves: { value: waves },
     uWaterLow: { value: new THREE.Color() },
     uWaterHigh: { value: new THREE.Color() },
+    uWaterAnti: { value: new THREE.Color() },
+    uWaterSun: { value: new THREE.Vector3(1, 0, 0) },
     uTowerAt: { value: at },
     uTowerGlow: { value: glow },
   };
@@ -167,6 +194,8 @@ export function createRiverWater(material: THREE.Material): RiverWater {
     update(env, camera) {
       uniforms.uWaterLow.value.copy(env.horizonColor);
       uniforms.uWaterHigh.value.copy(env.skyColor);
+      uniforms.uWaterAnti.value.copy(env.horizonAntiColor ?? env.horizonColor);
+      uniforms.uWaterSun.value.copy(env.sunDirection);
       if (!picked || Math.hypot(picked.x - camera.x, picked.z - camera.z) > 60) {
         picked = { x: camera.x, z: camera.z };
         shown = pickTowers(towers, camera.x, camera.z);
@@ -180,6 +209,9 @@ export function createRiverWater(material: THREE.Material): RiverWater {
       shown.forEach((t, i) =>
         at[i]?.set(t.x - camera.x, t.base - camera.y, t.z - camera.z, t.half),
       );
+    },
+    dispose() {
+      waves.dispose();
     },
   };
 }

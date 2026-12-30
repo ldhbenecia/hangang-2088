@@ -79,6 +79,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       tiles.dispose();
       pool.dispose();
       ground.dispose();
+      water.dispose();
       facade.dispose();
       scene.remove(tiles.group);
       delete ctx.world;
