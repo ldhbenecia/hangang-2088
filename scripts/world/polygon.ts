@@ -48,12 +48,48 @@ export function assembleRings(ways: readonly (readonly number[])[]): {
 
 export function contains(ring: readonly Point2[], x: number, z: number): boolean {
   let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, az] = ring[i] ?? [0, 0];
-    const [bx, bz] = ring[j] ?? [0, 0];
-    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+  let b = ring.at(-1);
+  for (const a of ring) {
+    if (b && a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) {
+      inside = !inside;
+    }
+    b = a;
   }
   return inside;
+}
+
+// 격자점 (i * step + ox, j * step + oz) 가운데 다각형 안의 것을 줄마다 훑는다. 구멍은 짝홀로 빠진다.
+export function scanPolygon(
+  rings: readonly Point2[][],
+  step: number,
+  origin: Point2,
+  visit: (i: number, j: number) => void,
+): void {
+  const rows = new Map<number, number[]>();
+  for (const ring of rings) {
+    let b = ring.at(-1);
+    for (const a of ring) {
+      if (b && a[1] !== b[1]) {
+        const [low, high] = a[1] < b[1] ? [a, b] : [b, a];
+        const slope = (high[0] - low[0]) / (high[1] - low[1]);
+        const end = Math.ceil((high[1] - origin[1]) / step);
+        for (let j = Math.ceil((low[1] - origin[1]) / step); j < end; j++) {
+          const x = low[0] + (j * step + origin[1] - low[1]) * slope;
+          const row = rows.get(j);
+          if (row) row.push(x);
+          else rows.set(j, [x]);
+        }
+      }
+      b = a;
+    }
+  }
+  for (const [j, xs] of rows) {
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const end = Math.ceil(((xs[k + 1] ?? 0) - origin[0]) / step);
+      for (let i = Math.ceil(((xs[k] ?? 0) - origin[0]) / step); i < end; i++) visit(i, j);
+    }
+  }
 }
 
 export const inPolygon = (rings: readonly Point2[][], x: number, z: number): boolean =>

@@ -106,44 +106,69 @@ export class Grid {
   }
 }
 
-function slide(grid: Grid, radius: number, pick: (a: number, b: number) => number): Grid {
-  const along = (g: Grid, dc: number, dr: number) =>
-    Grid.from(g, (c, r) => {
-      let best = g.at(c, r);
-      for (let k = -radius; k <= radius; k++) best = pick(best, g.at(c + k * dc, r + k * dr));
-      return best;
-    });
-  return along(along(grid, 1, 0), 0, 1);
+// 서울 전체는 600만 칸이라 배열을 바로 돈다. 가장자리 밖은 끝 칸을 되풀이한다.
+function along(grid: Grid, vertical: boolean, visit: (line: Float64Array) => Float64Array): Grid {
+  const out = new Grid(grid.x0, grid.z0, grid.cols, grid.rows);
+  const [lines, length] = vertical ? [grid.cols, grid.rows] : [grid.rows, grid.cols];
+  const [step, stride] = vertical ? [grid.cols, 1] : [1, grid.cols];
+  const line = new Float64Array(length);
+  for (let n = 0; n < lines; n++) {
+    for (let i = 0; i < length; i++) line[i] = grid.data[n * stride + i * step] ?? 0;
+    const result = visit(line);
+    for (let i = 0; i < length; i++) out.data[n * stride + i * step] = result[i] ?? 0;
+  }
+  return out;
+}
+
+function slide(grid: Grid, radius: number, sign: 1 | -1): Grid {
+  const pass = (line: Float64Array) => {
+    const out = new Float64Array(line.length);
+    for (let i = 0; i < line.length; i++) {
+      let best = -Infinity;
+      const end = Math.min(i + radius, line.length - 1);
+      for (let k = Math.max(i - radius, 0); k <= end; k++) {
+        const value = (line[k] ?? 0) * sign;
+        if (value > best) best = value;
+      }
+      out[i] = best * sign;
+    }
+    return out;
+  };
+  return along(along(grid, false, pass), true, pass);
 }
 
 function blur(grid: Grid, sigma: number): Grid {
   const radius = Math.ceil(sigma * 3);
-  const weights = Array.from({ length: radius * 2 + 1 }, (_, i) =>
+  const weights = Float64Array.from({ length: radius * 2 + 1 }, (_, i) =>
     Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)),
   );
   const total = weights.reduce((a, b) => a + b, 0);
-  const along = (g: Grid, dc: number, dr: number) =>
-    Grid.from(
-      g,
-      (c, r) =>
-        weights.reduce(
-          (sum, w, i) => sum + w * g.at(c + (i - radius) * dc, r + (i - radius) * dr),
-          0,
-        ) / total,
-    );
-  return along(along(grid, 1, 0), 0, 1);
+  const pass = (line: Float64Array) => {
+    const out = new Float64Array(line.length);
+    const last = line.length - 1;
+    for (let i = 0; i <= last; i++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const at = i + k < 0 ? 0 : i + k > last ? last : i + k;
+        sum += (line[at] ?? 0) * (weights[k + radius] ?? 0);
+      }
+      out[i] = sum / total;
+    }
+    return out;
+  };
+  return along(along(grid, false, pass), true, pass);
 }
 
 // 위성 고도에는 건물 높이가 섞여 있다. 건물이 찬 곳만 좁은 봉우리를 깎고 고르게 편다. 비탈과 산은 남는다.
 // built는 건폐율(0..1), tall은 높은 건물의 건폐율이다. 높은 건물이 모인 곳일수록 넓은 봉우리까지 깎는다.
 export function bareEarth(raw: Grid, built: Grid, tall: Grid): Grid {
   const open = (radius: number, sigma: number) =>
-    blur(slide(slide(raw, radius, Math.min), radius, Math.max), sigma);
+    blur(slide(slide(raw, radius, -1), radius, 1), sigma);
   const natural = blur(raw, 0.8);
   const narrow = open(4, 3);
   const wide = open(11, 6);
   const share = (grid: Grid, full: number) => {
-    const spread = blur(slide(grid, 1, Math.max), 4);
+    const spread = blur(slide(grid, 1, 1), 4);
     return Grid.from(grid, (c, r) => Math.min(spread.at(c, r) / full, 1));
   };
   const city = share(built, 0.15);

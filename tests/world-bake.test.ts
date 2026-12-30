@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { decodePng } from '../scripts/world/dem';
 import { buildingHeight } from '../scripts/world/heights';
 import { solveHeights } from '../scripts/world/network';
-import { assembleRings, cleanRing, inPolygon, simplifyLine } from '../scripts/world/polygon';
+import {
+  assembleRings,
+  cleanRing,
+  inPolygon,
+  scanPolygon,
+  simplifyLine,
+} from '../scripts/world/polygon';
 import type { Point2 } from '../scripts/world/clip';
 import {
   classifyArea,
@@ -221,5 +227,33 @@ describe('elevation tiles', () => {
       5, 5, 5, 8, 8, 8,
       6, 6, 6, 9, 9, 9,
     ]);
+  });
+});
+
+describe('polygon scan', () => {
+  it('visits the same grid points as the point test, holes left out', () => {
+    const outer: Point2[] = [
+      [-31, -22],
+      [-40, 55],
+      [3, 20],
+      [47, 61],
+      [38, -35],
+    ];
+    const hole: Point2[] = [
+      [0, -10],
+      [12, -9],
+      [10, 5],
+    ];
+    const seen = new Set<string>();
+    scanPolygon([outer, hole], 4, [1.5, 0.5], (i, j) => seen.add(`${i},${j}`));
+    let expected = 0;
+    for (let i = -20; i < 20; i++) {
+      for (let j = -20; j < 20; j++) {
+        const inside = inPolygon([outer, hole], i * 4 + 1.5, j * 4 + 0.5);
+        expect(seen.has(`${i},${j}`)).toBe(inside);
+        if (inside) expected++;
+      }
+    }
+    expect(seen.size).toBe(expected);
   });
 });
