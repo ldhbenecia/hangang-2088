@@ -1,5 +1,6 @@
 import { smoothstep } from '../city/math';
 import type { CameraPreset } from '../core/query';
+import { SITE } from '../core/site';
 import type { Ctx, Quality } from '../core/types';
 import { createCameraRig } from './cameraRig';
 import { createHud } from './hud';
@@ -96,6 +97,16 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       setUiState('failed');
     });
 
+  const markZone = (x: number, z: number): void => {
+    const zone = zoneAt(x, z);
+    // zoneAt은 어느 폴리곤에도 없으면 riverside를 돌려준다: 실제 강 띠 위일 때만 한강.
+    const onRiver =
+      zone.kind === 'riverside' && Math.abs(riverSignedDistance(x, z)) <= riversideHalfAt(x);
+    const place = placeAt(LAYOUT, x, z)?.name;
+    hud.setDistrict(place ?? (zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : ''));
+    ui?.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
+  };
+
   let districtFor = 0;
   let power: { t: number } | null = null;
   let powered = false;
@@ -133,14 +144,8 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       if (districtFor <= 0) {
         districtFor = 0.5;
         const t = rig.debug().target;
-        const zone = zoneAt(t.x, t.z);
-        // zoneAt은 어느 폴리곤에도 없으면 riverside를 돌려준다: 실제 강 띠 위일 때만 한강.
-        const onRiver =
-          zone.kind === 'riverside' &&
-          Math.abs(riverSignedDistance(t.x, t.z)) <= riversideHalfAt(t.x);
-        const place = placeAt(LAYOUT, t.x, t.z)?.name;
-        hud.setDistrict(place ?? (zone.kind !== 'riverside' ? zone.name : onRiver ? '한강' : ''));
-        ui?.markDistrict(zone.kind === 'riverside' ? '' : zone.id);
+        if (SITE) hud.setDistrict(SITE.placeName(t.x, t.z));
+        else markZone(t.x, t.z);
       }
       statsHooks?.afterUpdate();
     },

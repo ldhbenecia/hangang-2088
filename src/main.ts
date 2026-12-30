@@ -17,6 +17,7 @@ import { watchIdle } from './ux/idlePace';
 import { createLoader, initUx, nextFrame, parseUxQuery, type Ux } from './ux/index';
 import { QUALITY_STORAGE_KEY, storedTier, tierFromRenderer } from './ux/quality';
 import { initialWeather } from './core/weather';
+import { isRealWorld } from './core/worldFlag';
 
 const START_TIME = 0.76; // ?time= 없으면 해 지기 직전(18:14)에서 시작
 
@@ -24,19 +25,30 @@ const BOOT_WEIGHTS = { setup: 5, compile: 15, firstFrame: 3 } as const;
 
 // 첫 내려받기를 줄이려고 infra는 부팅 때 병렬로 받는 청크다. 두 번 실패하면 고가와 대교 없이 뜬다
 let infra: CityModule | null = null;
-provideBootChunk(
-  'infra',
-  import('./infra/index')
-    .catch(() => import('./infra/index'))
-    .then(
-      (m) => {
-        infra = m;
-      },
-      (err: unknown) => {
-        console.warn('infra: chunk failed to load twice, the city boots without infra', err);
-      },
-    ),
-);
+let world: CityModule | null = null; // ?world=real: 옛 지형, 건물, 고가, 네온 대신 올린다
+const real = isRealWorld(window.location.search);
+if (real) {
+  provideBootChunk(
+    'world',
+    import('./world/index').then((m) => {
+      world = m;
+    }),
+  );
+} else {
+  provideBootChunk(
+    'infra',
+    import('./infra/index')
+      .catch(() => import('./infra/index'))
+      .then(
+        (m) => {
+          infra = m;
+        },
+        (err: unknown) => {
+          console.warn('infra: chunk failed to load twice, the city boots without infra', err);
+        },
+      ),
+  );
+}
 
 // 워커의 데이터를 기다리는 동안 배치만 읽는 계산을 미리 한다: 지형을 기다리며 infra, 건물 데이터를 기다리며 buildings
 function prepareWhileWaiting(name: string, quality: Quality): void {
@@ -56,10 +68,14 @@ const MODULES: readonly (readonly [
   module: () => CityModule | null,
 ])[] = [
   ['lighting', 8, () => lighting],
-  ['terrain', 8, () => terrain],
-  ['buildings', 30, () => buildings],
-  ['infra', 7, () => infra],
-  ['neon', 17, () => neon],
+  ...(real
+    ? ([['world', 62, () => world]] as const)
+    : ([
+        ['terrain', 8, () => terrain],
+        ['buildings', 30, () => buildings],
+        ['infra', 7, () => infra],
+        ['neon', 17, () => neon],
+      ] as const)),
   ['atmosphere', 7, () => atmosphere],
 ];
 
@@ -201,7 +217,7 @@ function createFrameLoop(
     bootGone ||= !document.getElementById('boot'); // 부팅 오버레이는 한 번 사라지면 돌아오지 않는다
     cityState.powered = ux.powered && bootGone;
     cityState.ui = ux.uiState;
-    cityState.lod0Pending = ctx.buildings?.lod0Pending() ?? 0;
+    cityState.lod0Pending = (ctx.world?.pending ?? ctx.buildings?.lod0Pending)?.() ?? 0;
     window.__city = cityState;
   };
 }
@@ -277,7 +293,11 @@ async function boot(): Promise<void> {
       for (const fn of [...qualityHandlers]) fn(q);
     },
   });
-  loader.detail('buildings', `건물 ${LAYOUT.buildings.length.toLocaleString('ko-KR')}동 조립 완료`);
+  if (!real)
+    loader.detail(
+      'buildings',
+      `건물 ${LAYOUT.buildings.length.toLocaleString('ko-KR')}동 조립 완료`,
+    );
 
   // 순서가 중요하다: lighting이 env를 먼저 계산하고 나머지가 같은 프레임에 읽는다.
   const modules: (readonly [name: string, instance: CityModuleInstance])[] = [];
@@ -289,7 +309,9 @@ async function boot(): Promise<void> {
     const mod = get();
     if (!mod) continue;
     try {
-      modules.push([name, mod.init(ctx)]);
+      const instance = mod.init(ctx);
+      modules.push([name, instance]);
+      await instance.ready?.((text) => loader.detail(name, text));
     } catch (err) {
       ux.dispose(); // 늦게 도착한 UI 청크가 오류 화면 위에 컨트롤을 붙이지 않게
       loader.fail(name, err);
