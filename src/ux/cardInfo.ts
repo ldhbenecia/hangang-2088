@@ -153,6 +153,8 @@ export const SITE_KIND_KO: Readonly<Record<string, string>> = {
   shed: '부속 건물',
   canopy: '지붕 구조물',
   mast: '철탑', // 통신탑과 송전탑
+  tower: '초고층 타워', // 아래 둘은 world/future/solids.ts가 붙인다
+  arc: '거대 구조물',
 };
 
 const NO_FLOORS = new Set(['canopy', 'mast']);

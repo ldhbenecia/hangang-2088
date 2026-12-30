@@ -59,6 +59,15 @@ const KIND_NAME = new Map<number, string>(Object.entries(BuildingKind).map(([k, 
 const ROAD_NAME = new Map<number, string>(Object.entries(RoadKind).map(([k, v]) => [v, k]));
 const PLACE_REACH = 1500; // m
 
+const centred = (
+  f: Pick<Footprint, 'minX' | 'maxX' | 'minZ' | 'maxZ'>,
+): Pick<SiteBuilding, 'x' | 'z' | 'w' | 'd'> => ({
+  x: (f.minX + f.maxX) / 2,
+  z: (f.minZ + f.maxZ) / 2,
+  w: f.maxX - f.minX,
+  d: f.maxZ - f.minZ,
+});
+
 export function ringsOf(tile: WorldTile, b: number, ox: number, oz: number): Float32Array[] {
   const out: Float32Array[] = [];
   const { x, z } = tile.buildingVertices;
@@ -341,8 +350,12 @@ export function createStore(index: WorldIndex): WorldStore {
         kind: first.kind,
         height: Math.max(...mine.map((f) => f.y1)) - y0,
         baseY: y0,
-        x: (Math.min(...mine.map((f) => f.minX)) + Math.max(...mine.map((f) => f.maxX))) / 2,
-        z: (Math.min(...mine.map((f) => f.minZ)) + Math.max(...mine.map((f) => f.maxZ))) / 2,
+        ...centred({
+          minX: Math.min(...mine.map((f) => f.minX)),
+          maxX: Math.max(...mine.map((f) => f.maxX)),
+          minZ: Math.min(...mine.map((f) => f.minZ)),
+          maxZ: Math.max(...mine.map((f) => f.maxZ)),
+        }),
       };
     }
     for (const { tile, feet } of entries.values()) {
@@ -355,8 +368,7 @@ export function createStore(index: WorldIndex): WorldStore {
         kind: KIND_NAME.get(B.kind[f.row] ?? 0) ?? 'unknown',
         height: (B.height[f.row] ?? 0) / 10,
         baseY: (B.base[f.row] ?? 0) * UNIT,
-        x: (f.minX + f.maxX) / 2,
-        z: (f.minZ + f.maxZ) / 2,
+        ...centred(f),
       };
     }
     return null;

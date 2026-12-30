@@ -30,6 +30,8 @@ export interface SiteBuilding {
   baseY: number;
   x: number;
   z: number;
+  w: number; // m, 윤곽을 감싸는 상자의 동서 폭
+  d: number; // 남북 폭
 }
 
 export type SiteHit =

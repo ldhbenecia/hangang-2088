@@ -4,7 +4,7 @@ import type { Site, SiteBuilding } from '../src/core/site';
 import { SITE_KIND_KO, siteCard } from '../src/ux/cardInfo';
 import { farFlight, planFlight, type Pose } from '../src/ux/motion';
 import { siteReach, siteShift } from '../src/ux/siteLimits';
-import { frameSiteBuilding } from '../src/ux/siteView';
+import { frameSiteBuilding, roofUnder } from '../src/ux/siteView';
 import {
   areaAt,
   areaPose,
@@ -103,6 +103,8 @@ describe('buildings of the real map', () => {
     baseY: 30,
     x: 0,
     z: 0,
+    w: 40,
+    d: 30,
   };
 
   it('has a Korean label for every kind in the tiles', () => {
@@ -123,6 +125,21 @@ describe('buildings of the real map', () => {
       name: '철탑',
       floors: '없음',
     });
+  });
+
+  it('backs away from a wide building and knows the roof under the camera', () => {
+    const open = { groundHeight: () => 30, resolve: () => null, raycast: () => null } as unknown;
+    const dist = (w: number): number => {
+      const p = frameSiteBuilding(open as Site, { ...b, w }, { x: 0, y: 200, z: 400 });
+      return Math.hypot(p.position.x, p.position.z);
+    };
+    expect(dist(200)).toBeGreaterThan(300);
+    expect(dist(200)).toBeGreaterThan(dist(40) * 2);
+    const roof = {
+      raycast: () => ({ kind: 'building', id: 1, point: { x: 0, y: 47, z: 0 }, t: 2 }),
+    };
+    expect(roofUnder(roof as unknown as Site, { x: 0, y: 49, z: 0 })).toBe(47);
+    expect(roofUnder(open as Site, { x: 0, y: 49, z: 0 })).toBe(-Infinity);
   });
 
   it('frames from a side where nothing stands in between', () => {
