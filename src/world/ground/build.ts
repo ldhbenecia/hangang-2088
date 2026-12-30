@@ -30,6 +30,7 @@ export const groundBuffers = (m: GroundMesh): ArrayBuffer[] =>
 
 export const ROAD_UNIT = 1 / 16; // m
 const LAYER_LIFT = 0.0006; // m, 층마다 조금 띄운다. 나머지는 셰이더의 깊이 치우침이 맡는다
+const L_WALK_JOINT = 39; // 보도의 마디를 메우는 원. 띠와 같은 층이면 깊이가 다툰다
 const L_WALK = 40;
 const L_PATH = 50; // 종류 번호가 작은(큰) 길이 위로 온다
 const SUBLAYERS = 8; // 같은 종류끼리 겹친 길(나란한 두 차도)도 층이 갈리게
@@ -600,7 +601,9 @@ export function buildGround(
       const fine = w.detail;
       w.detail = true;
       strip(half + band, walk, split);
-      if (!split) for (const node of joints) disc(node, half + band, { ...walk, marks: 0 });
+      if (!split)
+        for (const node of joints)
+          disc(node, half + band, { ...walk, layer: L_WALK_JOINT, marks: 0, half: 4 }); // half가 같아야 원끼리 겹쳐도 가로등 빛이 같다
       w.detail = fine;
     }
     strip(half, style);
