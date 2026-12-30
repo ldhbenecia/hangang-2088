@@ -158,7 +158,7 @@ if (paint > 0.5 && vLane.z < 0.1) { // 폭 0.15 m 차선이 유도선이다. 교
   float ge = max(qw.x, qw.y) + 0.004;
   float core = 1.0 - smoothstep(0.025, 0.025 + ge, abs(q.y));
   float run = fract(q.x / 48.0 - uTime * 0.35);
-  float pulse = 0.35 + 1.4 * pow(run, 10.0);
+  float pulse = 0.35 + 1.4 * pow(max(run, 0.0), 10.0);
   float seen = min(1.0, 0.05 / ge) * (1.0 - smoothstep(0.1, 0.35, ge));
   vec3 lineColor = diffuseColor.b > 0.5 * diffuseColor.r ? GUIDE_LANE : GUIDE_CENTER;
   wGlow = lineColor * core * pulse * seen * mix(0.25, 1.0, smoothstep(0.35, 0.6, 1.0 - 0.5 * worn));
