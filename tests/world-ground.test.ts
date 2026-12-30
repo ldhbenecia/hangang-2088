@@ -3,7 +3,7 @@ import { groundAt, TILE_SIZE } from '../src/world/format';
 import { sampleTile } from '../src/world/format/sample';
 import { buildGround, miter } from '../src/world/ground/build';
 import { Surface } from '../src/world/ground/surfaces';
-import { buildTile, buildingInputs } from '../src/world/work';
+import { buildTile } from '../src/world/work';
 
 const tile = sampleTile(0, 0);
 const mesh = buildGround(tile, (x, z) => groundAt(tile.ground, x, z));
@@ -65,6 +65,6 @@ describe('buildTile', () => {
     const b = buildTile(tile, [], 'mid', true);
     expect(a).toEqual(b);
     expect(buildTile(tile, [], 'near', false).ground).toBeNull();
-    expect(buildingInputs(tile)).toHaveLength(tile.buildings.count);
+    expect(a.buildings?.ids).toHaveLength(tile.buildings.count);
   });
 });
