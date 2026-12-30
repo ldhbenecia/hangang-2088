@@ -1,0 +1,39 @@
+import { buildCell, buildModel, type FutureCell, type FutureModel } from './build';
+import type { Detail } from './emit';
+import { futureBuffers, type FutureMesh } from './mesh';
+import { parsePlan, PLAN_FILE } from './plan';
+import { futureSolids, type FutureSolid } from './solids';
+
+export type FutureRequest = { open: string } | { key: string; detail: Detail };
+export type FutureReply =
+  | { cells: Pick<FutureCell, 'key' | 'x' | 'z'>[]; solids: FutureSolid[] }
+  | { key: string; detail: Detail; mesh: FutureMesh | null }
+  | { failed: string };
+
+const post = (r: FutureReply, transfer: Transferable[] = []): void =>
+  (self as unknown as { postMessage(m: FutureReply, t: Transferable[]): void }).postMessage(
+    r,
+    transfer,
+  );
+
+let model: FutureModel | null = null;
+
+async function open(url: string): Promise<void> {
+  const res = await fetch(url);
+  if (!res.ok || res.headers.get('content-type')?.includes('text/html'))
+    throw new Error(`${PLAN_FILE} answered ${res.status}`);
+  model = buildModel(parsePlan(await res.json()));
+  post({ cells: model.cells.map(({ key, x, z }) => ({ key, x, z })), solids: futureSolids(model) });
+}
+
+self.onmessage = (e: MessageEvent<FutureRequest>) => {
+  const q = e.data;
+  if ('open' in q) {
+    open(q.open).catch((err: unknown) => post({ failed: String(err) }));
+    return;
+  }
+  const cell = model?.cells.find((c) => c.key === q.key);
+  if (!model || !cell) return;
+  const mesh = buildCell(model, cell, q.detail);
+  post({ key: q.key, detail: q.detail, mesh }, mesh ? futureBuffers(mesh) : []);
+};
