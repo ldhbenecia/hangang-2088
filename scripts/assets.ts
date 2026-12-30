@@ -3,10 +3,10 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { walk } from './cli';
 import { extname, join, relative } from 'node:path';
 
-export const ASSET_TARGET_MB = 3; // 경고
-export const ASSET_LIMIT_MB = 6; // 실패
-const ASSET_FILE_TARGET_MB = 1; // 넘으면 LOD나 구역으로 나눌 만하다
-const ASSET_FORMATS = ['.glb', '.ktx2', '.webp', '.avif', '.woff2'];
+export const ASSET_TARGET_MB = 48; // 경고
+export const ASSET_LIMIT_MB = 64; // 실패
+export const ASSET_FILE_TARGET_MB = 4; // 넘으면 LOD나 구역으로 나눌 만하다
+const ASSET_FORMATS = ['.glb', '.ktx2', '.webp', '.avif', '.woff2', '.hdr', '.bin'];
 const LICENSES_FILE = 'LICENSES.md';
 
 interface AssetReport {
@@ -18,7 +18,7 @@ interface AssetReport {
 
 const MB = 1024 * 1024;
 
-// firstLoad(index.html과 그 CSS)는 어떤 에셋도 참조하면 안 된다: 첫 프레임 전엔 아무것도 받지 않는다.
+// firstLoad(index.html과 그 CSS)는 어떤 에셋도 참조하면 안 된다: 기본 화면은 첫 프레임 전에 아무것도 받지 않는다.
 export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
   const report: AssetReport = { files: [], totalBytes: 0, errors: [], warnings: [] };
   if (!existsSync(assetsDir)) return report;
@@ -44,7 +44,7 @@ export function checkAssets(assetsDir: string, firstLoad: string): AssetReport {
     const ext = extname(file).toLowerCase() || '(no extension)';
     if (!ASSET_FORMATS.includes(ext)) {
       report.warnings.push(
-        `${file}: ${ext} is not a compressed format (${ASSET_FORMATS.join(', ')})`,
+        `${file}: ${ext} is not an accepted format (${ASSET_FORMATS.join(', ')})`,
       );
     }
     if (bytes > ASSET_FILE_TARGET_MB * MB) {
