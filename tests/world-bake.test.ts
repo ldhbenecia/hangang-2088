@@ -26,9 +26,9 @@ import {
 
 describe('names', () => {
   it('drops hanja and kana but keeps the Hangul around them', () => {
-    expect(cleanName('토끼정 (停)')).toBe('토끼정');
-    expect(cleanName('종로(鐘路)', '종로')).toBe('종로');
-    expect(cleanName('김소월 詩碑')).toBe('');
+    expect(cleanName('토끼정 (\u505c)')).toBe('토끼정');
+    expect(cleanName('종로(\u9418\u8def)', '종로')).toBe('종로');
+    expect(cleanName('김소월 \u8a69\u7891')).toBe('');
     expect(cleanName('スシ', '스시')).toBe('스시');
     expect(cleanName('서울역 (공항철도)')).toBe('서울역 (공항철도)');
     expect(cleanName(undefined)).toBe('');
