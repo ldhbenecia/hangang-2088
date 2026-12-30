@@ -1,6 +1,8 @@
 import { Builder, Joint, Part, SIDES, packTemplates, type Templates } from './robotBuilder';
 import { bikeBody, kickBody } from './rideBodies';
-import { BigKind, RideKind, RobotKind, ShopKind, YardKind } from './robots';
+import { AIR_BODIES } from './robotAirBodies';
+import { FIGURES } from './robotFigures';
+import { AirKind, BigKind, RideKind, RobotKind, ShopKind, YardKind } from './robots';
 
 const { shell, dark, accent, beacon, screen, ring, metal, trim, lamp } = Part;
 
@@ -20,7 +22,8 @@ function leg(
   const len = L * bend;
   const h = w / 2;
   B.joint(at, Joint.thigh + phase, len, () => {
-    B.box(x - h, x + h, L - l, L, z - h * 1.2, z + h * 1.2, skin, SIDES);
+    if (B.near) B.tube([x, L + h * 0.6, z], [x, L - l, z], h * 1.25, h * 0.85, 7, skin);
+    else B.box(x - h, x + h, L - l, L, z - h * 1.2, z + h * 1.2, skin, SIDES);
     if (B.near)
       B.box(
         x - h * 1.25,
@@ -34,7 +37,9 @@ function leg(
       ); // 무릎 관절
   });
   B.joint(at, Joint.shin + phase, len, () => {
-    B.box(x - h * 0.75, x + h * 0.75, L - 2 * l, L - l, z - h * 0.8, z + h * 0.8, metal, SIDES);
+    if (B.near) B.tube([x, L - l, z], [x, L - 2 * l, z], h * 0.95, h * 0.55, 6, metal);
+    else
+      B.box(x - h * 0.75, x + h * 0.75, L - 2 * l, L - l, z - h * 0.8, z + h * 0.8, metal, SIDES);
   });
   if (B.near)
     B.joint(at, Joint.foot + phase, len, () => {
@@ -90,6 +95,9 @@ function eyes(B: Builder, y: number, z: number, gap: number, s: number): void {
 const BODY: Record<number, (B: Builder) => void> = {
   [RideKind.bike]: bikeBody,
   [RideKind.kick]: kickBody,
+  [AirKind.fixer]: AIR_BODIES.fixer,
+  [AirKind.flock]: AIR_BODIES.flock,
+  [AirKind.adDrone]: AIR_BODIES.adDrone,
   // 바퀴 여섯 배달 상자, 허리 높이. 뚜껑 이음매가 빛나고 깃대가 선다
   [RobotKind.delivery](B) {
     for (const x of [-0.27, 0.27])
@@ -153,77 +161,8 @@ const BODY: Record<number, (B: Builder) => void> = {
       });
     B.box(-0.05, 0.05, 0.62, 0.78, -0.5, -0.4, beacon);
   },
-  // 두 큰 바퀴로 서는 순찰 로봇, 2.2 m. 머리가 둘러본다
-  [RobotKind.patrol](B) {
-    for (const x of [-0.27, 0.27]) B.wheel(x, 0.34, 0, 0.34, 0.1, dark, accent);
-    B.shell(
-      [
-        { y: 0.22, x: 0.18, z0: -0.2, z1: 0.2 },
-        { y: 0.62, x: 0.18, z0: -0.18, z1: 0.18 },
-      ],
-      dark,
-    );
-    B.shell(
-      [
-        { y: 0.6, x: 0.17, z0: -0.17, z1: 0.17, c: 0.05 },
-        { y: 1.2, x: 0.27, z0: -0.2, z1: 0.23, c: 0.08 },
-        { y: 1.62, x: 0.3, z0: -0.2, z1: 0.2, c: 0.09 },
-        { y: 1.72, x: 0.18, z0: -0.14, z1: 0.14, c: 0.06 },
-      ],
-      shell,
-      { cap: dark },
-    );
-    B.box(-0.13, 0.13, 1.3, 1.36, 0.232, 0.232, accent, ['pz']);
-    B.box(-0.31, 0.31, 1.5, 1.55, -0.12, 0.12, accent, ['px', 'nx']);
-    if (B.near) {
-      B.box(-0.09, 0.09, 0.75, 1.15, 0.216, 0.226, trim);
-      B.prism(5, 0.07, 0.07, 1.7, 1.8, metal);
-    }
-    B.joint([0, 1.8, 0], Joint.turn, 0, () => {
-      B.shell(
-        [
-          { y: 1.78, x: 0.15, z0: -0.14, z1: 0.16, c: 0.05 },
-          { y: 1.92, x: 0.19, z0: -0.17, z1: 0.2, c: 0.07 },
-          { y: 2.06, x: 0.14, z0: -0.13, z1: 0.12, c: 0.06 },
-        ],
-        shell,
-        { cap: dark },
-      );
-      B.box(-0.13, 0.13, 1.88, 1.96, 0.205, 0.205, screen, ['pz']);
-      B.box(-0.16, 0.16, 2.06, 2.14, -0.05, 0.03, beacon);
-    });
-  },
-  // 외기둥에 큰 화면, 머리 위 고리: 길 안내, 2.35 m
-  [RobotKind.guide](B) {
-    B.prism(B.near ? 10 : 6, 0.36, 0.32, 0, 0.08, dark, dark);
-    B.ring(B.near ? 12 : 6, 0.36, 0.44, 0.03, ring);
-    B.prism(B.near ? 8 : 4, 0.2, 0.09, 0.08, 1.0, shell);
-    B.shell(
-      [
-        { y: 0.98, x: 0.22, z0: -0.07, z1: 0.07, c: 0.03 },
-        { y: 1.1, x: 0.31, z0: -0.09, z1: 0.09, c: 0.04 },
-        { y: 1.95, x: 0.31, z0: -0.09, z1: 0.09, c: 0.04 },
-      ],
-      shell,
-      { cap: trim, floor: true },
-    );
-    B.box(-0.26, 0.26, 1.16, 1.88, 0.093, 0.093, dark, ['pz']);
-    B.box(-0.26, 0.26, 1.16, 1.88, -0.093, -0.093, dark, ['nz']);
-    for (const [y0, y1, w] of B.near
-      ? ([
-          [1.7, 1.82, 0.22],
-          [1.56, 1.62, 0.22],
-          [1.44, 1.5, 0.14],
-          [1.22, 1.36, 0.08],
-        ] as const)
-      : ([[1.3, 1.8, 0.2]] as const)) {
-      B.box(-0.22, -0.22 + 2 * w, y0, y1, 0.096, 0.096, screen, ['pz']);
-      B.box(0.22 - 2 * w, 0.22, y0, y1, -0.096, -0.096, screen, ['nz']);
-    }
-    if (B.near) B.prism(5, 0.03, 0.03, 1.95, 2.24, metal);
-    B.prism(B.near ? 10 : 6, 0.26, 0.26, 2.24, 2.32, accent);
-    B.ring(B.near ? 10 : 6, 0.17, 0.26, 2.32, dark);
-  },
+  [RobotKind.patrol]: FIGURES.patrol,
+  [RobotKind.guide]: FIGURES.guide,
   // 사족 보행, 등에 짐
   [RobotKind.quad](B) {
     const L = 0.72;
@@ -278,52 +217,18 @@ const BODY: Record<number, (B: Builder) => void> = {
       leg(B, sx * 0.12, L, 0, ph, 0.13, 1, shell);
       const x = sx * 0.3;
       B.joint([x, 1.6, 0], Joint.swing + 0.5 - ph, L, () => {
-        B.box(x - 0.055, x + 0.055, 1.3, 1.63, -0.06, 0.06, metal, SIDES);
-        B.box(x - 0.065, x + 0.065, 0.98, 1.3, -0.04, 0.09, shell, [...SIDES, 'py']);
+        if (!B.near) B.box(x - 0.06, x + 0.06, 0.9, 1.63, -0.05, 0.07, shell, SIDES);
+        else {
+          B.tube([x * 0.72, 1.6, 0], [x * 1.08, 1.6, 0], 0.075, 0.06, 8, trim);
+          B.tube([x, 1.6, 0], [x, 1.3, 0], 0.046, 0.042, 7, metal);
+          B.tube([x, 1.31, 0], [x, 0.97, 0.05], 0.058, 0.044, 7, shell);
+        }
         if (B.near) {
-          B.box(x - 0.068, x + 0.068, 1.05, 1.08, -0.045, 0.095, accent, SIDES);
           B.box(x - 0.045, x + 0.045, 0.86, 0.98, -0.01, 0.07, dark, SIDES);
         }
       });
     }
-    B.shell(
-      [
-        { y: 0.94, x: 0.18, z0: -0.1, z1: 0.1 },
-        { y: 1.12, x: 0.12, z0: -0.08, z1: 0.08 },
-      ],
-      dark,
-      { floor: true },
-    );
-    B.shell(
-      [
-        { y: 1.1, x: 0.14, z0: -0.1, z1: 0.1, c: 0.04 },
-        { y: 1.42, x: 0.25, z0: -0.14, z1: 0.17, c: 0.07 },
-        { y: 1.62, x: 0.24, z0: -0.13, z1: 0.13, c: 0.06 },
-        { y: 1.7, x: 0.1, z0: -0.08, z1: 0.08 },
-      ],
-      shell,
-      { floor: true, cap: dark },
-    );
-    B.box(-0.14, 0.14, 1.42, 1.46, 0.172, 0.172, accent, ['pz']);
-    B.shell(
-      [
-        { y: 1.18, x: 0.16, z0: -0.27, z1: -0.1 },
-        { y: 1.58, x: 0.16, z0: -0.25, z1: -0.1 },
-      ],
-      trim,
-    );
-    B.joint([0, 1.75, 0], Joint.turn, 0, () => {
-      B.shell(
-        [
-          { y: 1.72, x: 0.09, z0: -0.09, z1: 0.11, c: 0.03 },
-          { y: 1.86, x: 0.13, z0: -0.13, z1: 0.14, c: 0.05 },
-          { y: 2.02, x: 0.09, z0: -0.1, z1: 0.08, c: 0.04 },
-        ],
-        shell,
-        { floor: true },
-      );
-      B.box(-0.1, 0.1, 1.84, 1.9, 0.142, 0.142, screen, ['pz']);
-    });
+    FIGURES.bipedTorso(B);
   },
   [RobotKind.dock](B) {
     B.ring(B.near ? 14 : 8, 0.6, 0.72, 0.03, ring);
@@ -373,29 +278,7 @@ const BODY: Record<number, (B: Builder) => void> = {
     }
     eyes(B, 0.33, 0.445, 0.14, 0.03);
   },
-  // 공 하나 위에 서는 날씬한 접객 로봇, 쟁반을 든다
-  [RobotKind.ballbot](B) {
-    const n = B.near ? 10 : 6;
-    B.joint([0, 0.26, 0], Joint.wheel, 0.26, () => {
-      B.prism(n, 0.1, 0.24, 0.02, 0.15, dark);
-      B.prism(n, 0.24, 0.26, 0.15, 0.27, metal);
-      B.prism(n, 0.26, 0.2, 0.27, 0.42, dark);
-    });
-    B.prism(n, 0.25, 0.27, 0.36, 0.44, accent);
-    B.prism(n, 0.27, 0.11, 0.44, 1.25, shell);
-    B.prism(n, 0.11, 0.2, 1.25, 1.5, shell, dark);
-    B.joint([0, 1.6, 0], Joint.turn, 0, () => {
-      if (B.near) B.prism(6, 0.05, 0.05, 1.5, 1.58, metal);
-      B.prism(n, 0.12, 0.2, 1.56, 1.66, shell);
-      B.prism(n, 0.2, 0.12, 1.66, 1.84, shell, shell);
-      B.box(-0.12, 0.12, 1.64, 1.71, 0.2, 0.2, screen, ['pz']);
-    });
-    for (const x of [-0.2, 0.2])
-      B.box(x - 0.025, x + 0.025, 1.1, 1.36, 0, 0.34, metal, ['px', 'nx', 'py', 'ny']);
-    B.box(-0.26, 0.26, 1.1, 1.13, 0.2, 0.5, trim, ['py', 'ny', ...SIDES]);
-    if (B.near)
-      for (const x of [-0.12, 0.1]) B.prism(6, 0.05, 0.06, 1.13, 1.27, accent, dark, 1, 1, x, 0.36);
-  },
+  [RobotKind.ballbot]: FIGURES.server,
   // 머리 위로 짐을 매달고 가는 저공 드론. 땅에 닿지 않는다
   [RobotKind.hover](B) {
     const y = 2.75;
@@ -1249,6 +1132,7 @@ export const BODY_KINDS: readonly number[] = Object.keys(BODY).map(Number);
 export function robotBody(kind: number, near: boolean): Builder {
   const B = new Builder(near);
   BODY[kind]?.(B);
+  B.soften();
   return B;
 }
 
