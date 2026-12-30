@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groundAt, TILE_SIZE } from '../src/world/format';
 import { sampleTile } from '../src/world/format/sample';
 import { buildGround, miter } from '../src/world/ground/build';
+import { CHARGE, POD_LANE, boulevard } from '../src/world/ground/profile';
 import { Surface } from '../src/world/ground/surfaces';
 import { buildTile, buildingInputs } from '../src/world/work';
 
@@ -12,7 +13,7 @@ describe('buildGround', () => {
   it('lays every layer on the terrain triangles', () => {
     for (let i = 0; i < mesh.position.length / 3; i++) {
       const [x, y, z] = [0, 1, 2].map((k) => mesh.position[i * 3 + k]!) as [number, number, number];
-      if (mesh.aMat[i * 4] === Surface.water) continue;
+      if ([Surface.water, Surface.metal, Surface.lamp].includes(mesh.aMat[i * 4] as 12)) continue;
       const lift = y - groundAt(tile.ground, x, z);
       expect(lift).toBeGreaterThan(-0.01);
       expect(lift).toBeLessThan(0.5);
@@ -47,6 +48,25 @@ describe('buildGround', () => {
     expect(land).toBeCloseTo(TILE_SIZE ** 2, 0);
     expect(road).toBeGreaterThan(20 * TILE_SIZE - 1);
     expect(road).toBeLessThan(20 * TILE_SIZE * 1.15);
+  });
+});
+
+describe('boulevard', () => {
+  it('fills the carriageway exactly and leaves narrow roads alone', () => {
+    for (const [half, oneway] of [
+      [5, true],
+      [6.375, true],
+      [13, true],
+      [9.5, false],
+    ] as const) {
+      const p = boulevard(half, oneway)!;
+      expect(p.lanes).toBeGreaterThan(0);
+      expect(p.side).toBeGreaterThan(1.5);
+      const width = p.rail + p.lanes * POD_LANE + CHARGE + p.side;
+      expect(width).toBeCloseTo(oneway ? half * 2 : half);
+    }
+    expect(boulevard(3.25, true)).toBeNull();
+    expect(boulevard(5, false)).toBeNull();
   });
 });
 

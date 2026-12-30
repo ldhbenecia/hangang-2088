@@ -12,6 +12,7 @@ import {
   type WorldTile,
 } from '../format';
 import { splitOnGrid, triangulate } from '../polygon';
+import { POLE_GAP, boulevard, type Profile } from './profile';
 import { Mark, Surface } from './surfaces';
 
 export interface GroundMesh {
@@ -36,6 +37,9 @@ const L_BRIDGE = 200;
 const L_CROSSING = 210;
 const DECK = 1.4; // m, 다리 상판 두께
 const SMALL_AREA = 900; // m², 이보다 작은 면은 멀리서 그리지 않는다
+const CLEAR = 3; // m, 교차로에서 이만큼 떨어져 가드와 폴을 세운다
+const GUARD = 8; // m, 가드 한 토막
+const POLE = 7.5; // m
 const DISC = 12; // 마디를 채우는 원의 변 수
 
 const WALK_WIDTH: Partial<Record<number, number>> = {
@@ -128,6 +132,53 @@ class GroundWriter {
       if (this.up(a, p, q)) out.push(a, p, q);
       else out.push(a, q, p);
     }
+  }
+
+  // 법선이 n인 사각형. 재질이 양면이라 감는 방향이 법선과 맞아야 빛을 바로 받는다
+  quad(c: readonly (readonly number[])[], n: readonly number[], surface: number): void {
+    const [a = [], b = [], , d = []] = c;
+    const at = (p: readonly number[], k: number): number => (p[k] ?? 0) - (a[k] ?? 0);
+    const cross =
+      (at(b, 1) * at(d, 2) - at(b, 2) * at(d, 1)) * (n[0] ?? 0) +
+      (at(b, 2) * at(d, 0) - at(b, 0) * at(d, 2)) * (n[1] ?? 0) +
+      (at(b, 0) * at(d, 1) - at(b, 1) * at(d, 0)) * (n[2] ?? 0);
+    const id = this.position.length / 3;
+    for (const p of c) {
+      this.position.push(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0);
+      this.normal.push((n[0] ?? 0) * 127, (n[1] ?? 0) * 127, (n[2] ?? 0) * 127, 0);
+      this.aMat.push(surface, 0, 0, 0);
+      this.aRoad.push(0, 0, 0, 0);
+    }
+    if (cross > 0) this.fine.push(id, id + 1, id + 2, id, id + 2, id + 3);
+    else this.fine.push(id, id + 2, id + 1, id, id + 3, id + 2);
+  }
+
+  // 두 점을 잇는 네모 막대. 밑면은 보이지 않아 만들지 않는다
+  bar(p: readonly number[], q: readonly number[], half: number, tall: number, surface: number) {
+    const [x0 = 0, y0 = 0, z0 = 0] = p;
+    const [x1 = 0, y1 = 0, z1 = 0] = q;
+    const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const dx = (x1 - x0) / len;
+    const dz = (z1 - z0) / len;
+    const [sx, sz] = [-dz * half, dx * half];
+    const ring = [
+      [x0 + sx, y0, z0 + sz],
+      [x1 + sx, y1, z1 + sz],
+      [x1 - sx, y1, z1 - sz],
+      [x0 - sx, y0, z0 - sz],
+    ];
+    const lift = (v: readonly number[]): number[] => [v[0] ?? 0, (v[1] ?? 0) + tall, v[2] ?? 0];
+    const out = [
+      [-dz, 0, dx],
+      [dx, 0, dz],
+      [dz, 0, -dx],
+      [-dx, 0, -dz],
+    ];
+    ring.forEach((a, k) => {
+      const b = ring[(k + 1) % 4] ?? a;
+      this.quad([a, b, lift(b), lift(a)], out[k] ?? [], surface);
+    });
+    this.quad(ring.map(lift), [0, 1, 0], surface);
   }
 
   private up(a: number, b: number, c: number): boolean {
@@ -274,6 +325,60 @@ export function buildGround(
     }
   }
 
+  // 길 위에 서는 것: 레일 띠의 낮은 가드와 스마트 폴
+  const furnish = (
+    line: Line,
+    at: readonly number[],
+    inset: readonly [number, number],
+    half: number,
+    plan: Profile | null,
+    flags: number,
+  ): void => {
+    const oneway = (flags & RoadFlag.oneway) !== 0;
+    const length = at[at.length - 1] ?? 0;
+    const place = (s: number, side: number): [number, number, number] | null => {
+      let k = 0;
+      while (k < at.length - 2 && (at[k + 1] ?? 0) < s) k++;
+      const len = (at[k + 1] ?? 0) - (at[k] ?? 0) || 1;
+      const dx = ((line.x[k + 1] ?? 0) - (line.x[k] ?? 0)) / len;
+      const dz = ((line.z[k + 1] ?? 0) - (line.z[k] ?? 0)) / len;
+      const run = s - (at[k] ?? 0);
+      const x = (line.x[k] ?? 0) + dx * run - dz * side;
+      const z = (line.z[k] ?? 0) + dz * run + dx * side;
+      if (x < 0 || z < 0 || x > TILE_SIZE || z > TILE_SIZE) return null;
+      return [x, groundAt(g, x, z), z];
+    };
+    const from = Math.max(0, inset[0] + CLEAR);
+    const to = Math.min(length, length - inset[1] - CLEAR);
+    if (plan) {
+      const edges = oneway ? [plan.rail - half] : [-plan.rail, plan.rail];
+      for (const side of edges) {
+        for (let s = from; s < to - 0.5; s += GUARD) {
+          const a = place(s, side);
+          const b = place(Math.min(to, s + GUARD), side);
+          if (a && b) w.bar(a, b, 0.09, 0.45, Surface.metal);
+        }
+      }
+    }
+    // 셰이더의 빛 웅덩이와 같은 자리: 오른쪽은 16 m부터, 왼쪽은 0 m부터 32 m마다
+    const reach = plan ? half - 0.6 : half + 0.5;
+    for (const dir of oneway ? [1] : [1, -1]) {
+      const first = inset[0] + (dir > 0 ? POLE_GAP / 2 : 0);
+      for (let s = first; s < to; s += POLE_GAP) {
+        if (s < from) continue;
+        const foot = place(s, dir * reach);
+        const tip = place(s, dir * (reach - 2.4));
+        if (!foot || !tip) continue;
+        const [x, y, z] = foot;
+        const top = y + POLE;
+        w.bar([x - 0.09, y, z], [x + 0.09, y, z], 0.09, POLE, Surface.metal);
+        w.bar([x, top, z], [tip[0], top, tip[2]], 0.12, 0.1, Surface.metal);
+        w.bar([x, top - 0.07, z], [tip[0], top - 0.07, tip[2]], 0.14, 0.07, Surface.lamp);
+        w.bar([x - 0.11, y + 1, z], [x + 0.11, y + 1, z], 0.11, 1.4, Surface.lamp); // 눈높이의 안내 화면
+      }
+    }
+  };
+
   const R = tile.roads;
   const nodeHalf = new Float32Array(tile.nodes.count); // 마디에 모인 차도 중 가장 넓은 반폭
   for (let i = 0; i < R.count; i++) {
@@ -338,6 +443,14 @@ export function buildGround(
       if ((tile.nodes.flags[node] ?? 0) & NodeFlag.signal)
         marks |= e === 0 ? Mark.stopA : Mark.stopB;
     });
+    const plan =
+      !walkway &&
+      !crossing &&
+      kind <= RoadKind.secondary &&
+      !(flags & (RoadFlag.link | RoadFlag.bridge))
+        ? boulevard(half, (flags & RoadFlag.oneway) !== 0)
+        : null;
+    if (plan) marks |= Mark.boulevard | Mark.lanes;
     const surface = crossing
       ? Surface.asphalt
       : !walkway
@@ -351,8 +464,10 @@ export function buildGround(
             : Surface.paving;
     const layer = crossing
       ? L_CROSSING
-      : L_PATH + (RoadKind.steps - kind) * SUBLAYERS + 1 + (i % (SUBLAYERS - 1));
-    const style: Style = { surface, layer, marks, lanes: R.lanes[i] ?? 0, half };
+      : L_PATH +
+        (RoadKind.steps - kind) * SUBLAYERS +
+        (flags & RoadFlag.link ? 1 : 2 + (i % (SUBLAYERS - 2))); // 램프는 본선 밑으로 든다
+    const style: Style = { surface, layer, marks, lanes: plan?.lanes ?? R.lanes[i] ?? 0, half };
 
     if (flags & RoadFlag.bridge) {
       w.detail = false;
@@ -437,6 +552,8 @@ export function buildGround(
       w.detail = fine;
     }
     strip(half, style);
+    if (!walkway && !crossing && kind <= RoadKind.tertiary)
+      furnish(line, at, inset, half, plan, flags);
     if (kind > RoadKind.secondary) w.detail = true;
     if (!crossing)
       for (const node of joints)

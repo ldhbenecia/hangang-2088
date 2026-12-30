@@ -4,6 +4,7 @@ import type { Ctx, Env } from '../../core/types';
 import { materialGlsl } from '../../materials/glsl';
 import { createMaterialLibrary } from '../../materials/library';
 import { ROAD_UNIT, type GroundMesh } from './build';
+import { CHARGE, POD_LANE, POLE_GAP, RAIL, RAIL_HALF } from './profile';
 import { Mark, SURFACE_COLORS, SURFACE_FLOOR, Surface } from './surfaces';
 
 export interface GroundMaterial {
@@ -76,7 +77,7 @@ FloorSurface gSurf = FloorSurface( vec3( 1.0 ), vec2( 0.0 ), 0.0 );
 if ( gFloor >= 0 ) gSurf = floorSurface( gFloor, vTile, gDx, gDy );
 diffuseColor.rgb = uSurface[ gKind ] * gSurf.tint;
 bool gRoad = gKind == ${Surface.asphalt} || gKind == ${Surface.asphaltOld} || gKind == ${Surface.cycle};
-bool gHard = gRoad || gKind == ${Surface.paving} || gKind == ${Surface.granite} || gKind == ${Surface.concrete};
+bool gHard = gRoad || gKind == ${Surface.land} || gKind == ${Surface.paving} || gKind == ${Surface.granite} || gKind == ${Surface.concrete};
 // 빗물이 고인 자리. 512 m 타일의 이음매가 보이지 않게 격자 주기를 접는다
 float gPool = gHard ? smoothstep( 0.52, 0.7, gWrap( vTile, 8.0 ) * 0.65 + gWrap( vTile, 2.0 ) * 0.35 ) : 0.0;
 gPool *= uWetness * ( 1.0 - smoothstep( 0.6, 2.5, gPx ) );
@@ -87,30 +88,89 @@ float gA = vRoad.y;
 float gB = vRoad.z;
 float gIn = min( gA, gB );
 float gEdge = vRoad.w - abs( vRoad.x );
+bool gOne = gHas( ${Mark.oneway}.0 );
+float gDir = gOne || vRoad.x > 0.0 ? 1.0 : -1.0; // 우측 통행
 if ( gHas( ${Mark.lanes}.0 ) && gIn > 1.0 ) {
-  // 자율주행 차로: 차로마다 가운데에 박힌 유도선. 빛 토막이 진행 방향으로 흐른다(우측 통행)
-  bool oneway = gHas( ${Mark.oneway}.0 );
-  float lane = 2.0 * vRoad.w / max( vMat.w, 1.0 );
-  float x = vRoad.x + vRoad.w;
-  float k = clamp( floor( x / lane ), 0.0, max( vMat.w - 1.0, 0.0 ) );
-  float guide = gLine( x - ( k + 0.5 ) * lane, 0.09 );
-  float dir = oneway || vRoad.x > 0.0 ? 1.0 : -1.0;
-  float run = fract( ( gA * dir - uTime * ( 9.0 + 2.0 * gHash( vec2( k, 3.0 ) ) ) ) / 32.0 + gHash( vec2( k, 7.0 ) ) );
-  float pulse = pow( run, 7.0 );
-  float soft = mix( pulse, 0.12, smoothstep( 3.0, 12.0, gPx ) );
-  gGlow += uCyan * guide * ( 0.1 + 1.5 * soft );
-  gInlay = max( gInlay, guide );
-  // 차로 경계는 어두운 홈과 짧은 표지 불빛
-  float kk = clamp( floor( x / lane + 0.5 ), 1.0, max( vMat.w - 1.0, 1.0 ) );
-  float stud = vMat.w > 1.5 ? gLine( x - kk * lane, 0.12 ) * smoothstep( 0.0, 0.2, 0.35 - abs( mod( gA, 8.0 ) - 4.0 ) ) : 0.0;
-  bool centre = ! oneway && abs( kk * 2.0 - vMat.w ) < 0.5;
-  gGlow += ( centre ? uAmber : vec3( 0.75, 0.9, 1.0 ) ) * stud * 0.7;
-  gInlay = max( gInlay, stud );
+  bool wide = gHas( ${Mark.boulevard}.0 );
+  float n = max( vMat.w, 1.0 );
+  // u: 가운데(일방통행은 왼쪽 끝)에서 바깥으로 잰 거리
+  float u = gOne ? vRoad.x + vRoad.w : abs( vRoad.x );
+  float rail = wide ? ( gOne ? ${RAIL.toFixed(1)} : ${RAIL_HALF.toFixed(1)} ) : 0.0;
+  if ( ! wide && ! gOne ) n = max( floor( n * 0.5 ), 1.0 );
+  float lane = wide ? ${POD_LANE.toFixed(1)} : ( gOne ? 2.0 : 1.0 ) * vRoad.w / n;
+  float x = u - rail;
+  float k = floor( x / lane );
+  float aa = fwidth( vRoad.x ) + 1e-4;
+  float fine = 1.0 - smoothstep( 0.15, 0.5, gPx );
+  float phase = gA * gDir - uTime * ( 9.0 + 2.0 * gHash( vec2( k, 3.0 ) ) );
+  if ( x > 0.0 && k < n ) {
+    float mid = x - ( k + 0.5 ) * lane;
+    float guide = gLine( mid, 0.08 );
+    float run = fract( phase / 32.0 + gHash( vec2( k, 7.0 ) ) );
+    float soft = mix( pow( run, 7.0 ), 0.12, smoothstep( 3.0, 12.0, gPx ) );
+    gGlow += uCyan * guide * ( 0.08 + 1.5 * soft );
+    // 포드 차로 표시: 진행 방향을 가리키는 화살 세 겹이 24 m마다
+    float c = mod( gA * gDir, 24.0 ) + abs( mid ) * 1.1;
+    float chev = step( abs( mid ), 1.0 ) * step( c, 4.2 ) * step( 1.8, c ) * step( 0.5, fract( c / 0.8 ) ) * fine;
+    gGlow += vec3( 0.6, 0.85, 1.0 ) * chev * 0.16;
+    gInlay = max( gInlay, max( guide, chev * 0.5 ) );
+    float seam = k > 0.5 ? gLine( x - k * lane, 0.1 ) * step( abs( mod( gA, 8.0 ) - 4.0 ), 0.3 ) : 0.0;
+    gGlow += vec3( 0.75, 0.9, 1.0 ) * seam * 0.6;
+    gInlay = max( gInlay, seam );
+  }
+  if ( wide ) {
+    float side = rail + n * lane + ${CHARGE.toFixed(1)};
+    if ( u < rail ) {
+      // 셔틀 레일: 어두운 판 위의 두 줄. 긴 빛이 빠르게 지난다
+      float panel = gLine( mod( gA, 4.0 ) - 2.0, 0.05 ) * fine;
+      diffuseColor.rgb = vec3( 0.006, 0.008, 0.01 ) * ( 1.0 - 0.6 * panel );
+      float off = gOne ? abs( u - rail * 0.5 ) - 0.72 : u - 0.72;
+      float bar = gLine( off, 0.14 );
+      float run = fract( ( gA * gDir - uTime * 28.0 ) / 160.0 );
+      gGlow += mix( uAmber, vec3( 1.0, 0.9, 0.75 ), run ) * bar * ( 0.16 + 2.2 * pow( run, 12.0 ) );
+      gInlay = max( gInlay, bar );
+    } else if ( u > side - ${CHARGE.toFixed(1)} && u < side ) {
+      float cell = step( abs( mod( gA, 3.0 ) - 1.5 ), 1.0 );
+      float level = step( fract( gA / 3.0 ), fract( uTime * 0.25 + gHash( vec2( floor( gA / 3.0 ), 5.0 ) ) ) );
+      gGlow += uTeal * cell * ( 0.05 + 0.2 * level ) * mix( 0.4, 1.0, fine );
+      gInlay = 0.6;
+    } else if ( u >= side ) {
+      // 바깥 띠: 화단과 보행로. 96 m마다 포드가 서는 자리
+      float total = ( gOne ? 2.0 * vRoad.w : vRoad.w ) - side;
+      float v = u - side;
+      float bay = step( abs( mod( gA, 96.0 ) - 48.0 ), 8.0 );
+      float bed = min( total * 0.45, 5.0 );
+      float hedge = step( v, bed ) * step( 2.0, mod( gA, 16.0 ) ) * ( 1.0 - bay );
+      diffuseColor.rgb = mix( uSurface[ ${Surface.paving} ] * gSurf.tint, vec3( 0.006, 0.022, 0.012 ) * ( 0.6 + 0.8 * gWrap( vTile, 0.5 ) ), hedge );
+      float joint = max( gLine( mod( v, 0.8 ) - 0.4, 0.02 ), gLine( mod( gA, 1.6 ) - 0.8, 0.02 ) ) * fine;
+      diffuseColor.rgb *= 1.0 - 0.5 * joint * ( 1.0 - hedge );
+      gPool *= 1.0 - hedge;
+      float rim = max( gLine( v - bed, 0.05 ) * ( 1.0 - bay ), gLine( v - 0.15, 0.1 ) );
+      gGlow += uTeal * rim * 0.22;
+      gGlow += mix( uMagenta, uCyan, 0.35 ) * bay * gLine( abs( mod( gA, 96.0 ) - 48.0 ) - 7.6, 0.2 ) * 0.7;
+      // 환기구: 격자 아래에서 더운 빛이 샌다
+      vec2 q = vec2( mod( gA, 48.0 ) - 9.0, v - mix( bed, total, 0.55 ) );
+      float vent = step( max( abs( q.x ) - 0.9, abs( q.y ) - 0.45 ), 0.0 ) * step( 1.4, total );
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.008 ), vent );
+      gGlow += vec3( 1.0, 0.45, 0.15 ) * vent * step( 0.5, fract( q.x * 6.0 ) ) * 0.12 * fine;
+    }
+  }
   float stop = 0.0;
-  if ( gHas( ${Mark.stopB}.0 ) && ( oneway || vRoad.x > 0.0 ) ) stop = gLine( gB - 4.5, 0.3 );
-  if ( gHas( ${Mark.stopA}.0 ) && ! oneway && vRoad.x < 0.0 ) stop = max( stop, gLine( gA - 4.5, 0.3 ) );
+  bool drive = u > rail && x < n * lane;
+  if ( drive && gHas( ${Mark.stopB}.0 ) && gDir > 0.0 ) stop = gLine( gB - 4.5, 0.3 );
+  if ( drive && gHas( ${Mark.stopA}.0 ) && gDir < 0.0 ) stop = max( stop, gLine( gA - 4.5, 0.3 ) );
   gGlow += uMagenta * stop * 0.9;
   gInlay = max( gInlay, stop );
+}
+if ( gKind == ${Surface.land} ) {
+  // 건물 사이의 빈 땅: 8 m 판을 이은 도시의 바닥
+  vec2 q = mod( vTile, 8.0 ) - 4.0;
+  float seen = 1.0 - smoothstep( 0.2, 0.8, gPx );
+  diffuseColor.rgb *= 1.0 + 0.35 * ( gHash( mod( floor( vTile / 8.0 ), 64.0 ) ) - 0.5 );
+  diffuseColor.rgb *= 1.0 - 0.6 * max( gLine( q.x, 0.08 ), gLine( q.y, 0.08 ) ) * seen;
+  vec2 cell = mod( floor( vTile / 8.0 ), 64.0 );
+  float dot_ = 1.0 - smoothstep( 0.05, 0.05 + gPx, length( mod( vTile, 8.0 ) - 0.4 ) );
+  gGlow += uTeal * dot_ * step( 0.6, gHash( cell + 11.0 ) ) * 0.5 * seen;
 }
 if ( gRoad && vRoad.w > 1.5 && gIn > 0.0 && ! gHas( ${Mark.zebra}.0 ) ) {
   float rim = gLine( gEdge - 0.18, 0.07 );
@@ -141,7 +201,7 @@ if ( gKind == ${Surface.water} ) {
   float b = gWrap( vTile - vec2( uTime * 0.4, - uTime * 0.5 ), 4.0 );
   float vein = 1.0 - abs( a - b ) * 5.0;
   vein = mix( pow( clamp( vein, 0.0, 1.0 ), 4.0 ), 0.16, smoothstep( 1.0, 5.0, gPx ) );
-  gGlow += mix( uTeal, uCyan, a ) * ( 0.05 + 0.42 * vein );
+  gGlow += mix( uTeal, uCyan, a ) * ( 0.12 + 0.6 * vein );
 }
 `;
 
@@ -156,11 +216,12 @@ totalEmissiveRadiance += diffuseColor.rgb * uFill * ( gHard ? vec3( 0.5, 0.72, 0
 if ( uLamps > 0.0 ) {
   if ( vRoad.w > 0.0 ) {
     // 스마트 폴: 길 양옆에 32 m마다 엇갈려 선다. 실제 광원 없이 웅덩이 모양만 더한다
-    vec2 along = mod( vec2( gA, gA + 16.0 ), 32.0 ) - 16.0;
+    vec2 along = mod( vec2( gA, gA + ${(POLE_GAP / 2).toFixed(1)} ), ${POLE_GAP.toFixed(1)} ) - ${(POLE_GAP / 2).toFixed(1)};
     vec2 off = vec2( vRoad.x - vRoad.w, vRoad.x + vRoad.w );
     vec2 pool = exp( - ( along * along + off * off ) / 42.0 );
     pool = mix( pool, vec2( 0.14 ), smoothstep( 2.0, 8.0, gPx ) );
-    vec3 lamp = vec3( 0.62, 0.9, 1.0 ) * pool.x + vec3( 1.0, 0.66, 0.36 ) * pool.y;
+    if ( gOne ) pool.y = 0.0;
+    vec3 lamp = vec3( 0.62, 0.9, 1.0 ) * pool.x + vec3( 0.8, 0.88, 1.0 ) * pool.y;
     totalEmissiveRadiance += ( diffuseColor.rgb + 0.014 ) * lamp * uLamps * 2.2;
     // 젖은 바닥에 번진 네온. 비스듬히 볼수록 진하다
     float graze = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
@@ -171,15 +232,27 @@ if ( uLamps > 0.0 ) {
   }
   float far = 1.0 - 0.55 * smoothstep( 2.0, 10.0, gPx );
   totalEmissiveRadiance += gGlow * uLamps * far;
-  if ( gHas( ${Mark.artery}.0 ) ) totalEmissiveRadiance += uCyan * ( 0.022 + 0.16 * pow( fract( ( gA - uTime * 24.0 ) / 128.0 ), 5.0 ) ) * smoothstep( 1.0, 5.0, gPx ) * uLamps;
+  // 멀리서 본 길: 큰길은 흐르는 청록의 강, 작은 길은 따뜻한 실핏줄
+  float river = smoothstep( 0.5, 2.5, min( length( gDx ), length( gDy ) ) ); // 눈높이에서 비스듬히 본 길에는 켜지지 않는다
+  if ( gHas( ${Mark.artery}.0 ) ) {
+    float run = fract( ( gA * gDir - uTime * 24.0 ) / 128.0 );
+    totalEmissiveRadiance += ( uCyan * 0.11 + mix( uCyan, vec3( 1.0, 0.85, 0.6 ), 0.6 ) * 0.7 * pow( run, 6.0 ) ) * river * uLamps;
+  } else if ( gRoad && vRoad.w > 1.5 ) totalEmissiveRadiance += uAmber * 0.035 * river * uLamps;
 }
+if ( gKind == ${Surface.lamp} ) totalEmissiveRadiance += vec3( 0.7, 0.93, 1.0 ) * ( 0.3 + 1.1 * uLamps ) * uPower;
 totalEmissiveRadiance += gGlow * 0.8 * ( 1.0 - uLamps ) * uPower; // 낮에도 켜져 있다
 `;
 
 // 거친 자리까지 하늘을 다 비추면 낮의 노면이 잿빛으로 뜬다. 고인 물만 거울로 남긴다
 const REFLECT = /* glsl */ `
 #include <lights_fragment_end>
-if ( gHard ) reflectedLight.indirectSpecular *= mix( vec3( 0.22, 0.3, 0.34 ), vec3( 1.0 ), gPool );
+if ( gHard ) {
+  float l = dot( reflectedLight.indirectSpecular, vec3( 0.2126, 0.7152, 0.0722 ) );
+  reflectedLight.indirectSpecular = mix( l * vec3( 0.14, 0.2, 0.24 ), reflectedLight.indirectSpecular, 0.8 * gPool );
+  reflectedLight.indirectDiffuse *= vec3( 0.6, 0.8, 0.95 );
+  reflectedLight.directDiffuse *= vec3( 0.62, 0.8, 0.92 );
+  reflectedLight.directSpecular *= mix( vec3( 0.2, 0.27, 0.32 ), vec3( 0.8 ), gPool ); // 따뜻한 해가 비스듬히 비치면 노면이 갈색으로 뜬다
+}
 `;
 
 const ROUGH = /* glsl */ `
