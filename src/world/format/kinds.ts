@@ -65,6 +65,7 @@ export const BuildingFlag = {
   part: 2, // building:part
   hasParts: 4, // part가 이 윤곽을 채운다. 그리지 않고 카드와 충돌에만 쓴다
   heritage: 8, // 궁, 성문, 문화재. 2088년에도 그대로 남긴다
+  synthetic: 16, // 지도에 집이 없는 골목을 채운 지어낸 건물. id는 OSM 번호가 아니다
 } as const;
 
 export const HeightSource = { estimated: 0, levels: 1, tagged: 2 } as const;

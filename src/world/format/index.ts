@@ -5,3 +5,5 @@ export * from './projection';
 export { FORMAT_VERSION, tilePath } from './tile';
 export type { TableName, TileTable, WorldIndex, WorldIndexTile, WorldTile } from './tile';
 export type { FlatRing, WorldDong, WorldPlace, WorldPlaces } from './places';
+export { WIDE_CELL, decodeWide, packWide, unpackWide } from './wide';
+export type { WideWorld } from './wide';
