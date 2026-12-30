@@ -79,6 +79,11 @@ export interface InfraApi {
   fountainNozzles?: ReadonlyMap<string, readonly { a: Vec3; b: Vec3; outward: Vec2 }[]>; // 분수교 상판 바깥 가장자리
 }
 
+// src/world가 init에서 내놓는다
+export interface WorldApi {
+  pending(): number; // 카메라 둘레에서 아직 만드는 타일 수
+}
+
 export interface Ctx {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -89,6 +94,7 @@ export interface Ctx {
   LAYOUT: Layout;
   env: Env;
   buildings?: BuildingsApi; // buildings init 전에는 undefined
+  world?: WorldApi; // 새 세계(?world=real)에서만 있다
   infra?: InfraApi; // infra init 전에는 undefined
   render: () => void; // atmosphere가 컴포저 렌더로 바꿀 수 있다
   onResize: (fn: (w: number, h: number) => void) => void;
@@ -101,6 +107,7 @@ export interface Ctx {
 export type CompileHook = () => void | Promise<void>;
 
 export interface CityModuleInstance {
+  ready?(progress: (text: string) => void): Promise<void>; // main이 다음 단계 전에 기다린다
   update?(dt: number, elapsed: number): void;
   dispose?(): void;
 }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { LAYOUT, surfaceHeight, type Vec3 } from '../city/layout';
+import { LAYOUT, type Vec3 } from '../city/layout';
 import type { Ctx } from '../core/types';
 import { track } from './track';
-import { frameBuildingClear, pick, targetFloor } from './collision';
+import { frameBuildingClear, groundAt, pick, targetFloor } from './collision';
 import type { Hud, RigMode } from './hud';
 import { reducedMotion } from '../core/reducedMotion';
 import { clamp } from '../city/math';
@@ -560,7 +560,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     camera.position.add(delta);
     controls.target.add(delta);
     zoom.step(dt);
-    const height = camera.position.y - surfaceHeight(camera.position.x, camera.position.z);
+    const height = camera.position.y - groundAt(camera.position.x, camera.position.z);
     controls.panSpeed = panSpeedFor(height);
     const tf = targetFloor(controls.target.x, controls.target.z);
     if (controls.target.y < tf) controls.target.y = tf;
