@@ -22,6 +22,9 @@ const areaOf = (ring: readonly Point2[]) => Math.abs(ringArea(ring));
 
 export function bakeWide(input: WideInput): WideWorld {
   const { bounds } = input;
+  if (Object.values(bounds).some((v) => Math.abs(v) > 32767)) {
+    throw new RangeError('wide world: 범위가 16비트 좌표를 넘는다');
+  }
   const cols = Math.ceil((bounds.x1 - bounds.x0) / WIDE_CELL);
   const rows = Math.ceil((bounds.z1 - bounds.z0) / WIDE_CELL);
   const count = cols * rows;
@@ -94,8 +97,8 @@ export function bakeWide(input: WideInput): WideWorld {
       const small = cleanRing(ring, WATER_TOLERANCE);
       if (small.length < 3) return;
       for (const [x, z] of small) {
-        waterX.push(clamp(x + 32768, 65535) - 32768);
-        waterZ.push(clamp(z + 32768, 65535) - 32768);
+        waterX.push(Math.round(Math.min(Math.max(x, bounds.x0), bounds.x1))); // 사각형 밖으로 흐르는 강은 변에 붙인다
+        waterZ.push(Math.round(Math.min(Math.max(z, bounds.z0), bounds.z1)));
       }
       waterStart.push(waterX.length);
       kept++;

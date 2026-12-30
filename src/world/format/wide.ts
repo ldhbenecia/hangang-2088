@@ -13,7 +13,7 @@ export interface WideWorld {
   ground: Int16Array; // 0.1 m, 칸 가운데의 땅 높이
   built: Uint8Array; // 건폐율 0..255
   height: Uint8Array; // 넓이로 가중한 평균 건물 높이, m
-  peak: Uint8Array; // 가장 높은 건물, 2 m 단위
+  peak: Uint8Array; // 가장 높은 건물, 2 m 단위. 510 m에서 멈춘다
   land: Uint8Array; // AreaKind. 0은 모름
   // 큰길(고속도로부터 secondary까지)의 중심선과 물의 윤곽. offsets는 길이가 개수 + 1이다
   roadKind: Uint8Array;

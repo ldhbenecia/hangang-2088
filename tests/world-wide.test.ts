@@ -61,6 +61,12 @@ describe('wide world', () => {
     expect(wide.waterStart).toHaveLength(3);
   });
 
+  it('refuses a map that does not fit the coordinates', () => {
+    const none = { groundAt: () => 0, buildings: [], areas: [], roads: [], water: [] };
+    const bounds = { x0: -40000, z0: 0, x1: 0, z1: 640 };
+    expect(() => bakeWide({ ...none, bounds })).toThrow(RangeError);
+  });
+
   it('round-trips and rejects a cut file', async () => {
     const packed = packWide(wide);
     expect(await decodeWide(new Uint8Array(deflateRawSync(packed)))).toEqual(wide);
