@@ -273,10 +273,11 @@ function roadsOf(tile: WorldTile): Road[] {
 }
 
 // 가게 앞, 정류장, 역 출구에 선 사람과 로봇
-function posts(P: Planner, roads: readonly Road[]): void {
+function* posts(P: Planner, roads: readonly Road[]): Generator<void> {
   const { tile, rng } = P;
   const T = tile.points;
   for (let i = 0; i < T.count; i++) {
+    if (i % 10 === 9) yield;
     const kind = T.kind[i] ?? 0;
     const chance = STAND_SHOPS[kind];
     const stop = kind === PointKind.busStop;
@@ -383,7 +384,7 @@ function crossings(P: Planner): void {
 }
 
 // 광장에 모여 선 사람과 가로지르는 사람
-function plazas(P: Planner): void {
+function* plazas(P: Planner): Generator<void> {
   const { tile, rng } = P;
   for (let i = 0; i < tile.areas.count; i++) {
     const kind = tile.areas.kind[i] ?? 0;
@@ -399,6 +400,7 @@ function plazas(P: Planner): void {
     const inside = (q: P2): boolean => pointInRings(rings, ...q);
     const tries = Math.min(90, Math.ceil(box / (kind === AreaKind.plaza ? 70 : 260)));
     for (let k = 0; k < tries; k++) {
+      if (k % 10 === 0) yield;
       const c: P2 = [rng.range(x0, x1), rng.range(z0, z1)];
       const turn = rng.range(0, 6.28);
       if (!inside(c)) continue;
@@ -493,11 +495,12 @@ export function* planTile(
   solids: readonly Solid[] = [],
 ): Generator<void, TileLife> {
   const P = new Planner(tile, around, solids);
-  yield;
+  yield* P.streets.fill();
   const roads = roadsOf(tile);
+  yield;
   machines(P, roads);
   yield;
-  posts(P, roads);
+  yield* posts(P, roads);
   yield;
   // 보도가 있는 큰길 먼저, 그다음 보행로, 마지막이 골목
   const rank = (r: Road): number => (r.walk > 0 ? r.kind : isWalkway(r.kind) ? 20 : 40);
@@ -520,10 +523,11 @@ export function* planTile(
           P.band(c, side, r.half - 0.4 - lane, r.half - 0.4, r.lift, r.i, own);
       }
     }
-    if (++k % 12 === 0) yield;
+    if (++k % 6 === 0) yield;
   }
   yield;
-  plazas(P);
+  yield* plazas(P);
+  yield;
   crossings(P);
   return P.life;
 }

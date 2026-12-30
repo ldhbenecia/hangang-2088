@@ -45,7 +45,8 @@ const DOT_BESIDE = Math.cos((64 * Math.PI) / 180); // 21:9 화면의 반각 50°
 export interface Pedestrians {
   mesh: THREE.Object3D; // 보행자와 인도 로봇
   update(camera: THREE.Camera, env: Env, floor?: number): void; // floor는 카메라 밑 땅의 높이(m)
-  load(life: Life): void; // 배치를 통째로 바꾼다. 처음 배치가 그려진 뒤에만 부른다
+  load(life: Life): void; // 배치를 통째로 바꾼다. 아직 준비 중이면 처음 그릴 배치가 된다
+  ready(): boolean; // 사람과 로봇이 다 섰거나 만들기를 포기했다
   dispose(): void;
 }
 
@@ -334,36 +335,43 @@ export function buildPedestrians(
   // 한 콜백에서 이어 돌리면 100 ms 넘게 멈춰 단계마다 프레임을 넘긴다
   const pause = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
   const gone = (): boolean => disposed;
+  let latest: Life | null = null; // 준비하는 동안 load가 바꿀 수 있다
+  let settled = false;
   const start = async (): Promise<void> => {
     await pause();
     const machines = robotTemplates(); // 워커가 배치를 구하는 동안 만든다
     const kits = plain ? null : await loadKits();
     await pause();
     const people = buildPeople(kits);
-    const life = await loading;
+    const first = await loading;
     if (gone()) return;
+    latest ??= first;
     folk.dress(people);
     tpl = people;
-    adopt(life.people);
+    adopt(latest.people);
     await pause();
     if (gone()) return;
-    robots = buildRobots(shared, life.robots, windowAt, machines);
+    robots = buildRobots(shared, latest.robots, windowAt, machines);
     group.add(robots.mesh);
+    settled = true;
     if (!cargoLights) return;
     await pause();
     const { buildCargoLights } = await import('./robotsSite');
     if (gone()) return;
-    cargo = buildCargoLights(shared, life.robots.sky);
+    cargo = buildCargoLights(shared, latest.robots.sky);
     group.add(cargo.mesh);
   };
   start().catch((err: unknown) => {
+    settled = true;
     console.warn('[neon] pedestrians skipped', err);
   });
 
   return {
     mesh: group,
+    ready: () => settled,
     load(life) {
-      adopt(life.people);
+      latest = life;
+      if (tpl) adopt(life.people);
       robots?.load(life.robots);
     },
     update(view, env, floor = 0) {
