@@ -64,6 +64,7 @@ export const BuildingFlag = {
   relation: 1, // id가 OSM way가 아니라 relation 번호다
   part: 2, // building:part
   hasParts: 4, // part가 이 윤곽을 채운다. 그리지 않고 카드와 충돌에만 쓴다
+  heritage: 8, // 궁, 성문, 문화재. 2088년에도 그대로 남긴다
 } as const;
 
 export const HeightSource = { estimated: 0, levels: 1, tagged: 2 } as const;
@@ -119,7 +120,14 @@ export const AreaKind = {
   pool: 24,
 } as const;
 
-export const LineKind = { rail: 1, subway: 2, stream: 3, wall: 4, barrier: 5 } as const;
+export const LineKind = {
+  rail: 1,
+  subway: 2,
+  stream: 3,
+  wall: 4,
+  barrier: 5,
+  cityWall: 6,
+} as const;
 
 export const PointKind = {
   tree: 1,
