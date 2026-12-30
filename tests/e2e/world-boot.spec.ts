@@ -14,6 +14,7 @@ test('?world=real boots, draws its tiles and leaves the old city out', async ({ 
   expect(triangles).toBeGreaterThan(5000);
   expect((await canvasStats(page)).distinct).toBeGreaterThan(50);
   expect(requested.filter((u) => /layout\.worker|\/infra-/.test(u))).toEqual([]);
+  await expect(page.locator('#map-credit')).toHaveText('© OpenStreetMap contributors');
   expect(errors).toEqual([]);
 });
 
