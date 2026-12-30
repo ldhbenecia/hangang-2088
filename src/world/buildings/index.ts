@@ -143,13 +143,21 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
 
   const old = b.role !== 'keep' && !DIGNIFIED.has(use);
   const wallSeed = roofRng.int(0, 1e9);
+  // 창이 시작하는 높이. 낮은 이웃이 붙은 벽은 이웃 지붕 위의 첫 층부터, 창이 없는 벽은 Infinity
+  const above = (e: Edge): number => {
+    if (e.len < 1.4) return Infinity;
+    if (e.partyTop === -Infinity) return groundTop;
+    const k = Math.max(0, Math.ceil((e.partyTop + 0.5 - groundTop) / floorH));
+    return floors - k >= 2 ? groundTop + k * floorH : Infinity;
+  };
   edges.forEach((e, i) => {
     const hidden = e.partyTop >= eave - 0.5;
     if (level === 'far') {
-      const blind = e.partyTop > -Infinity || e.len < 1.4 || groundTop >= eave;
+      const blind = above(e) === Infinity || groundTop >= eave;
       const s = blind ? wallPlain(look, groundTop) : sized(faceStyle(style, use, e), look, e.len);
-      if (!blind) upper(w, e, y0, groundTop, wallPlain(look, groundTop));
-      upper(w, e, blind ? y0 : groundTop, eave, s);
+      const from = blind ? y0 : above(e);
+      if (!blind) upper(w, e, y0, from, wallPlain(look, groundTop));
+      upper(w, e, from, eave, s);
       return;
     }
     const bays = hidden || e.partyTop > datum ? [] : planBays(use, e, i === front, bayRng);
@@ -160,9 +168,11 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
       level,
     );
     if (groundTop >= eave) return;
-    const blind = e.partyTop > -Infinity || e.len < 1.4;
+    const from = above(e);
+    const blind = from === Infinity;
     const s = blind ? wallPlain(look, groundTop) : sized(faceStyle(style, use, e), look, e.len);
-    upper(w, e, groundTop, eave + parapet, s, eave);
+    if (!blind) upper(w, e, groundTop, from, wallPlain(look, groundTop));
+    upper(w, e, blind ? groundTop : from, eave + parapet, s, eave);
     if (!old || blind) return;
     const bay = s.type === FACADE.plain ? look.bay : s.cellW;
     dressWall(
