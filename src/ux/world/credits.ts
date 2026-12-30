@@ -73,9 +73,9 @@ function build(): HTMLDialogElement {
 
 // 화면 구석의 출처 표기(world/credit.ts)를 누르면 목록을 연다. 이 청크가 없으면 표기는 링크로 남는다
 export function attachCredits(): () => void {
-  const badge = document.getElementById('map-credit');
   let dialog: HTMLDialogElement | null = null;
   const open = (e: MouseEvent): void => {
+    if (!(e.target instanceof Element) || !e.target.closest('#map-credit')) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     if (!dialog) {
@@ -84,9 +84,9 @@ export function attachCredits(): () => void {
     }
     dialog.showModal();
   };
-  badge?.addEventListener('click', open);
+  document.addEventListener('click', open); // 표기는 세계가 늦게 띄울 수 있어 문서에서 받는다
   return () => {
-    badge?.removeEventListener('click', open);
+    document.removeEventListener('click', open);
     dialog?.remove();
   };
 }
