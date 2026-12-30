@@ -8,6 +8,7 @@ import { reducedMotion } from '../core/reducedMotion';
 import { clamp } from '../city/math';
 import {
   dampFactor,
+  farFlight,
   fitPolar,
   flightPose,
   panSpeedFor,
@@ -18,6 +19,8 @@ import {
 } from './motion';
 import { DEFAULT_PRESET, districtViewById, landmarkViewById, rigPreset } from './presets';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraRing } from '../core/query';
+import { SITE, type Site } from '../core/site';
+import { maxDistance } from './query';
 import type { RigCinematic } from './rigCinematic';
 import { createCameraClamp } from './rigClamp';
 import {
@@ -28,6 +31,7 @@ import {
   type TapMemory,
 } from './rigGesture';
 import { createRigGui } from './rigGui';
+import { frameSiteBuilding } from './siteView';
 import { MOVE_KEYS, isHudButton, isTyping, keyboardStep, keyCommand } from './rigKeys';
 import { createRigPicker, toV3 } from './rigPicker';
 import { createRigZoom } from './rigZoom';
@@ -47,6 +51,7 @@ export interface CameraRig {
   goPreset(key: number): void;
   goDistrict(id: string): boolean;
   goLandmark(id: string): boolean;
+  goPlace(name: string, pose: Pose): void;
   readonly preset: number | null;
   setCinematic(on: boolean): void;
   setFly(on: boolean): void;
@@ -88,7 +93,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   controls.zoomSpeed = 1.1;
   controls.zoomToCursor = true;
   controls.minDistance = MIN_DISTANCE;
-  controls.maxDistance = CAMERA_LIMITS.maxDistance;
+  controls.maxDistance = maxDistance();
   controls.maxPolarAngle = CAMERA_LIMITS.maxPolarAngle;
   controls.screenSpacePanning = false;
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -173,8 +178,15 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
   const flyTo = (to: Pose, landed: (() => void) | null = null, lift = 60): void => {
     exitCinematic();
     if (mode === 'fly') exitFly();
+    const from = currentPose();
+    const [a, b] = [from.position, to.position];
+    const far = farFlight(
+      Math.hypot(b.x - a.x, b.z - a.z),
+      Math.max(a.y, b.y),
+      SITE?.maxHeight ?? -Infinity,
+    );
     run = {
-      plan: planFlight(currentPose(), to, lift),
+      plan: planFlight(from, to, Math.max(lift, far.lift), far.minDuration),
       time: 0,
       landed,
       building: null,
@@ -193,6 +205,10 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
 
   // framing: 랜드마크 칩처럼 정해 둔 시점. 없으면 지금 카메라 방위에서 가리지 않는 시점을 찾는다
   const select = (id: number | null, fly = true, framing?: Pose): void => {
+    if (SITE && id !== null) {
+      selectSite(SITE, id, fly);
+      return;
+    }
     const b = id === null ? undefined : LAYOUT.buildings[id];
     if (!b) {
       env.selectedBuilding = null;
@@ -208,6 +224,18 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     const whole = b.tags.landmark !== undefined; // 랜드마크는 전체 실루엣이 들어오게 물러선다
     flyTo(framing ?? frameBuildingClear(LAYOUT, b, toV3(camera.position), whole), () => {
       if (env.selectedBuilding === b.id) hud.showCard(b); // 비행 중 Esc로 선택을 풀었으면 열지 않는다
+    });
+    if (run) run.building = b.id;
+  };
+
+  const selectSite = (site: Site, id: number, fly: boolean): void => {
+    const b = site.building(id);
+    env.selectedBuilding = b ? b.id : null;
+    const card = b && { site: b, zone: site.placeName(b.x, b.z) };
+    hud.showCard(fly ? null : card);
+    if (!b || !fly) return;
+    flyTo(frameSiteBuilding(site, b, toV3(camera.position)), () => {
+      if (env.selectedBuilding === b.id) hud.showCard(card);
     });
     if (run) run.building = b.id;
   };
@@ -243,6 +271,14 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
       flyTo(l);
     }
     return true;
+  };
+
+  const goPlace = (name: string, pose: Pose): void => {
+    presetKey = null;
+    hud.toast(name);
+    track('district_used', { district: name });
+    select(null);
+    flyTo(pose);
   };
 
   const orbitAround = (raw: Pose): void => {
@@ -647,6 +683,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     goPreset,
     goDistrict,
     goLandmark,
+    goPlace,
     get preset() {
       return presetKey;
     },

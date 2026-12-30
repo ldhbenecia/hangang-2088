@@ -1,4 +1,5 @@
 import { LAYOUT, buildingContaining } from '../city/layout';
+import { SITE } from '../core/site';
 import type { Ctx } from '../core/types';
 import type { CameraRig, RigDebug } from './cameraRig';
 import { estimateMemory } from './memory';
@@ -42,7 +43,11 @@ export function installStatsHooks(
   return {
     afterUpdate() {
       const p = ctx.camera.position;
-      const id = buildingContaining(LAYOUT, p.x, p.y, p.z);
+      const id = SITE
+        ? SITE.resolve(p, 0)
+          ? -1
+          : null
+        : buildingContaining(LAYOUT, p.x, p.y, p.z);
       if (id !== null) {
         inside.frames++;
         inside.last = id;

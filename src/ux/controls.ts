@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { SITE } from '../core/site';
 import type { Ctx } from '../core/types';
 import type { CameraRig } from './cameraRig';
 import type { Hud } from './hud';
@@ -97,7 +98,7 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   const viewDir = new Vector3();
   const minimapCanvas = document.getElementById('minimap');
   const minimap =
-    minimapCanvas instanceof HTMLCanvasElement
+    minimapCanvas instanceof HTMLCanvasElement && !SITE // 새 세계의 지도와 칩은 world/index.ts가 채운다
       ? createMinimap(
           minimapCanvas,
           goDistrict,
@@ -110,12 +111,13 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   const districtGroup = document.getElementById('district-group');
   // 휴대폰에서는 긴 목록이 도시를 가리므로 접은 채 시작한다.
   if (districtGroup instanceof HTMLDetailsElement && compact.matches) districtGroup.open = false;
-  const districtChips = buildDistrictChips(districtRoot, goDistrict, on);
+  const districtChips = buildDistrictChips(SITE ? null : districtRoot, goDistrict, on);
   cleanup.push(() => districtChips.dispose());
   const landmarkGroup = document.getElementById('landmark-group');
   if (landmarkGroup instanceof HTMLDetailsElement && compact.matches) landmarkGroup.open = false;
+  if (landmarkGroup && SITE) landmarkGroup.hidden = true;
   const landmarkChips = buildLandmarkChips(
-    document.getElementById('landmark-chips'),
+    SITE ? null : document.getElementById('landmark-chips'),
     goLandmark,
     on,
   );

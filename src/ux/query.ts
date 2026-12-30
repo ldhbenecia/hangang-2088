@@ -1,4 +1,5 @@
 import { CAMERA_LIMITS } from '../core/query';
+import { SITE } from '../core/site';
 import type { Pose } from './motion';
 
 export interface UxQuery {
@@ -12,10 +13,12 @@ export interface UxQuery {
   nan: boolean; // NaN/Inf HDR 픽셀 표시, ctx.debug.nan으로 넘어간다
 }
 
+export const maxDistance = (): number => SITE?.maxDistance ?? CAMERA_LIMITS.maxDistance;
+
 // 범위 밖 자세는 OrbitControls가 첫 update에서 말없이 옮긴다.
 export function poseInLimits({ position: p, target: t }: Pose): boolean {
   const d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
-  return d >= CAMERA_LIMITS.minDistance && d <= CAMERA_LIMITS.maxDistance;
+  return d >= CAMERA_LIMITS.minDistance && d <= maxDistance();
 }
 
 const OFF = new Set(['0', 'false', 'off', 'no']);

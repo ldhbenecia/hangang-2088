@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SITE } from '../core/site';
 import { groundAt } from './collision';
 import { dampFactor, moveSpeed } from './motion';
 
@@ -54,7 +55,8 @@ export function keyboardStep(
   const s = keyAxis(pressed, 'KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft');
   const u = keyAxis(pressed, 'KeyE', 'KeyE', 'KeyQ', 'KeyQ');
   const height = position.y - groundAt(position.x, position.z);
-  const speed = moveSpeed(height, pressed.has('ShiftLeft') || pressed.has('ShiftRight'));
+  const boost = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
+  const speed = moveSpeed(height, boost, SITE ? 2400 : undefined);
   _move.set(0, 0, 0).addScaledVector(forward, f).addScaledVector(right, s);
   if (_move.lengthSq() > 1) _move.normalize();
   _move.multiplyScalar(speed);
