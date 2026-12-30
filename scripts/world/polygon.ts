@@ -48,12 +48,48 @@ export function assembleRings(ways: readonly (readonly number[])[]): {
 
 export function contains(ring: readonly Point2[], x: number, z: number): boolean {
   let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, az] = ring[i] ?? [0, 0];
-    const [bx, bz] = ring[j] ?? [0, 0];
-    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+  let b = ring.at(-1);
+  for (const a of ring) {
+    if (b && a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) {
+      inside = !inside;
+    }
+    b = a;
   }
   return inside;
+}
+
+// 격자점 (i * step + ox, j * step + oz) 가운데 다각형 안의 것을 줄마다 훑는다. 구멍은 짝홀로 빠진다.
+export function scanPolygon(
+  rings: readonly Point2[][],
+  step: number,
+  origin: Point2,
+  visit: (i: number, j: number) => void,
+): void {
+  const rows = new Map<number, number[]>();
+  for (const ring of rings) {
+    let b = ring.at(-1);
+    for (const a of ring) {
+      if (b && a[1] !== b[1]) {
+        const [low, high] = a[1] < b[1] ? [a, b] : [b, a];
+        const slope = (high[0] - low[0]) / (high[1] - low[1]);
+        const end = Math.ceil((high[1] - origin[1]) / step);
+        for (let j = Math.ceil((low[1] - origin[1]) / step); j < end; j++) {
+          const x = low[0] + (j * step + origin[1] - low[1]) * slope;
+          const row = rows.get(j);
+          if (row) row.push(x);
+          else rows.set(j, [x]);
+        }
+      }
+      b = a;
+    }
+  }
+  for (const [j, xs] of rows) {
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const end = Math.ceil(((xs[k + 1] ?? 0) - origin[0]) / step);
+      for (let i = Math.ceil(((xs[k] ?? 0) - origin[0]) / step); i < end; i++) visit(i, j);
+    }
+  }
 }
 
 export const inPolygon = (rings: readonly Point2[][], x: number, z: number): boolean =>
@@ -109,30 +145,45 @@ export function simplifyLine(line: readonly Point2[], tolerance: number): Point2
 }
 
 export class SpatialGrid<T> {
-  private readonly cells = new Map<string, T[]>();
+  private readonly columns = new Map<number, Map<number, T[]>>();
 
   constructor(private readonly size: number) {}
 
   add(item: T, minX: number, minZ: number, maxX: number, maxZ: number): void {
-    this.each(minX, minZ, maxX, maxZ, (key) => {
-      const cell = this.cells.get(key);
-      if (cell) cell.push(item);
-      else this.cells.set(key, [item]);
-    });
+    const s = this.size;
+    for (let i = Math.floor(minX / s); i <= Math.floor(maxX / s); i++) {
+      let column = this.columns.get(i);
+      if (!column) this.columns.set(i, (column = new Map<number, T[]>()));
+      for (let j = Math.floor(minZ / s); j <= Math.floor(maxZ / s); j++) {
+        const cell = column.get(j);
+        if (cell) cell.push(item);
+        else column.set(j, [item]);
+      }
+    }
   }
 
   near(x: number, z: number, radius: number): Set<T> {
     const found = new Set<T>();
-    this.each(x - radius, z - radius, x + radius, z + radius, (key) => {
-      for (const item of this.cells.get(key) ?? []) found.add(item);
-    });
+    const s = this.size;
+    for (let i = Math.floor((x - radius) / s); i <= Math.floor((x + radius) / s); i++) {
+      const column = this.columns.get(i);
+      if (!column) continue;
+      for (let j = Math.floor((z - radius) / s); j <= Math.floor((z + radius) / s); j++) {
+        for (const item of column.get(j) ?? []) found.add(item);
+      }
+    }
     return found;
   }
-
-  private each(x0: number, z0: number, x1: number, z1: number, visit: (key: string) => void) {
+  some(x0: number, z0: number, x1: number, z1: number, test: (item: T) => boolean): boolean {
     const s = this.size;
     for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) {
-      for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) visit(`${i},${j}`);
+      const column = this.columns.get(i);
+      if (!column) continue;
+      for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) {
+        const cell = column.get(j);
+        if (cell) for (const item of cell) if (test(item)) return true;
+      }
     }
+    return false;
   }
 }
