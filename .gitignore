@@ -6,3 +6,4 @@ test-results
 playwright-report
 .claude/worktrees
 perf-results/
+data-raw/
