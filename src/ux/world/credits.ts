@@ -27,6 +27,12 @@ export const CREDITS: readonly Credit[] = [
     url: 'https://polyhaven.com/',
   },
   {
+    part: '사람',
+    text: 'MakeHuman: Data Collection AB, Joel Palmius, Jonas Hauquier',
+    license: 'CC0 1.0',
+    url: 'https://github.com/makehumancommunity/makehuman',
+  },
+  {
     part: '글꼴',
     text: 'Google Fonts: The Black Han Sans Project Authors, The Do Hyeon Project Authors, The BM JUA Project Authors, The Gaegu Project Authors, HanYang I&C Co., Ltd., The Bebas Neue Project Authors (Dharma Type), The Chakra Petch Project Authors',
     license: 'OFL 1.1',
