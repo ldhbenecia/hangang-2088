@@ -9,6 +9,8 @@ import {
 } from '../format/kinds';
 import { TILE_SIZE, UNIT } from '../format/projection';
 import type { WorldTile } from '../format/tile';
+import { landmarksIn, ringsOf } from '../landmarks/seats';
+import { inShape, orientedBox, toShape, type Shape } from './outline';
 import type {
   BuildingInput,
   BuildingRole,
@@ -100,24 +102,31 @@ export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
   return out;
 }
 
+const KIOSK = /매표소|기념품점/; // 궁 안의 단층 한옥인데 지도에 층수가 없어 3층으로 어림돼 있다
+
+// 랜드마크 형태로 대신 그리는 윤곽 안에 가운데가 든 부분(지붕, 기단)
+const covers = (s: Shape, ring: readonly number[]): boolean => {
+  const o = toShape([ring]);
+  if (!o) return false;
+  const c = orientedBox(o.outer);
+  return inShape(s, c.x, c.z);
+};
+
 export function inputFromTile(
   t: WorldTile,
   plan?: { roles: Uint8Array; maxTop: Float32Array },
   neighbours: readonly WorldTile[] = [],
 ): TileBuildingsInput {
-  const { buildings: b, buildingRings: r, buildingVertices: v } = t;
+  const b = t.buildings;
+  const seats = landmarksIn(t);
   const out: BuildingInput[] = [];
   for (let i = 0; i < b.count; i++) {
     const flags = b.flags[i] as number;
     if (flags & BuildingFlag.hasParts) continue;
-    const rings: number[][] = [];
-    for (let k = b.rings[i] as number; k < (b.rings[i + 1] as number); k++) {
-      const ring: number[] = [];
-      for (let p = r.vertices[k] as number; p < (r.vertices[k + 1] as number); p++)
-        ring.push((v.x[p] as number) * UNIT, (v.z[p] as number) * UNIT);
-      rings.push(ring);
-    }
-    if (rings.length === 0) continue;
+    const rings = ringsOf(t, i);
+    const outer = rings[0];
+    if (!outer) continue;
+    if (seats.length && seats.some((l) => l.id === b.id[i] || covers(l.shape, outer))) continue;
     const input: BuildingInput = {
       id: b.id[i] as number,
       rings,
@@ -138,6 +147,11 @@ export function inputFromTile(
     const roof = ROOF.get(b.roofShape[i] as number);
     const colour = b.colour[i] as number;
     if (name) input.name = name;
+    if (input.role === 'keep' && KIOSK.test(name ?? '')) {
+      input.use = 'heritage';
+      input.height = Math.min(input.height, 4.2);
+      input.levels = 1;
+    }
     if (material && material !== 'unknown') input.material = material;
     if (roof) input.roof = roof;
     if (colour) input.colour = hexOf565(colour);
