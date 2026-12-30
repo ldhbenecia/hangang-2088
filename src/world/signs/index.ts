@@ -3,7 +3,7 @@ import { SCREEN_MIN_GAIN } from '../../core/palette';
 import { reducedMotion } from '../../core/reducedMotion';
 import type { Ctx } from '../../core/types';
 import { loadSignFonts, WORLD_FONT_ROLES } from '../../neon/fonts';
-import { createNeonUniforms } from '../../neon/glsl';
+import { createNeonUniforms, type NeonUniforms } from '../../neon/glsl';
 import { buildFlatSigns, flatSignMesh } from '../../neon/signs';
 import { buildWallAtlas } from '../../neon/signWallArt';
 import { wallCatalog } from '../../neon/signWallCatalog';
@@ -56,6 +56,7 @@ interface Tile {
 }
 
 export interface WorldSigns {
+  readonly shared: NeonUniforms;
   add(key: string, parent: THREE.Group, tile: WorldTile, buildings: TileBuildingsMesh): void;
   remove(key: string): void;
   update(elapsed: number): void;
@@ -189,6 +190,7 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
   };
 
   return {
+    shared,
     add(key, parent, tile, b) {
       tiles.set(key, {
         tx: tile.tx,

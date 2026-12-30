@@ -3,6 +3,7 @@ import { createWorldFacade } from './buildings/material';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
+import { createWorldHolos } from './holo';
 import { ringKnobs } from './rings';
 import { world } from './state';
 import { createWorldSigns } from './signs';
@@ -38,6 +39,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     onRemove: (key) => signs?.remove(key),
   });
   scene.add(tiles.group);
+  const holos = signs
+    ? createWorldHolos(ctx, signs.shared, (x, z) => store.site.groundHeight(x, z))
+    : null;
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
@@ -74,12 +78,14 @@ export function init(ctx: Ctx): CityModuleInstance {
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
       signs?.update(elapsed);
+      holos?.update(elapsed);
     },
     dispose() {
       offQuality();
       hideCredit();
       tiles.dispose();
       signs?.dispose();
+      holos?.dispose();
       pool.dispose();
       ground.dispose();
       facade.dispose();
