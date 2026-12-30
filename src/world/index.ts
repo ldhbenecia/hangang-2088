@@ -21,7 +21,7 @@ export function nearPlane(aboveRoofs: number): number {
 export function init(ctx: Ctx): CityModuleInstance {
   const state = world.state;
   if (!state) throw new Error('world: not prepared');
-  const { store, index, base } = state;
+  const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
@@ -29,6 +29,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    plan,
     pool,
     ground,
     facade,
