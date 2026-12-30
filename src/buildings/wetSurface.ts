@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { EDGE_UNIT, QUIET } from './edgeSpan';
 import { PUDDLE_SIZE, puddleData } from './puddle';
+import { NEON } from '../core/palette';
+import { FLOOR } from '../materials/floor';
+import { floorGlsl } from '../materials/floorGlsl';
+import { bindMaterial, type MaterialUniforms } from '../materials/uniforms';
 
 const PUDDLE_REFLECTION = 2; // 밤에 완전히 젖은 웅덩이의 환경 반사 배율은 1 + 이 값
 
@@ -56,8 +60,31 @@ vec2 wRing(vec2 p, float phase) {
 }
 `;
 
+const glowColor = (hex: number, k: number): string =>
+  `vec3(${new THREE.Color()
+    .setHex(hex)
+    .multiplyScalar(k)
+    .toArray()
+    .map((v) => v.toFixed(3))
+    .join(', ')})`;
+
+// 무늬 좌표(m)의 기울기를 월드 xz로 돌린다. 두 좌표는 회전만 다르므로 화면 미분에서 회전을 되찾는다
+const SURFACE = /* glsl */ `
+vec2 wSlope = vec2(0.0);
+vec3 wGlow = vec3(0.0);
+vec2 toWorld(vec2 s, vec2 px, vec2 py, vec2 wx, vec2 wy) {
+  float det = px.x * py.y - px.y * py.x;
+  if (abs(det) < 1e-12) return s;
+  vec2 ax = (wx * py.y - wy * px.y) / det;
+  vec2 ay = (wy * px.x - wx * py.x) / det;
+  return s.x * normalize(ax) + s.y * normalize(ay);
+}
+`;
+
 const WALK = /* glsl */ `
 vec2 gw = fwidth(vEdge.xz); // 분기 안에서는 미분이 정의되지 않는다
+vec2 ex = dFdx(vEdge.xz), ey = dFdy(vEdge.xz), wx = dFdx(vWXZ), wy = dFdy(vWXZ);
+float photo = uFloorMix * (1.0 - smoothstep(0.02, 0.1, max(gw.x, gw.y))); // 가까이서는 사진 질감이 그린 무늬를 대신한다
 if (vEdge.x > -0.5) {
   vec4 quiet = step(QUIET, vEdge);
   vec4 ed = vEdge - QUIET * quiet;
@@ -75,9 +102,12 @@ if (vEdge.x > -0.5) {
   float run = sideX ? ed.z : ed.x; // 가까운 변을 따라간 거리
   float runW = sideX ? gw.y : gw.x;
   float curb = 1.0 - smoothstep(0.2 - e, 0.2 + e, near);
-  vec3 paver = diffuseColor.rgb * (1.0 + 0.3 * tone * seen) * (1.0 - 0.5 * joint) * (1.0 - 0.28 * course) * (0.8 + 0.4 * wWide);
+  vec3 paver = diffuseColor.rgb * (1.0 + 0.3 * tone * seen) * (1.0 - 0.5 * joint * (1.0 - photo)) * (1.0 - 0.28 * course) * (0.8 + 0.4 * wWide);
   vec3 stone = vec3(0.085, 0.087, 0.084) * (0.8 + 0.4 * wGrain) * (1.0 - 0.6 * wLine(run, runW, 0.02)); // 1 m 화강석
-  diffuseColor.rgb = mix(paver, stone, curb);
+  FloorSurface fs = floorSurface(curb > 0.5 ? CURB : PAVER, ed.xz, ex, ey);
+  diffuseColor.rgb = mix(paver, stone, curb) * fs.tint;
+  wSlope = toWorld(fs.slope, ex, ey, wx, wy);
+  wRough += fs.rough;
   vec4 busy = ed + 1000.0 * quiet;
   float t = min(min(busy.x, busy.y), min(busy.z, busy.w)) - 1.0;
   float strip = smoothstep(-e, e, t) * (1.0 - smoothstep(0.3 - e, 0.3 + e, t)) * step(1.0, near + e); // 연석에서 1 m, 폭 0.3 m 점자블록
@@ -88,7 +118,15 @@ if (vEdge.x > -0.5) {
     diffuseColor.rgb = mix(diffuseColor.rgb, yellow, strip * min(1.0, 0.3 / e));
   }
   wRough += (0.12 * tone * seen + 0.1 * joint) * (1.0 - curb);
-}`.replace(/QUIET/g, QUIET.toFixed(1));
+  float ge = max(gw.x, gw.y) + 0.004;
+  float gl = abs(min(min(busy.x, busy.y), min(busy.z, busy.w)) - 0.26);
+  float line = (1.0 - smoothstep(0.02, 0.02 + ge, gl)) * min(1.0, 0.04 / ge) * (1.0 - smoothstep(0.08, 0.3, ge));
+  wGlow = GUIDE_WALK * line * (0.45 + 0.55 * step(0.12, fract(run / 4.0)));
+}`
+  .replace(/QUIET/g, QUIET.toFixed(1))
+  .replace('CURB', String(FLOOR.curb))
+  .replace('PAVER', String(FLOOR.paverA))
+  .replace('GUIDE_WALK', glowColor(NEON.neonTeal.hex, 0.9));
 
 const ROADWAY = /* glsl */ `
 float paint = smoothstep(0.1, 0.18, diffuseColor.r);
@@ -97,8 +135,34 @@ float worn = smoothstep(0.42, 0.66, 0.5 * wGrain + 0.5 * wWide);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), paint * (0.1 + 0.6 * worn)); // 닳은 페인트
 vec2 q = vLane.xy;
 vec2 qw = fwidth(q);
+vec2 qx = dFdx(q), qy = dFdy(q), wx = dFdx(vWXZ), wy = dFdy(vWXZ);
 float wStone = texture2D(uPuddle, vWXZ / 0.9).g; // 미분이 필요해 분기 밖에서 읽는다
 float wStain = texture2D(uPuddle, vWXZ.yx / 27.0, 2.0).r;
+FloorSurface fs;
+if (pave > 0.5) {
+  fs = floorSurface(DECK, q, qx, qy);
+  wSlope = toWorld(fs.slope, qx, qy, wx, wy);
+} else {
+  bool gutter = vLane.z > 2.7 && abs(q.y) > vLane.z - 0.4 && paint < 0.5; // 물받이 격자
+  if (gutter) {
+    fs = floorSurface(GRATING, q, qx, qy);
+    wSlope = toWorld(fs.slope, qx, qy, wx, wy);
+  } else {
+    fs = floorSurface(ASPHALT, vWXZ, wx, wy);
+    wSlope = 1.5 * fs.slope;
+  }
+}
+diffuseColor.rgb *= mix(fs.tint, vec3(1.0), 0.55 * paint);
+wRough += 1.3 * fs.rough;
+if (paint > 0.5 && vLane.z < 0.1) { // 폭 0.15 m 차선이 유도선이다. 교차로에서는 차선처럼 끊긴다
+  float ge = max(qw.x, qw.y) + 0.004;
+  float core = 1.0 - smoothstep(0.025, 0.025 + ge, abs(q.y));
+  float run = fract(q.x / 48.0 - uTime * 0.35);
+  float pulse = 0.35 + 1.4 * pow(run, 10.0);
+  float seen = min(1.0, 0.05 / ge) * (1.0 - smoothstep(0.1, 0.35, ge));
+  vec3 lineColor = diffuseColor.b > 0.5 * diffuseColor.r ? GUIDE_LANE : GUIDE_CENTER;
+  wGlow = lineColor * core * pulse * seen * mix(0.25, 1.0, smoothstep(0.35, 0.6, 1.0 - 0.5 * worn));
+}
 if (pave > 0.5) {
   vec2 g = q / vec2(0.8, 0.4);
   vec2 gw = qw / vec2(0.8, 0.4);
@@ -154,7 +218,12 @@ if (pave > 0.5) {
   }
   }
   }
-}`;
+}`
+  .replace('DECK', String(FLOOR.deckCeramic))
+  .replace('GRATING', String(FLOOR.grating))
+  .replace('ASPHALT', String(FLOOR.asphaltOld))
+  .replace('GUIDE_LANE', glowColor(NEON.neonCyan.hex, 1.6))
+  .replace('GUIDE_CENTER', glowColor(NEON.neonAmber.hex, 1.2));
 
 // 겹친 면이 같은 높이면 무늬가 깜박인다: 넓은 면을 몇 mm 띄운다
 const ROAD_VERTEX = /* glsl */ `
@@ -186,6 +255,7 @@ export function createWetMaterial(
   dryRough: number,
   rain: Pick<WetUniforms, 'uRain' | 'uTime'>,
   sky: { value: THREE.Color }, // env.surfaceFill
+  floor: MaterialUniforms,
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -201,6 +271,7 @@ export function createWetMaterial(
     shader.uniforms.uRain = rain.uRain;
     shader.uniforms.uTime = rain.uTime;
     shader.uniforms.uSurfaceFill = sky;
+    bindMaterial('floor', floor, shader.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -230,7 +301,9 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
         float wGrain;
         float wRough = 0.0;
         ${PATTERN}
-        ${RIPPLE}`,
+        ${RIPPLE}
+        ${floorGlsl()}
+        ${SURFACE}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -264,6 +337,8 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+        wSlope *= 1.0 - 0.85 * wPud; // 물이 결을 덮는다
+        normal = normalize(normal + (viewMatrix * vec4(wSlope.x, 0.0, wSlope.y, 0.0)).xyz);
         float rDist = length(vViewPosition);
         if (uRain > 0.05 && wPud > 0.05 && rDist < 45.0) {
           vec2 slope = wRing(vWXZ / 0.55, 0.0) + wRing(vWXZ / 0.8 + 7.3, 0.5);
@@ -289,9 +364,10 @@ ${road ? ROAD_VERTEX : WALK_VERTEX}
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+        totalEmissiveRadiance += wGlow * uNight;
         totalEmissiveRadiance += diffuseColor.rgb * uSurfaceFill * mix(${SKY_FILL_GAIN.toFixed(2)}, 1.0, smoothstep(0.05, 0.2, diffuseColor.r)); // 흰 페인트는 그대로`,
       );
   };
-  m.customProgramCacheKey = () => `hangang-wet-v14-${name}`;
+  m.customProgramCacheKey = () => `hangang-wet-v15-${name}`;
   return m;
 }
