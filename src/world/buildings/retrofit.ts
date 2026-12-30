@@ -120,8 +120,11 @@ export function roofLife(
       }
       continue;
     }
-    w.box(p.x, y, p.z, long, h, deep, rot, { ...plain(scaleHex(hex, 0.8), y), layer: WALL.metal });
-    const eave = { ...plain(hex, y, 0.6), layer: WALL.metal };
+    w.box(p.x, y, p.z, long, h, deep, rot, {
+      ...plain(scaleHex(hex, 0.8), y),
+      layer: WALL.corrugated,
+    });
+    const eave = { ...plain(hex, y, 0.6), layer: WALL.corrugated };
     lid(w, p.x, y + h + 0.12, p.z, long + 0.7, deep + 0.7, rot, eave, 0.5);
   }
 }
@@ -330,7 +333,7 @@ function patches(w: MeshWriter, o: OldWall, floors: number, level: BuildLevel, r
     const wide = cols * bay;
     const skin =
       kind < 0.18
-        ? { ...plain(hex, y, 0.6), layer: WALL.metal } // 막아 버린 창
+        ? { ...plain(hex, y, 0.6), layer: WALL.metalPanel } // 막아 버린 창
         : makeStyle(kind < 0.55 ? FACADE.curtain : FACADE.punched, hex, {
             cellW: bay / split,
             cellH: floorH,
@@ -340,7 +343,7 @@ function patches(w: MeshWriter, o: OldWall, floors: number, level: BuildLevel, r
             seed,
             lit,
             param: 0.7,
-            layer: WALL.metal,
+            layer: WALL.metalPanel,
           });
     const top = y + rows * floorH - 0.12;
     if (level === 'near') slab(w, e, u0, u0 + wide, y, top, 0.14, skin);
