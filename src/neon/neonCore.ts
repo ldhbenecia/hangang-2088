@@ -402,7 +402,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     const windows = crossingWindows(plan, paths);
     void load.pedestrians().then(({ buildPedestrians }) => {
       if (disposed) return;
-      peds = buildPedestrians(shared, life, windows);
+      peds = buildPedestrians(shared, life, windows, env.quality === 'low');
       group.add(peds.mesh);
       disposables.push(peds);
     });
