@@ -95,7 +95,7 @@ export function stackModules(
     const hexes = [rng.pick(MODULE), rng.pick(MODULE), rng.pick(MODULE)];
     const slip = [0, (rng.next() - 0.5) * 1.6, (rng.next() - 0.5) * 2];
     const neon = rng.chance(0.3) ? rng.pick(TUBE) : 0;
-    if (!p) continue;
+    if (!p || (level !== 'near' && i > 1)) continue;
     const rot = r.box.rotY + turn;
     for (let k = 0; k < tall && (k + 1) * FLOOR <= room; k++) {
       const y = r.y + k * FLOOR + 0.15;
@@ -144,10 +144,10 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
   w.street = street;
   const floors = Math.max(1, Math.round((y2 - y1) / o.floorH));
   const blocked: WallRect[] = [];
-  if (street && e.len > 5) blocked.push(...bulges(w, o, floors, rng));
-  if (o.y2 - o.y1 > 24 && e.len > 9) blocked.push(...exoFrame(w, o, floors, rng));
+  if (street && e.len > 5) blocked.push(...bulges(w, o, floors, level, rng));
+  if (o.y2 - o.y1 > 24 && e.len > 9) blocked.push(...exoFrame(w, o, floors, level, rng));
   if (street) signWall(w, o, blocked);
-  if (level === 'near') {
+  if (level === 'near' && !e.tight) {
     services(w, o, street, rng);
     units(w, o, floors, street ? 0.22 : 0.4, rng);
     if (street) {
@@ -159,7 +159,13 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
 }
 
 // 높은 옛 건물이 두른 내진 외골격: 기둥, 네 층마다 테, 엇갈린 가새. 이음새 몇 줄만 빛난다
-function exoFrame(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect[] {
+function exoFrame(
+  w: MeshWriter,
+  o: OldWall,
+  floors: number,
+  level: BuildLevel,
+  rng: Rng,
+): WallRect[] {
   const out: WallRect[] = [];
   const { edge: e, y1, y2, floorH } = o;
   const steel = plain(rng.pick([0x24292c, 0x2e3032, 0x382c26]), y1, 0.5);
@@ -171,12 +177,17 @@ function exoFrame(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect
   const lit = rng.int(0, n);
   for (let i = 0; i <= n; i++) {
     const u = Math.min(e.len - 0.35, Math.max(0.35, (e.len * i) / n));
-    strip(w, e, u, 0.6, y1, y2 + 2, 0.7, steel);
+    if (level === 'near') strip(w, e, u, 0.6, y1, y2 + 2, 0.7, steel);
+    else panel(w, e, u - 0.3, u + 0.3, y1, y2 + 2, steel, 0.7);
     out.push({ u0: u - 0.3 - e.len / 2, u1: u + 0.3 - e.len / 2, y0: y1 - o.y0, y1: y2 - o.y0 });
     if (i === lit) panel(w, e, u - 0.06, u + 0.06, y1, y2 + 2, seam, 0.72);
   }
   for (let k = 0; k <= bays; k++) {
     const y = Math.min(y1 + k * h, y2 - 0.3);
+    if (level !== 'near') {
+      panel(w, e, 0, e.len, y, y + 0.45, steel, 0.6);
+      continue;
+    }
     slab(w, e, 0, e.len, y, y + 0.45, 0.6, steel);
     if (k === bays) break;
     for (let i = 0; i < n; i++) {
@@ -197,7 +208,13 @@ function exoFrame(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect
 }
 
 // 창 앞에 내어 단 방과 발코니
-function bulges(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect[] {
+function bulges(
+  w: MeshWriter,
+  o: OldWall,
+  floors: number,
+  level: BuildLevel,
+  rng: Rng,
+): WallRect[] {
   const rects: WallRect[] = [];
   const { edge: e, y1, floorH, bay } = o;
   const cells = Math.floor(e.len / bay);
@@ -228,6 +245,7 @@ function bulges(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect[]
       y0: y - o.y0,
       y1: y + floorH - 0.4 - o.y0,
     });
+    if (level !== 'near') continue;
     if (open) {
       slab(w, e, u0, u1, y, y + 0.12, out, metal);
       panel(w, e, u0, u1, y + 0.12, y + 1, metal, out);

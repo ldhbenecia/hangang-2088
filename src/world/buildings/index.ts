@@ -310,7 +310,7 @@ const holeEdges = (shape: Shape): Edge[] =>
       const b = h[(i + 1) % h.length] as P2;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       const n = { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
-      return { a, b, n, len, rank: -1, score: 0, partyTop: -Infinity };
+      return { a, b, n, len, rank: -1, score: 0, partyTop: -Infinity, tight: false };
     }),
   );
 
