@@ -355,15 +355,15 @@ FogExp2를 그대로 쓰면 발광체가 밤의 어두운 `fogColor`로 섞여 �
 
 ### 8.1 마우스 (기본 Orbit 모드)
 
-| 입력                      | 동작                                      | 수치                                                                  |
-| ------------------------- | ----------------------------------------- | --------------------------------------------------------------------- |
-| 좌드래그                  | 타깃 기준 회전                            | `rotateSpeed 0.6`, `enableDamping true`, `dampingFactor 0.08`         |
-| 우드래그 / Shift+좌       | 지면 평면 팬 (`screenSpacePanning false`) | `panSpeed` = 카메라 높이에 비례 (`0.8 + h/300`)                       |
-| 휠                        | **커서 방향 줌** (`zoomToCursor = true`)  | `zoomSpeed 1.1`, `minDistance 20`, `maxDistance`는 지도 크기에서 계산 |
-| 좌클릭 (드래그 4 px 미만) | 건물 선택 → 날아가기 (8.3)                | `raycastBuildings`(layout 순수 함수, AABB/원통)                       |
-| 더블클릭                  | 클릭 지점 지면으로 타깃 이동 (거리 유지)  | 0.8 s                                                                 |
+| 입력                      | 동작                                      | 수치                                                                 |
+| ------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| 좌드래그                  | 타깃 기준 회전                            | `rotateSpeed 0.6`, `enableDamping true`, `dampingFactor 0.08`        |
+| 우드래그 / Shift+좌       | 지면 평면 팬 (`screenSpacePanning false`) | `panSpeed` = 카메라 높이에 비례 (`0.8 + h/300`)                      |
+| 휠                        | **커서 방향 줌** (`zoomToCursor = true`)  | `zoomSpeed 1.1`, `minDistance 4`, `maxDistance`는 지도 크기에서 계산 |
+| 좌클릭 (드래그 4 px 미만) | 건물 선택 → 날아가기 (8.3)                | `raycastBuildings`(layout 순수 함수, AABB/원통)                      |
+| 더블클릭                  | 클릭 지점 지면으로 타깃 이동 (거리 유지)  | 0.8 s                                                                |
 
-- `maxPolarAngle = 0.495π`. 타깃 y는 `terrainHeight(target) + 1` 이상이다.
+- `maxPolarAngle = 0.495π`. 타깃 y는 `terrainHeight(target) + 1` 이상이다. 높이 30 m 아래에서 타깃까지 40 m 안이면 가까울수록 한계를 풀어 수평 위 약 54°까지 올려다본다(`streetPolar`).
 - 카메라 y는 `terrainHeight(cam) + 2` 이상이고, 강 위에서는 `waterY + 3` 이상이다. 매 프레임 이를 강제한다.
 - 건물 관통 방지: 카메라 위치를 64 m 공간 해시로 조회해서 건물 AABB 안에 들어가면 가장 가까운 면 바깥 1.5 m로 밀어낸다.
 
