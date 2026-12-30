@@ -482,3 +482,24 @@ export function levelOf(tags: Tags): number {
   const floor = Number.parseInt(tags['addr:floor'] ?? '', 10);
   return Number.isFinite(floor) ? Math.min(Math.max(floor > 0 ? floor - 1 : floor, -9), 120) : 0;
 }
+
+const USEFUL = [
+  'highway',
+  'building',
+  'building:part',
+  'landuse',
+  'leisure',
+  'natural',
+  'waterway',
+  'railway',
+  'amenity',
+  'shop',
+  'tourism',
+  'historic',
+  'office',
+  'craft',
+  'healthcare',
+  'barrier',
+  'place',
+];
+export const usefulTags = (tags: Tags): boolean => USEFUL.some((key) => tags[key] !== undefined);
