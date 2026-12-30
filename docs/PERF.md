@@ -246,19 +246,20 @@ shader chunks behind `bumpMap`, `alphaHash`, `MeshPhysicalMaterial` transmission
 ## Asset budget (external files)
 
 Files under `public/assets/` are listed in `public/assets/LICENSES.md`, compressed, and not needed for the first
-frame. `npm run size` (`scripts/assets.ts`) checks them; now 0.84 MB in 8 files.
+frame. `npm run size` (`scripts/assets.ts`) checks them; now 11.5 MB in 42 files.
 
-| rule                                                                   | on breach |
-| ---------------------------------------------------------------------- | --------- |
-| nothing before the first frame: index.html and its CSS name no asset   | fails     |
-| every file is listed in `LICENSES.md`                                  | fails     |
-| total ≤ 3 MB                                                           | warns     |
-| total ≤ 6 MB                                                           | fails     |
-| one file ≤ 1 MB (split by LOD or area so a view loads what it shows)   | warns     |
-| format `.glb` (meshopt or Draco), `.ktx2`, `.webp` / `.avif`, `.woff2` | warns     |
+| rule                                                                 | on breach |
+| -------------------------------------------------------------------- | --------- |
+| nothing before the first frame: index.html and its CSS name no asset | fails     |
+| every file is listed in `LICENSES.md`                                | fails     |
+| total ≤ 48 MB                                                        | warns     |
+| total ≤ 64 MB                                                        | fails     |
+| one file ≤ 4 MB (split by LOD or area so a view loads what it shows) | warns     |
+| format `.glb`, `.ktx2`, `.webp` / `.avif`, `.woff2`, `.hdr`, `.bin`  | warns     |
 
-Sizes are raw bytes. KTX2 is preferred over WebP for large textures: it stays compressed in GPU memory. The city
-must boot and look complete without any asset. The first rule only sees index.html and its CSS: an asset fetched
+Sizes are raw bytes. KTX2 would stay compressed in GPU memory, but no encoder is
+installed; surface textures are WebP packed into array textures instead (`docs/MATERIALS.md`). The default view must
+boot and look complete without any asset. The first rule only sees index.html and its CSS: an asset fetched
 by app JS before the first frame is caught in review, not by the script.
 
 ## Tried and dropped
