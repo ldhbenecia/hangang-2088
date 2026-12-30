@@ -35,14 +35,18 @@ function anchored(t: WorldTile, id: number, seat: Seat): Seat {
   return { ...seat, x, z };
 }
 
+export function landmarkOf(t: WorldTile, i: number): LandmarkSeat | undefined {
+  if ((t.buildings.flags[i] as number) & (SYNTHETIC | BuildingFlag.part)) return undefined;
+  return LANDMARK_SEATS.get(t.buildings.id[i] as number);
+}
+
 export function landmarksIn(t: WorldTile): SeatedLandmark[] {
   const b = t.buildings;
   const out: SeatedLandmark[] = [];
   for (let i = 0; i < b.count; i++) {
     const id = b.id[i] as number;
-    const landmark = LANDMARK_SEATS.get(id);
-    const flags = b.flags[i] as number;
-    if (!landmark || flags & (SYNTHETIC | BuildingFlag.part)) continue;
+    const landmark = landmarkOf(t, i);
+    if (!landmark) continue;
     const shape = toShape(ringsOf(t, i));
     if (!shape) continue;
     const box = seatOf(orientedBox(shape.outer), landmark.face);

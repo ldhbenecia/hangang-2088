@@ -3,6 +3,7 @@ import { createWorldFacade } from './buildings/material';
 import { createFuture } from './future';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
+import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
 import type { WorldLife } from './life';
@@ -27,21 +28,23 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    landmarks,
     plan,
     pool,
     ground,
     facade,
     knobs: ringKnobs(env.quality),
   });
-  scene.add(tiles.group);
+  scene.add(tiles.group, landmarks.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
   const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
-  ctx.world = { pending: () => tiles.pending() };
+  ctx.world = { pending: () => tiles.pending() + landmarks.pending() };
   let life: WorldLife | null = null;
   let disposed = false;
   let asked = false;
@@ -62,7 +65,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     view.x = p.x;
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
-    if (tiles.update(view)) ctx.requestShadowUpdate();
+    const changed = tiles.update(view);
+    if (landmarks.update() || changed) ctx.requestShadowUpdate();
     const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
@@ -100,6 +104,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       offQuality();
       hideCredit();
       tiles.dispose();
+      landmarks.dispose();
       future.dispose();
       pool.dispose();
       ground.dispose();

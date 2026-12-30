@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import { TILE_SIZE, type WorldIndexTile } from './format';
 import type { GroundMaterial } from './ground/material';
+import type { LandmarkLayer } from './landmarks';
 import type { TilePool } from './pool';
 import { rolesOf, type Plan, type TileRoles } from './future/plan';
 import {
@@ -53,13 +54,14 @@ const geometryBytes = (g: THREE.BufferGeometry): number =>
 export function createTileLayer(opts: {
   tiles: readonly WorldIndexTile[];
   store: WorldStore;
+  landmarks: LandmarkLayer;
   plan: Plan | null;
   pool: TilePool;
   ground: GroundMaterial;
   facade: WorldFacade;
   knobs: RingKnobs;
 }): TileLayer {
-  const { tiles, store, plan, pool, ground, facade } = opts;
+  const { tiles, store, landmarks, plan, pool, ground, facade } = opts;
   let knobs = opts.knobs;
   const group = new THREE.Group();
   group.name = 'world.tiles';
@@ -139,6 +141,7 @@ export function createTileLayer(opts: {
     group.remove(s.group);
     shown.delete(key);
     store.remove(key);
+    landmarks.remove(key);
   };
 
   const attach = (w: Want, r: TileResult): void => {
@@ -156,7 +159,10 @@ export function createTileLayer(opts: {
       group.add(g);
     }
     let delta = 0;
-    if (r.tile) store.add(r.tile, rolesAt(t));
+    if (r.tile) {
+      store.add(r.tile, rolesAt(t));
+      landmarks.add(r.tile);
+    }
     if (r.ground) {
       delta -= drop(s.ground);
       s.ground = mesh(ground.geometry(r.ground), ground.material, r.ground.bounds, 'world.ground');

@@ -6,6 +6,7 @@ import { inputFromTile } from '../src/world/buildings/fromTile';
 import { orientedBox, toShape } from '../src/world/buildings/outline';
 import { decodeTile } from '../src/world/format/codec';
 import { createLandmarkLayer } from '../src/world/landmarks';
+import { tileKey } from '../src/world/rings';
 import { landmarksIn } from '../src/world/landmarks/seats';
 import { LANDMARK_IDS } from '../src/world/buildings/landmarks';
 import { seatOf } from '../src/world/landmarks/fit';
@@ -104,7 +105,7 @@ it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고, 내리�
   let freed = 0;
   for (const m of built) m.geometry.addEventListener('dispose', () => freed++);
   const n = built.length;
-  layer.remove(tile.tx, tile.tz);
+  layer.remove(tileKey(tile.tx, tile.tz));
   expect(freed).toBe(n);
   expect(layer.group.children).toHaveLength(0);
   layer.dispose();

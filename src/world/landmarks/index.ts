@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { TILE_SIZE, type WorldTile } from '../format';
+import { tileKey } from '../rings';
 import { landmarksIn, type SeatedLandmark } from './seats';
 
 export interface LandmarkLayer {
   readonly group: THREE.Group;
   add(tile: WorldTile): void;
-  remove(tx: number, tz: number): void;
+  remove(key: string): void;
+  pending(): number;
   update(): boolean; // 한 프레임에 하나만 짓는다. 그린 것이 바뀌었으면 true
   dispose(): void;
 }
@@ -23,6 +25,7 @@ export function createLandmarkLayer(
   const tiles = new Map<string, THREE.Group>();
   let forms: Forms | null = null;
   let loading = false;
+  let failed = false;
   let disposed = false;
 
   const drop = (key: string): void => {
@@ -37,11 +40,15 @@ export function createLandmarkLayer(
   const fetchForms = (): void => {
     if (forms || loading) return;
     loading = true;
+    failed = false;
     load()
       .then((m) => {
         if (!disposed) forms = m;
       })
-      .catch((err: unknown) => console.warn('world: landmark forms failed', err))
+      .catch((err: unknown) => {
+        failed = true;
+        console.warn('world: landmark forms failed', err);
+      })
       .finally(() => {
         loading = false;
       });
@@ -50,7 +57,7 @@ export function createLandmarkLayer(
   return {
     group,
     add(t) {
-      const key = `${t.tx}_${t.tz}`;
+      const key = tileKey(t.tx, t.tz);
       if (tiles.has(key)) return;
       const seated = landmarksIn(t);
       if (seated.length === 0) return;
@@ -61,7 +68,8 @@ export function createLandmarkLayer(
       queue.push(...seated.map((s) => ({ key, tile, seated: s })));
       fetchForms();
     },
-    remove: (tx, tz) => drop(`${tx}_${tz}`),
+    remove: drop,
+    pending: () => (failed ? 0 : queue.length),
     update() {
       if (!forms) return false;
       const next = queue.shift();
