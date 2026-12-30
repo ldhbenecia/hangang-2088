@@ -37,6 +37,8 @@ interface Kit {
   second: Skin;
   glass: Skin;
   under: Skin;
+  pipe: Skin;
+  pads: { u: number; v: number; y: number; r: number }[];
   shape: Shape;
   seams: 'none' | 'one' | 'all'; // 모든 타워가 윤곽선을 두르면 도시가 도면처럼 보인다
 }
@@ -74,6 +76,8 @@ export function towerShape(t: PlanTower): Shape {
     second: rng.chance(0.5) ? s(SKIN.hive, METAL) : s(SKIN.glass, DARK),
     glass: s(SKIN.glass, DARK, 0.4 + 0.5 * rng.next()),
     under: s(SKIN.under, [0x20272a]),
+    pipe: { type: SKIN.panel, hex: 0x2b3438, seed: 9, hue, param: 0 },
+    pads: [],
     shape: { volumes: [], beams: [] },
     seams: 'none',
   };
@@ -81,6 +85,8 @@ export function towerShape(t: PlanTower): Shape {
   k.seams = p < 0.46 ? 'none' : p < 0.82 ? 'one' : 'all';
   foot(k);
   BUILD[formOf(t)](k);
+  undercroft(k);
+  summit(k, t);
   return k.shape;
 }
 
@@ -124,6 +130,60 @@ function foot(k: Kit): void {
   }
 }
 
+// 눈높이에서 올려다보는 밑동: 배관, 가새, 받침, 매달린 등과 전선
+function undercroft(k: Kit): void {
+  const rng = createRng(k.body.seed * 7919 + k.glass.seed);
+  const { w, d } = k;
+  const put = (a: Beam['a'], b: Beam['b'], size: number, skin: Skin, depth = size): void => {
+    k.shape.beams.push({ a, b, size, depth, skin, near: true });
+  };
+  const [cu, cv] = [w * 0.17, d * 0.21];
+  for (const s of [-1, 1]) {
+    for (let i = 0, n = rng.int(2, 4); i < n; i++) {
+      const u = rng.range(-0.8, 0.8) * cu;
+      const v = s * (cv + 0.7);
+      const size = rng.range(0.35, 0.9);
+      put([u, -1, v], [u, LIFT, v], size, k.pipe);
+      const y = rng.range(6, 18);
+      put([u, y, v], [u, y + 0.9, v], size * 1.7, k.pipe);
+    }
+    // 입구의 차양과 그 밑의 등
+    put([-cu * 0.7, 5, s * (cv + 2.2)], [cu * 0.7, 5, s * (cv + 2.2)], 4.4, k.pipe, 0.5);
+    put([-cu * 0.6, 4.6, s * (cv + 3)], [cu * 0.6, 4.6, s * (cv + 3)], 0.25, glow(k.hue, 0.5));
+  }
+  const y = LIFT - 1.6;
+  const [eu, ev] = [w * 0.36, d * 0.36];
+  for (const t of [-0.9, -0.3, 0.3, 0.9]) {
+    put([-eu, y, ev * t], [eu, y, ev * t], 0.7, k.pipe, 1.2);
+    put([eu * t, y - 0.8, -ev], [eu * t, y - 0.8, ev], 0.45, k.pipe);
+  }
+  for (let i = 0, n = rng.int(5, 9); i < n; i++) {
+    const [u, v] = [rng.range(-1, 1) * eu, rng.range(-1, 1) * ev];
+    if (Math.abs(u) < cu + 1 && Math.abs(v) < cv + 1) continue;
+    const drop = rng.range(2, 9);
+    put([u, y, v], [u, y - drop, v], 0.12, k.pipe);
+    if (rng.chance(0.6))
+      put(
+        [u, y - drop, v],
+        [u, y - drop - 1.8, v],
+        0.5,
+        glow(rng.chance(0.3) ? k.hue : HUE.amber, 0.4),
+      );
+    else put([u, y - drop, v], [u, y - drop - 2.4, v], 2.2, k.pipe, 1.6);
+  }
+  const [bu, bv] = [w / 2 - 2, d / 2 - 2];
+  for (const [su, sv] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const) {
+    put([su * bu, -2, sv * bv], [su * bu, 1.3, sv * bv], 5.2, k.pipe);
+    put([su * bu, 1.3, sv * bv], [su * bu, 1.5, sv * bv], 5.4, glow(HUE.amber, 0.22));
+    put([su * bu * 0.9, 12, sv * bv * 0.9], [su * cu, y, sv * cv], 0.5, k.pipe);
+  }
+}
+
 function mast(k: Kit, u: number, y: number, v: number, h: number): void {
   k.shape.beams.push({ a: [u, y - 1, v], b: [u, y + h, v], size: 1.1, skin: k.frame });
   k.shape.beams.push({
@@ -134,6 +194,52 @@ function mast(k: Kit, u: number, y: number, v: number, h: number): void {
   });
 }
 
+// 밤의 꼭대기: 이착륙장의 유도등과 아주 높은 타워의 빛줄기
+function summit(k: Kit, t: PlanTower): void {
+  const rng = createRng(t.seed ^ 0x7a11);
+  const top = Math.max(...k.shape.volumes.flatMap((v) => v.secs.map((s) => s.y)));
+  for (const p of k.pads) {
+    for (let i = 0; i < 12; i++) {
+      const q = (i / 12) * Math.PI * 2;
+      const at: Beam['a'] = [p.u + Math.cos(q) * p.r * 0.86, p.y, p.v + Math.sin(q) * p.r * 0.86];
+      const lamp = glow(i % 3 === 0 ? HUE.white : HUE.teal, 0.7);
+      k.shape.beams.push({
+        a: at,
+        b: [at[0], p.y + 0.5, at[2]],
+        size: 0.7,
+        skin: lamp,
+        near: true,
+      });
+    }
+    // 접근등: 바깥으로 뻗은 팔 위에 늘어선 흰 불
+    const out = p.u >= 0 ? 1 : -1;
+    const from: Beam['a'] = [p.u + out * p.r * 0.9, p.y - 0.8, p.v];
+    k.shape.beams.push({
+      a: from,
+      b: [from[0] + out * 16, from[1], p.v],
+      size: 0.7,
+      skin: k.frame,
+    });
+    for (let i = 1; i <= 4; i++) {
+      const u = from[0] + out * i * 3.8;
+      const [a, b]: [Beam['a'], Beam['b']] = [
+        [u, p.y - 0.4, p.v - 1.6],
+        [u, p.y - 0.4, p.v + 1.6],
+      ];
+      k.shape.beams.push({ a, b, size: 0.5, skin: glow(HUE.white, 0.7), near: true });
+    }
+  }
+  if (t.height > 280 && rng.chance(0.3)) {
+    const h = rng.range(90, 170);
+    k.shape.beams.push({
+      a: [0, top - 2, 0],
+      b: [0, top + h, 0],
+      size: 0.7,
+      skin: glow(k.hue, 0.32),
+    });
+  }
+}
+
 function crown(k: Kit, y: number, w: number, d: number, u = 0, v = 0): void {
   const { rng } = k;
   const kind = rng.next();
@@ -141,6 +247,7 @@ function crown(k: Kit, y: number, w: number, d: number, u = 0, v = 0): void {
   if (kind < 0.34 && size > 18) {
     // 꼭대기 밖으로 내민 이착륙장
     const r = Math.min(34, size * 0.95);
+    k.pads.push({ u, v, y: y + 7, r: r / 2 });
     add(k, box(y + 5, y + 7, r, r, { r: r / 2, u, v }), k.body, {
       round: 6,
       solid: false,

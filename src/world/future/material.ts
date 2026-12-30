@@ -238,10 +238,22 @@ if (wallLayer >= 0) {
 }
 `;
 
+// 땅이 그려지지 않는 먼 곳에서 안개색으로 녹아 허공에 떠 보이지 않게 한다
+const DISSOLVE = /* glsl */ `
+#include <fog_fragment>
+#ifdef USE_FOG
+{
+  float away = length((vec4(-vViewPosition, 0.0) * viewMatrix).xz);
+  float gone = smoothstep(uEdge * 0.78, uEdge, away);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, gone);
+}
+#endif
+`;
+
 export interface FutureMaterial {
   material: THREE.MeshStandardMaterial;
   geometry(m: FutureMesh): THREE.BufferGeometry;
-  update(env: Env, elapsed: number): void;
+  update(env: Env, elapsed: number, edge: number): void;
   dispose(): void;
 }
 
@@ -252,6 +264,7 @@ export function createFutureMaterial(walls: MaterialUniforms): FutureMaterial {
     uNeon: { value: 1 },
     uPower: { value: 1 },
     uTime: { value: 0 },
+    uEdge: { value: 1e6 }, // m, 땅이 그려지는 수평 거리
     uFill: { value: new THREE.Color(0, 0, 0) },
     uSky: { value: new THREE.Color(0, 0, 0) },
     uHue: {
@@ -303,9 +316,12 @@ diffuseColor.rgb = fCol;`,
         `#include <emissivemap_fragment>
 totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fCol * uSky + uFill * 0.6;`,
       );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform float uEdge;\nvoid main() {')
+      .replace('#include <fog_fragment>', DISSOLVE);
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v6';
+  material.customProgramCacheKey = () => 'hangang-world-future-v7';
   return {
     material,
     geometry(m) {
@@ -321,7 +337,8 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       return g;
     },
-    update(env, elapsed) {
+    update(env, elapsed, edge) {
+      uniforms.uEdge.value = edge;
       uniforms.uLit.value = env.windowLitRatio;
       uniforms.uNight.value = env.nightFactor;
       uniforms.uNeon.value = env.neonGain;
