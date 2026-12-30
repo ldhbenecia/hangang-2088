@@ -4,6 +4,7 @@ import { demSampler } from './dem';
 import { fetchDem, fetchDistricts, fetchPilotOsm, fetchRiver } from './fetch';
 import { readOverpass } from './osm';
 import { bakePlaces } from './places';
+import { bakePlan } from './plan';
 
 const PILOT = { south: 37.548, west: 126.955, north: 37.584, east: 127.0 };
 const MARGIN = 0.006; // 도. 가장자리 타일의 지형과 이웃 도로까지 받는다
@@ -34,7 +35,9 @@ if (stage === 'fetch') {
 } else if (stage === 'places') {
   const places = bakePlaces(await fetchDistricts(), await fetchRiver());
   writeFileSync(`${OUT}/places.json`, `${JSON.stringify(places)}\n`);
+} else if (stage === 'plan') {
+  await bakePlan(OUT);
 } else {
-  console.error('npm run world -- <fetch|bake|places>');
+  console.error('npm run world -- <fetch|bake|places|plan>');
   process.exitCode = 1;
 }
