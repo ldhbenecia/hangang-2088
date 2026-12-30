@@ -95,7 +95,9 @@ export function createWorldHolos(
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
   const bodies: THREE.InstancedMesh[] = [];
   let disposed = false;
-  void later(build()).then((list) => {
+  let begun = false;
+  const begin = async (): Promise<void> => {
+    const list = await later(build());
     if (disposed) return;
     for (const { place, data, base } of list) {
       const mat = holoMaterial(shared, place.point);
@@ -113,9 +115,14 @@ export function createWorldHolos(
       items.push({ place, mesh, base: ring, mat });
     }
     ctx.scene.add(group);
-  });
+  };
   return {
     update(elapsed) {
+      // 화면이 켜진 뒤에 만들기 시작한다. 부팅과 다투지 않게 한다
+      if (!begun && ctx.env.powerOn >= 1) {
+        begun = true;
+        void begin();
+      }
       const cam = ctx.camera.position;
       for (const { place, mesh, base, mat } of items) {
         const p = poseAt(place, elapsed);
