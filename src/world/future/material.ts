@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { fillColorOrNight, linearRgb } from '../../core/color';
-import { NEON } from '../../core/palette';
 import { applyEmissiveFog, FAR_EMISSIVE_GLSL } from '../../core/shaders/emissiveFog';
 import { HASH12_GLSL } from '../../core/shaders/glsl';
 import type { Env } from '../../core/types';
 import type { FutureMesh } from './mesh';
-
-const VIOLET = 0x9a5cff;
+import { HUE, hueHex } from './skin';
 
 const VERT = /* glsl */ `
 attribute vec2 aFace;
@@ -201,15 +199,6 @@ export interface FutureMaterial {
 }
 
 export function createFutureMaterial(): FutureMaterial {
-  const hues = [
-    NEON.neonCyan.hex,
-    NEON.neonMagenta.hex,
-    NEON.neonAmber.hex,
-    NEON.neonTeal.hex,
-    NEON.neonWhite.hex,
-    NEON.neonRed.hex,
-    VIOLET,
-  ];
   const uniforms = {
     uLit: { value: 0.3 },
     uNight: { value: 1 },
@@ -218,7 +207,9 @@ export function createFutureMaterial(): FutureMaterial {
     uTime: { value: 0 },
     uFill: { value: new THREE.Color(0, 0, 0) },
     uSky: { value: new THREE.Color(0, 0, 0) },
-    uHue: { value: hues.map((h) => new THREE.Color().fromArray(linearRgb(h))) },
+    uHue: {
+      value: Object.values(HUE).map((h) => new THREE.Color().fromArray(linearRgb(hueHex(h)))),
+    },
   };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true });
   material.name = 'world.future';

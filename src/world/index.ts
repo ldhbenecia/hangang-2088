@@ -1,6 +1,7 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
 import { createFuture } from './future';
+import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
@@ -23,8 +24,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (!state) throw new Error('world: not prepared');
   const { store, index, base } = state;
   const { camera, env, scene } = ctx;
+  const light = createWaistLight();
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
+  for (const m of [ground.material, facade.near, facade.mid]) light.shine(m);
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const tiles = createTileLayer({
     tiles: index.tiles,
@@ -36,7 +39,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   scene.add(tiles.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
-  const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
+  const future = createFuture(ctx, {
+    base,
+    light,
+    onSolids: (list) => store.setSolids(list),
+  });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
@@ -83,6 +90,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       hideCredit();
       tiles.dispose();
       future.dispose();
+      light.dispose();
       pool.dispose();
       ground.dispose();
       facade.dispose();

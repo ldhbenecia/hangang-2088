@@ -2,11 +2,17 @@ import { buildCell, buildModel, type FutureCell, type FutureModel } from './buil
 import type { Detail } from './emit';
 import { futureBuffers, type FutureMesh } from './mesh';
 import { parsePlan, PLAN_FILE } from './plan';
-import { futureSolids, type FutureSolid } from './solids';
+import { buildGlow, type GlowMap } from './waistGlow';
+import { futureSolids, spireSolids, type FutureSolid } from './solids';
 
 export type FutureRequest = { open: string } | { key: string; detail: Detail };
 export type FutureReply =
-  | { cells: Pick<FutureCell, 'key' | 'x' | 'z'>[]; solids: FutureSolid[] }
+  | {
+      cells: Pick<FutureCell, 'key' | 'x' | 'z'>[];
+      solids: FutureSolid[];
+      spires: ReturnType<typeof spireSolids>;
+      glow: GlowMap;
+    }
   | { key: string; detail: Detail; mesh: FutureMesh | null }
   | { failed: string };
 
@@ -23,7 +29,11 @@ async function open(url: string): Promise<void> {
   if (!res.ok || res.headers.get('content-type')?.includes('text/html'))
     throw new Error(`${PLAN_FILE} answered ${res.status}`);
   model = buildModel(parsePlan(await res.json()));
-  post({ cells: model.cells.map(({ key, x, z }) => ({ key, x, z })), solids: futureSolids(model) });
+  const map = buildGlow(model);
+  const cells = model.cells.map(({ key, x, z }) => ({ key, x, z }));
+  post({ cells, solids: futureSolids(model), spires: spireSolids(model), glow: map }, [
+    map.data.buffer as ArrayBuffer,
+  ]);
 }
 
 self.onmessage = (e: MessageEvent<FutureRequest>) => {

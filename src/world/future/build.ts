@@ -114,6 +114,7 @@ function emitLink(m: FutureWriter, l: Link, detail: Detail): void {
   const body: Skin = { type: SKIN.glass, hex: 0x1c2428, seed: l.seed, hue, param: 1 };
   const steel: Skin = { type: SKIN.panel, hex: 0x4b5558, seed: l.seed, hue, param: 0 };
   m.beam(l.from, l.to, l.width, body, l.height);
+  if (detail === 'dist') return m.wire(l.from, l.to, l.height * 1.5, glow(hue, 0.3));
   const len = Math.hypot(l.to[0] - l.from[0], l.to[2] - l.from[2]) || 1;
   const n: V3 = [(l.to[2] - l.from[2]) / len, 0, -(l.to[0] - l.from[0]) / len];
   const at = (t: number, side: number, dy: number): V3 => [
@@ -129,7 +130,7 @@ function emitLink(m: FutureWriter, l: Link, detail: Detail): void {
       detail === 'near' ? 0.5 : 1.3,
       glow(hue, 0.55),
     );
-    if (detail === 'far') continue;
+    if (detail !== 'near') continue;
     m.beam(at(0, e, l.height / 2 + 1.2), at(1, e, l.height / 2 + 1.2), 0.3, steel);
     const steps = Math.max(2, Math.round(len / 9));
     for (let i = 0; i < steps; i++) {
