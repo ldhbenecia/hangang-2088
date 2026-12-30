@@ -66,3 +66,20 @@ export const ARC_SITES: readonly ArcSite[] = [
   { name: '용산 아크', form: 'terrace', height: 480, at: [37.5275, 126.9612], w: 220, d: 150 },
   { name: '노들 고리', form: 'ring', height: 190, at: [37.5176, 126.959], w: 330, d: 330 },
 ];
+
+// 강을 건너며 튜브를 함께 나르는 다리의 길 이름: 한강대교와 동작대교
+export const CROSSINGS: ReadonlySet<string> = new Set(['양녕로', '동작대로']);
+
+interface PierSite {
+  name: string;
+  at: [lat: number, lon: number];
+  w: number; // m, 물가를 따라가는 쪽
+  d: number;
+}
+
+// 물 위에 뜨는 플랫폼의 자리. 다리 사이의 트인 물이다
+export const PIER_SITES: readonly PierSite[] = [
+  { name: '반포 수상 마당', at: [37.5135, 126.9905], w: 150, d: 70 },
+  { name: '이촌 수상 마당', at: [37.5135, 126.9705], w: 130, d: 60 },
+  { name: '여의도 수상 마당', at: [37.5285, 126.9395], w: 150, d: 70 },
+];

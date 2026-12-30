@@ -1,5 +1,5 @@
 import type { FutureModel } from './build';
-import type { PlanTower } from './plan';
+import type { PlanPier, PlanTower } from './plan';
 import { sectionAt, type Section, type Shape } from './shape';
 import { toWorld } from './siting';
 
@@ -28,6 +28,7 @@ export interface HoloAnchor {
 export interface FutureAnchors {
   faces: MediaFace[];
   holos: HoloAnchor[];
+  water: readonly PlanPier[]; // 한강 위
 }
 
 const OPEN = 26; // m, 면 앞에 비어 있어야 하는 거리
@@ -67,7 +68,7 @@ export function anchorsOf({ plan, towers, arcs }: FutureModel): FutureAnchors {
       seed: i,
     });
   });
-  return { faces, holos };
+  return { faces, holos, water: plan.piers };
 }
 
 // 비틀리거나 기울지 않은 덩어리의 네 옆면 가운데 화면을 걸 만큼 넓은 것

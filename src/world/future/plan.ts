@@ -75,6 +75,12 @@ export interface PlanTile {
   tops: number[]; // role이 deck인 건물 순서대로 maxTop(해발 m), 제한이 없으면 -1
 }
 
+// 한강 위에 비워 둔 자리. 아직 아무것도 세우지 않는다
+export interface PlanPier extends Rect {
+  name: string;
+  y: number; // m, 해발. 수면
+}
+
 export interface Plan {
   version: number;
   tiles: Record<string, PlanTile>;
@@ -86,6 +92,7 @@ export interface Plan {
   links: PlanLink[];
   tubes: PlanTube[];
   stations: PlanStation[];
+  piers: PlanPier[];
 }
 
 interface PlanJson extends Omit<Plan, 'blocks' | 'decks' | 'tubes'> {
