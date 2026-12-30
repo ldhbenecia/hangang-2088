@@ -38,6 +38,7 @@ const L_BRIDGE = 200;
 const L_CROSSING = 210;
 const DECK = 1.4; // m, 다리 상판 두께
 const SMALL_AREA = 900; // m², 이보다 작은 면은 멀리서 그리지 않는다
+const STUB = 12; // m, 큰길끼리의 두 마디 사이가 이보다 짧으면 교차로의 속이다
 const CLEAR = 3; // m, 교차로에서 이만큼 떨어져 가드와 폴을 세운다
 const GUARD = 8; // m, 가드 한 토막
 const POLE = 7.5; // m
@@ -411,11 +412,15 @@ export function buildGround(
   };
 
   const R = tile.roads;
+  const nodeMain = new Uint8Array(tile.nodes.count); // 마디에 모인 큰길의 수. 골목은 세지 않는다
   const nodeHalf = new Float32Array(tile.nodes.count); // 마디에 모인 차도 중 가장 넓은 반폭
   for (let i = 0; i < R.count; i++) {
     if (isWalkway(R.kind[i] ?? 0)) continue;
     const half = (R.width[i] ?? 0) / 8;
-    for (const n of [R.from[i] ?? 0, R.to[i] ?? 0]) nodeHalf[n] = Math.max(nodeHalf[n] ?? 0, half);
+    for (const n of [R.from[i] ?? 0, R.to[i] ?? 0]) {
+      nodeHalf[n] = Math.max(nodeHalf[n] ?? 0, half);
+      if ((R.kind[i] ?? 0) <= RoadKind.tertiary) nodeMain[n] = (nodeMain[n] ?? 0) + 1;
+    }
   }
 
   const boxOf = (i: number, pad: number): Box => {
@@ -475,6 +480,27 @@ export function buildGround(
       if (f & NodeFlag.edge) return -8; // 이웃 타일로 이어지는 끝에는 교차로가 없다
       return (tile.nodes.degree[node] ?? 0) >= 3 && !walkway ? (nodeHalf[node] ?? 0) : -8;
     }) as [number, number];
+    if (!walkway && !crossing && !(flags & RoadFlag.bridge)) {
+      const inside =
+        kind <= RoadKind.tertiary &&
+        ends.every((node) => (nodeMain[node] ?? 0) >= 3) &&
+        length - ends.reduce((sum, node) => sum + (nodeHalf[node] ?? 0), 0) < STUB;
+      if (inside) {
+        // 보도와 차로 표시를 그리면 교차로 한가운데에 네모와 선이 남는다
+        const { l, r } = miter(line, half + bandOf(i));
+        const layer = L_PATH + (RoadKind.steps - kind) * SUBLAYERS;
+        for (let k = 0; k < n - 1; k++) {
+          const quad = [l[k * 2], l[k * 2 + 1], l[k * 2 + 2], l[k * 2 + 3]];
+          quad.push(r[k * 2 + 2], r[k * 2 + 3], r[k * 2], r[k * 2 + 1]);
+          drape(
+            quad.map((v) => v ?? 0),
+            { surface: Surface.asphalt, layer, marks: 0, lanes: 0, half: 4 },
+            null,
+          );
+        }
+        continue;
+      }
+    }
     const frameOf =
       (k: number): RoadFrame =>
       (x, z) => {
