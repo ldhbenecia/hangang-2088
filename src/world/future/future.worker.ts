@@ -1,3 +1,4 @@
+import { anchorsOf, type FutureAnchors } from './anchors';
 import { beaconsOf, type FutureBeacon } from './beacons';
 import { buildCell, buildModel, type FutureCell, type FutureModel, type Level } from './build';
 import { futureBuffers, type FutureMesh } from './mesh';
@@ -12,6 +13,7 @@ export type FutureReply =
       solids: FutureSolid[];
       spires: ReturnType<typeof spireSolids>;
       beacons: FutureBeacon[];
+      anchors: FutureAnchors;
       glow: GlowMap;
     }
   | { key: string; detail: Level; mesh: FutureMesh | null }
@@ -33,7 +35,8 @@ async function open(url: string): Promise<void> {
   const map = buildGlow(model);
   const cells = model.cells.map(({ key, x, z }) => ({ key, x, z }));
   const [solids, spires, beacons] = [futureSolids(model), spireSolids(model), beaconsOf(model)];
-  post({ cells, solids, spires, beacons, glow: map }, [map.data.buffer as ArrayBuffer]);
+  const anchors = anchorsOf(model);
+  post({ cells, solids, spires, beacons, anchors, glow: map }, [map.data.buffer as ArrayBuffer]);
 }
 
 self.onmessage = (e: MessageEvent<FutureRequest>) => {

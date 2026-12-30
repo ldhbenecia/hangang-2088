@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx, Quality } from '../../core/types';
 import type { MaterialUniforms } from '../../materials/uniforms';
+import type { FutureAnchors } from './anchors';
 import type { FutureBeacon } from './beacons';
 import type { Level } from './build';
 import type { FutureReply, FutureRequest } from './future.worker';
@@ -42,6 +43,7 @@ export function createFuture(
     light: WaistLight;
     walls: MaterialUniforms;
     onSolids(list: FutureSolid[]): void;
+    onAnchors?(a: FutureAnchors): void; // 간판과 홀로그램의 자리. 한 번 부른다
     onTowers?(list: FutureBeacon[]): void; // 물에 비칠 불빛. 한 번 부른다
   },
 ): Future {
@@ -121,6 +123,7 @@ export function createFuture(
       }
       opts.onSolids(m.solids);
       opts.onTowers?.(m.beacons);
+      opts.onAnchors?.(m.anchors);
       light.set(m.glow);
       for (const { key, x, z } of m.cells) {
         cells.set(key, {

@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoadKind } from '../src/world/format';
 import { ringArea, type P2, type Street } from '../src/world/future/blocks';
+import { anchorsOf } from '../src/world/future/anchors';
 import { beaconsOf } from '../src/world/future/beacons';
 import { buildCell, buildModel } from '../src/world/future/build';
 import { parsePlan, type PlanBlock, type PlanDeck } from '../src/world/future/plan';
-import { rectsOverlap, ringHitsRect } from '../src/world/future/siting';
+import { rectsOverlap, ringHitsRect, toLocal } from '../src/world/future/siting';
 import { futureSolids } from '../src/world/future/solids';
 import { buildGlow } from '../src/world/future/waistGlow';
 import {
@@ -168,6 +169,22 @@ describe('구워 둔 계획', () => {
       expect(Object.values(b).every(Number.isFinite)).toBe(true);
     }
     expect(new Set(list.map((b) => b.color)).size).toBeGreaterThan(4);
+  });
+
+  it('타워 사이와 덱 광장의 홀로그램 자리는 타워에 닿지 않는다', () => {
+    const { holos } = anchorsOf(buildModel(plan));
+    const open = holos.filter((h) => h.place === 'gap' || h.place === 'plaza');
+    expect(new Set(open.map((h) => h.place)).size).toBe(2);
+    for (const h of open)
+      for (const t of plan.towers) {
+        if (t.ground + t.height < h.y) continue;
+        const [u, v] = toLocal(t, h.x, h.z);
+        const gap = Math.hypot(
+          Math.max(0, Math.abs(u) - t.w / 2),
+          Math.max(0, Math.abs(v) - t.d / 2),
+        );
+        expect(gap).toBeGreaterThan(h.r);
+      }
   });
 
   it('빛 지도는 역 밑이 밝고 경복궁 안은 어둡다', () => {
