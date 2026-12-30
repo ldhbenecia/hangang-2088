@@ -10,6 +10,7 @@ import {
 import { TILE_SIZE, UNIT } from '../format/projection';
 import type { WorldTile } from '../format/tile';
 import { landmarksIn, ringsOf } from '../landmarks/seats';
+import { STRAY_PARTS } from '../landmarks/table';
 import { inShape, orientedBox, toShape, type Shape } from './outline';
 import type {
   BuildingInput,
@@ -102,6 +103,7 @@ export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
   return out;
 }
 
+const MASTS = new Set([238866254]); // 남산의 통신용 철탑. 타일에 철탑 종류가 생기면 종류로 읽는다
 const KIOSK = /매표소|기념품점/; // 궁 안의 단층 한옥인데 지도에 층수가 없어 3층으로 어림돼 있다
 
 // 랜드마크 형태로 대신 그리는 윤곽 안에 가운데가 든 부분(지붕, 기단)
@@ -122,18 +124,24 @@ export function inputFromTile(
   const out: BuildingInput[] = [];
   for (let i = 0; i < b.count; i++) {
     const flags = b.flags[i] as number;
-    if (flags & BuildingFlag.hasParts) continue;
+    if (flags & BuildingFlag.hasParts || STRAY_PARTS.has(b.id[i] as number)) continue;
     const rings = ringsOf(t, i);
     const outer = rings[0];
     if (!outer) continue;
-    if (seats.length && seats.some((l) => l.id === b.id[i] || covers(l.shape, outer))) continue;
+    const top = (b.height[i] as number) / 10;
+    if (
+      seats.some(
+        (l) => l.id === b.id[i] || (top > (l.landmark.podium ?? 0) && covers(l.shape, outer)),
+      )
+    )
+      continue;
     const input: BuildingInput = {
       id: b.id[i] as number,
       rings,
       height: Math.max(2.4, (b.height[i] as number) / 10),
       minHeight: (b.minHeight[i] as number) / 10,
       levels: b.levels[i],
-      use: USE.get(b.kind[i] as number) ?? 'unknown',
+      use: MASTS.has(b.id[i] as number) ? 'mast' : (USE.get(b.kind[i] as number) ?? 'unknown'),
       roofHeight: (b.roofHeight[i] as number) / 10,
       baseY: (b.base[i] as number) * UNIT,
       role: plan

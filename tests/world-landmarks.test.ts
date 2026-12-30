@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { Box3, Mesh, MeshBasicMaterial } from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import type { Box } from '../src/world/buildings/outline';
 import { inputFromTile } from '../src/world/buildings/fromTile';
 import { orientedBox, toShape } from '../src/world/buildings/outline';
 import { decodeTile } from '../src/world/format/codec';
+import { createLandmarkLayer } from '../src/world/landmarks';
 import { landmarksIn } from '../src/world/landmarks/seats';
 import { LANDMARK_IDS } from '../src/world/buildings/landmarks';
 import { seatOf } from '../src/world/landmarks/fit';
@@ -57,4 +59,53 @@ it('광화문 타일에서 형태로 대신할 윤곽과 그 부분을 비운다
   }
   tile.buildings.flags.fill(16);
   expect(landmarksIn(tile)).toEqual([]);
+});
+
+it('남산서울타워는 탑 자리에 서고 낮은 기단 건물은 남긴다', async () => {
+  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_3.bin')));
+  const seat = landmarksIn(tile).find((s) => s.landmark.name === '남산서울타워')!.seat;
+  expect(seat.x + 512).toBeCloseTo(911.9, 0);
+  expect(seat.z + 1536).toBeCloseTo(1676.1, 0);
+  const ids = inputFromTile(tile).buildings.map((b) => b.id);
+  expect(ids).toContain(5501624);
+  expect(ids).not.toContain(370286010);
+  expect(ids).not.toContain(1214950316);
+  expect(inputFromTile(tile).buildings.find((b) => b.id === 238866254)?.use).toBe('mast');
+});
+
+it('이웃 타일에 담긴 종로타워의 기둥도 뺀다', async () => {
+  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_-1.bin')));
+  const ids = inputFromTile(tile).buildings.map((b) => b.id);
+  expect(tile.buildings.id).toContain(1203368744);
+  expect(ids).not.toContain(1203368744);
+  expect(ids).not.toContain(1203371173);
+});
+
+it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고, 내리면 해제한다', async () => {
+  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
+  const material = new MeshBasicMaterial();
+  const layer = createLandmarkLayer(material);
+  layer.add(tile);
+  layer.add(tile);
+  await vi.waitUntil(() => layer.update(), { timeout: 20000 });
+  while (layer.update());
+  const built = layer.group.children[0]!.children.filter((m): m is Mesh => m instanceof Mesh);
+  expect(built.map((m) => m.name).sort()).toEqual(
+    landmarksIn(tile)
+      .map((s) => s.landmark.name)
+      .sort(),
+  );
+  for (const m of built) {
+    const box = new Box3().setFromObject(m);
+    const top = LANDMARK_SEATS.get((m.userData['landmark'] as { id: number }).id)!.h;
+    expect(box.max.y - m.position.y).toBeCloseTo(top, 1);
+    expect(m.geometry.getAttribute('aWall').count).toBe(m.geometry.getAttribute('position').count);
+  }
+  let freed = 0;
+  for (const m of built) m.geometry.addEventListener('dispose', () => freed++);
+  const n = built.length;
+  layer.remove(tile.tx, tile.tz);
+  expect(freed).toBe(n);
+  expect(layer.group.children).toHaveLength(0);
+  layer.dispose();
 });

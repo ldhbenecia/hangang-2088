@@ -2,12 +2,14 @@ import type { PalaceId } from '../../city/types';
 
 export type LandmarkForm =
   | { kind: 'palace'; id: PalaceId; part: 'gate' | 'hall' | 'annex' | 'pavilion' }
-  | { kind: 'cityGate' | 'station' | 'newHall' | 'oldHall' };
+  | { kind: 'cityGate' | 'station' | 'newHall' | 'oldHall' | 'ringTower' | 'mast' };
 
 export interface LandmarkSeat {
   name: string;
   form: LandmarkForm;
   h: number; // m, 땅에서 지붕 끝까지. 지도의 높이는 처마까지거나 층수로 어림한 값이라 쓰지 않는다
+  anchor?: number; // 윤곽이 부지 전체일 때 형태의 가운데가 될 부분의 OSM 번호
+  podium?: number; // m, 윤곽 안에서 이보다 낮은 부분은 타일의 건물로 남긴다
   face: readonly [number, number]; // 정면이 보는 쪽(x 동쪽, z 남쪽)
 }
 
@@ -37,5 +39,20 @@ export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
   [10647050, { name: '숭례문', form: { kind: 'cityGate' }, h: 20, face: SOUTH }],
   [198561926, { name: '서울특별시청', form: { kind: 'newHall' }, h: 43.2, face: SOUTH }],
   [10757525, { name: '서울도서관', form: { kind: 'oldHall' }, h: 30, face: SOUTH }],
+  [1206228046, { name: '종로타워', form: { kind: 'ringTower' }, h: 133, face: SOUTH }],
+  [
+    16474080,
+    {
+      name: '남산서울타워',
+      form: { kind: 'mast' },
+      h: 236.7,
+      face: SOUTH,
+      anchor: 370286010,
+      podium: 8,
+    },
+  ],
   [759569673, { name: '문화역서울284', form: { kind: 'station' }, h: 26, face: [1, 0] }],
 ]);
+
+// 랜드마크의 부분인데 가운데가 경계를 넘어 이웃 타일에 담긴 것. 이웃 타일은 윤곽을 모르므로 번호로 뺀다
+export const STRAY_PARTS: ReadonlySet<number> = new Set([1203368744, 1203371173]); // 종로타워의 기둥 둘

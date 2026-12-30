@@ -3,6 +3,8 @@ import type { BuildingSpec, Tier } from '../../city/types';
 import { GeoBuilder } from '../../buildings/builder';
 import { emitPalaceCustom, isCustomForm, palaceBody, palaceForm } from '../../buildings/gyeongbok';
 import { emitLandmark } from '../../buildings/landmarks';
+import { jongnoTower } from '../../buildings/landmarkForms/jongno-tower';
+import { namsanMast } from '../../buildings/landmarkForms/namsan-mast';
 import { stationHall } from '../../buildings/landmarkForms/seoul-station';
 import { emitNewHall, emitOldHall, NEW_HALL, OLD_HALL } from '../../buildings/seoulCityHall';
 import { FACADE } from '../../buildings/facadeTypes';
@@ -16,6 +18,7 @@ const HALL = 0x5a2a20;
 const STONE = 0x7a766c;
 const PORCH = 0xc9bfae;
 const WINDOWS = 0xa39886; // 옛 청사 본체의 화강석
+const GLASS = 0x3a4a52;
 const DOOR = 0xffd6a0;
 
 function specOf(seat: Seat, l: LandmarkSeat): BuildingSpec {
@@ -120,6 +123,23 @@ function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | nul
       break;
     case 'station':
       stationHall({ g, spec, wall: () => plain(HALL), roof: plain(HALL), lv: 0 });
+      break;
+    case 'ringTower': {
+      const glass = style(FACADE.curtain, GLASS, {
+        cellW: 1.5,
+        cellH: 3.9,
+        winW: 1.35,
+        winH: 2.9,
+        seed: 0x33,
+        lit: 0.7,
+      });
+      jongnoTower(g, spec, () => glass, plain(STONE), 0);
+      const side = Math.min(spec.w, spec.d) * 0.96;
+      native = { u: 0, v: 0, w: side, d: side };
+      break;
+    }
+    case 'mast':
+      namsanMast(g, 0, 0, 0, l.h, 0);
       break;
     case 'newHall':
       emitNewHall(g, at);

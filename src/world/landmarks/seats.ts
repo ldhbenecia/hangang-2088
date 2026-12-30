@@ -27,6 +27,14 @@ export function ringsOf(t: WorldTile, i: number): number[][] {
   return rings;
 }
 
+function anchored(t: WorldTile, id: number, seat: Seat): Seat {
+  const i = t.buildings.id.indexOf(id);
+  const shape = i < 0 ? null : toShape(ringsOf(t, i));
+  if (!shape) return seat;
+  const { x, z } = orientedBox(shape.outer);
+  return { ...seat, x, z };
+}
+
 export function landmarksIn(t: WorldTile): SeatedLandmark[] {
   const b = t.buildings;
   const out: SeatedLandmark[] = [];
@@ -37,7 +45,8 @@ export function landmarksIn(t: WorldTile): SeatedLandmark[] {
     if (!landmark || flags & (SYNTHETIC | BuildingFlag.part)) continue;
     const shape = toShape(ringsOf(t, i));
     if (!shape) continue;
-    const seat = seatOf(orientedBox(shape.outer), landmark.face);
+    const box = seatOf(orientedBox(shape.outer), landmark.face);
+    const seat = landmark.anchor ? anchored(t, landmark.anchor, box) : box;
     out.push({ id, landmark, shape, seat, y: (b.base[i] as number) * UNIT });
   }
   return out;
