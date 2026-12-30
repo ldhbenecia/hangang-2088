@@ -22,7 +22,7 @@ export const CREDITS: readonly Credit[] = [
   { part: '질감', text: 'ambientCG', license: 'CC0 1.0', url: 'https://ambientcg.com/' },
   {
     part: '질감',
-    text: 'Poly Haven: Dimitrios Savva, Rob Tuytel, Jan Burghardt, Charlotte Baglioni, Jenelle van Heerden, Sergej Majboroda, Dario Barresi',
+    text: 'Poly Haven: Dimitrios Savva, Rob Tuytel, Jan Burghardt, Charlotte Baglioni, Jenelle van Heerden, Sergej Majboroda, Dario Barresi, Amal Kumar, Rico Cilliers',
     license: 'CC0 1.0',
     url: 'https://polyhaven.com/',
   },
