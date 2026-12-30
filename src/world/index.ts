@@ -1,6 +1,7 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
 import { createFuture } from './future';
+import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createLandmarkLayer } from './landmarks';
@@ -25,8 +26,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (!state) throw new Error('world: not prepared');
   const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
+  const light = createWaistLight();
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
+  for (const m of [ground.material, facade.near, facade.mid]) light.shine(m);
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
@@ -41,11 +44,20 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   scene.add(tiles.group, landmarks.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
-  const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
+  const future = createFuture(ctx, {
+    base,
+    light,
+    walls: facade.walls,
+    onSolids: (list) => store.setSolids(list),
+  });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
-  ctx.world = { pending: () => tiles.pending() + landmarks.pending() };
   let life: WorldLife | null = null;
+  let lifeless = false; // 받지 못했다
+  ctx.world = {
+    pending: () =>
+      tiles.pending() + landmarks.pending() + (life ? life.pending() : lifeless ? 0 : 1),
+  };
   let disposed = false;
   let asked = false;
   // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
@@ -55,7 +67,10 @@ export function init(ctx: Ctx): CityModuleInstance {
       .then(({ createWorldLife }) => {
         if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
       })
-      .catch((err: unknown) => console.warn('world: street life skipped', err));
+      .catch((err: unknown) => {
+        lifeless = true;
+        console.warn('world: street life skipped', err);
+      });
   };
   const previous = { near: camera.near, far: camera.far };
 
@@ -106,6 +121,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       tiles.dispose();
       landmarks.dispose();
       future.dispose();
+      light.dispose();
       pool.dispose();
       ground.dispose();
       facade.dispose();
