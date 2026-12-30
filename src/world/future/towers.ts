@@ -15,10 +15,14 @@ export const FORMS = [
 ] as const;
 export type Form = (typeof FORMS)[number];
 
+const HUES: readonly Hue[] = [
+  ...[HUE.cyan, HUE.cyan, HUE.cyan, HUE.amber, HUE.amber, HUE.white, HUE.white],
+  ...[HUE.magenta, HUE.teal, HUE.red, HUE.violet],
+];
 const LIFT = 26; // m, 땅에서 몸통까지. 덱(30 m쯤)이 그 위를 지난다
 const DARK = [0x12171a, 0x1a2125, 0x161c20];
 const METAL = [0x39444a, 0x4b5558, 0x2c363c, 0x57504a];
-const PALE = [0xb9b6aa, 0xa3a8a6, 0xc4beb0, 0x8f9896];
+const PALE = [0x8d8b82, 0x7a807f, 0x9a9488, 0x6b7473];
 const RUST = [0x5c3226, 0x6b4a2c, 0x3f4f48];
 
 interface Kit {
@@ -28,10 +32,12 @@ interface Kit {
   d: number;
   hue: Hue;
   body: Skin;
+  frame: Skin; // 기둥, 외골격, 안테나. 창이 없다
   second: Skin;
   glass: Skin;
   under: Skin;
   shape: Shape;
+  seams: 'none' | 'one' | 'all'; // 모든 타워가 윤곽선을 두르면 도시가 도면처럼 보인다
 }
 
 export function formOf(t: PlanTower): Form {
@@ -53,20 +59,25 @@ export function towerShape(t: PlanTower): Shape {
     hue,
     param,
   });
-  const hue = rng.pick([HUE.cyan, HUE.cyan, HUE.magenta, HUE.amber, HUE.amber, HUE.teal, HUE.red]);
+  const hue = rng.pick(HUES);
   const pale = rng.chance(0.45);
+  const body = pale ? s(SKIN.ceramic, PALE) : s(SKIN.panel, rng.chance(0.25) ? RUST : METAL);
   const k: Kit = {
     rng,
     h: t.height,
     w: t.w,
     d: t.d,
     hue,
-    body: pale ? s(SKIN.ceramic, PALE) : s(SKIN.panel, rng.chance(0.25) ? RUST : METAL),
+    body,
+    frame: { ...body, param: 0 },
     second: rng.chance(0.5) ? s(SKIN.hive, rng.chance(0.5) ? PALE : METAL) : s(SKIN.glass, DARK),
     glass: s(SKIN.glass, DARK, 0.4 + 0.5 * rng.next()),
     under: s(SKIN.under, [0x20272a]),
     shape: { volumes: [], beams: [] },
+    seams: 'none',
   };
+  const p = rng.next();
+  k.seams = p < 0.46 ? 'none' : p < 0.82 ? 'one' : 'all';
   foot(k);
   BUILD[formOf(t)](k);
   return k.shape;
@@ -74,6 +85,8 @@ export function towerShape(t: PlanTower): Shape {
 
 const add = (k: Kit, secs: Section[], skin: Skin, o: Partial<Volume> = {}): Volume => {
   const v: Volume = { secs, skin, round: 3, solid: true, under: k.under, ...o };
+  if (v.seams && k.seams === 'none') delete v.seams;
+  else if (v.seams && k.seams === 'one') v.seams = { ...v.seams, every: (v.round + 1) * 4 };
   k.shape.volumes.push(v);
   return v;
 };
@@ -99,7 +112,7 @@ function foot(k: Kit): void {
   ] as const) {
     const top: Beam['a'] = [su * w * 0.5 * lean * 0.72, LIFT + 0.5, sv * d * 0.5 * lean * 0.72];
     const at: Beam['a'] = [su * (w / 2 - 2), -3, sv * (d / 2 - 2)];
-    k.shape.beams.push({ a: at, b: top, size: 3.2, depth: 2.2, skin: k.body });
+    k.shape.beams.push({ a: at, b: top, size: 3.2, depth: 2.2, skin: k.frame });
     k.shape.beams.push({
       a: [at[0] + su * 1.7, 0, at[2] + sv * 1.2],
       b: [top[0] + su * 1.7, top[1] - 1, top[2] + sv * 1.2],
@@ -111,7 +124,7 @@ function foot(k: Kit): void {
 }
 
 function mast(k: Kit, u: number, y: number, v: number, h: number): void {
-  k.shape.beams.push({ a: [u, y - 1, v], b: [u, y + h, v], size: 1.1, skin: k.body });
+  k.shape.beams.push({ a: [u, y - 1, v], b: [u, y + h, v], size: 1.1, skin: k.frame });
   k.shape.beams.push({
     a: [u, y + h, v],
     b: [u, y + h + 1.6, v],
@@ -244,7 +257,7 @@ const BUILD: Record<Form, (k: Kit) => void> = {
     add(k, secs, k.glass, {
       round: 3,
       seams: { hue: k.hue, every: 4, power: 0.55 },
-      ribs: { skin: k.body, out: 1.1, size: 1.4, step: 2 },
+      ribs: { skin: k.frame, out: 1.1, size: 1.4, step: 2 },
     });
     crown(k, h, w * 0.5, d * 0.5);
   },
@@ -337,12 +350,12 @@ const BUILD: Record<Form, (k: Kit) => void> = {
       for (let j = 0; j < 8; j++) {
         const lit = (i + j) % 5 === 0;
         const up = i % 2 ? j + 1 : j;
-        k.shape.beams.push({ a: at(i, j), b: at(i + 1, up), size: 1.5, skin: k.body });
+        k.shape.beams.push({ a: at(i, j), b: at(i + 1, up), size: 1.5, skin: k.frame });
         k.shape.beams.push({
           a: at(i, j),
           b: at(i + 1, up - 1),
           size: lit ? 0.9 : 1.5,
-          skin: lit ? glow(k.hue, 0.55) : k.body,
+          skin: lit ? glow(k.hue, 0.55) : k.frame,
         });
       }
     }
