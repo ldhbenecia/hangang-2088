@@ -120,7 +120,22 @@ vec3 faceView(vec3 nV, vec3 dv) {
   return vec3(dot(dv, tV), dot(dv, upV), dot(dv, nV));
 }
 
-// 가게 안: 진열 선반이 선 벽, 타일 바닥, 천장 조명, 계산대
+// 서 있는 사람. e는 발밑이 원점(m). 0 바깥, 1 바지, 2 윗옷, 3 얼굴, 4 머리카락
+float figure(vec2 e, float tall, float arm) {
+  float x = abs(e.x);
+  float y = e.y / tall;
+  if (y < 0.0 || y > 1.0 || x > 0.4) return 0.0;
+  vec2 head = vec2(e.x / 0.085, (e.y - tall + 0.125) / 0.125);
+  if (dot(head, head) < 1.0) return y > 0.945 || e.x * arm > 0.045 ? 4.0 : 3.0;
+  if (y > 0.86) return step(x, 0.045) * 3.0;
+  if (y > 0.47) {
+    float side = mix(0.15, 0.205, smoothstep(0.5, 0.78, y)) - 0.13 * smoothstep(0.8, 0.86, y);
+    return step(x, side) * 2.0;
+  }
+  return step(abs(x - 0.075), 0.066);
+}
+
+// 가게 안: 진열 선반이 선 벽, 타일 바닥, 천장 조명, 계산대, 가운데 진열대, 메뉴판, 사람
 vec3 shopRoom(vec2 p, vec3 d, vec3 R, float seed, float lobby, float px) {
   d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
   d.y = abs(d.y) < 1e-4 ? 1e-4 : d.y;
@@ -165,11 +180,50 @@ vec3 shopRoom(vec2 p, vec3 d, vec3 R, float seed, float lobby, float px) {
     col = mix(col, mix(goods, vec3(0.24, 0.21, 0.17), smoothstep(0.03, 0.12, px)), on);
   }
   float cx = R.x * (0.25 + 0.3 * hw);
+  if (lobby < 0.5 && t == tz) { // 계산대 위에서 빛나는 메뉴판
+    vec2 m = vec2(h.x - cx, h.y - 1.95);
+    float board = step(0.0, m.x) * step(m.x, 1.9) * step(0.0, m.y) * step(m.y, 0.62);
+    vec3 tube = mix(vec3(0.15, 0.95, 0.9), vec3(1.0, 0.45, 0.2), step(0.5, hash12(vec2(seed * 53.0, 4.0))));
+    float line = step(0.35, fract(m.y / 0.12)) * step(fract(m.x / 0.63), 0.35 + 0.5 * hash12(floor(m / vec2(0.63, 0.12)) + seed * 37.0));
+    col = mix(col, tube * mix(mix(0.12, 0.9, line), 0.4, smoothstep(0.02, 0.08, px)), board);
+  }
   float tb = boxHit(vec3(p, 0.0), d, vec3(cx, 0.0, -2.6), vec3(cx + min(2.4, R.x * 0.35), 1.02, -1.9));
   if (tb < t) {
     t = tb;
     h = vec3(p, 0.0) + d * t;
     col = h.y > 0.98 ? vec3(0.5, 0.46, 0.4) : mix(vec3(0.2, 0.12, 0.07), vec3(0.3), step(0.5, hw));
+  }
+  if (lobby < 0.5) {
+    if (cx > 1.2) { // 가운데 진열대
+      float ti = boxHit(vec3(p, 0.0), d, vec3(0.35, 0.0, -1.55), vec3(cx - 0.35, 1.25, -1.05));
+      if (ti < t) {
+        t = ti;
+        h = vec3(p, 0.0) + d * t;
+        vec2 q = vec2((h.x - h.z) / 0.16, h.y / 0.4);
+        float hq = hash12(floor(q) + seed * 19.0);
+        vec3 goods = 0.34 + 0.26 * cos(6.2832 * (hq + vec3(0.0, 0.3, 0.6)));
+        float item = step(0.12, fract(q.x)) * step(fract(q.y), 0.4 + 0.4 * hq);
+        col = h.y > 1.23 ? vec3(0.4) : mix(mix(vec3(0.07), goods, item), vec3(0.22), smoothstep(0.03, 0.12, px));
+      }
+    }
+    for (int i = 0; i < 3; i++) { // 첫째는 계산대 뒤의 점원, 나머지는 손님
+      vec2 k = vec2(seed * 113.0, float(i) * 7.3 + 1.0);
+      float hp = hash12(k);
+      if (hp > (i == 0 ? 0.8 : 0.45)) continue;
+      float z = i == 0 ? 3.0 : 0.6 + 2.8 * hash12(k + 3.1);
+      float tp = -z / d.z;
+      if (tp >= t) continue;
+      vec3 q = vec3(p, 0.0) + d * tp;
+      float at = i == 0 ? cx + 0.7 : R.x * (0.12 + 0.76 * hash12(k + 5.7));
+      float part = figure(vec2(q.x - at, q.y), 1.56 + 0.26 * hash12(k + 9.2), hp < 0.2 ? 1.0 : -1.0);
+      if (part < 0.5) continue;
+      t = tp;
+      h = q;
+      float hc = hash12(k + 13.0);
+      vec3 cloth = 0.24 + 0.2 * cos(6.2832 * (hc + vec3(0.0, 0.33, 0.67)));
+      col = part < 1.5 ? vec3(0.06, 0.065, 0.08) : part < 2.5 ? cloth : part < 3.5 ? vec3(0.46, 0.32, 0.24) : vec3(0.04, 0.03, 0.03);
+      col *= 0.7 + 0.3 * smoothstep(0.3, 1.6, q.y);
+    }
   }
   return col * mix(1.4, 0.6, clamp(-h.z / R.z, 0.0, 1.0));
 }
