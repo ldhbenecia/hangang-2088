@@ -4,8 +4,9 @@ import { WORLD_FONT_ROLES, FONT_FILES } from '../src/neon/fonts';
 import { wallCatalog } from '../src/neon/signWallCatalog';
 import type { SignWall } from '../src/world/buildings/types';
 import { decodeTile } from '../src/world/format';
+import { QUARTERS, partOf } from '../src/world/rings';
 import { shareAt } from '../src/world/signs';
-import { placeNames, shopsOf, signText, type Shop } from '../src/world/signs/names';
+import { placeNames, shopsIn, shopsOf, signText, type Shop } from '../src/world/signs/names';
 import { coverOf, planTileSigns, type TileSigns } from '../src/world/signs/plan';
 import { buildTile } from '../src/world/work';
 import { placeText } from '../scripts/fontText';
@@ -96,6 +97,18 @@ describe('tile signs', () => {
     expect(quads).toBeGreaterThan(8000);
     expect(quads).toBeLessThan(32000);
     expect(names / shops.length).toBeGreaterThan(0.7);
+  });
+
+  it('gives each shop to one quarter of the tile, as the whole tile would', async () => {
+    const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
+    const whole = buildTile(tile, [], 'mid', false).buildings;
+    const seen = QUARTERS.flatMap((q) => {
+      const part = partOf(q);
+      const b = buildTile(tile, [], 'mid', false, null, part).buildings;
+      return b ? shopsIn(shops, b.ids, part) : [];
+    });
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen.length).toBe(shopsIn(shops, whole?.ids ?? []).length);
   });
 
   it('is the same every time', () => {

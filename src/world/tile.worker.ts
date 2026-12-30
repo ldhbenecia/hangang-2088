@@ -64,7 +64,7 @@ async function run(job: TileJob): Promise<void> {
     r.status === 'fulfilled' ? [r.value] : [],
   );
   const start = performance.now();
-  const parts = buildTile(tile, near, job.level, job.ground);
+  const parts = buildTile(tile, near, job.level, job.ground, job.roles, job.part);
   post(
     {
       result: {

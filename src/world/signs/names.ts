@@ -2,7 +2,7 @@ import type { NeonName } from '../../core/palette';
 import { createRng } from '../../core/random';
 import type { BandStyle } from '../../neon/signWallCopy';
 import { PointKind, UNIT, type WorldTile } from '../format';
-import type { SignWall, WallRect } from '../buildings/types';
+import type { SignWall, TilePart, WallRect } from '../buildings/types';
 
 export interface Shop {
   text: string;
@@ -83,6 +83,17 @@ export function shopsOf(tile: WorldTile): Shop[] {
     });
   }
   return out;
+}
+
+// 조각이 맡는 가게. 제 건물이 있으면 그 건물이 든 조각, 없으면 가게가 선 조각이라 이웃 조각과 겹치지 않는다.
+// 헐린 건물의 가게는 어느 조각에도 들지 않는다
+export function shopsIn(shops: readonly Shop[], ids: ArrayLike<number>, part?: TilePart): Shop[] {
+  const mine = new Set(Array.from(ids));
+  return shops.filter((s) =>
+    s.building > 0
+      ? mine.has(s.building)
+      : !part || (s.x >= part.x0 && s.x < part.x1 && s.z >= part.z0 && s.z < part.z1),
+  );
 }
 
 // 글자 높이에 대한 간판의 폭. 한글은 네모, 영문은 반쯤

@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BAKED } from '../src/materials/baked';
+import { FLOOR_BAKED } from '../src/materials/bakedFloor';
+import { WALL_BAKED } from '../src/materials/bakedWall';
 import { mergeQuadrants } from '../src/materials/decode';
 import { materialGlsl } from '../src/materials/glsl';
 import {
@@ -15,6 +16,7 @@ import {
 } from '../src/materials/layers';
 import { materialTier } from '../src/materials/library';
 
+const BAKED = { floor: FLOOR_BAKED, wall: WALL_BAKED };
 const SETS: MaterialSet[] = ['floor', 'wall'];
 
 describe('materials', () => {

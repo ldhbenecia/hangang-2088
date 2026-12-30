@@ -1,5 +1,6 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createFuture } from './future';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
@@ -21,7 +22,7 @@ export function nearPlane(aboveRoofs: number): number {
 export function init(ctx: Ctx): CityModuleInstance {
   const state = world.state;
   if (!state) throw new Error('world: not prepared');
-  const { store, index, base } = state;
+  const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
@@ -30,14 +31,16 @@ export function init(ctx: Ctx): CityModuleInstance {
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    plan,
     pool,
     ground,
     facade,
     knobs: ringKnobs(env.quality),
-    onAdd: (key, group, tile, buildings) => signs?.add(key, group, tile, buildings),
-    onRemove: (key) => signs?.remove(key),
+    signs,
   });
   scene.add(tiles.group);
+  const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
+  const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
@@ -48,9 +51,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     const p = camera.position;
     view.x = p.x;
     view.z = p.z;
-    view.above = Math.max(0, p.y - store.site.maxHeight);
+    view.above = Math.max(0, p.y - roofs);
     if (tiles.update(view)) ctx.requestShadowUpdate();
-    const near = nearPlane(view.above);
+    const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
       camera.far = FAR;
@@ -68,11 +71,16 @@ export function init(ctx: Ctx): CityModuleInstance {
         const { done, total } = tiles.counts();
         progress(`서울 지도 ${done} / ${total} 타일`);
       }
+      const late = new Promise<void>((r) =>
+        setTimeout(r, Math.max(0, deadline - performance.now())),
+      );
+      await Promise.race([future.ready(), late]);
     },
     update(dt, elapsed) {
       step();
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
+      future.update(dt, elapsed);
       signs?.update(elapsed);
     },
     dispose() {
@@ -80,6 +88,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       hideCredit();
       tiles.dispose();
       signs?.dispose();
+      future.dispose();
       pool.dispose();
       ground.dispose();
       facade.dispose();

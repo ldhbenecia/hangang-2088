@@ -17,9 +17,9 @@ import {
   roofBoard,
   type WallSigns,
 } from '../../neon/signWallPlan';
-import type { SignWall } from '../buildings/types';
+import type { SignWall, TilePart } from '../buildings/types';
 import { TILE_SIZE } from '../format';
-import { placeNames, type NameSign, type Shop } from './names';
+import { placeNames, shopsIn, type NameSign, type Shop } from './names';
 
 export interface Sphere {
   x: number; // 타일 원점 기준 m
@@ -70,7 +70,8 @@ export interface TileSigns {
 export interface SignJob {
   walls: readonly SignWall[];
   ids: ArrayLike<number>;
-  shops: readonly Shop[];
+  shops: readonly Shop[]; // 타일 전체. 조각 가장자리에서도 둘레의 가게를 센다
+  part?: TilePart;
 }
 
 const CHUNK = TILE_SIZE / 2;
@@ -89,7 +90,7 @@ export function coverOf(w: SignWall, shops: readonly Shop[]): number {
 }
 
 export function planTileSigns(job: SignJob, cat: WallCatalog): TileSigns {
-  const names = placeNames(job.shops, job.walls, job.ids);
+  const names = placeNames(shopsIn(job.shops, job.ids, job.part), job.walls, job.ids);
   const byWall = new Map<number, NameSign[]>();
   for (const n of names) byWall.set(n.wall, [...(byWall.get(n.wall) ?? []), n]);
   const chunks = new Map<string, WallSigns>();

@@ -8,12 +8,13 @@ import { buildFlatSigns, flatSignMesh } from '../../neon/signs';
 import { buildWallAtlas } from '../../neon/signWallArt';
 import { wallCatalog } from '../../neon/signWallCatalog';
 import { boxMesh, glowMesh, signMetal } from '../../neon/signWalls';
-import type { TileBuildingsMesh } from '../buildings/types';
-import { boxDistance } from '../rings';
-import type { WorldTile } from '../format';
+import type { SignWall, TilePart } from '../buildings/types';
+import { TILE_SIZE } from '../format';
+import { QUARTERS, boxDistance, partOf, slotId } from '../rings';
+import type { TileSignHooks } from '../tiles';
 import { bakeNames } from './nameAtlas';
-import { shopsOf } from './names';
-import type { NameChunk, SignJob, Sphere, TileSigns } from './plan';
+import { shopsOf, type Shop } from './names';
+import type { NameChunk, Sphere, TileSigns } from './plan';
 import type { SignReply, SignRequest } from './signs.worker';
 
 const REACH = 700; // m, 간판 셰이더의 먼 페이드가 끝나는 거리
@@ -21,6 +22,7 @@ const KEEP = 1000; // m, 이보다 멀어지면 버린다
 const NEAR = 180; // m, 상자와 벽에 비친 빛
 const NAMES = 110; // m, 상호 글자를 굽는 거리
 const FULL = 160; // m, 여기까지는 모든 간판
+const SLOTS = ['whole', ...QUARTERS] as const;
 const FONT_WAIT = 8000; // ms
 
 // 멀수록 작은 간판부터 뺀다(목록은 넓은 것부터다)
@@ -44,20 +46,23 @@ interface Names {
   texture: THREE.Texture | null;
 }
 
+// 타일의 조각 하나(rings.ts의 Slot)
 interface Tile {
+  id: string;
+  key: string;
   tx: number;
   tz: number;
+  part: TilePart | undefined;
   parent: THREE.Group;
-  job: SignJob;
+  walls: readonly SignWall[];
+  ids: number[];
   state: 'idle' | 'asked' | 'shown';
   group: THREE.Group | null;
   chunks: Chunk[];
   names: Names[];
 }
 
-export interface WorldSigns {
-  add(key: string, parent: THREE.Group, tile: WorldTile, buildings: TileBuildingsMesh): void;
-  remove(key: string): void;
+export interface WorldSigns extends TileSignHooks {
   update(elapsed: number): void;
   dispose(): void;
 }
@@ -72,6 +77,7 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const metal = signMetal();
   const tiles = new Map<string, Tile>();
+  const shops = new Map<string, Shop[]>(); // 타일의 key로
   const asked = new Map<number, Tile>();
   const viewSize = new THREE.Vector2();
   let next = 1;
@@ -189,24 +195,36 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
   };
 
   return {
-    add(key, parent, tile, b) {
-      tiles.set(key, {
-        tx: tile.tx,
-        tz: tile.tz,
+    tile(key, tile) {
+      shops.set(key, shopsOf(tile));
+    },
+    add(key, slot, parent, b) {
+      const id = slotId(key, slot);
+      if (b.signWalls.length === 0 || tiles.has(id)) return; // near와 mid의 벽은 같다
+      tiles.set(id, {
+        id,
+        key,
+        tx: parent.position.x / TILE_SIZE,
+        tz: parent.position.z / TILE_SIZE,
+        part: partOf(slot),
         parent,
-        job: { walls: b.signWalls, ids: Array.from(b.ids), shops: shopsOf(tile) },
+        walls: b.signWalls,
+        ids: Array.from(b.ids),
         state: 'idle',
         group: null,
         chunks: [],
         names: [],
       });
     },
-    remove(key) {
-      const t = tiles.get(key);
-      if (!t) return;
-      hide(t);
-      for (const [id, q] of asked) if (q === t) asked.delete(id);
-      tiles.delete(key);
+    remove(key, slot) {
+      if (slot === undefined) shops.delete(key);
+      for (const s of slot === undefined ? SLOTS : [slot]) {
+        const t = tiles.get(slotId(key, s));
+        if (!t) continue;
+        hide(t);
+        for (const [n, q] of asked) if (q === t) asked.delete(n);
+        tiles.delete(t.id);
+      }
     },
     update(elapsed) {
       shared.uTime.value = elapsed;
@@ -222,14 +240,13 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
       const low = env.quality === 'low';
       const reach = low ? REACH / 2 : REACH;
       const got = ready.shift(); // 한 프레임에 타일 하나
-      if (got && tiles.get(`${got.tile.tx}_${got.tile.tz}`) === got.tile)
-        show(got.tile, got.signs, atlas);
+      if (got && tiles.get(got.tile.id) === got.tile) show(got.tile, got.signs, atlas);
       let nearest: Tile | null = null;
       let least = reach;
       let budget = got ? 0 : 1; // 상호는 한 프레임에 한 덩어리만 굽는다
       for (const t of tiles.values()) {
-        const d = boxDistance(t, p.x, p.z, 0);
-        if (t.state === 'idle' && d < least) {
+        const d = boxDistance(t, p.x, p.z, 0, t.part);
+        if (t.state === 'idle' && d < least && shops.has(t.key)) {
           least = d;
           nearest = t;
         }
@@ -258,7 +275,9 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
         const id = next++;
         nearest.state = 'asked';
         asked.set(id, nearest);
-        worker.postMessage({ id, job: nearest.job } satisfies SignRequest);
+        const { walls, ids, key, part } = nearest;
+        const job = { walls, ids, shops: shops.get(key) ?? [], ...(part ? { part } : {}) };
+        worker.postMessage({ id, job } satisfies SignRequest);
       }
     },
     dispose() {

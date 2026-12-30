@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SITE } from '../core/site';
 import { groundAt } from './collision';
 import { dampFactor, moveSpeed } from './motion';
 
@@ -54,7 +55,8 @@ export function keyboardStep(
   const s = keyAxis(pressed, 'KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft');
   const u = keyAxis(pressed, 'KeyE', 'KeyE', 'KeyQ', 'KeyQ');
   const height = position.y - groundAt(position.x, position.z);
-  const speed = moveSpeed(height, pressed.has('ShiftLeft') || pressed.has('ShiftRight'));
+  const boost = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
+  const speed = moveSpeed(height, boost, SITE ? 2400 : undefined);
   _move.set(0, 0, 0).addScaledVector(forward, f).addScaledVector(right, s);
   if (_move.lengthSq() > 1) _move.normalize();
   _move.multiplyScalar(speed);
@@ -64,7 +66,7 @@ export function keyboardStep(
   return _step.copy(vel).multiplyScalar(dt);
 }
 
-// 숫자는 프리셋 키(1-8)
+// 숫자는 프리셋 키(1-9)
 type KeyCommand = 'help' | 'fly' | 'cinematic' | 'home' | 'hud' | 'escape' | number;
 
 const COMMANDS: Readonly<Record<string, KeyCommand>> = {
@@ -78,7 +80,7 @@ const COMMANDS: Readonly<Record<string, KeyCommand>> = {
 // 이동 키 말고 한 번 누르면 실행되는 키. 반복 입력은 부르는 쪽이 거른다.
 export function keyCommand(code: string, key: string, shift: boolean): KeyCommand | null {
   if (key === '?' || (code === 'Slash' && shift)) return 'help';
-  const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code);
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
   if (digit) return Number(digit[1]);
   return Object.hasOwn(COMMANDS, code) ? (COMMANDS[code] ?? null) : null;
 }
