@@ -15,6 +15,29 @@
 | 1.G         | Concrete034             | https://ambientcg.com/view?id=Concrete034             | ambientCG | CC0 1.0  |
 | 1.B         | Plaster001              | https://ambientcg.com/view?id=Plaster001              | ambientCG | CC0 1.0  |
 
+## `materials/` 바닥과 벽 질감
+
+`npm run assets`(`scripts/assets/materials.ts`)가 1K 원본의 색, 노멀, 거칠기, AO에서 밝기, 노멀, 거칠기를 뽑아 층마다 한 장으로 굽는다. 색조는 묶음마다 `materials/floor-hue.webp`, `materials/wall-hue.webp`에 아래 표의 순서로 쌓는다.
+
+| 파일                                                                            | 원본                    | 출처                                             | 저작자                                             | 라이선스 |
+| ------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------ | -------------------------------------------------- | -------- |
+| `materials/floor-asphalt-new-1024.webp`, `materials/floor-asphalt-new-512.webp` | asphalt_pit_lane        | https://polyhaven.com/a/asphalt_pit_lane         | Dimitrios Savva (Poly Haven)                       | CC0 1.0  |
+| `materials/floor-asphalt-old-1024.webp`, `materials/floor-asphalt-old-512.webp` | asphalt_02              | https://polyhaven.com/a/asphalt_02               | Rob Tuytel (Poly Haven)                            | CC0 1.0  |
+| `materials/floor-paver-a-1024.webp`, `materials/floor-paver-a-512.webp`         | pavement_04             | https://polyhaven.com/a/pavement_04              | Jan Burghardt (Poly Haven)                         | CC0 1.0  |
+| `materials/floor-paver-b-1024.webp`, `materials/floor-paver-b-512.webp`         | herringbone_pavement_03 | https://polyhaven.com/a/herringbone_pavement_03  | Rob Tuytel (Poly Haven)                            | CC0 1.0  |
+| `materials/floor-granite-1024.webp`, `materials/floor-granite-512.webp`         | granite_tile_03         | https://polyhaven.com/a/granite_tile_03          | Charlotte Baglioni (Poly Haven)                    | CC0 1.0  |
+| `materials/floor-curb-1024.webp`, `materials/floor-curb-512.webp`               | Granite002A             | https://ambientcg.com/view?id=Granite002A        | ambientCG                                          | CC0 1.0  |
+| `materials/floor-concrete-1024.webp`, `materials/floor-concrete-512.webp`       | Concrete042A            | https://ambientcg.com/view?id=Concrete042A       | ambientCG                                          | CC0 1.0  |
+| `materials/floor-soil-1024.webp`, `materials/floor-soil-512.webp`               | Ground103               | https://ambientcg.com/view?id=Ground103          | ambientCG                                          | CC0 1.0  |
+| `materials/floor-grass-1024.webp`, `materials/floor-grass-512.webp`             | Grass004                | https://ambientcg.com/view?id=Grass004           | ambientCG                                          | CC0 1.0  |
+| `materials/wall-red-brick-1024.webp`, `materials/wall-red-brick-512.webp`       | red_brick               | https://polyhaven.com/a/red_brick                | Rob Tuytel (Poly Haven)                            | CC0 1.0  |
+| `materials/wall-brown-brick-1024.webp`, `materials/wall-brown-brick-512.webp`   | brick_wall_10           | https://polyhaven.com/a/brick_wall_10            | Dimitrios Savva (Poly Haven)                       | CC0 1.0  |
+| `materials/wall-plaster-1024.webp`, `materials/wall-plaster-512.webp`           | Plaster001              | https://ambientcg.com/view?id=Plaster001         | ambientCG                                          | CC0 1.0  |
+| `materials/wall-tile-1024.webp`, `materials/wall-tile-512.webp`                 | long_white_tiles        | https://polyhaven.com/a/long_white_tiles         | Jenelle van Heerden, Sergej Majboroda (Poly Haven) | CC0 1.0  |
+| `materials/wall-concrete-1024.webp`, `materials/wall-concrete-512.webp`         | concrete_wall_008       | https://polyhaven.com/a/concrete_wall_008        | Dario Barresi, Charlotte Baglioni (Poly Haven)     | CC0 1.0  |
+| `materials/wall-metal-1024.webp`, `materials/wall-metal-512.webp`               | CorrugatedSteel009      | https://ambientcg.com/view?id=CorrugatedSteel009 | ambientCG                                          | CC0 1.0  |
+| `materials/wall-stone-1024.webp`, `materials/wall-stone-512.webp`               | granite_tile            | https://polyhaven.com/a/granite_tile             | Charlotte Baglioni (Poly Haven)                    | CC0 1.0  |
+
 ## `fonts/` 간판 글꼴
 
 간판, 전광판, 역명판, 하늘 홀로그램에 그리는 글자만 남긴 서브셋 woff2(`npm run fonts`, `scripts/fonts.ts`). 원본은 google/fonts 저장소의 `ofl/` 폴더이고, 모두 SIL Open Font License 1.1이며 Reserved Font Name이 없다. 서브셋마다 name 표에 저작권(ID 0), 라이선스 설명(ID 13), 라이선스 URL(ID 14)을 남긴다(`tests/neon-fonts.test.ts`가 확인). 라이선스 전문은 각 원본 폴더의 `OFL.txt`와 https://openfontlicense.org 에 있다.
