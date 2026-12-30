@@ -32,6 +32,7 @@ import { Grid, bareEarth, fillVoids } from './dem';
 import type { Sampler } from './dem';
 import { buildingHeight } from './heights';
 import { infill } from './infill';
+import { hiddenOf, isPodium, isTiledRoof, nestingOf } from './nested';
 import { solveHeights } from './network';
 import type { NetworkWay, Place } from './network';
 import type { OsmData, Tags } from './osm';
@@ -114,6 +115,7 @@ const HOUSE_REACH = 200; // m
 const ALLEY_CELL = 64; // m
 const ALLEY_DENSITY = 0.012; // m/m². 둘레 192 m에 주거 도로가 440 m쯤
 const HOUSES_NEARBY = 3;
+const PODIUM = 12; // m
 const EMPTY_COVERAGE = 0.05; // 둘레 120 m의 건폐율이 이보다 낮으면 집이 안 찍힌 곳으로 본다
 const LIVED_IN = new Set<number>([AreaKind.residential, AreaKind.commercial]);
 const HOUSE_LIKE = new Set<number>([
@@ -223,7 +225,7 @@ export function bake(
     grounds.add(rings, ...bounds(rings[0]));
   };
   const areas: Area[] = [];
-  const buildings: Building[] = [];
+  let buildings: Building[] = [];
   const absorbed = new Set<number>();
   const heritageTags = (tags: Tags) =>
     Boolean(tags.heritage) ||
@@ -317,8 +319,12 @@ export function bake(
   const areasAt = (x: number, z: number) =>
     [...areaIndex.near(x, z, 0)].filter((area) => inPolygon(area.rings, x, z));
 
-  const buildingIndex = new SpatialGrid<Building>(units(32));
-  for (const b of buildings) if (b.rings[0]) buildingIndex.add(b, ...bounds(b.rings[0]));
+  const indexed = () => {
+    const index = new SpatialGrid<Building>(units(32));
+    for (const b of buildings) if (b.rings[0]) index.add(b, ...bounds(b.rings[0]));
+    return index;
+  };
+  let buildingIndex = indexed();
 
   // --- 길
   interface Road {
@@ -446,6 +452,10 @@ export function bake(
       else if (b.area < 420) b.kind = BuildingKind.apartments;
     }
   }
+  const nesting = nestingOf(buildings);
+  for (const [b, inner] of nesting) {
+    if (b.tags.building === 'yes' && isTiledRoof(b, inner)) b.kind = BuildingKind.traditional;
+  }
   const knownIndex = new SpatialGrid<Building>(units(150));
   const setHeight = (b: Building, nearby: number | undefined) => {
     const result = buildingHeight({
@@ -478,6 +488,13 @@ export function bake(
       b.levels = b.parent.levels;
     } else setHeight(b, known.length >= 3 ? known[known.length >> 1] : undefined);
   }
+  for (const [b, inner] of nesting) {
+    if (isPodium(b, inner))
+      [b.height, b.levels] = [Math.min(b.height, PODIUM), Math.min(b.levels, 3)];
+  }
+  const hidden = hiddenOf(nesting);
+  buildings = buildings.filter((b) => !hidden.has(b));
+  buildingIndex = indexed();
   mark('건물');
   // --- 집이 찍히지 않은 골목 채우기
   const coverage = new Map<string, number>();
