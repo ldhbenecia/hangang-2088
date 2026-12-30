@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Site, SiteBuilding } from '../src/core/site';
 import { SITE_KIND_KO, siteCard } from '../src/ux/cardInfo';
 import { farFlight, planFlight, type Pose } from '../src/ux/motion';
+import { siteReach, siteShift } from '../src/ux/siteLimits';
 import { frameSiteBuilding } from '../src/ux/siteView';
 import {
   areaAt,
@@ -166,5 +167,41 @@ describe('credits, views and the world switch', () => {
   it('switches worlds and drops places that mean nothing in the other one', () => {
     expect(otherWorld('?quality=high&pose=1,2,3,4,5,6')).toBe('quality=high&world=real');
     expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
+  });
+});
+
+describe('limits of the pilot area', () => {
+  const site = { bounds: pilot, maxDistance: 6000 };
+  const seoul = {
+    bounds: { minX: -18000, maxX: 18000, minZ: -15000, maxZ: 15000 },
+    maxDistance: 6000,
+  };
+
+  it('cannot back away far enough to see the cut edge, but can over all of Seoul', () => {
+    expect(siteReach(site)).toBeLessThan(2048);
+    expect(siteReach(seoul)).toBe(6000);
+  });
+
+  it('pulls the view to the middle the farther out it is', () => {
+    const at = { x: 1700, z: 0 };
+    expect(siteShift(site, at, at, 100)).toEqual({ dx: 0, dz: 0 });
+    expect(siteShift(site, at, at, 1500).dx).toBeCloseTo(2048 - 1500 * 1.06 - 1700);
+    expect(siteShift(seoul, at, at, 6000)).toEqual({ dx: 0, dz: 0 });
+  });
+
+  it('keeps a free flight inside the tiles', () => {
+    expect(siteShift(site, { x: 5000, z: -5000 }, null, 0)).toEqual({
+      dx: 1798 - 5000,
+      dz: 5000 - 1798,
+    });
+  });
+
+  it('leaves every view where it is', () => {
+    for (const v of VIEWS) {
+      const { position: p, target: t } = v;
+      const d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
+      expect(d, v.id).toBeLessThan(siteReach(site));
+      expect(siteShift(site, p, t, d), v.id).toEqual({ dx: 0, dz: 0 });
+    }
   });
 });

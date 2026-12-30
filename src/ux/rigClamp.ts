@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LAYOUT, buildingTop } from '../city/layout';
-import { clamp } from '../city/math';
 import { SITE } from '../core/site';
+import { siteReach, siteShift } from './siteLimits';
 import { WALL_MARGIN, cameraFloor, resolveCollision } from './collision';
 
 // 카메라를 능선 링 안, 건물 밖, 지면 위로 되돌린다. moveTarget이면 링에서 민 만큼 타깃도 민다.
@@ -30,10 +30,7 @@ export function createCameraClamp(
       }
     }
     if (SITE) {
-      const { minX, maxX, minZ, maxZ } = SITE.bounds;
-      const pad = SITE.maxDistance * 0.6; // 가장자리를 멀리 물러나 볼 여유
-      const dx = clamp(p.x, minX - pad, maxX + pad) - p.x;
-      const dz = clamp(p.z, minZ - pad, maxZ + pad) - p.z;
+      const { dx, dz } = siteShift(SITE, p, moveTarget ? target : null, p.distanceTo(target));
       p.x += dx;
       p.z += dz;
       if (moveTarget) {
@@ -41,6 +38,7 @@ export function createCameraClamp(
         target.z += dz;
       }
     }
+    if (SITE) p.y = Math.min(p.y, siteReach(SITE) + 100);
     if (p.y <= (SITE?.maxHeight ?? cityTop) + WALL_MARGIN) {
       const fixed = resolveCollision(LAYOUT, p);
       if (fixed) p.set(fixed.x, fixed.y, fixed.z);

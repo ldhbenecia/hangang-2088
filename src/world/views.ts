@@ -18,7 +18,7 @@ export const VIEWS: readonly SiteView[] = [
     id: 'palace',
     name: '경복궁',
     position: { x: -60, y: 190, z: -640 },
-    target: { x: -85, y: 45, z: -1330 },
+    target: { x: -85, y: 45, z: -1290 },
   },
   {
     id: 'cityhall',
@@ -48,12 +48,12 @@ export const VIEWS: readonly SiteView[] = [
     id: 'namsan',
     name: '남산에서',
     position: { x: 960, y: 330, z: 1560 },
-    target: { x: 60, y: 60, z: -300 },
+    target: { x: 400, y: 80, z: 300 },
   },
   {
     id: 'all',
     name: '전체',
-    position: { x: 700, y: 1100, z: 2300 },
-    target: { x: -60, y: 40, z: -200 },
+    position: { x: 380, y: 1110, z: 1150 },
+    target: { x: 0, y: 40, z: -150 },
   },
 ];
