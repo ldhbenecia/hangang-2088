@@ -13,6 +13,7 @@ interface Shown {
   buildings: THREE.Mesh | null;
   level: Level | null; // 지금 그리는 건물의 레벨
   bytes: number;
+  coarse: number; // 멀리서 그리는 땅의 index 수
 }
 
 export interface TileView {
@@ -89,6 +90,9 @@ export function createTileLayer(opts: {
     m.geometry.dispose();
     return n;
   };
+  const trimGround = (s: Shown, dist: number): void => {
+    s.ground?.geometry.setDrawRange(0, dist <= knobs.ground ? Infinity : s.coarse);
+  };
   const remove = (key: string): void => {
     const s = shown.get(key);
     if (!s) return;
@@ -110,7 +114,7 @@ export function createTileLayer(opts: {
       g.position.set(t.tx * TILE_SIZE, 0, t.tz * TILE_SIZE);
       g.matrixAutoUpdate = false;
       g.updateMatrix();
-      s = { group: g, ground: null, buildings: null, level: null, bytes: 0 };
+      s = { group: g, ground: null, buildings: null, level: null, bytes: 0, coarse: 0 };
       shown.set(key, s);
       group.add(g);
     }
@@ -121,6 +125,8 @@ export function createTileLayer(opts: {
       s.ground = mesh(ground.geometry(r.ground), ground.material, r.ground.bounds, 'world.ground');
       delta += geometryBytes(s.ground.geometry);
       s.group.add(s.ground);
+      s.coarse = r.ground.coarse;
+      trimGround(s, wanted.get(key)?.dist ?? 0);
     }
     delta -= drop(s.buildings);
     s.buildings = null;
@@ -180,6 +186,7 @@ export function createTileLayer(opts: {
         if (bytes < MEMORY_LIMIT * 0.8) reach = Infinity;
         wants = selectTiles(tiles, held, view, knobs).filter((w) => w.dist < reach);
         wanted = new Map(wants.map((w) => [w.key, w]));
+        for (const [key, s] of shown) trimGround(s, wanted.get(key)?.dist ?? Infinity);
         for (const key of [...shown.keys()]) {
           if (wanted.has(key) || running.has(key)) continue;
           remove(key);

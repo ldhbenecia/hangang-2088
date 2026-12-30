@@ -20,6 +20,7 @@ export interface GroundMesh {
   aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다
   aMat: Uint8Array; // 바닥 종류, 층(클수록 위), 표시(Mark), 차로 수
   index: Uint32Array;
+  coarse: number; // index의 앞 몇 개까지가 멀리서도 그리는 것인가(지형, 넓은 면, 차도)
   bounds: { min: [number, number, number]; max: [number, number, number] };
 }
 
@@ -34,6 +35,7 @@ const SUBLAYERS = 8; // 같은 종류끼리 겹친 길(나란한 두 차도)도 
 const L_BRIDGE = 200;
 const L_CROSSING = 210;
 const DECK = 1.4; // m, 다리 상판 두께
+const SMALL_AREA = 900; // m², 이보다 작은 면은 멀리서 그리지 않는다
 const DISC = 12; // 마디를 채우는 원의 변 수
 
 const WALK_WIDTH: Partial<Record<number, number>> = {
@@ -75,6 +77,14 @@ export function walkWidth(kind: number, sidewalk: number): number {
   return w === 0 && sidewalk === Sidewalk.both ? 2 : w;
 }
 
+function ringArea(ring: readonly number[]): number {
+  let twice = 0;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    twice += (ring[j] ?? 0) * (ring[i + 1] ?? 0) - (ring[i] ?? 0) * (ring[j + 1] ?? 0);
+  }
+  return Math.abs(twice) / 2;
+}
+
 type RoadFrame = (x: number, z: number) => [side: number, fromA: number, fromB: number];
 
 interface Style {
@@ -91,6 +101,8 @@ class GroundWriter {
   readonly aRoad: number[] = [];
   readonly aMat: number[] = [];
   readonly index: number[] = [];
+  readonly fine: number[] = [];
+  detail = false; // 켜진 동안의 삼각형은 가까운 타일에서만 그린다
 
   constructor(private readonly normalAt: (x: number, z: number) => [number, number, number]) {}
 
@@ -112,8 +124,9 @@ class GroundWriter {
     for (let i = 2; i < ids.length; i++) {
       const p = ids[i - 1] ?? b;
       const q = ids[i] ?? b;
-      if (this.up(a, p, q)) this.index.push(a, p, q);
-      else this.index.push(a, q, p);
+      const out = this.detail ? this.fine : this.index;
+      if (this.up(a, p, q)) out.push(a, p, q);
+      else out.push(a, q, p);
     }
   }
 
@@ -249,6 +262,7 @@ export function buildGround(
     if (rings.length === 0) continue;
     const { pts, index } = triangulate(rings);
     const s: Style = { surface, layer: kind, marks: 0, lanes: 0, half: 0 };
+    w.detail = surface !== Surface.water && ringArea(rings[0] ?? []) < SMALL_AREA;
     const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
     for (let t = 0; t < index.length; t += 3) {
       const tri: number[] = [];
@@ -295,6 +309,7 @@ export function buildGround(
     }
     const length = at[n - 1] ?? 0;
     const walkway = isWalkway(kind);
+    w.detail = crossing || walkway || kind > RoadKind.residential;
     const half = Math.max(crossing ? 2 : 0.75, (R.width[i] ?? 0) / 8);
     const ends = [R.from[i] ?? 0, R.to[i] ?? 0] as const;
     const inset = ends.map((node) => {
@@ -340,6 +355,7 @@ export function buildGround(
     const style: Style = { surface, layer, marks, lanes: R.lanes[i] ?? 0, half };
 
     if (flags & RoadFlag.bridge) {
+      w.detail = false;
       const { l, r } = miter(line, half + (walkway ? 0 : 0.6));
       const top: Style = { ...style, layer: L_BRIDGE };
       const side: Style = { surface: Surface.concrete, layer: L_BRIDGE, marks: 0, lanes: 0, half };
@@ -414,10 +430,14 @@ export function buildGround(
         half,
       };
       const split = (flags & RoadFlag.oneway) !== 0 && kind <= RoadKind.secondary;
+      const fine = w.detail;
+      w.detail = true;
       strip(half + band, walk, split);
       if (!split) for (const node of joints) disc(node, half + band, { ...walk, marks: 0 });
+      w.detail = fine;
     }
     strip(half, style);
+    if (kind > RoadKind.secondary) w.detail = true;
     if (!crossing)
       for (const node of joints)
         disc(node, half, {
@@ -439,7 +459,8 @@ export function buildGround(
     normal: new Int8Array(w.normal),
     aRoad: new Int16Array(w.aRoad),
     aMat: new Uint8Array(w.aMat),
-    index: new Uint32Array(w.index),
+    index: Uint32Array.from(w.index.concat(w.fine)),
+    coarse: w.index.length,
     bounds: { min, max },
   };
 }

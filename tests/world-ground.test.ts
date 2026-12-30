@@ -50,6 +50,18 @@ describe('buildGround', () => {
   });
 });
 
+describe('coarse range', () => {
+  it('keeps the whole terrain and the main road in front of the fine triangles', () => {
+    expect(mesh.coarse % 3).toBe(0);
+    expect(mesh.coarse).toBeGreaterThanOrEqual(32 * 32 * 6);
+    expect(mesh.coarse).toBeLessThan(mesh.index.length);
+    const fine = new Set<number>();
+    for (let i = mesh.coarse; i < mesh.index.length; i++) fine.add(mesh.aMat[mesh.index[i]! * 4]!);
+    expect(fine.has(Surface.land)).toBe(false);
+    expect(fine.has(Surface.water)).toBe(false);
+  });
+});
+
 describe('miter', () => {
   it('keeps the width at a right angle and caps sharp turns', () => {
     const { l } = miter({ x: [0, 10, 10], z: [0, 0, 10] }, 2);

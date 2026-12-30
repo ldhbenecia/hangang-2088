@@ -6,6 +6,7 @@ export type Level = 'near' | 'mid';
 export interface RingKnobs {
   near: number; // m, 카메라에서 타일 상자까지
   mid: number;
+  ground: number; // m, 보도와 골목, 작은 면까지 그리는 거리
   slack: number; // m, 이만큼 더 멀어져야 레벨을 내리거나 버린다
 }
 
@@ -18,10 +19,10 @@ export interface Want {
 export const tileKey = (tx: number, tz: number): string => `${tx}_${tz}`;
 
 export function ringKnobs(quality: string): RingKnobs {
-  if (quality === 'ci') return { near: 0, mid: 700, slack: 60 };
-  if (quality === 'low') return { near: 0, mid: 1500, slack: 80 };
-  if (quality === 'medium') return { near: 90, mid: 2200, slack: 60 };
-  return { near: 130, mid: 3000, slack: 60 };
+  if (quality === 'ci') return { near: 0, mid: 700, ground: 200, slack: 60 };
+  if (quality === 'low') return { near: 0, mid: 1500, ground: 250, slack: 80 };
+  if (quality === 'medium') return { near: 90, mid: 2200, ground: 350, slack: 60 };
+  return { near: 130, mid: 3000, ground: 500, slack: 60 };
 }
 
 export function boxDistance(
