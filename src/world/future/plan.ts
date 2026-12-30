@@ -25,6 +25,7 @@ export interface PlanBlock {
 export type ArcForm = 'bridge' | 'terrace' | 'ring' | 'spine' | 'spire';
 
 export interface PlanTower extends Rect {
+  name: string;
   block: number;
   seed: number;
   ground: number; // m, 해발. 발자국 안의 가장 낮은 땅
