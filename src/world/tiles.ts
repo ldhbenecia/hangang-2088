@@ -5,6 +5,7 @@ import type { GroundMaterial } from './ground/material';
 import type { TilePool } from './pool';
 import { boxDistance, selectTiles, tileKey, type Level, type RingKnobs, type Want } from './rings';
 import type { WorldStore } from './store';
+import type { SignWall } from './buildings/types';
 import type { TileResult } from './work';
 
 interface Shown {
@@ -46,6 +47,7 @@ export function createTileLayer(opts: {
   ground: GroundMaterial;
   facade: WorldFacade;
   knobs: RingKnobs;
+  onWalls?(key: string, x: number, z: number, walls: readonly SignWall[]): void; // 내려간 타일은 빈 목록
 }): TileLayer {
   const { tiles, store, pool, ground, facade } = opts;
   let knobs = opts.knobs;
@@ -97,6 +99,7 @@ export function createTileLayer(opts: {
     group.remove(s.group);
     shown.delete(key);
     store.remove(key);
+    opts.onWalls?.(key, 0, 0, []);
   };
 
   const attach = (key: string, level: Level, r: TileResult): void => {
@@ -134,6 +137,7 @@ export function createTileLayer(opts: {
       delta += geometryBytes(s.buildings.geometry);
       s.group.add(s.buildings);
     }
+    opts.onWalls?.(key, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.signWalls ?? []);
     s.level = level;
     s.bytes += delta;
     bytes += delta;

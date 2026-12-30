@@ -1,9 +1,11 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createSpill } from '../lighting/spill';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
+import { shopSpill } from './spill';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
 
@@ -24,6 +26,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   const { camera, env, scene } = ctx;
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
+  const spill = createSpill();
+  spill.light(ground.material, 'ground');
+  spill.light(facade.near, 'wall');
+  spill.light(facade.mid, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const tiles = createTileLayer({
     tiles: index.tiles,
@@ -32,6 +38,10 @@ export function init(ctx: Ctx): CityModuleInstance {
     ground,
     facade,
     knobs: ringKnobs(env.quality),
+    onWalls(key, x, z, walls) {
+      if (walls.length) spill.set(`shops ${key}`, shopSpill(walls, x, z));
+      else spill.remove(`shops ${key}`);
+    },
   });
   scene.add(tiles.group);
   const hideCredit = showCredit(index.attribution);
@@ -69,6 +79,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       step();
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
+      spill.update(camera.position, env);
     },
     dispose() {
       offQuality();
@@ -77,6 +88,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       pool.dispose();
       ground.dispose();
       facade.dispose();
+      spill.dispose();
       scene.remove(tiles.group);
       delete ctx.world;
       camera.near = previous.near;
