@@ -3,8 +3,11 @@ import { fillColorOrNight, linearRgb } from '../../core/color';
 import { applyEmissiveFog, FAR_EMISSIVE_GLSL } from '../../core/shaders/emissiveFog';
 import { HASH12_GLSL } from '../../core/shaders/glsl';
 import type { Env } from '../../core/types';
+import { materialGlsl } from '../../materials/glsl';
+import { WALL } from '../../materials/layers';
+import { bindMaterial, type MaterialUniforms } from '../../materials/uniforms';
 import type { FutureMesh } from './mesh';
-import { HUE, hueHex } from './skin';
+import { HUE, hueHex, SKIN } from './skin';
 
 const VERT = /* glsl */ `
 attribute vec2 aFace;
@@ -191,6 +194,35 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
 }
 `;
 
+// 사진 질감. 바탕색에 곱하므로 받기 전이나 low에서는 바탕색 그대로다
+const PHOTO = /* glsl */ `
+vec2 wallP = vec2(vFace.x, -vFace.y);
+vec2 wallDx = dFdx(wallP);
+vec2 wallDy = dFdy(wallP);
+WallSurface wallS = WallSurface(vec3(1.0), vec2(0.0), 0.0);
+int wallKind = int(vSkin.x + 0.5);
+int wallLayer = -1;
+if (wallKind == ${SKIN.panel}) wallLayer = vColor.r > vColor.b * 2.2 && vColor.r > vColor.g * 2.2 ? ${WALL.paintedRust} : ${WALL.metalPanel};
+else if (wallKind == ${SKIN.ceramic} || wallKind == ${SKIN.hive}) wallLayer = ${WALL.composite};
+else if (wallKind == ${SKIN.glass} || wallKind == ${SKIN.lift} || wallKind == ${SKIN.tube}) wallLayer = ${WALL.blackGlass};
+else if (wallKind == ${SKIN.under}) wallLayer = ${WALL.machinery};
+if (wallLayer >= 0) {
+  wallS = wallSurface(wallLayer, wallP, wallDx, wallDy);
+  float bay = hash12(floor(vFace / vec2(16.0, 12.6)) + vSkin.y); // 4 m 반복을 깬다
+  fCol *= wallS.tint * mix(1.0, 0.8 + 0.4 * bay, uWallMix);
+  fRough = clamp(fRough + wallS.rough, 0.05, 1.0);
+}
+`;
+
+const PHOTO_NORMAL = /* glsl */ `
+if (wallLayer >= 0) {
+  vec3 wallUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  vec3 wallAlong = cross(wallUp, normal);
+  if (dot(wallAlong, wallAlong) > 0.05)
+    normal = normalize(normal + normalize(wallAlong) * wallS.slope.x - wallUp * wallS.slope.y);
+}
+`;
+
 export interface FutureMaterial {
   material: THREE.MeshStandardMaterial;
   geometry(m: FutureMesh): THREE.BufferGeometry;
@@ -198,7 +230,7 @@ export interface FutureMaterial {
   dispose(): void;
 }
 
-export function createFutureMaterial(): FutureMaterial {
+export function createFutureMaterial(walls: MaterialUniforms): FutureMaterial {
   const uniforms = {
     uLit: { value: 0.3 },
     uNight: { value: 1 },
@@ -215,6 +247,7 @@ export function createFutureMaterial(): FutureMaterial {
   material.name = 'world.future';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    bindMaterial('wall', walls, shader.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT}`)
       .replace(
@@ -226,7 +259,7 @@ export function createFutureMaterial(): FutureMaterial {
         '#include <color_vertex>\nvColor.rgb = futureLinear(vColor.rgb);',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG}`)
+      .replace('#include <common>', `#include <common>\n${FRAG}\n${materialGlsl('wall')}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -235,6 +268,7 @@ float fRough = 0.6;
 float fMetal = 0.1;
 vec3 fEmit = vec3(0.0);
 futureSkin(fCol, fRough, fMetal, fEmit);
+${PHOTO}
 diffuseColor.rgb = fCol;`,
       )
       .replace(
@@ -246,13 +280,17 @@ diffuseColor.rgb = fCol;`,
         '#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;',
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>\n${PHOTO_NORMAL}`,
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fCol * uSky + uFill * 0.6;`,
       );
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v4';
+  material.customProgramCacheKey = () => 'hangang-world-future-v5';
   return {
     material,
     geometry(m) {

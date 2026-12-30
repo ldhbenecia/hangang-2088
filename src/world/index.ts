@@ -42,6 +42,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const future = createFuture(ctx, {
     base,
     light,
+    walls: facade.walls,
     onSolids: (list) => store.setSolids(list),
   });
   const hideCredit = showCredit(index.attribution);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Ctx, Quality } from '../../core/types';
+import type { MaterialUniforms } from '../../materials/uniforms';
 import type { Level } from './build';
 import type { FutureReply, FutureRequest } from './future.worker';
 import { createFutureMaterial } from './material';
@@ -35,14 +36,19 @@ const SKY = { up: 330, down: 290 }; // m, 해발. 도심의 땅은 30~40 m다
 // 타워, 아크, 스카이브리지. 가장 먼 모습은 부팅 때 모두 만들어 두고, 가까운 칸만 자세한 것으로 바꾼다
 export function createFuture(
   ctx: Ctx,
-  opts: { base: string | null; light: WaistLight; onSolids(list: FutureSolid[]): void },
+  opts: {
+    base: string | null;
+    light: WaistLight;
+    walls: MaterialUniforms;
+    onSolids(list: FutureSolid[]): void;
+  },
 ): Future {
   const group = new THREE.Group();
   group.name = 'world.future';
   group.matrixAutoUpdate = false;
   ctx.scene.add(group);
   const { light } = opts;
-  const skin = createFutureMaterial();
+  const skin = createFutureMaterial(opts.walls);
   const cells = new Map<string, Cell>();
   const boxes: THREE.Box3[] = [];
   let left = Infinity; // 아직 오지 않은 먼 칸
