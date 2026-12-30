@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RoadKind, groundAt, TILE_SIZE } from '../src/world/format';
 import { sampleTile } from '../src/world/format/sample';
-import { buildGround, miter, surfaceLift } from '../src/world/ground/build';
+import { buildGround, miter, spread, surfaceLift } from '../src/world/ground/build';
 import { CHARGE, POD_LANE, boulevard } from '../src/world/ground/profile';
 import { Surface } from '../src/world/ground/surfaces';
 import { Role } from '../src/world/future/plan';
@@ -50,6 +50,15 @@ describe('buildGround', () => {
     expect(land).toBeCloseTo(TILE_SIZE ** 2, 0);
     expect(road).toBeGreaterThan(20 * TILE_SIZE - 1);
     expect(road).toBeLessThan(20 * TILE_SIZE * 1.15);
+  });
+});
+
+describe('spread', () => {
+  it('gives overlapping boxes different numbers and reuses them elsewhere', () => {
+    const near = [0, 0, 10, 10] as const;
+    const far = [100, 0, 110, 10] as const;
+    expect(spread([near, near, null, far, near], 8)).toEqual([0, 1, 0, 0, 2]);
+    expect(spread([near, near, near], 2)).toEqual([0, 1, 0]);
   });
 });
 

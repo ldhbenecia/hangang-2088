@@ -42,6 +42,25 @@ const GUARD = 8; // m, 가드 한 토막
 const POLE = 7.5; // m
 const DISC = 12; // 마디를 채우는 원의 변 수
 
+type Box = readonly [x0: number, z0: number, x1: number, z1: number];
+
+// 겹치는 상자끼리 다른 번호를 준다. 번호가 모자라면 가장 덜 겹치는 것을 쓴다
+export function spread(boxes: readonly (Box | null)[], count: number): number[] {
+  const out: number[] = [];
+  boxes.forEach((b, i) => {
+    const used = new Array<number>(count).fill(0);
+    for (let j = 0; b && j < i; j++) {
+      const o = boxes[j];
+      if (o && b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3]) {
+        const k = out[j] ?? 0;
+        used[k] = (used[k] ?? 0) + 1;
+      }
+    }
+    out.push(used.indexOf(Math.min(...used)));
+  });
+  return out;
+}
+
 // 바닥 윗면이 지형에서 뜬 높이(m). 그 위에 서는 것이 발을 맞춘다. kind는 RoadKind나 AreaKind
 export function surfaceLift(what: 'road' | 'sidewalk' | 'crossing' | 'area', kind = 0): number {
   const layer = {
@@ -398,6 +417,28 @@ export function buildGround(
     for (const n of [R.from[i] ?? 0, R.to[i] ?? 0]) nodeHalf[n] = Math.max(nodeHalf[n] ?? 0, half);
   }
 
+  const boxOf = (i: number, pad: number): Box => {
+    let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let v = R.vertices[i] ?? 0; v < (R.vertices[i + 1] ?? 0); v++) {
+      const x = (tile.roadVertices.x[v] ?? 0) * UNIT;
+      const z = (tile.roadVertices.z[v] ?? 0) * UNIT;
+      [x0, z0, x1, z1] = [Math.min(x0, x), Math.min(z0, z), Math.max(x1, x), Math.max(z1, z)];
+    }
+    return [x0 - pad, z0 - pad, x1 + pad, z1 + pad];
+  };
+  const each = Array.from({ length: R.count }, (_, i) => i);
+  const bandOf = (i: number): number =>
+    isWalkway(R.kind[i] ?? 0) ? 0 : walkWidth(R.kind[i] ?? 0, R.sidewalk[i] ?? 0);
+  const walkLayer = spread(
+    each.map((i) => (bandOf(i) > 0 ? boxOf(i, (R.width[i] ?? 0) / 8 + bandOf(i)) : null)),
+    SUBLAYERS,
+  );
+  const roadLayer = new Array<number>(R.count).fill(0);
+  for (const kind of new Set(R.kind)) {
+    const boxes = each.map((i) => (R.kind[i] === kind ? boxOf(i, (R.width[i] ?? 0) / 8) : null));
+    spread(boxes, SUBLAYERS - 2).forEach((k, i) => boxes[i] && (roadLayer[i] = k));
+  }
+
   for (let i = 0; i < R.count; i++) {
     const flags = R.flags[i] ?? 0;
     const kind = R.kind[i] ?? 0;
@@ -477,7 +518,7 @@ export function buildGround(
       ? L_CROSSING
       : L_PATH +
         (RoadKind.steps - kind) * SUBLAYERS +
-        (flags & RoadFlag.link ? 1 : 2 + (i % (SUBLAYERS - 2))); // 램프는 본선 밑으로 든다
+        (flags & RoadFlag.link ? 1 : 2 + (roadLayer[i] ?? 0)); // 램프는 본선 밑으로 든다
     const style: Style = { surface, layer, marks, lanes: plan?.lanes ?? R.lanes[i] ?? 0, half };
 
     if (flags & RoadFlag.bridge) {
@@ -546,11 +587,11 @@ export function buildGround(
       (node) =>
         (tile.nodes.degree[node] ?? 0) >= 2 && !((tile.nodes.flags[node] ?? 0) & NodeFlag.edge),
     );
-    const band = walkway ? 0 : walkWidth(kind, R.sidewalk[i] ?? 0);
+    const band = bandOf(i);
     if (band > 0) {
       const walk: Style = {
         surface: Surface.paving,
-        layer: L_WALK + (i % SUBLAYERS), // 이웃한 길의 보도끼리도 겹친다
+        layer: L_WALK + (walkLayer[i] ?? 0), // 이웃한 길의 보도끼리도 겹친다
         marks: Mark.walk,
         lanes: 0,
         half,
