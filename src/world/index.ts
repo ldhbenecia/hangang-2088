@@ -21,7 +21,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (!state) throw new Error('world: not prepared');
   const { store, index, base } = state;
   const { camera, env, scene } = ctx;
-  const ground = createGroundMaterial();
+  const ground = createGroundMaterial(ctx);
   const facade = createWorldFacade(ctx);
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const tiles = createTileLayer({
@@ -65,7 +65,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     },
     update(dt, elapsed) {
       step();
-      ground.update(env, elapsed);
+      ground.update(env, dt, elapsed);
       facade.update(env, dt, elapsed);
     },
     dispose() {

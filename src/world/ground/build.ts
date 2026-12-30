@@ -27,11 +27,12 @@ export const groundBuffers = (m: GroundMesh): ArrayBuffer[] =>
   [m.position, m.normal, m.aRoad, m.aMat, m.index].map((a) => a.buffer as ArrayBuffer);
 
 export const ROAD_UNIT = 1 / 16; // m
-const LAYER_LIFT = 0.004; // m, 층마다 조금 띄운다. 나머지는 셰이더의 깊이 치우침이 맡는다
+const LAYER_LIFT = 0.0006; // m, 층마다 조금 띄운다. 나머지는 셰이더의 깊이 치우침이 맡는다
 const L_WALK = 40;
 const L_PATH = 50; // 종류 번호가 작은(큰) 길이 위로 온다
-const L_BRIDGE = 80;
-const L_CROSSING = 90;
+const SUBLAYERS = 8; // 같은 종류끼리 겹친 길(나란한 두 차도)도 층이 갈리게
+const L_BRIDGE = 200;
+const L_CROSSING = 210;
 const DECK = 1.4; // m, 다리 상판 두께
 const DISC = 12; // 마디를 채우는 원의 변 수
 
@@ -317,6 +318,7 @@ export function buildGround(
     if (flags & RoadFlag.oneway) marks |= Mark.oneway;
     if (crossing) marks |= Mark.zebra;
     else if (!walkway && kind <= RoadKind.tertiary && (R.lanes[i] ?? 0) >= 2) marks |= Mark.lanes;
+    if (!walkway && kind <= RoadKind.secondary) marks |= Mark.artery;
     ends.forEach((node, e) => {
       if ((tile.nodes.flags[node] ?? 0) & NodeFlag.signal)
         marks |= e === 0 ? Mark.stopA : Mark.stopB;
@@ -332,7 +334,9 @@ export function buildGround(
           : kind === RoadKind.path
             ? Surface.soil
             : Surface.paving;
-    const layer = crossing ? L_CROSSING : L_PATH + (RoadKind.steps - kind);
+    const layer = crossing
+      ? L_CROSSING
+      : L_PATH + (RoadKind.steps - kind) * SUBLAYERS + 1 + (i % (SUBLAYERS - 1));
     const style: Style = { surface, layer, marks, lanes: R.lanes[i] ?? 0, half };
 
     if (flags & RoadFlag.bridge) {
@@ -372,8 +376,10 @@ export function buildGround(
       continue;
     }
 
-    const strip = (width: number, s: Style): void => {
+    // rightOnly: 진행 방향 오른쪽만. 나란한 일방통행 두 차도 사이에는 보도가 없다
+    const strip = (width: number, s: Style, rightOnly = false): void => {
       const { l, r } = miter(line, width);
+      if (rightOnly) l.splice(0, l.length, ...miter(line, 0).l);
       for (let k = 0; k < n - 1; k++) {
         const quad = [l[k * 2], l[k * 2 + 1], l[k * 2 + 2], l[k * 2 + 3]];
         quad.push(r[k * 2 + 2], r[k * 2 + 3], r[k * 2], r[k * 2 + 1]);
@@ -407,12 +413,18 @@ export function buildGround(
         lanes: 0,
         half,
       };
-      strip(half + band, walk);
-      for (const node of joints) disc(node, half + band, { ...walk, marks: 0 });
+      const split = (flags & RoadFlag.oneway) !== 0 && kind <= RoadKind.secondary;
+      strip(half + band, walk, split);
+      if (!split) for (const node of joints) disc(node, half + band, { ...walk, marks: 0 });
     }
     strip(half, style);
     if (!crossing)
-      for (const node of joints) disc(node, half, { ...style, marks: 0, layer: layer - 1 });
+      for (const node of joints)
+        disc(node, half, {
+          ...style,
+          marks: 0,
+          layer: L_PATH + (RoadKind.steps - kind) * SUBLAYERS,
+        });
   }
 
   const min: [number, number, number] = [Infinity, Infinity, Infinity];

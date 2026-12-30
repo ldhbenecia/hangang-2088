@@ -1,3 +1,5 @@
+import { FLOOR } from '../../materials/layers';
+
 // 셰이더의 색 표와 순서가 같다(material.ts)
 export const Surface = {
   land: 0,
@@ -15,10 +17,27 @@ export const Surface = {
   water: 12,
 } as const;
 
+// 재질 라이브러리의 바닥 층(src/materials/layers.ts). -1은 질감 없음
+export const SURFACE_FLOOR: Record<keyof typeof Surface, number> = {
+  land: FLOOR.concrete,
+  asphalt: FLOOR.asphaltNew,
+  asphaltOld: FLOOR.asphaltOld,
+  paving: FLOOR.paverA,
+  granite: FLOOR.granite,
+  concrete: FLOOR.concrete,
+  soil: FLOOR.soil,
+  grass: FLOOR.grass,
+  forest: FLOOR.grass,
+  gravel: FLOOR.soil,
+  pitch: FLOOR.concrete,
+  cycle: FLOOR.asphaltNew,
+  water: -1,
+};
+
 export const SURFACE_COLORS: Record<keyof typeof Surface, number> = {
   land: 0x24231f,
-  asphalt: 0x15181a,
-  asphaltOld: 0x1c1e1e,
+  asphalt: 0x0e1113,
+  asphaltOld: 0x161819,
   paving: 0x3a3833,
   granite: 0x45443f,
   concrete: 0x34342f,
@@ -37,5 +56,6 @@ export const Mark = {
   zebra: 4,
   stopA: 8, // 앞 끝에 신호등
   stopB: 16,
-  walk: 32, // 보도: 연석과 가로등 빛
+  walk: 32, // 보도: 연석의 빛 띠
+  artery: 64, // 큰길: 멀리서도 빛의 줄기로 남는다
 } as const;
