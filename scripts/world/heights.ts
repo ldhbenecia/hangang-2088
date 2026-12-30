@@ -95,14 +95,22 @@ export function buildingHeight(input: HeightInput): HeightResult {
     case BuildingKind.hospital:
       range = between(area, [[150, 4, 6], [400, 6, 10], [900, 9, 15], [Infinity, 12, 20]]); // prettier-ignore
       break;
+    case BuildingKind.retail:
+      range = between(area, [[60, 1, 2], [130, 2, 4], [300, 3, 6], [800, 4, 9], [Infinity, 2, 6]]); // prettier-ignore
+      break;
     default:
       range = between(area, [[60, 1, 2], [130, 2, 4], [300, 3, 6], [800, 4, 9], [Infinity, 6, 14]]); // prettier-ignore
   }
   let floors = rng.range(range[1], range[2] + 1);
   const follows = kind !== BuildingKind.shed && kind !== BuildingKind.canopy && area > 130;
+  // 단지의 동들은 넓이와 상관없이 이웃 동과 높이가 비슷하다
+  const complex = nearby !== undefined && tags.building === 'apartments';
   if (follows && roadDistance < 40) floors *= 1.35;
-  if (follows && nearby !== undefined) floors = floors ** 0.7 * (nearby / perFloor) ** 0.3;
-  const count = Math.max(1, Math.floor(floors));
+  if (follows && nearby !== undefined) {
+    const pull = complex ? 0.85 : 0.3;
+    floors = floors ** (1 - pull) * (nearby / perFloor) ** pull;
+  }
+  const count = Math.max(1, complex ? Math.round(floors) : Math.floor(floors));
   return {
     height: count * perFloor + (count > 3 ? 1.2 : 0.4),
     levels: clampLevels(count),
