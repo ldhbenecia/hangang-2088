@@ -15,6 +15,7 @@ import {
   STATION_FONT,
   type FontRole,
 } from '../src/neon/fonts';
+import { wallCatalog } from '../src/neon/signWallCatalog';
 import { KIOSK_NAMES } from '../src/neon/stationSigns';
 import { SKY_HOLO_ZONES } from '../src/neon/skyHolo';
 import { DRONE_FORMATIONS } from '../src/neon/droneSwarm';
@@ -37,6 +38,10 @@ function collect(add: (role: FontRole, s: string) => void, L: Pick<Layout, 'buil
     const f = cellFonts(c);
     add(f.text, c.text);
     add(f.sub, c.sub);
+  }
+  for (const c of wallCatalog().cells) {
+    add(c.font, c.text + c.sub); // 천 간판은 부제도 본문 글꼴로 쓴다
+    add(c.subFont, c.sub);
   }
   add(STATION_FONT, KIOSK_NAMES.join(''));
   add(DRONE_FONT, DRONE_FORMATIONS.filter((k) => k !== 'ring').join(''));
