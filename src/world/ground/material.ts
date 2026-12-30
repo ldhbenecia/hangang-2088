@@ -152,7 +152,7 @@ normal = normalize( normal + ( viewMatrix * vec4( gSurf.slope.x, 0.0, gSurf.slop
 
 const LIGHT = /* glsl */ `
 #include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * uFill;
+totalEmissiveRadiance += diffuseColor.rgb * uFill * ( gHard ? vec3( 0.5, 0.72, 0.82 ) : vec3( 0.8 ) );
 if ( uLamps > 0.0 ) {
   if ( vRoad.w > 0.0 ) {
     // 스마트 폴: 길 양옆에 32 m마다 엇갈려 선다. 실제 광원 없이 웅덩이 모양만 더한다
@@ -161,19 +161,25 @@ if ( uLamps > 0.0 ) {
     vec2 pool = exp( - ( along * along + off * off ) / 42.0 );
     pool = mix( pool, vec2( 0.14 ), smoothstep( 2.0, 8.0, gPx ) );
     vec3 lamp = vec3( 0.62, 0.9, 1.0 ) * pool.x + vec3( 1.0, 0.66, 0.36 ) * pool.y;
-    totalEmissiveRadiance += ( diffuseColor.rgb + 0.004 ) * lamp * uLamps * 3.0;
+    totalEmissiveRadiance += ( diffuseColor.rgb + 0.014 ) * lamp * uLamps * 2.2;
     // 젖은 바닥에 번진 네온. 비스듬히 볼수록 진하다
     float graze = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
     float tone = gWrap( vTile, 32.0 );
-    vec3 neon = mix( uCyan, uMagenta, smoothstep( 0.42, 0.62, tone ) );
-    neon = mix( neon, uAmber, smoothstep( 0.55, 0.75, gWrap( vTile + 77.0, 32.0 ) ) );
-    totalEmissiveRadiance += neon * ( 0.006 + 0.06 * gPool ) * graze * uWetness * uLamps;
+    vec3 neon = mix( uCyan, uMagenta, smoothstep( 0.3, 0.8, tone ) );
+    neon = mix( neon, uAmber, smoothstep( 0.5, 0.9, gWrap( vTile + 77.0, 32.0 ) ) );
+    totalEmissiveRadiance += neon * ( 0.004 + 0.035 * gPool ) * graze * uWetness * uLamps;
   }
   float far = 1.0 - 0.55 * smoothstep( 2.0, 10.0, gPx );
   totalEmissiveRadiance += gGlow * uLamps * far;
   if ( gHas( ${Mark.artery}.0 ) ) totalEmissiveRadiance += uCyan * ( 0.022 + 0.16 * pow( fract( ( gA - uTime * 24.0 ) / 128.0 ), 5.0 ) ) * smoothstep( 1.0, 5.0, gPx ) * uLamps;
 }
 totalEmissiveRadiance += gGlow * 0.8 * ( 1.0 - uLamps ) * uPower; // 낮에도 켜져 있다
+`;
+
+// 거친 자리까지 하늘을 다 비추면 낮의 노면이 잿빛으로 뜬다. 고인 물만 거울로 남긴다
+const REFLECT = /* glsl */ `
+#include <lights_fragment_end>
+if ( gHard ) reflectedLight.indirectSpecular *= mix( vec3( 0.22, 0.3, 0.34 ), vec3( 1.0 ), gPool );
 `;
 
 const ROUGH = /* glsl */ `
@@ -234,7 +240,8 @@ export function createGroundMaterial(ctx: Ctx): GroundMaterial {
       .replace('#include <color_fragment>', PAINT)
       .replace('#include <roughnessmap_fragment>', ROUGH)
       .replace('#include <normal_fragment_maps>', NORMAL)
-      .replace('#include <emissivemap_fragment>', LIGHT);
+      .replace('#include <emissivemap_fragment>', LIGHT)
+      .replace('#include <lights_fragment_end>', REFLECT);
   };
   return {
     material,
