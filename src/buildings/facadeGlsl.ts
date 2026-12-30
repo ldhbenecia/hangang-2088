@@ -135,6 +135,22 @@ float figure(vec2 e, float tall, float arm) {
   return step(abs(x - 0.075), 0.066);
 }
 
+// 가게 안의 한 사람. for와 continue로 쓰면 Mac(ANGLE Metal)에서 화면 전체가 열 배 느려져 펼쳐 부른다
+void person(vec3 p, vec3 d, float z, float at, vec2 k, float limit, inout float t, inout vec3 h, inout vec3 col) {
+  float hp = hash12(k);
+  float tp = -z / d.z;
+  vec3 q = p + d * tp;
+  float part = figure(vec2(q.x - at, q.y), 1.56 + 0.26 * hash12(k + 9.2), hp < 0.2 ? 1.0 : -1.0);
+  float on = step(hp, limit) * step(tp, t) * step(0.5, part);
+  vec3 cloth = 0.24 + 0.2 * cos(6.2832 * (hash12(k + 13.0) + vec3(0.0, 0.33, 0.67)));
+  vec3 c = mix(vec3(0.06, 0.065, 0.08), cloth, step(1.5, part));
+  c = mix(c, vec3(0.46, 0.32, 0.24), step(2.5, part));
+  c = mix(c, vec3(0.04, 0.03, 0.03), step(3.5, part));
+  col = mix(col, c * (0.7 + 0.3 * smoothstep(0.3, 1.6, q.y)), on);
+  h = mix(h, q, on);
+  t = mix(t, tp, on);
+}
+
 // 가게 안: 진열 선반이 선 벽, 타일 바닥, 천장 조명, 계산대, 가운데 진열대, 메뉴판, 사람
 vec3 shopRoom(vec2 p, vec3 d, vec3 R, float seed, float lobby, float px) {
   d.x = abs(d.x) < 1e-4 ? 1e-4 : d.x;
@@ -206,24 +222,12 @@ vec3 shopRoom(vec2 p, vec3 d, vec3 R, float seed, float lobby, float px) {
         col = h.y > 1.23 ? vec3(0.4) : mix(mix(vec3(0.07), goods, item), vec3(0.22), smoothstep(0.03, 0.12, px));
       }
     }
-    for (int i = 0; i < 3; i++) { // 첫째는 계산대 뒤의 점원, 나머지는 손님
-      vec2 k = vec2(seed * 113.0, float(i) * 7.3 + 1.0);
-      float hp = hash12(k);
-      if (hp > (i == 0 ? 0.8 : 0.45)) continue;
-      float z = i == 0 ? 3.0 : 0.6 + 2.8 * hash12(k + 3.1);
-      float tp = -z / d.z;
-      if (tp >= t) continue;
-      vec3 q = vec3(p, 0.0) + d * tp;
-      float at = i == 0 ? cx + 0.7 : R.x * (0.12 + 0.76 * hash12(k + 5.7));
-      float part = figure(vec2(q.x - at, q.y), 1.56 + 0.26 * hash12(k + 9.2), hp < 0.2 ? 1.0 : -1.0);
-      if (part < 0.5) continue;
-      t = tp;
-      h = q;
-      float hc = hash12(k + 13.0);
-      vec3 cloth = 0.24 + 0.2 * cos(6.2832 * (hc + vec3(0.0, 0.33, 0.67)));
-      col = part < 1.5 ? vec3(0.06, 0.065, 0.08) : part < 2.5 ? cloth : part < 3.5 ? vec3(0.46, 0.32, 0.24) : vec3(0.04, 0.03, 0.03);
-      col *= 0.7 + 0.3 * smoothstep(0.3, 1.6, q.y);
-    }
+    vec2 k = vec2(seed * 113.0, 1.0);
+    person(vec3(p, 0.0), d, 3.0, cx + 0.7, k, 0.8, t, h, col); // 계산대 뒤의 점원
+    k.y = 8.3;
+    person(vec3(p, 0.0), d, 0.6 + 2.8 * hash12(k + 3.1), R.x * (0.12 + 0.76 * hash12(k + 5.7)), k, 0.45, t, h, col);
+    k.y = 15.6;
+    person(vec3(p, 0.0), d, 0.6 + 2.8 * hash12(k + 3.1), R.x * (0.12 + 0.76 * hash12(k + 5.7)), k, 0.45, t, h, col);
   }
   return col * mix(1.4, 0.6, clamp(-h.z / R.z, 0.0, 1.0));
 }
