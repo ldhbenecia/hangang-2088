@@ -11,19 +11,19 @@ export const VIEWS: readonly SiteView[] = [
   {
     id: 'gwanghwamun',
     name: '광화문',
-    position: { x: -75, y: 75, z: -560 },
-    target: { x: -90, y: 50, z: -1065 },
+    position: { x: -88, y: 60, z: -925 },
+    target: { x: -88, y: 50, z: -1065 },
   },
   {
     id: 'palace',
     name: '경복궁',
-    position: { x: -60, y: 190, z: -640 },
+    position: { x: 204, y: 255, z: -945 },
     target: { x: -85, y: 45, z: -1290 },
   },
   {
     id: 'cityhall',
     name: '시청',
-    position: { x: -60, y: 150, z: 420 },
+    position: { x: -463, y: 260, z: 80 },
     target: { x: -10, y: 45, z: 0 },
   },
   {
@@ -41,8 +41,8 @@ export const VIEWS: readonly SiteView[] = [
   {
     id: 'station',
     name: '서울역',
-    position: { x: -300, y: 230, z: 960 },
-    target: { x: -620, y: 50, z: 1300 },
+    position: { x: -446, y: 295, z: 961 },
+    target: { x: -636, y: 50, z: 1290 },
   },
   {
     id: 'namsan',
