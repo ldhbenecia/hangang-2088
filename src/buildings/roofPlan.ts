@@ -2,10 +2,10 @@ import type { Tier } from '../city/types';
 import type { Bld } from './bld';
 import type { GeoBuilder } from './builder';
 import { FACADE, seeded01 } from './params';
+import { ROOF } from './roofUses';
 import { plain, style, type P2 } from './shapes';
 
-// 옥상 바닥 쓰임. 셰이더(facadeGlsl roofPaint)와 가까운 소품(roofProps)이 같은 치수를 읽는다
-export const ROOF = { bare: 0, solar: 1, garden: 2, port: 3, plant: 4, chiller: 5 } as const;
+export { ROOF };
 export const ROOF_EDGE = 1.6; // m, 가장자리 통로
 export const UNIT_PITCH = 3.6; // m, 실외기 줄 간격
 export const SOLAR_PITCH = 3.2; // m, 태양광 줄 간격
