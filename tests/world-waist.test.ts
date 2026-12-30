@@ -132,9 +132,9 @@ describe('구워 둔 계획', () => {
     expect(plan.decks.length).toBeGreaterThan(500);
     expect(plan.stations.some((s) => s.name === '종각')).toBe(true);
     const model = buildModel(plan);
-    const sum = { dist: 0, far: 0 };
+    const sum = { dist: 0, sky: 0, far: 0 };
     for (const c of model.cells) {
-      for (const d of ['dist', 'far'] as const) {
+      for (const d of ['dist', 'sky', 'far'] as const) {
         const m = buildCell(model, c, d);
         sum[d] += (m?.index.length ?? 0) / 3;
         expect(m?.position.every(Number.isFinite)).toBe(true);
@@ -142,6 +142,7 @@ describe('구워 둔 계획', () => {
     }
     expect(sum.far).toBeLessThan(700_000);
     expect(sum.dist).toBeLessThan(sum.far * 0.55);
+    expect(sum.sky).toBeLessThan(sum.far);
   });
 
   it('충돌 상자의 번호는 구조물끼리 겹치지 않는다', () => {

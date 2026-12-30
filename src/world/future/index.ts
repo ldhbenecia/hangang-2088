@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Ctx, Quality } from '../../core/types';
-import type { Detail } from './emit';
+import type { Level } from './build';
 import type { FutureReply, FutureRequest } from './future.worker';
 import { createFutureMaterial } from './material';
 import { PLAN_FILE } from './plan';
@@ -18,8 +18,8 @@ interface Cell {
   x: number;
   z: number;
   box: THREE.Box3 | null;
-  mesh: Record<Detail, THREE.Mesh | null>;
-  asked: Record<Detail, boolean>; // 워커에 부탁했고 아직 버리지 않았다
+  mesh: Record<Level, THREE.Mesh | null>;
+  asked: Record<Level, boolean>; // 워커에 부탁했고 아직 버리지 않았다
 }
 
 // m, 칸의 상자까지. 이 안에서는 더 자세한 단계를 쓴다
@@ -30,6 +30,7 @@ const REACH: Record<Quality, Record<'near' | 'far', number>> = {
   ci: { near: 0, far: 0 },
 };
 const SLACK = 90; // m
+const SKY = { up: 330, down: 290 }; // m, 해발. 도심의 땅은 30~40 m다
 
 // 타워, 아크, 스카이브리지. 가장 먼 모습은 부팅 때 모두 만들어 두고, 가까운 칸만 자세한 것으로 바꾼다
 export function createFuture(
@@ -45,6 +46,7 @@ export function createFuture(
   const cells = new Map<string, Cell>();
   const boxes: THREE.Box3[] = [];
   let left = Infinity; // 아직 오지 않은 먼 칸
+  let high = false;
   let disposed = false;
   let settle = (): void => undefined;
   const settled = new Promise<void>((done) => (settle = done));
@@ -64,10 +66,10 @@ export function createFuture(
   };
   // 가진 것 가운데 가장 자세한 단계만 보인다
   const show = ({ mesh }: Cell): void => {
-    if (mesh.far) mesh.far.visible = !mesh.near;
-    if (mesh.dist) mesh.dist.visible = !mesh.near && !mesh.far;
+    const best = mesh.near ?? mesh.far ?? mesh.sky ?? mesh.dist;
+    for (const m of Object.values(mesh)) if (m) m.visible = m === best;
   };
-  const place = (key: string, detail: Detail, r: Extract<FutureReply, { key: string }>): void => {
+  const place = (key: string, detail: Level, r: Extract<FutureReply, { key: string }>): void => {
     const c = cells.get(key);
     if (!c) return;
     let mesh: THREE.Mesh | null = null;
@@ -116,8 +118,8 @@ export function createFuture(
           x,
           z,
           box: null,
-          mesh: { near: null, far: null, dist: null },
-          asked: { near: false, far: false, dist: true },
+          mesh: { near: null, far: null, sky: null, dist: null },
+          asked: { near: false, far: false, sky: false, dist: true },
         });
         send({ key, detail: 'dist' });
       }
@@ -133,20 +135,31 @@ export function createFuture(
       skin.update(ctx.env, elapsed);
       light.update(ctx.env);
       const reach = REACH[ctx.env.quality];
+      const { y } = ctx.camera.position;
+      if (y > SKY.up) high = true;
+      else if (y < SKY.down) high = false;
+      const [mid, old] = high ? (['sky', 'far'] as const) : (['far', 'sky'] as const);
       for (const [key, c] of cells) {
         if (!c.box) continue;
         const d = c.box.distanceToPoint(ctx.camera.position);
-        for (const detail of ['far', 'near'] as const) {
-          if (!c.asked[detail] && d < reach[detail]) {
-            c.asked[detail] = true;
-            send({ key, detail });
-          } else if (c.asked[detail] && d > reach[detail] + (reach[detail] > 0 ? SLACK : -1)) {
-            c.asked[detail] = false;
-            drop(c.mesh[detail]);
-            c.mesh[detail] = null;
-            show(c);
-          }
-        }
+        const want = (level: Level): void => {
+          if (c.asked[level]) return;
+          c.asked[level] = true;
+          send({ key, detail: level });
+        };
+        const leave = (level: Level): void => {
+          if (!c.asked[level]) return;
+          c.asked[level] = false;
+          drop(c.mesh[level]);
+          c.mesh[level] = null;
+          show(c);
+        };
+        const away = d > reach.far + SLACK;
+        if (d < reach.far) want(mid);
+        else if (away) leave(mid);
+        if (!high && d < reach.near) want('near');
+        else if (high ? c.mesh.sky || away : d > reach.near + SLACK) leave('near');
+        if (c.mesh[mid] || away) leave(old); // 새 단계가 온 뒤에 버려 빈 순간이 없다
       }
     },
     clearance: (p) => boxes.reduce((d, b) => Math.min(d, b.distanceToPoint(p)), Infinity),

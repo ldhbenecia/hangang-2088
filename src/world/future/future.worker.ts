@@ -1,11 +1,10 @@
-import { buildCell, buildModel, type FutureCell, type FutureModel } from './build';
-import type { Detail } from './emit';
+import { buildCell, buildModel, type FutureCell, type FutureModel, type Level } from './build';
 import { futureBuffers, type FutureMesh } from './mesh';
 import { parsePlan, PLAN_FILE } from './plan';
 import { buildGlow, type GlowMap } from './waistGlow';
 import { futureSolids, spireSolids, type FutureSolid } from './solids';
 
-export type FutureRequest = { open: string } | { key: string; detail: Detail };
+export type FutureRequest = { open: string } | { key: string; detail: Level };
 export type FutureReply =
   | {
       cells: Pick<FutureCell, 'key' | 'x' | 'z'>[];
@@ -13,7 +12,7 @@ export type FutureReply =
       spires: ReturnType<typeof spireSolids>;
       glow: GlowMap;
     }
-  | { key: string; detail: Detail; mesh: FutureMesh | null }
+  | { key: string; detail: Level; mesh: FutureMesh | null }
   | { failed: string };
 
 const post = (r: FutureReply, transfer: Transferable[] = []): void =>

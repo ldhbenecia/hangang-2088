@@ -30,7 +30,7 @@
 - `arcs.ts`: 이름 있는 거대 구조 다섯. `places.ts`의 `ARC_SITES`와 짝이다.
 - `links.ts`: 가까운 두 타워를 잇는 다리. 사이에 다른 타워가 있으면 놓지 않는다.
 - `material.ts`: 셰이더 프로그램 하나. 외피 종류는 정점 속성 `aSkin`(종류, 시드, 색, 세기)으로 나뉜다. 무늬는 `fwidth`로 평균에 다가가 멀리서 떨리지 않는다. `param`이 0인 판은 창이 없는 부재다.
-- `future.worker.ts`: `plan.json`을 받아 메시를 만든다. 384 m 칸마다 가장 가벼운 모습(`dist`)을 늘 두고, `high`에서는 1000 m 안을 `far`로, 360 m 안을 `near`로 바꾼다. 품질마다의 거리는 `index.ts`의 `REACH`에 있다.
+- `future.worker.ts`: `plan.json`을 받아 메시를 만든다. 384 m 칸마다 가장 가벼운 모습(`dist`)을 늘 두고, `high`에서는 1000 m 안을 `far`로, 360 m 안을 `near`로 바꾼다. 고도가 330 m를 넘으면 `near`와 `far` 대신 `sky`(타워는 `far`, 허리와 스카이브리지는 `dist`)를 쓴다. 품질마다의 거리는 `index.ts`의 `REACH`에 있다.
 
 지어낸 타워의 이름은 앞길에서 딴다(`을지로 타워 3`). 계획만 다시 굽는 명령은 `npm run world -- plan`이다.
 
