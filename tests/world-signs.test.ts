@@ -44,7 +44,7 @@ describe('shop names', () => {
   it('trims a name to what a sign holds', () => {
     expect(signText('카페 로쏘(Café Rosso)')).toBe('카페 로쏘');
     expect(signText('베티붑 플래그십 서촌점')).toBe('베티붑 플래그십');
-    expect(signText('漢江 식당')).toBe('');
+    expect(signText('\u6f22\u6c5f 식당')).toBe('');
     expect(signText('gywkqnstlr')).toBe('');
     expect(signText('GS25')).toBe('GS25');
   });
