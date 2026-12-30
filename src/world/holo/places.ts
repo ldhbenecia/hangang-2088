@@ -40,7 +40,7 @@ export const HOLO_PLACES: readonly HoloPlace[] = [
   },
   {
     id: 'lotus', // 청계광장
-    at: project(37.5691, 126.9784),
+    at: project(37.5692, 126.978),
     lift: 9,
     turn: 0,
     size: 1,
@@ -53,7 +53,7 @@ export const HOLO_PLACES: readonly HoloPlace[] = [
     at: project(37.565, 126.99495),
     lift: 232,
     turn: Math.PI / 2,
-    size: 1.25,
+    size: 1,
     point: 0.42,
     build: cranes,
     beam: 0,
@@ -62,13 +62,13 @@ export const HOLO_PLACES: readonly HoloPlace[] = [
   {
     id: 'whale', // 서울역 위
     at: project(37.5556, 126.9726),
-    lift: 128,
+    lift: 262,
     turn: 0,
     size: 1,
     point: 0.5,
     build: whale,
     beam: 0,
-    path: { kind: 'circle', r: 62, speed: 6 },
+    path: { kind: 'circle', r: 90, speed: 6 },
   },
   {
     id: 'moon', // 남산 위

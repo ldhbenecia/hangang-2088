@@ -52,7 +52,7 @@ export function holoMaterial(shared: NeonUniforms, point: number): THREE.ShaderM
           shade = (0.28 + 1.1 * rim * rim) * (f < 0.0 ? 0.08 : 1.0);
         }
         float scan = 0.62 + 0.38 * smoothstep(0.35, 0.5, abs(fract(p.y / 5.0 - t * 0.25) - 0.5));
-        float day = mix(0.3, 1.0, smoothstep(0.2, 0.8, uNight));
+        float day = mix(3.2, 1.0, smoothstep(0.2, 0.8, uNight));
         vCol = aColor * aMove.w * shade * scan * thin * thin * day * uFade * powerOn(0.5, position.x) * 1.1;
         #include <fog_vertex>
       }

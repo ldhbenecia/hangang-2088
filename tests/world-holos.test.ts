@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parsePlan } from '../src/world/future/plan';
 import { curveAt } from '../src/world/holo/cloud';
 import { HOLO_PLACES, poseAt } from '../src/world/holo/places';
 
@@ -42,6 +44,33 @@ describe('world holograms', () => {
     const fades = Array.from({ length: 101 }, (_, i) => (cranes ? poseAt(cranes, i).fade : 1));
     expect(Math.min(...fades)).toBeLessThan(0.1);
     expect(fades[0]).toBe(1);
+  });
+
+  it('stays clear of the planned towers and arches wherever it moves', () => {
+    const plan = parsePlan(JSON.parse(readFileSync('public/world/v0/plan.json', 'utf8')));
+    const solid = [...plan.towers, ...plan.arcs].map((t) => ({ ...t, top: t.ground + t.height }));
+    for (const { p, d } of built) {
+      const hits = new Set<string>();
+      for (let s = 0; s < (p.path ? 100 : 1); s++) {
+        const at = poseAt(p, s);
+        const boxes = solid.filter((b) => Math.hypot(b.x - at.x, b.z - at.z) < 600);
+        for (let i = 0; i < d.count; i += 23) {
+          const [x = 0, y = 0, z = 0] = d.position.subarray(i * 3, i * 3 + 3);
+          const c = Math.cos(at.turn) * p.size;
+          const n = Math.sin(at.turn) * p.size;
+          const wx = at.x + x * c + z * n;
+          const wz = at.z - x * n + z * c;
+          const wy = 25 + p.lift + y * p.size; // 이 동네 땅은 해발 25 m 위다
+          for (const b of boxes) {
+            const [dx, dz] = [wx - b.x, wz - b.z];
+            const u = dx * Math.cos(b.rot) - dz * Math.sin(b.rot);
+            const v = dx * Math.sin(b.rot) + dz * Math.cos(b.rot);
+            if (wy < b.top && Math.abs(u) < b.w / 2 && Math.abs(v) < b.d / 2) hits.add(b.name);
+          }
+        }
+      }
+      expect([...hits], p.id).toEqual([]);
+    }
   });
 
   it('passes a curve through its points', () => {

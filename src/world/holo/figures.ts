@@ -321,15 +321,15 @@ export function whale(): CloudData {
   return c.done();
 }
 
-// 학 아홉 마리가 쐐기꼴로 난다. 앞이 +x
+// 학 아홉 마리가 엇갈려 줄지어 난다. 타워 사이를 지나므로 폭을 70 m 안에 둔다. 앞이 +x
 export function cranes(): CloudData {
-  const c = new Cloud(9, 0.42 / 1.25);
+  const c = new Cloud(9, 0.42);
   for (let i = 0; i < 9; i++) {
     const side = i % 2 ? 1 : -1;
     const n = Math.ceil(i / 2);
-    const [ox, oy, oz] = [-n * 26, Math.sin(i * 2.3) * 7, side * n * 24];
+    const [ox, oy, oz] = [(4 - i) * 23, Math.sin(i * 2.3) * 7, i ? side * (9 + n * 1.5) : 0];
     const at = (x: number, y: number, z: number): V3 => [ox + x, oy + y, oz + z];
-    c.ball(at(0, 0, 0), [6.5, 2.1, 2.1], 700, { color: 'neonWhite' });
+    c.ball(at(0, 0, 0), [6.5, 2.1, 2.1], 700, { color: 'neonWhite', gain: 0.6 });
     c.tube(
       [at(5.5, 0.6, 0), at(9, 2, 0), at(13, 1.6, 0), at(16, 2.2, 0)],
       (t) => 0.9 - 0.45 * t,
@@ -350,7 +350,7 @@ export function cranes(): CloudData {
           const chord = (8.5 - u * 3.5) * v;
           c.add(at(3.6 - u * 2.4 - chord, 1, m * (span + v * u * 3)), [0, 0, 0], {
             color: v > 0.72 ? 'neonCyan' : 'neonWhite',
-            gain: v > 0.72 ? 1 : 0.8,
+            gain: v > 0.72 ? 0.5 : 0.28,
             move: [Move.flap, span, i * 0.7],
           });
         }
