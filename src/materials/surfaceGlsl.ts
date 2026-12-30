@@ -60,16 +60,19 @@ ${S} ${set}Surface(int layer, vec2 p, vec2 dx, vec2 dy) {
   if (seen <= 0.0) return s;
   k = 1.0 / period;
   float l = float(layer);
-  vec4 d = textureGrad(${U}Detail, vec3(p * k, l), dx * k, dy * k);
-  vec3 hue = textureGrad(${U}Hue, vec3(p * k, l), dx * k, dy * k).rgb;
-  if (${C}_LOOSE[layer] > 0.5) {
-    float w = smoothstep(-0.12, 0.12, macro);
+  float w = ${C}_LOOSE[layer] * smoothstep(-0.12, 0.12, macro);
+  vec4 d = vec4(0.0);
+  vec3 hue = vec3(0.0);
+  if (w < 1.0) { // 쓰이지 않는 쪽은 읽지 않는다
+    d = textureGrad(${U}Detail, vec3(p * k, l), dx * k, dy * k) * (1.0 - w);
+    hue = textureGrad(${U}Hue, vec3(p * k, l), dx * k, dy * k).rgb * (1.0 - w);
+  }
+  if (w > 0.0) {
     vec2 q = p.yx * k + vec2(0.37, 0.61); // 축을 바꿔 읽어도 주기는 그대로다
     vec4 e = textureGrad(${U}Detail, vec3(q, l), dx.yx * k, dy.yx * k);
-    e.yz = e.zy; // 이미지 위쪽이 -p.y라 축을 바꾸면 두 기울기의 부호도 바뀐다
-    e.yz = 1.0 - e.yz;
-    d = mix(d, e, w);
-    hue = mix(hue, textureGrad(${U}Hue, vec3(q, l), dx.yx * k, dy.yx * k).rgb, w);
+    e.yz = 1.0 - e.zy; // 이미지 위쪽이 -p.y라 축을 바꾸면 두 기울기의 부호도 바뀐다
+    d += e * w;
+    hue += textureGrad(${U}Hue, vec3(q, l), dx.yx * k, dy.yx * k).rgb * w;
   }
   s.tint *= mix(vec3(1.0), d.r * ${LUMA_MAX.toFixed(1)} * hue * ${HUE_MAX.toFixed(1)}, seen);
   s.slope = vec2(d.g * 2.0 - 1.0, 1.0 - d.b * 2.0) * seen;
