@@ -6,6 +6,7 @@ import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
+import type { WorldLife } from './life';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
 
@@ -48,7 +49,25 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
-  ctx.world = { pending: () => tiles.pending() };
+  let life: WorldLife | null = null;
+  let lifeless = false; // 받지 못했다
+  ctx.world = {
+    pending: () => tiles.pending() + (life ? life.pending() : lifeless ? 0 : 1),
+  };
+  let disposed = false;
+  let asked = false;
+  // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
+  const wake = (): void => {
+    asked = true;
+    import('./life')
+      .then(({ createWorldLife }) => {
+        if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
+      })
+      .catch((err: unknown) => {
+        lifeless = true;
+        console.warn('world: street life skipped', err);
+      });
+  };
   const previous = { near: camera.near, far: camera.far };
 
   const view: TileView = { x: 0, z: 0, above: 0 };
@@ -85,9 +104,13 @@ export function init(ctx: Ctx): CityModuleInstance {
       step();
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
+      if (!asked) wake();
+      life?.update(elapsed);
       future.update(dt, elapsed);
     },
     dispose() {
+      disposed = true;
+      life?.dispose();
       offQuality();
       hideCredit();
       tiles.dispose();

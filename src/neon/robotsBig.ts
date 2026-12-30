@@ -20,7 +20,7 @@ const ZONE_PAD = 10; // m, 교차로 구역에서 더 떨어진다(traffic과 �
 const DRONE_Y = 46; // m, 간선 위 화물 드론 고도의 아래 끝
 const DRONE_R = 4.5; // m
 
-const SHELL: Record<BigKind, number> = {
+export const BIG_SHELL: Record<BigKind, number> = {
   [BigKind.sweeper]: mixHex(MATERIAL.laneYellow, MATERIAL.dongNumber, 0.2),
   [BigKind.collector]: mixHex(
     mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.45),
@@ -35,7 +35,7 @@ const SHELL: Record<BigKind, number> = {
   [BigKind.cargoDrone]: mixHex(MATERIAL.archSteel, MATERIAL.dongNumber, 0.5),
 };
 
-const ACCENT: Record<BigKind, number> = {
+export const BIG_ACCENT: Record<BigKind, number> = {
   [BigKind.sweeper]: NEON.neonCyan.hex,
   [BigKind.collector]: NEON.neonTeal.hex,
   [BigKind.hauler]: NEON.neonOrange.hex,
@@ -62,8 +62,8 @@ function bigRobot(rng: Rng, kind: BigKind, mode: RobotMode, rest: Rest): Robot {
     s: 0,
     ...rest,
     seed: rng.next(),
-    shell: SHELL[kind],
-    accent: ACCENT[kind],
+    shell: BIG_SHELL[kind],
+    accent: BIG_ACCENT[kind],
   };
 }
 
