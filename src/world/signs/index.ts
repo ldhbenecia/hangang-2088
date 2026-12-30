@@ -86,20 +86,25 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
   let glowMat: THREE.Material | null = null;
   let disposed = false;
 
-  const worker = new Worker(new URL('./signs.worker.ts', import.meta.url), { type: 'module' });
   const ready: { tile: Tile; signs: TileSigns }[] = [];
-  worker.onmessage = (e: MessageEvent<SignReply>) => {
-    const tile = asked.get(e.data.id);
-    asked.delete(e.data.id);
-    if (tile) ready.push({ tile, signs: e.data.signs });
+  let worker: Worker | null = null;
+  // 워커와 글꼴은 화면이 켜진 뒤에 받는다. 부팅의 받기와 다투지 않게 한다
+  const begin = (): Worker => {
+    const w = new Worker(new URL('./signs.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<SignReply>) => {
+      const tile = asked.get(e.data.id);
+      asked.delete(e.data.id);
+      if (tile) ready.push({ tile, signs: e.data.signs });
+    };
+    w.onerror = (e) => {
+      console.warn('world: sign worker failed', e.message);
+      asked.clear();
+    };
+    void loadSignFonts(FONT_WAIT, WORLD_FONT_ROLES).then(() => {
+      if (!disposed) atlas = buildWallAtlas(cat, renderer);
+    });
+    return w;
   };
-  worker.onerror = (e) => {
-    console.warn('world: sign worker failed', e.message);
-    asked.clear();
-  };
-  void loadSignFonts(FONT_WAIT, WORLD_FONT_ROLES).then(() => {
-    if (!disposed) atlas = buildWallAtlas(cat, renderer);
-  });
 
   const sphere = (t: Tile, s: Sphere): { at: THREE.Vector3; bound: THREE.Sphere } => ({
     at: new THREE.Vector3(s.x + t.parent.position.x, s.y, s.z + t.parent.position.z),
@@ -235,7 +240,8 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
       shared.uNight.value = env.nightFactor;
       if (env.skyFill) shared.uSkyFill.value.copy(env.skyFill);
       shared.uViewH.value = renderer.getDrawingBufferSize(viewSize).y;
-      if (!atlas) return;
+      if (env.powerOn >= 1) worker ??= begin();
+      if (!worker || !atlas) return;
       const p = camera.position;
       const low = env.quality === 'low';
       const reach = low ? REACH / 2 : REACH;
@@ -282,7 +288,7 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
     },
     dispose() {
       disposed = true;
-      worker.terminate();
+      worker?.terminate();
       for (const t of tiles.values()) hide(t);
       tiles.clear();
       ready.length = 0;
