@@ -319,6 +319,44 @@ export function readPbf(file: string, box: Bounds, wanted: (tags: Tags) => boole
   return data;
 }
 
+// 태그로 고른 관계와 그 구성원의 자리. 관계, 길, 노드의 순서로 찾아야 해서 세 번 읽는다
+export function readRoutes(file: string, wanted: (tags: Tags) => boolean): OsmData {
+  const data: OsmData = { nodes: new Map(), ways: new Map(), relations: new Map() };
+  const ways = new Set<number>();
+  const nodes = new Set<number>();
+  for (const block of blobs(file)) {
+    readBlock(block, {
+      relation: (id, members, tags) => {
+        const all = tags();
+        if (!wanted(all)) return;
+        const list = members();
+        data.relations.set(id, { members: list, tags: all });
+        for (const m of list) {
+          if (m.type === 'way') ways.add(m.ref);
+          else if (m.type === 'node') nodes.add(m.ref);
+        }
+      },
+    });
+  }
+  for (const block of blobs(file)) {
+    readBlock(block, {
+      way: (id, list, tags) => {
+        if (!ways.has(id)) return;
+        data.ways.set(id, { nodes: list, tags: tags() });
+        for (const node of list) nodes.add(node);
+      },
+    });
+  }
+  for (const block of blobs(file)) {
+    readBlock(block, {
+      node: (id, lat, lon, tags) => {
+        if (nodes.has(id)) data.nodes.set(id, tags ? { lat, lon, tags } : { lat, lon });
+      },
+    });
+  }
+  return data;
+}
+
 // 같은 영역을 다시 구울 때 30초쯤 걸리는 읽기를 건너뛴다. 이 폴더의 코드나 영역이 바뀌면 열쇠가 바뀐다.
 export function readPbfCached(file: string, box: Bounds, wanted: (tags: Tags) => boolean): OsmData {
   const key = createHash('sha256').update(JSON.stringify(box));

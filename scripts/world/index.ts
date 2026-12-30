@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { TILE_SIZE, unproject } from '../../src/world/format/projection';
+import { TILE_SIZE, project, unproject } from '../../src/world/format/projection';
 import { WIDE_FILE } from '../../src/world/format/tile';
 import { bake } from './bake';
 import type { TileRange } from './bake';
@@ -7,10 +7,11 @@ import type { Point2 } from './clip';
 import { demSampler } from './dem';
 import { fetchDem, fetchDistricts, fetchPbf, fetchRiver } from './fetch';
 import type { Bounds } from './fetch';
-import { readPbfCached } from './pbf';
+import { readPbfCached, readRoutes } from './pbf';
 import { bakePlaces } from './places';
 import { bakePlan } from './plan';
 import { contains, ringDistance } from './polygon';
+import { bakeSubway, isSubway } from './subway';
 import { usefulTags } from './tags';
 
 const COMMITTED: TileRange = { x0: -9, z0: -4, x1: 6, z1: 15 }; // 시청 둘레에서 여의도 동쪽, 용산, 한강대교, 반포까지
@@ -95,6 +96,13 @@ const stages: Record<string, () => Promise<void>> = {
     await Promise.all([fetchPbf(), fetchDem(boundsOf(SEOUL)), fetchDistricts().then(fetchRiver)]);
   },
   full: () => bakeRange(SEOUL, FULL_OUT, `${OUT}/${WIDE_FILE}`),
+  subway: async () => {
+    const osm = readRoutes(await fetchPbf(), isSubway);
+    const { x0, z0, x1, z1 } = SEOUL;
+    const inside = ([x, z]: Point2) =>
+      x > x0 * TILE_SIZE && x < x1 * TILE_SIZE && z > z0 * TILE_SIZE && z < z1 * TILE_SIZE;
+    writeFileSync(`${OUT}/subway.json`, `${JSON.stringify(bakeSubway(osm, project, inside))}\n`);
+  },
   plan: async () => {
     await bakePlan(OUT);
   },
