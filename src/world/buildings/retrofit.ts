@@ -32,7 +32,7 @@ const windows = (hex: number, y: number, seed: number, bay: number, lit = 1.3): 
     seed,
     lit,
     param: 0.8,
-    layer: WALL.metal,
+    layer: WALL.corrugated,
   });
 
 export interface Extension {

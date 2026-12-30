@@ -10,9 +10,10 @@ import {
   type MaterialSet,
   type MaterialTier,
 } from './layers';
+import { arrayTexture, createMaterialUniforms, type MaterialUniforms } from './uniforms';
 
 const FADE_S = 1.5;
-const START_FRAME = 3; // 첫 프레임을 그린 뒤에 받는다
+const START_FRAME = 3; // 만든 뒤 프레임. 첫 프레임을 그린 뒤에 받는다
 const RETRY_FRAMES = 600;
 const MAX_TRIES = 3;
 
@@ -27,7 +28,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 type Decode = (job: Job) => Promise<Bytes>;
 
 export interface MaterialLibrary {
-  uniforms: Record<string, { value: unknown }>; // onBeforeCompile에서 shader.uniforms에 Object.assign
+  uniforms: MaterialUniforms; // bindMaterial로 셰이더에 잇는다
   progress(): { loaded: number; total: number }; // 받을 것이 없으면 total 0
   update(dt: number): void;
   dispose(): void;
@@ -36,6 +37,7 @@ export interface MaterialLibrary {
 interface Options {
   renderer: THREE.WebGLRenderer;
   set: MaterialSet;
+  uniforms?: MaterialUniforms; // 재질을 먼저 컴파일했으면 그 유니폼. dispose는 placeholder까지 맡는다
   quality: Quality;
   onQuality: (fn: (q: Quality) => void) => () => void;
   wanted?: () => boolean; // 거짓인 동안은 받기를 미룬다
@@ -43,7 +45,7 @@ interface Options {
 
 const resolve = (url: string): string => new URL(url, document.baseURI).href; // 워커 안에서는 상대 경로의 기준이 다르다
 
-function createDecoder(): { decode: Decode; dispose(): void } {
+function createDecoder(): { decode: Decode; dispose: () => void } {
   const waiting = new Map<number, { job: Job; ok: (d: Bytes) => void; no: (e: Error) => void }>();
   let next = 0;
   let worker: Worker | null = null;
@@ -75,7 +77,7 @@ function createDecoder(): { decode: Decode; dispose(): void } {
             worker?.postMessage({ id, ...job });
           })
         : direct(job),
-    dispose() {
+    dispose: () => {
       worker?.terminate();
       worker = null;
       waiting.clear();
@@ -83,35 +85,12 @@ function createDecoder(): { decode: Decode; dispose(): void } {
   };
 }
 
-function arrayTexture(
-  data: Bytes | null,
-  size: number,
-  h: number,
-  depth: number,
-): THREE.DataArrayTexture {
-  const tex = new THREE.DataArrayTexture(data, size, h, depth);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-const neutral = (): THREE.DataArrayTexture =>
-  arrayTexture(new Uint8Array([85, 128, 128, 128]), 1, 1, 1);
-
 export function createMaterialLibrary(opt: Options): MaterialLibrary {
   const { renderer, set } = opt;
   const layers = LAYERS[set];
-  const U = set === 'floor' ? 'uFloor' : 'uWall';
-  const placeholder = neutral();
-  const uDetail = { value: placeholder };
-  const uHue = { value: placeholder };
-  const uMix = { value: 0 };
+  const uniforms = opt.uniforms ?? createMaterialUniforms();
+  const { detail: uDetail, hue: uHue, mix: uMix } = uniforms;
+  const placeholder = uDetail.value;
   const canvas = renderer.domElement;
 
   let want = materialTier(opt.quality);
@@ -128,11 +107,12 @@ export function createMaterialLibrary(opt: Options): MaterialLibrary {
     ready: { data: Bytes; layer: number }[]; // 프레임마다 한 층씩 올린다
     uploaded: number;
     failed: boolean;
+    finish: () => void; // 해독 워커를 끝낸다
     stop(): void;
   }
 
   function start(tier: MaterialTier): Load {
-    const size = DETAIL_SIZE[tier];
+    const size = DETAIL_SIZE[set][tier];
     const detail = arrayTexture(null, size, size, layers.length);
     detail.source.dataReady = false; // GPU 자리만 잡는다: 층마다 copyTextureToTexture로 채운다
     const decoder = createDecoder();
@@ -143,6 +123,7 @@ export function createMaterialLibrary(opt: Options): MaterialLibrary {
       ready: [],
       uploaded: 0,
       failed: false,
+      finish: decoder.dispose,
       stop() {
         decoder.dispose();
         detail.dispose();
@@ -166,7 +147,7 @@ export function createMaterialLibrary(opt: Options): MaterialLibrary {
   function upload(job: Load): void {
     const next = job.ready.shift();
     if (!next) return;
-    const size = DETAIL_SIZE[job.tier];
+    const size = DETAIL_SIZE[set][job.tier];
     const src = new THREE.DataTexture(next.data, size, size);
     job.uploaded++;
     job.detail.mipmapsAutoUpdate = job.uploaded === layers.length; // 밉맵은 마지막 층에서 한 번
@@ -197,7 +178,7 @@ export function createMaterialLibrary(opt: Options): MaterialLibrary {
   });
 
   return {
-    uniforms: { [`${U}Detail`]: uDetail, [`${U}Hue`]: uHue, [`${U}Mix`]: uMix },
+    uniforms,
     progress() {
       if (!want) return { loaded: 0, total: 0 };
       const total = layers.length;
@@ -220,6 +201,7 @@ export function createMaterialLibrary(opt: Options): MaterialLibrary {
         const hue = load.hue;
         if (load.uploaded === layers.length && hue) {
           const done = load;
+          done.finish();
           load = null;
           release();
           uDetail.value = done.detail;
@@ -232,6 +214,7 @@ export function createMaterialLibrary(opt: Options): MaterialLibrary {
       const step = Math.max(dt, 0) / FADE_S;
       uMix.value =
         target > uMix.value ? Math.min(1, uMix.value + step) : Math.max(target, uMix.value - step);
+      if (shown && !want && uMix.value === 0) release();
     },
     dispose() {
       canvas.removeEventListener('webglcontextrestored', onRestored);

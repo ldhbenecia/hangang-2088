@@ -36,6 +36,7 @@ import { planParkLife } from './parkLife';
 import { planPortLife } from './vertiport';
 import { yardSteps } from './robotsDistrict';
 import { lobbyCargo, stairLoops, stallLife, vendorSteps, type Ground } from './shopLife';
+import { planAirLife } from './robotsAir';
 import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 
 export * from './walkerMotion';
@@ -884,7 +885,13 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
   });
   yield;
   addPark();
-  return { walkers: kept, robots, yard: yardLife.yard, big: large.ground, sky: large.sky };
+  return {
+    walkers: kept,
+    robots,
+    yard: [...yardLife.yard, ...planAirLife(L)],
+    big: large.ground,
+    sky: large.sky,
+  };
 
   // 한강공원. 난수를 따로 써서 도심의 배치가 바뀌지 않는다
   function addPark(): void {
