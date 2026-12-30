@@ -194,7 +194,14 @@ describe('계획', () => {
       { ...deck, x: -310.2, z: 95.7, block: 4 },
       { ...deck, x: 1204.5, z: -8, block: 2, plaza: true },
     ];
-    const tubes = [{ name: '한강대로', half: 3, pts: [-5.5, 50, 9, 14.2, 51.3, -20, 30, 49, -41] }];
+    const tubes = [
+      {
+        name: '한강대로',
+        half: 3,
+        pts: [-5.5, 50, 9, 14.2, 51.3, -20, 30, 49, -41],
+        posts: [0.5, 3, 4.1],
+      },
+    ];
     const waist = parsePlan(JSON.parse(packPlan({ ...plan, decks, tubes })));
     expect(waist.decks).toEqual(decks);
     expect(waist.tubes).toEqual(tubes);

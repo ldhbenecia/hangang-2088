@@ -26,6 +26,7 @@ export interface Skin {
   param: number; // 0..1
 }
 
+export const NIGHT_ONLY = 255; // glow의 seed. 낮에는 그리지 않는다
 export const glow = (hue: Hue, strength = 0.5, seed = 0): Skin => ({
   type: SKIN.glow,
   hex: 0x101416,

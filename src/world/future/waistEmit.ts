@@ -1,3 +1,4 @@
+import { LIFT_SIZE } from './posts';
 import { createRng } from '../../core/random';
 import type { Detail } from './emit';
 import type { FutureWriter, V3 } from './mesh';
@@ -92,6 +93,28 @@ export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail:
       detail === 'near' ? 0.3 : 0.7,
       glow(hue, 0.5),
     );
+  if (detail === 'near') {
+    const under = createRng(d.seed * 31 + 7);
+    const pipe = skin(SKIN.panel, 0x2b3438, hue, 9, 0);
+    for (let i = 0, n = under.int(2, 3); i < n; i++) {
+      const v = under.range(-0.27, 0.27) * d.d;
+      const h = y - 4.3 - under.range(0, 0.5);
+      m.beam(at(-d.w / 2, h, v), at(d.w / 2, h, v), under.range(0.25, 0.6), pipe);
+    }
+    for (const u of [-0.3, 0.3])
+      m.beam(at(u * d.w, y - 1.9, -d.d / 2), at(u * d.w, y - 1.9, d.d / 2), 0.4, pipe, 0.9);
+    if (under.chance(0.4)) {
+      const [u, v] = [under.range(-0.4, 0.4) * d.w, under.range(-0.25, 0.25) * d.d];
+      const h = y - 4.4 - under.range(1.5, 4);
+      m.beam(at(u, y - 4, v), at(u, h, v), 0.1, pipe);
+      m.beam(
+        at(u - 1.1, h, v),
+        at(u + 1.1, h, v),
+        0.3,
+        glow(under.chance(0.4) ? hue : HUE.amber, 0.45),
+      );
+    }
+  }
   const out = rng.range(1, 4);
   if (rng.chance(0.42)) {
     const foot = block.low - 2;
@@ -252,14 +275,18 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
         glow(HUE.cyan, 0.5),
       );
     }
-    if (i % 2 === 0) {
-      // 기둥은 찻길 왼쪽(중앙분리대)에 서서 팔로 튜브를 받친다
-      const reach = tube.half + 1.2;
-      const base: V3 = [c[0] - sx * reach, c[1] - TUBE_LIFT - 2, c[2] - sz * reach];
-      const knee: V3 = [base[0], c[1] - 14, base[2]];
-      m.beam(base, knee, 1.8, steel, 1.8);
-      m.beam(knee, [c[0], c[1] - 4.6, c[2]], 1.5, steel, 1.8);
-    }
+  }
+  if (detail === 'dist') return;
+  const last = tube.pts.length / 3 - 1;
+  for (let k = 0; k + 2 < tube.posts.length; k += 3) {
+    const [t, x, z] = tube.posts.slice(k, k + 3) as [number, number, number];
+    if (t < from || (t >= to && !(to === last && t === last))) continue;
+    const i = Math.min(last - 1, Math.floor(t));
+    const [a, b] = [p(i), p(i + 1)];
+    const c = a.map((v, j) => v + ((b[j] as number) - v) * (t - i)) as [number, number, number];
+    const knee: V3 = [x, c[1] - 14, z];
+    m.beam([x, c[1] - TUBE_LIFT - 2, z], knee, 1.8, steel, 1.8);
+    m.beam(knee, [c[0], c[1] - 4.6, c[2]], 1.5, steel, 1.8);
   }
 }
 
@@ -280,16 +307,22 @@ export function emitStation(m: FutureWriter, s: PlanStation, detail: Detail): vo
     slab(m, deck, floor - 1.6, floor, steel, lawn, belly);
     m.beam(at(-52, floor - 0.8, v * 14.6), at(52, floor - 0.8, v * 14.6), 0.6, glow(hue, 0.6));
     slab(m, part(r, v * 22, v * 11.6, 26, 3.4), floor, floor + 5, glass, steel, null);
-    // 땅까지 내려가는 승강기
+  }
+  // 땅까지 내려가는 승강기와 승강장에서 건너가는 길
+  for (const [u, v] of s.lifts) {
+    const shaft = part(r, u, v, LIFT_SIZE, LIFT_SIZE);
     slab(
       m,
-      part(r, v * 40, v * 17, 6, 6),
+      shaft,
       s.y - TUBE_LIFT - 2,
       floor + 9,
       skin(SKIN.lift, 0x1c2428, hue, 60, 1),
       steel,
       null,
     );
+    const e = Math.sign(v);
+    if (Math.abs(v) > 17)
+      m.beam(at(u, floor - 0.6, e * 14), at(u, floor - 0.6, v), 3.4, steel, 0.8);
   }
   const ribs = detail === 'near' ? 14 : 7;
   const arch = (u: number, k: number, n: number): V3 => {

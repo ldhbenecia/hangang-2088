@@ -22,6 +22,7 @@ import {
   type RawBlock,
   type Street,
 } from './blocks';
+import { planLifts, planPosts, planSpineFeet, RoadField } from './posts';
 import { ARC_SITES, centrePull, CROSSINGS, type ArcSite } from './places';
 import {
   PLAN_VERSION,
@@ -577,7 +578,25 @@ export function makePlan(
   );
   const kept = houses.filter((h) => h.keep);
   const decks = planDecks(blocks, widths, standing, kept, solid);
-  const tubes = planTubes(roads, ground, towers, arcs);
+  const links = planDeckLinks(decks, solid);
+  const field = new RoadField(tiles);
+  const lanes = links.map((l): Rect => {
+    const [dx, dz] = [l.b[0] - l.a[0], l.b[2] - l.a[2]];
+    const [x, z] = [(l.a[0] + l.b[0]) / 2, (l.a[2] + l.b[2]) / 2];
+    return { x, z, w: Math.hypot(dx, dz), d: l.w, rot: Math.atan2(-dz, dx) };
+  });
+  const obstacles = { rects: [...solid, ...decks, ...lanes], rings: standing.flat() };
+  const stood = arcs.map((a) =>
+    a.form === 'spine'
+      ? { ...a, feet: planSpineFeet(a, field).map((f) => ({ ...f, ground: lowest(f) })) }
+      : a,
+  );
+  const bare = planTubes(roads, ground, towers, arcs);
+  const tubes = bare.map((t) => ({ ...t, posts: planPosts(t, field, obstacles) }));
+  const stations = planStations(tubes, subwayOf(tiles)).map((s) => ({
+    ...s,
+    lifts: planLifts(s, field, obstacles),
+  }));
   return {
     version: PLAN_VERSION,
     hashes: {},
@@ -592,11 +611,11 @@ export function makePlan(
     ),
     blocks,
     towers,
-    arcs,
+    arcs: stood,
     decks,
-    links: planDeckLinks(decks, solid),
+    links,
     tubes,
-    stations: planStations(tubes, subwayOf(tiles)),
+    stations,
     piers: planPiers(shore, ground),
   };
 }
