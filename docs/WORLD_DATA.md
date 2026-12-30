@@ -61,7 +61,7 @@
 | `fetch-full` | 서울 전체의 고도까지 받는다                                                                                                                                   |
 | `full`       | 서울 경계 안쪽과 가장자리 1 km를 `data-raw/world-full/`에 굽고(커밋하지 않는다), 하늘에서 볼 `wide.bin`을 `public/world/v0/`에 쓴다. 메모리를 3.4 GB까지 쓴다 |
 
-커밋하는 영역은 타일 (−9, −4)부터 (5, 14)까지 285개다(시청 둘레, 용산, 여의도 동쪽, 반포). `wide.bin`이 바뀌면 `full` 뒤에 `bake`를 돌려야 `index.json`의 해시가 맞는다. `public/world/`에 커밋하는 타일은 8 MB를 넘기지 않는다(`tests/world-tiles.test.ts`).
+`bake`의 영역은 타일 (−9, −4)부터 (5, 14)까지 285개다(시청 둘레, 용산, 여의도 동쪽, 반포). 지금 커밋된 타일은 시청 둘레의 64개, (−4, −4)부터 (3, 3)까지이고, 지어낸 건물이 든 넓힌 판은 먼 땅이 그려진 뒤에 넣는다. 타일을 바꾸는 커밋에는 `plan`도 다시 돌린다. `wide.bin`이 바뀌면 `full` 뒤에 `bake`를 돌려야 `index.json`의 해시가 맞는다. `public/world/`에 커밋하는 타일은 8 MB를 넘기지 않는다(`tests/world-tiles.test.ts`).
 
 ## 건물 높이를 정하는 규칙
 
