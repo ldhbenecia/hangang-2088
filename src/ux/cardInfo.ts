@@ -152,6 +152,7 @@ export const SITE_KIND_KO: Readonly<Record<string, string>> = {
   sports: '체육 시설',
   shed: '부속 건물',
   canopy: '지붕 구조물',
+  mast: '철탑', // 통신탑과 송전탑
 };
 
 const FLOOR_M = 3.6; // m, 층수 자료가 없을 때의 층 높이
