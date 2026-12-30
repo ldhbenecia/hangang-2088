@@ -84,6 +84,7 @@ export function createWorldFacade(ctx: Ctx): WorldFacade {
     set: 'wall',
     quality: ctx.env.quality,
     onQuality: ctx.onQuality,
+    wanted: () => ctx.env.powerOn >= 1,
   });
   addWalls(near, walls);
   return {
