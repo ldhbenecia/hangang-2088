@@ -501,7 +501,7 @@ function canopy(w: MeshWriter, o: OldWall, rng: Rng): void {
     const out = 1.4 + rng.next() * 1.6;
     const y = y1 + 0.4 + rng.next() * 1.2;
     const s = plain(rng.pick(TARP), y1, 0.8);
-    const lamp = glow(rng.chance(0.5) ? NEON.windowWarm.hex : rng.pick(TUBE), 0.5);
+    const lamp = glow(rng.chance(0.5) ? NEON.windowWarm.hex : rng.pick(TUBE), 0.07); // 가게 불빛이 비친 만큼만
     if (!rng.chance(0.45)) continue;
     const [u0, u1] = [(e.len * i) / n + 0.1, (e.len * (i + 1)) / n - 0.1];
     const lo = y - 0.35;
