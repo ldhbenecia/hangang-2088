@@ -12,6 +12,7 @@ import { contains, ringDistance } from './polygon';
 import { usefulTags } from './tags';
 
 const PILOT: TileRange = { x0: -4, z0: -4, x1: 4, z1: 4 };
+const RIVER: TileRange = { x0: -9, z0: -4, x1: 6, z1: 15 }; // 여의도 동쪽, 용산, 한강대교, 반포까지
 const SEOUL: TileRange = { x0: -43, z0: -33, x1: 52, z1: 35 };
 const OUT = 'public/world/v0';
 const FULL_OUT = 'data-raw/world-full'; // 커밋하지 않는다
@@ -50,19 +51,28 @@ async function bakeRange(range: TileRange, out: string, wideFile?: string): Prom
   }));
   const districtOf = (x: number, z: number) =>
     districts.find(({ rings }) => rings.some((ring) => contains(ring, x, z)))?.name ?? '서울 밖';
-  const nearSeoul = (tx: number, tz: number) => {
-    const [x, z] = [(tx + 0.5) * TILE_SIZE, (tz + 0.5) * TILE_SIZE];
-    const reach = SEOUL_MARGIN + TILE_SIZE * Math.SQRT1_2;
-    return districts.some(({ rings }) =>
-      rings.some((ring) => contains(ring, x, z) || ringDistance(ring, x, z) < reach),
-    );
-  };
+  const kept = new Set<string>();
+  const reach = SEOUL_MARGIN + TILE_SIZE * Math.SQRT1_2;
+  for (let tx = range.x0; tx < range.x1; tx++) {
+    for (let tz = range.z0; tz < range.z1; tz++) {
+      const [x, z] = [(tx + 0.5) * TILE_SIZE, (tz + 0.5) * TILE_SIZE];
+      const near = (ring: Point2[]) => contains(ring, x, z) || ringDistance(ring, x, z) < reach;
+      if (districts.some(({ rings }) => rings.some(near))) kept.add(`${tx},${tz}`);
+    }
+  }
   const osm = readPbfCached(pbf, box, usefulTags);
   console.error(
     `${seconds()} s: 노드 ${osm.nodes.size}, 길 ${osm.ways.size}, 관계 ${osm.relations.size}`,
   );
-  const kept = { ...range, keep: nearSeoul };
-  const report = bake(osm, demSampler(), kept, out, SOURCE, districtOf, wideFile);
+  const report = bake(
+    osm,
+    demSampler(),
+    { ...range, keep: (tx, tz) => kept.has(`${tx},${tz}`) },
+    out,
+    SOURCE,
+    districtOf,
+    wideFile,
+  );
   const flaws = Object.entries(report.flaws).map(([type, list]) => [
     type,
     list.length,
@@ -80,6 +90,7 @@ const stages: Record<string, () => Promise<void>> = {
   'fetch-full': async () => {
     await Promise.all([fetchPbf(), fetchDem(boundsOf(SEOUL)), fetchDistricts().then(fetchRiver)]);
   },
+  river: () => bakeRange(RIVER, 'data-raw/world-river'),
   full: () => bakeRange(SEOUL, FULL_OUT, WIDE_OUT),
 };
 

@@ -28,7 +28,7 @@ import { FORMAT_VERSION, tilePath } from '../../src/world/format/tile';
 import type { WorldIndex, WorldTile } from '../../src/world/format/tile';
 import { TILE_UNITS, homeTile, orient, ringArea, splitArea, splitLine } from './clip';
 import type { Point2, Point3 } from './clip';
-import { Grid, bareEarth } from './dem';
+import { Grid, bareEarth, fillVoids } from './dem';
 import type { Sampler } from './dem';
 import { buildingHeight } from './heights';
 import { infill } from './infill';
@@ -472,17 +472,31 @@ export function bake(
     const key = cellKey(b.cx * UNIT, b.cz * UNIT);
     coverage.set(key, (coverage.get(key) ?? 0) + b.area);
   }
+  const shares = new Map<string, number>();
   const covered = (x: number, z: number): number => {
+    const here = cellKey(x, z);
+    const known = shares.get(here);
+    if (known !== undefined) return known;
     let sum = 0;
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
         sum += coverage.get(cellKey(x + i * COVER_CELL, z + j * COVER_CELL)) ?? 0;
       }
     }
-    return sum / (9 * COVER_CELL ** 2);
+    const share = sum / (9 * COVER_CELL ** 2);
+    shares.set(here, share);
+    return share;
   };
-  const openLand = (x: number, z: number) =>
-    !areasAt(units(x), units(z)).some((area) => !LIVED_IN.has(area.kind));
+  const openLand = (x: number, z: number) => {
+    const [ux, uz] = [units(x), units(z)];
+    return !areaIndex.some(
+      ux,
+      uz,
+      ux,
+      uz,
+      ({ kind, rings }) => !LIVED_IN.has(kind) && inPolygon(rings, ux, uz),
+    );
+  };
   const empty = (x: number, z: number) => covered(x, z) < EMPTY_COVERAGE && openLand(x, z);
   const inRange = (x: number, z: number) => {
     const [tx, tz] = [Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)];
@@ -496,8 +510,15 @@ export function bake(
   };
 
   const districts: Record<string, DistrictReport> = {};
-  const districtAt = (x: number, z: number) =>
-    (districts[districtOf(x, z)] ??= { buildings: 0, synthetic: 0, cells: 0, emptyCells: 0 });
+  const districtNames = new Map<string, string>(); // 64 m 칸마다 가운데의 구
+  const districtAt = (x: number, z: number) => {
+    const [i, j] = [Math.floor(x / 64), Math.floor(z / 64)];
+    const key = `${i},${j}`;
+    let name = districtNames.get(key);
+    if (name === undefined)
+      districtNames.set(key, (name = districtOf((i + 0.5) * 64, (j + 0.5) * 64)));
+    return (districts[name] ??= { buildings: 0, synthetic: 0, cells: 0, emptyCells: 0 });
+  };
   const lived = new Set<string>();
   const infillRoads = roads
     .filter((road) => !(road.info.flags & (RoadFlag.tunnel | RoadFlag.bridge)))
@@ -623,7 +644,7 @@ export function bake(
       raw.data[r * raw.cols + c] = dem((raw.x0 + c) * GROUND_STEP, (raw.z0 + r) * GROUND_STEP);
     }
   }
-  const ground = bareEarth(raw, built, tall);
+  const ground = bareEarth(fillVoids(raw), built, tall);
   const heightAt = (p: readonly number[]) => ground.sample((p[0] ?? 0) * UNIT, (p[1] ?? 0) * UNIT);
 
   const surfaceOf = (rings: Polygon): number => {
@@ -939,6 +960,7 @@ export function bake(
   }
 
   mark('담기');
+  mkdirSync(outDir, { recursive: true });
   if (wideFile) {
     const metric = (line: readonly Point2[]) => line.map(([x, z]): Point2 => [x * UNIT, z * UNIT]);
     const wide = bakeWide({
@@ -962,6 +984,7 @@ export function bake(
     writeFileSync(wideFile, deflateRawSync(packWide(wide), { level: 9 }));
   }
 
+  mark('거친 자료');
   // --- 쓰기
   rmSync(join(outDir, 'tiles'), { recursive: true, force: true });
   mkdirSync(join(outDir, 'tiles'), { recursive: true });
@@ -1009,6 +1032,7 @@ export function bake(
       ]++;
     });
   }
+  mark('쓰기');
   const tiles = index.tiles.map((tile) => `    ${JSON.stringify(tile)}`).join(',\n');
   const head = JSON.stringify({ ...index, tiles: [] }, null, 2);
   writeFileSync(

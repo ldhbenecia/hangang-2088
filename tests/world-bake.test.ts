@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { decodePng } from '../scripts/world/dem';
+import { Grid, decodePng, fillVoids } from '../scripts/world/dem';
 import { buildingHeight } from '../scripts/world/heights';
 import { solveHeights } from '../scripts/world/network';
 import {
@@ -255,5 +255,18 @@ describe('polygon scan', () => {
       }
     }
     expect(seen.size).toBe(expected);
+  });
+});
+
+describe('elevation voids', () => {
+  it('fills the dropouts and their smeared rim from the ground around them', () => {
+    const like = new Grid(0, 0, 20, 20);
+    const raw = Grid.from(like, (c, r) =>
+      c === 9 && r > 4 ? -5800 : c === 10 && r > 4 ? -15 : 40,
+    );
+    const filled = fillVoids(raw);
+    expect(Math.min(...filled.data)).toBeCloseTo(40);
+    expect(Math.max(...filled.data)).toBeCloseTo(40);
+    expect(() => fillVoids(Grid.from(like, () => -999))).toThrow();
   });
 });

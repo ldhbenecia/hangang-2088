@@ -40,20 +40,26 @@ const GAP = 0.7; // m. 건물과 건물, 건물과 다른 길 사이
 
 type Segment = [a: Point2, b: Point2, clear: number];
 
-function segmentsCross(a: Point2, b: Point2, c: Point2, d: Point2): boolean {
-  const side = (p: Point2, q: Point2, r: Point2) =>
-    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-  return side(a, b, c) > 0 !== side(a, b, d) > 0 && side(c, d, a) > 0 !== side(c, d, b) > 0;
-}
+const turn = (p: Point2, q: Point2, r: Point2): number =>
+  (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+
+const segmentsCross = (a: Point2, b: Point2, c: Point2, d: Point2): boolean =>
+  turn(a, b, c) > 0 !== turn(a, b, d) > 0 && turn(c, d, a) > 0 !== turn(c, d, b) > 0;
 
 export function ringsOverlap(a: readonly Point2[], b: readonly Point2[]): boolean {
   const [pa, pb] = [a[0], b[0]];
   if (!pa || !pb) return false;
   if (contains(b, pa[0], pa[1]) || contains(a, pb[0], pb[1])) return true;
-  return a.some((p, i) => {
-    const q = a.at(i - 1) ?? p;
-    return b.some((r, k) => segmentsCross(q, p, b.at(k - 1) ?? r, r));
-  });
+  let q = a.at(-1) ?? pa;
+  for (const p of a) {
+    let s = b.at(-1) ?? pb;
+    for (const r of b) {
+      if (segmentsCross(q, p, s, r)) return true;
+      s = r;
+    }
+    q = p;
+  }
+  return false;
 }
 
 const stadium = ([a, b, clear]: Segment): Point2[] => {
@@ -68,10 +74,43 @@ const stadium = ([a, b, clear]: Segment): Point2[] => {
   ];
 };
 
-function box(ring: readonly Point2[]): [number, number, number, number] {
-  const xs = ring.map((p) => p[0]);
-  const zs = ring.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+interface Shape {
+  ring: readonly Point2[];
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+function shapeOf(ring: readonly Point2[]): Shape {
+  const shape = { ring, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  for (const p of ring) {
+    if (p[0] < shape.x0) shape.x0 = p[0];
+    if (p[0] > shape.x1) shape.x1 = p[0];
+    if (p[1] < shape.z0) shape.z0 = p[1];
+    if (p[1] > shape.z1) shape.z1 = p[1];
+  }
+  return shape;
+}
+
+class ShapeGrid {
+  private readonly grid = new SpatialGrid<Shape>(32);
+
+  add(ring: readonly Point2[]): void {
+    const shape = shapeOf(ring);
+    this.grid.add(shape, shape.x0, shape.z0, shape.x1, shape.z1);
+  }
+
+  hits(s: Shape): boolean {
+    return this.grid.some(
+      s.x0,
+      s.z0,
+      s.x1,
+      s.z1,
+      (o) =>
+        o.x0 < s.x1 && o.x1 > s.x0 && o.z0 < s.z1 && o.z1 > s.z0 && ringsOverlap(s.ring, o.ring),
+    );
+  }
 }
 
 function hashId(way: number, side: number, n: number): number {
@@ -81,16 +120,15 @@ function hashId(way: number, side: number, n: number): number {
 }
 
 export function infill({ roads, outlines, empty, sample }: InfillInput): InfillLot[] {
-  const taken = new SpatialGrid<readonly Point2[]>(32);
-  for (const ring of outlines) taken.add(ring, ...box(ring));
-  const lanes = new SpatialGrid<readonly Point2[]>(32);
+  const taken = new ShapeGrid();
+  for (const ring of outlines) taken.add(ring);
+  const lanes = new ShapeGrid();
   for (const road of roads) {
     const clear = Math.max(road.width, MIN_ALLEY) / 2 + 0.4;
     road.line.forEach((b, i) => {
       const a = road.line[i - 1];
       if (!a) return;
-      const ring = stadium([a, b, clear]);
-      lanes.add(ring, ...box(ring));
+      lanes.add(stadium([a, b, clear]));
     });
   }
   const lots: InfillLot[] = [];
@@ -108,12 +146,12 @@ export function infill({ roads, outlines, empty, sample }: InfillInput): InfillL
         const [nx, nz] = side ? [-uz, ux] : [uz, -ux];
         for (let t = 0.5; t < length - 5;) {
           const id = hashId(road.id, side, n++);
-          const rng = createRng(id);
           const [x, z] = [a[0] + ux * t + nx * (front + 5), a[1] + uz * t + nz * (front + 5)];
           if (!empty(x, z)) {
             t += 6;
             continue;
           }
+          const rng = createRng(id);
           const house = sample(x, z, rng.next());
           const area = Math.min(Math.max(house.area * rng.range(0.9, 1.1), 45), 260);
           const wide = Math.min(Math.sqrt(area * rng.range(0.75, 1.25)), 18, length - t - 0.3);
@@ -132,14 +170,11 @@ export function infill({ roads, outlines, empty, sample }: InfillInput): InfillL
               at(wide, depth, pad),
               at(0, depth, pad),
             ];
-            const guard = ringOf(GAP);
-            const [x0, z0, x1, z1] = box(guard);
-            const [cx, cz, r] = [(x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2];
-            const hits = (grid: SpatialGrid<readonly Point2[]>) =>
-              [...grid.near(cx, cz, r)].some((ring) => ringsOverlap(guard, ring));
-            if (!empty(cx, cz) || hits(taken) || hits(lanes)) continue;
+            const guard = shapeOf(ringOf(GAP));
+            const [cx, cz] = [(guard.x0 + guard.x1) / 2, (guard.z0 + guard.z1) / 2];
+            if (!empty(cx, cz) || taken.hits(guard) || lanes.hits(guard)) continue;
             const ring = ringOf(0);
-            taken.add(ring, ...box(ring));
+            taken.add(ring);
             lots.push({ id, roadKind: road.kind, ring, area: wide * depth, levels: house.levels });
             placed = true;
             break;

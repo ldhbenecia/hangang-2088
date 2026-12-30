@@ -44,12 +44,12 @@ export function decodePng(file: Uint8Array): { width: number; height: number; rg
 export type Sampler = (x: number, z: number) => number;
 
 export function demSampler(): Sampler {
-  const tiles = new Map<string, Uint8Array>();
+  const tiles = new Map<number, Uint8Array>();
   const pixel = (px: number, py: number): number => {
     const [tx, ty] = [Math.floor(px / 256), Math.floor(py / 256)];
-    const file = demFile(tx, ty);
-    let rgb = tiles.get(file);
-    if (!rgb) tiles.set(file, (rgb = decodePng(readFileSync(file)).rgb));
+    const key = tx * 65536 + ty;
+    let rgb = tiles.get(key);
+    if (!rgb) tiles.set(key, (rgb = decodePng(readFileSync(demFile(tx, ty))).rgb));
     const at = ((py - ty * 256) * 256 + px - tx * 256) * 3;
     return (rgb[at] ?? 0) * 256 + (rgb[at + 1] ?? 0) + (rgb[at + 2] ?? 0) / 256 - 32768;
   };
@@ -157,6 +157,48 @@ function blur(grid: Grid, sigma: number): Grid {
     return out;
   };
   return along(along(grid, false, pass), true, pass);
+}
+
+const VOID = -20; // m. 서울에 이보다 낮은 땅은 없다
+
+// 고도 자료에는 물가를 따라 수천 m 아래로 꺼진 빈 픽셀이 있다. 둘레 두 칸까지 버리고 가장자리에서부터 메운다.
+export function fillVoids(raw: Grid): Grid {
+  const low = slide(raw, 2, -1);
+  const out = Grid.from(raw, (c, r) => raw.at(c, r));
+  let holes: number[] = [];
+  low.data.forEach((value, i) => {
+    if (value < VOID) holes.push(i);
+  });
+  const open = new Set(holes);
+  while (holes.length) {
+    const filled: [number, number][] = [];
+    for (const i of holes) {
+      const [c, r] = [i % raw.cols, Math.floor(i / raw.cols)];
+      let sum = 0;
+      let count = 0;
+      for (const [dc, dr] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const [x, y] = [c + dc, r + dr];
+        if (x < 0 || y < 0 || x >= raw.cols || y >= raw.rows) continue;
+        const at = y * raw.cols + x;
+        if (open.has(at)) continue;
+        sum += out.data[at] ?? 0;
+        count++;
+      }
+      if (count) filled.push([i, sum / count]);
+    }
+    if (!filled.length) throw new Error('고도 자료가 모두 비었다');
+    for (const [i, value] of filled) {
+      out.data[i] = value;
+      open.delete(i);
+    }
+    holes = holes.filter((i) => open.has(i));
+  }
+  return out;
 }
 
 // 위성 고도에는 건물 높이가 섞여 있다. 건물이 찬 곳만 좁은 봉우리를 깎고 고르게 편다. 비탈과 산은 남는다.

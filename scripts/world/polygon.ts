@@ -145,30 +145,45 @@ export function simplifyLine(line: readonly Point2[], tolerance: number): Point2
 }
 
 export class SpatialGrid<T> {
-  private readonly cells = new Map<string, T[]>();
+  private readonly columns = new Map<number, Map<number, T[]>>();
 
   constructor(private readonly size: number) {}
 
   add(item: T, minX: number, minZ: number, maxX: number, maxZ: number): void {
-    this.each(minX, minZ, maxX, maxZ, (key) => {
-      const cell = this.cells.get(key);
-      if (cell) cell.push(item);
-      else this.cells.set(key, [item]);
-    });
+    const s = this.size;
+    for (let i = Math.floor(minX / s); i <= Math.floor(maxX / s); i++) {
+      let column = this.columns.get(i);
+      if (!column) this.columns.set(i, (column = new Map<number, T[]>()));
+      for (let j = Math.floor(minZ / s); j <= Math.floor(maxZ / s); j++) {
+        const cell = column.get(j);
+        if (cell) cell.push(item);
+        else column.set(j, [item]);
+      }
+    }
   }
 
   near(x: number, z: number, radius: number): Set<T> {
     const found = new Set<T>();
-    this.each(x - radius, z - radius, x + radius, z + radius, (key) => {
-      for (const item of this.cells.get(key) ?? []) found.add(item);
-    });
+    const s = this.size;
+    for (let i = Math.floor((x - radius) / s); i <= Math.floor((x + radius) / s); i++) {
+      const column = this.columns.get(i);
+      if (!column) continue;
+      for (let j = Math.floor((z - radius) / s); j <= Math.floor((z + radius) / s); j++) {
+        for (const item of column.get(j) ?? []) found.add(item);
+      }
+    }
     return found;
   }
-
-  private each(x0: number, z0: number, x1: number, z1: number, visit: (key: string) => void) {
+  some(x0: number, z0: number, x1: number, z1: number, test: (item: T) => boolean): boolean {
     const s = this.size;
     for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) {
-      for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) visit(`${i},${j}`);
+      const column = this.columns.get(i);
+      if (!column) continue;
+      for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) {
+        const cell = column.get(j);
+        if (cell) for (const item of cell) if (test(item)) return true;
+      }
     }
+    return false;
   }
 }
