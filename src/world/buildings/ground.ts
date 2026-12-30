@@ -5,7 +5,7 @@ import type { Rng } from '../../core/random';
 import { at, panel, slab } from './edge';
 import type { Look, Use } from './looks';
 import type { Edge } from './street';
-import { SIGN_SLOT, type BuildLevel } from './types';
+import type { BuildLevel, WallRect } from './types';
 import { glow, makeStyle, plain, type MeshWriter, type Style, type V3 } from './writer';
 
 type BayKind = ShopKind | 'door' | 'garage' | 'shutter' | 'blank';
@@ -128,7 +128,7 @@ export interface GroundWall {
   y0: number; // 벽 밑동
   top: number; // 1층 천장. 창 좌표의 기준이기도 하다
   groundAt: (x: number, z: number) => number;
-  building: number; // ids의 순번
+  datum: number; // 건물의 땅 높이
 }
 
 function fill(b: Bay, y0: number, y1: number): Style {
@@ -155,8 +155,9 @@ export function groundFloor(
   g: GroundWall,
   bays: readonly Bay[],
   level: BuildLevel,
-): void {
+): WallRect[] {
   const { edge: e, look, y0, top } = g;
+  const shops: WallRect[] = [];
   const wall = { ...plain(look.wall, top, 0.82), layer: look.layer };
   w.street = e.rank >= 0;
   let u = 0;
@@ -171,14 +172,18 @@ export function groundFloor(
     panel(w, e, b.u0, b.u1, sill, head, fill(b, sill, head), 0, b.u0);
     panel(w, e, b.u0, b.u1, head, top, wall);
     u = b.u1;
-    if (typeof b.kind === 'number' && b.kind !== SHOP.lobby) {
-      const p = at(e, (b.u0 + b.u1) / 2, head + 0.04, level === 'near' ? PIER + 0.07 : 0.02);
-      w.signs.push(SIGN_SLOT.shop, ...p, e.n.x, e.n.z, b.u1 - b.u0, SIGN - 0.12, g.building);
-    }
+    if (typeof b.kind === 'number' && b.kind !== SHOP.lobby)
+      shops.push({
+        u0: b.u0 - e.len / 2,
+        u1: b.u1 - e.len / 2,
+        y0: head + 0.04 - g.datum,
+        y1: top - 0.08 - g.datum,
+      });
     if (level === 'near') trim(w, g, b, sill, head, small);
   }
   panel(w, e, u, e.len, y0, top, wall);
   w.street = false;
+  return shops;
 }
 
 const xz = (p: V3): [number, number] => [p[0], p[2]];

@@ -1,6 +1,6 @@
 import { DataUtils } from 'three/src/extras/DataUtils.js';
 import { FACADE, type FacadeType } from '../../buildings/facadeTypes';
-import type { TileBuildingsMesh } from './types';
+import type { SignWall, TileBuildingsMesh } from './types';
 
 export type V3 = readonly [number, number, number];
 
@@ -69,7 +69,7 @@ export class MeshWriter {
   private info = new Uint16Array(4 * 4096);
   private wall = new Uint8Array(4 * 4096);
   groundY = 0; // 지금 쓰는 건물의 땅 높이
-  readonly signs: number[] = [];
+  readonly signWalls: SignWall[] = [];
   street = false; // 지금 쓰는 면이 길 쪽인가
   private idx = new Uint32Array(6 * 4096);
   private verts = 0;
@@ -250,7 +250,7 @@ export class MeshWriter {
       aWall: this.wall.slice(0, this.verts * 4),
       index: this.verts < 65536 ? new Uint16Array(idx) : idx.slice(),
       bounds: { min, max },
-      signs: Float32Array.from(this.signs),
+      signWalls: this.signWalls,
       ids: Float64Array.from(ids),
       starts: Uint32Array.from(starts),
     };

@@ -42,8 +42,18 @@ export function slab(
   panel(w, e, u0, u1, y0, y1, s, out);
   w.quad(at(e, u0, y1, out), at(e, u1, y1, out), at(e, u1, y1, 0), at(e, u0, y1, 0), s);
   w.quad(at(e, u0, y0, 0), at(e, u1, y0, 0), at(e, u1, y0, out), at(e, u0, y0, out), under);
-  w.quad(at(e, u0, y0, 0), at(e, u0, y0, out), at(e, u0, y1, out), at(e, u0, y1, 0), s);
-  w.quad(at(e, u1, y0, out), at(e, u1, y0, 0), at(e, u1, y1, 0), at(e, u1, y1, out), s);
+  w.quad(at(e, u0, y0, 0), at(e, u0, y0, out), at(e, u0, y1, out), at(e, u0, y1, 0), s, [
+    0,
+    out,
+    out,
+    0,
+  ]);
+  w.quad(at(e, u1, y0, out), at(e, u1, y0, 0), at(e, u1, y1, 0), at(e, u1, y1, out), s, [
+    0,
+    out,
+    out,
+    0,
+  ]);
 }
 
 // 벽에 붙은 기둥: 앞과 양옆만
@@ -60,6 +70,20 @@ export function strip(
 ): void {
   const [a, b] = [u - width / 2, u + width / 2];
   panel(w, e, a, b, y0, y1, s, off + out);
-  w.quad(at(e, a, y0, off), at(e, a, y0, off + out), at(e, a, y1, off + out), at(e, a, y1, off), s);
-  w.quad(at(e, b, y0, off + out), at(e, b, y0, off), at(e, b, y1, off), at(e, b, y1, off + out), s);
+  w.quad(
+    at(e, a, y0, off),
+    at(e, a, y0, off + out),
+    at(e, a, y1, off + out),
+    at(e, a, y1, off),
+    s,
+    [0, out, out, 0],
+  );
+  w.quad(
+    at(e, b, y0, off + out),
+    at(e, b, y0, off),
+    at(e, b, y1, off),
+    at(e, b, y1, off + out),
+    s,
+    [0, out, out, 0],
+  );
 }

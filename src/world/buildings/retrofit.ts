@@ -2,20 +2,23 @@ import { FACADE } from '../../buildings/facadeTypes';
 import { scaleHex } from '../../core/color';
 import { NEON } from '../../core/palette';
 import type { Rng } from '../../core/random';
+import { WALL } from '../../materials/layers';
 import { at, panel, slab, strip } from './edge';
 import type { Look, Use } from './looks';
 import { insetRing, orientedBox, type Box, type Shape } from './outline';
 import { ACCENTS, ringWalls, spot } from './roof';
 import type { Edge } from './street';
-import { SIGN_SLOT, type BuildLevel } from './types';
+import type { BuildLevel, WallRect } from './types';
 import { glow, makeStyle, plain, type MeshWriter, type Style, type V3 } from './writer';
 
 // 옛 서울 층: 60년 동안 덧댄 것들. 난수는 두 LOD가 같은 순서로 써야 해서 mid가 그리지 않는 것은 뒤에 둔다
 
-const MODULE = [0x6a3a26, 0x2f5a60, 0x7a6430, 0x565c5e, 0x3e4a52, 0x74706a, 0x5a3048, 0x3a5a48];
-const RUST = [0x4a3024, 0x5a3a28, 0x3c3834];
-const PIPE = [0x6e7476, 0x54483a, 0x3a4246, 0x7a4a2c];
-const TARP = [0x8a4a22, 0x24486e, 0x285c44, 0x7a766a, 0x76302a, 0x4a2a5a];
+const MODULE = [
+  0x46362e, 0x384244, 0x4e493a, 0x484c4c, 0x30383c, 0x565248, 0x3a3036, 0x343e38, 0x5a3a2a,
+];
+const RUST = [0x3a2a22, 0x46301f, 0x2e2c2a];
+const PIPE = [0x54585a, 0x3c3630, 0x2e3436, 0x4a382e];
+const TARP = [0x5a3420, 0x24384e, 0x2a4438, 0x54504a, 0x4a2624, 0x34243e];
 const FLOOR = 2.7; // m, 증축 층고
 const TUBE = [NEON.neonMagenta.hex, NEON.neonCyan.hex, NEON.neonOrange.hex, NEON.neonRed.hex];
 
@@ -29,6 +32,7 @@ const windows = (hex: number, y: number, seed: number, bay: number, lit = 1.3): 
     seed,
     lit,
     param: 0.8,
+    layer: WALL.metal,
   });
 
 export interface Extension {
@@ -99,17 +103,20 @@ export function stackModules(
       const dz = -Math.sin(rot) * (slip[k] as number);
       const s = windows(hexes[k] as number, y, (seed + k * 0.11 + i * 0.07) % 1, long / 2, 1.6);
       w.box(p.x + dx, y, p.z + dz, long, FLOOR - 0.2, deep, rot, s, k > 0);
-      if (neon && k === tall - 1 && level === 'near')
+      if (neon && k === tall - 1 && level === 'near') {
+        const lid = y + FLOOR - 0.2;
+        w.box(p.x + dx, lid, p.z + dz, long + 0.1, 0.08, deep + 0.1, rot, glow(neon, 1.6));
         w.box(
           p.x + dx,
-          y + FLOOR - 0.2,
+          lid + 0.08,
           p.z + dz,
-          long + 0.1,
-          0.08,
-          deep + 0.1,
+          long + 0.3,
+          0.06,
+          deep + 0.3,
           rot,
-          glow(neon, 1.6),
+          plain(0x24282a, y),
         );
+      }
     }
   }
 }
@@ -126,6 +133,8 @@ export interface OldWall {
   main: boolean;
   building: number;
   seed: number;
+  shops: WallRect[];
+  name: string | undefined;
 }
 
 export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng): void {
@@ -134,10 +143,10 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
   const street = e.rank >= 0;
   w.street = street;
   const floors = Math.max(1, Math.round((y2 - y1) / o.floorH));
-  if (street) {
-    if (e.len > 5) bulges(w, o, floors, rng);
-    signSlots(w, o, floors, rng);
-  }
+  const blocked: WallRect[] = [];
+  if (street && e.len > 5) blocked.push(...bulges(w, o, floors, rng));
+  if (o.y2 - o.y1 > 24 && e.len > 9) blocked.push(...exoFrame(w, o, floors, rng));
+  if (street) signWall(w, o, blocked);
   if (level === 'near') {
     services(w, o, street, rng);
     units(w, o, floors, street ? 0.22 : 0.4, rng);
@@ -149,11 +158,53 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
   w.street = false;
 }
 
+// 높은 옛 건물이 두른 내진 외골격: 기둥, 네 층마다 테, 엇갈린 가새. 이음새 몇 줄만 빛난다
+function exoFrame(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect[] {
+  const out: WallRect[] = [];
+  const { edge: e, y1, y2, floorH } = o;
+  const steel = plain(rng.pick([0x24292c, 0x2e3032, 0x382c26]), y1, 0.5);
+  const seam = glow(rng.pick(ACCENTS), 1.3);
+  const n = Math.max(1, Math.round(e.len / 9));
+  const bays = Math.max(1, Math.round(floors / 4));
+  const h = (floors * floorH) / bays;
+  const lean = rng.int(0, 1);
+  const lit = rng.int(0, n);
+  for (let i = 0; i <= n; i++) {
+    const u = Math.min(e.len - 0.35, Math.max(0.35, (e.len * i) / n));
+    strip(w, e, u, 0.6, y1, y2 + 2, 0.7, steel);
+    out.push({ u0: u - 0.3 - e.len / 2, u1: u + 0.3 - e.len / 2, y0: y1 - o.y0, y1: y2 - o.y0 });
+    if (i === lit) panel(w, e, u - 0.06, u + 0.06, y1, y2 + 2, seam, 0.72);
+  }
+  for (let k = 0; k <= bays; k++) {
+    const y = Math.min(y1 + k * h, y2 - 0.3);
+    slab(w, e, 0, e.len, y, y + 0.45, 0.6, steel);
+    if (k === bays) break;
+    for (let i = 0; i < n; i++) {
+      const up = (i + k + lean) % 2 === 0;
+      const [a, b] = [(e.len * i) / n, (e.len * (i + 1)) / n];
+      const [ya, yb] = up ? [y, y + h] : [y + h, y];
+      const t = 0.42;
+      w.quad(
+        at(e, a, ya, 0.55),
+        at(e, b, yb, 0.55),
+        at(e, b, yb + t, 0.55),
+        at(e, a, ya + t, 0.55),
+        steel,
+      );
+    }
+  }
+  return out;
+}
+
 // 창 앞에 내어 단 방과 발코니
-function bulges(w: MeshWriter, o: OldWall, floors: number, rng: Rng): void {
+function bulges(w: MeshWriter, o: OldWall, floors: number, rng: Rng): WallRect[] {
+  const rects: WallRect[] = [];
   const { edge: e, y1, floorH, bay } = o;
   const cells = Math.floor(e.len / bay);
-  const n = Math.min(6, Math.round((floors * cells) / (SIGN_USES.has(o.use) ? 16 : 7)));
+  const n = Math.min(
+    o.y2 - o.y1 > 30 ? 3 : 7,
+    Math.round((floors * cells) / (SIGN_USES.has(o.use) ? 16 : 7)),
+  );
   const taken = new Set<number>();
   for (let i = 0; i < n; i++) {
     const c = rng.int(0, Math.max(0, cells - 2));
@@ -171,6 +222,12 @@ function bulges(w: MeshWriter, o: OldWall, floors: number, rng: Rng): void {
     const y = y1 + f * floorH + 0.15;
     const metal = plain(rng.pick(RUST), y1, 0.6);
     if (u1 - u0 < 1) continue;
+    rects.push({
+      u0: u0 - e.len / 2,
+      u1: u1 - e.len / 2,
+      y0: y - o.y0,
+      y1: y + floorH - 0.4 - o.y0,
+    });
     if (open) {
       slab(w, e, u0, u1, y, y + 0.12, out, metal);
       panel(w, e, u0, u1, y + 0.12, y + 1, metal, out);
@@ -180,58 +237,47 @@ function bulges(w: MeshWriter, o: OldWall, floors: number, rng: Rng): void {
     const s = windows(hex, y, (o.seed + i * 0.13) % 1, (u1 - u0) / wide, 1.7);
     slab(w, e, u0, u1, y, y + floorH - 0.4, out, s, metal);
   }
+  return rects;
 }
 
-const slot = (
-  w: MeshWriter,
-  kind: number,
-  p: V3,
-  nx: number,
-  nz: number,
-  size: readonly [number, number],
-  building: number,
-): void => {
-  w.signs.push(kind, p[0], p[1], p[2], nx, nz, size[0], size[1], building);
-};
+const SIGN_USES = new Set<Use>([
+  'shop',
+  'office',
+  'hotel',
+  'parking',
+  'station',
+  'apartment',
+  'civic',
+]);
 
-const SIGN_USES = new Set<Use>(['shop', 'office', 'hotel', 'parking', 'station']);
-
-// 간판은 signs가 그린다. 여기서는 층 사이 띠와 직각으로 돌출할 자리만 적는다
-function signSlots(w: MeshWriter, o: OldWall, floors: number, rng: Rng): void {
-  const { edge: e, y1, y2, floorH } = o;
+function signWall(w: MeshWriter, o: OldWall, blocked: WallRect[]): void {
+  const { edge: e, y0, y1, y2 } = o;
   if (!SIGN_USES.has(o.use)) return;
-  for (let f = 0; f < floors; f++) {
-    const y = y1 + (f + 1) * floorH - 0.75; // 위층 창턱과 아래층 창 사이
-    if (y + 1.4 < y2 + 0.8)
-      slot(w, SIGN_SLOT.band, at(e, e.len / 2, y, 0), e.n.x, e.n.z, [e.len - 0.4, 1.3], o.building);
-  }
-  const tx = (e.b.x - e.a.x) / e.len;
-  const tz = (e.b.z - e.a.z) / e.len;
-  const n = Math.max(1, Math.round(e.len / 7));
-  for (let i = 0; i < n; i++) {
-    const u = ((i + 0.1 + rng.next() * 0.8) * e.len) / n;
-    const wide = 0.8 + rng.next() * 0.5;
-    if (y2 - y1 < 3) continue;
-    slot(
-      w,
-      SIGN_SLOT.blade,
-      at(e, u, y1 + 0.3, 0.2 + wide / 2),
-      tx,
-      tz,
-      [wide, y2 - y1 - 0.4],
-      o.building,
-    );
-  }
-  if (o.main && e.len > 6)
-    slot(
-      w,
-      SIGN_SLOT.roof,
-      at(e, e.len / 2, y2 + 1, -0.5),
-      e.n.x,
-      e.n.z,
-      [e.len * 0.8, 3.5],
-      o.building,
-    );
+  const quiet = o.use === 'apartment' || o.use === 'civic';
+  const base = {
+    x: (e.a.x + e.b.x) / 2,
+    z: (e.a.z + e.b.z) / 2,
+    nx: e.n.x,
+    nz: e.n.z,
+    floorH: o.floorH,
+    groundH: y1 - y0,
+    seed: (o.seed + o.building * 0.137 + e.len * 0.071) % 1,
+    mood: quiet ? ('quiet' as const) : e.rank >= 2 ? ('avenue' as const) : ('alley' as const),
+    building: o.building,
+    ...(o.name ? { name: o.name } : {}),
+  };
+  w.signWalls.push({ ...base, y: y0, w: e.len, h: y2 - y0, blocked, shops: o.shops });
+  if (o.main && !quiet && e.len > 6)
+    w.signWalls.push({
+      ...base,
+      y: y2,
+      w: e.len * 0.8,
+      h: 4,
+      groundH: 0,
+      blocked: [],
+      shops: [],
+      roof: true,
+    });
 }
 
 // 배관 다발과 덕트. 1층 위에서 옥상 너머까지 오른다

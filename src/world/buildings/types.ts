@@ -52,6 +52,41 @@ export interface TileBuildingsInput {
 
 export type BuildLevel = 'near' | 'mid';
 
+// 타일의 한 조각만 만든다. 건물은 윤곽 상자의 가운데가 든 조각에 하나씩 속한다
+export interface TilePart {
+  x0: number; // 타일 원점 기준 m
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+export interface WallRect {
+  u0: number; // m, 벽 가운데에서
+  u1: number;
+  y0: number; // m, 벽 아래에서
+  y1: number;
+}
+
+// 간판이 붙을 길 쪽 벽(src/world의 간판이 읽는다). 두 LOD에서 같다
+export interface SignWall {
+  x: number; // 벽 아래 가운데, 타일 원점 기준 m
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  h: number;
+  floorH: number;
+  groundH: number;
+  seed: number;
+  mood: 'alley' | 'avenue' | 'quiet';
+  building: number; // ids의 순번
+  name?: string;
+  blocked: WallRect[]; // 내어 단 방, 발코니, 외골격 기둥
+  shops: WallRect[]; // 가게 유리 위의 간판 띠
+  roof?: boolean; // 옥상 입간판 자리. y는 옥상 바닥
+}
+
 // 속성 배치는 src/buildings/facadeGlsl.ts와 같다
 export interface TileBuildingsMesh {
   position: Float32Array; // 타일 원점 기준
@@ -63,30 +98,12 @@ export interface TileBuildingsMesh {
   aWall: Uint8Array; // 정규화하지 않은 4개: 땅에서 잰 높이(0.25 m), 길 쪽 벽 1, 벽 질감 층(255 없음), 0
   index: Uint16Array | Uint32Array;
   bounds: { min: [number, number, number]; max: [number, number, number] };
-  signs: Float32Array; // 간판 자리. SIGN_STRIDE개씩: 종류, x, y, z(아래쪽 가운데), 간판 면의 법선 x, z, 폭, 높이, ids의 순번
+  signWalls: SignWall[];
   ids: Float64Array;
   starts: Uint32Array; // 건물 i의 삼각형은 index[starts[i]]부터 index[starts[i + 1]]까지. 길이는 ids보다 하나 길다
 }
 
-export const SIGN_STRIDE = 9;
-export const SIGN_SLOT = {
-  band: 0, // 길 쪽 벽의 층 사이 띠
-  blade: 1, // 벽에서 직각으로 나온 세로 간판. 법선이 벽을 따라간다
-  roof: 2, // 옥상 입간판
-  shop: 3, // 1층 가게 위 간판 띠
-} as const;
-
 export const meshBuffers = (m: TileBuildingsMesh): ArrayBuffer[] =>
-  [
-    m.position,
-    m.normal,
-    m.color,
-    m.aFace,
-    m.aWin,
-    m.aInfo,
-    m.aWall,
-    m.index,
-    m.signs,
-    m.ids,
-    m.starts,
-  ].map((a) => a.buffer as ArrayBuffer);
+  [m.position, m.normal, m.color, m.aFace, m.aWin, m.aInfo, m.aWall, m.index, m.ids, m.starts].map(
+    (a) => a.buffer as ArrayBuffer,
+  );

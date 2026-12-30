@@ -13,16 +13,24 @@ import {
   type Edge,
   type Neighbour,
 } from './street';
-import type { BuildingInput, BuildLevel, TileBuildingsInput, TileBuildingsMesh } from './types';
+import type {
+  BuildingInput,
+  BuildLevel,
+  TileBuildingsInput,
+  TileBuildingsMesh,
+  TilePart,
+} from './types';
 import { makeStyle, MeshWriter, plain, type Style } from './writer';
 
-export { meshBuffers, SIGN_SLOT, SIGN_STRIDE } from './types';
+export { meshBuffers } from './types';
 export type {
   BuildingInput,
   BuildingUse,
   BuildLevel,
   BuildingRole,
   RoadInput,
+  SignWall,
+  TilePart,
   TileBuildingsInput,
   TileBuildingsMesh,
 } from './types';
@@ -44,6 +52,7 @@ const CROWN_MIN = 45; // m
 export function buildTileBuildings(
   input: TileBuildingsInput,
   level: BuildLevel,
+  part?: TilePart,
 ): TileBuildingsMesh | null {
   const all: Prepared[] = [];
   for (const b of input.buildings) {
@@ -61,12 +70,21 @@ export function buildTileBuildings(
   const w = new MeshWriter();
   const ids: number[] = [];
   const starts = [0];
-  for (const [i, p] of all.entries()) {
-    building(w, p, ctx, i);
+  for (const p of all) {
+    if (part && !within(p.shape, part)) continue;
+    building(w, p, ctx, ids.length);
     ids.push(p.b.id);
     starts.push(w.indexCount);
   }
   return w.finish(ids, starts);
+}
+
+function within(s: Shape, p: TilePart): boolean {
+  const xs = s.outer.map((q) => q.x);
+  const zs = s.outer.map((q) => q.z);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const z = (Math.min(...zs) + Math.max(...zs)) / 2;
+  return x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1;
 }
 
 const seedOf = (id: number): number => (id ^ Math.floor(id / 4294967296)) >>> 0;
@@ -128,7 +146,12 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
   edges.forEach((e, i) => {
     const hidden = e.partyTop >= eave - 0.5;
     const bays = hidden || e.partyTop > datum ? [] : planBays(use, e, i === front, bayRng);
-    groundFloor(w, { edge: e, look, y0, top: groundTop, groundAt, building: index }, bays, level);
+    const shops = groundFloor(
+      w,
+      { edge: e, look, y0, top: groundTop, groundAt, datum },
+      bays,
+      level,
+    );
     if (groundTop >= eave) return;
     const blind = e.partyTop > -Infinity || e.len < 1.4;
     const s = blind ? wallPlain(look, groundTop) : sized(faceStyle(style, use, e), look, e.len);
@@ -149,6 +172,8 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
         main: i === front,
         building: index,
         seed,
+        shops,
+        name: b.name,
       },
       level,
       createRng(wallSeed + i * 7919),

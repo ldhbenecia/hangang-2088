@@ -28,7 +28,7 @@ flat varying float vLayer;
 
 // 질감, 땅 가까이의 때, 옥상에서 흘러내린 빗물 자국
 const WALL_MAIN = /* glsl */ `
-  vec2 wallP = vec2(vFace.x, -vFace.y);
+  vec2 wallP = vec2(vDet.x, -vDet.y);
   vec2 wallDx = dFdx(wallP);
   vec2 wallDy = dFdy(wallP);
   float streak = texture(uWallDetail, vec3(vFace.x / 5.3, vFace.y / 61.0, ${WALL.plaster}.0)).r * 3.0 - 1.0;
