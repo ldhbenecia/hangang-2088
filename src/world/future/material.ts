@@ -39,7 +39,7 @@ float fpulse(float x, float a, float b, float w) {
   return (pulseI(x + 0.5 * w, a, b) - pulseI(x - 0.5 * w, a, b)) / w;
 }
 vec3 roomTint(float h, vec3 hue) {
-  return h < 0.52 ? vec3(1.0, 0.62, 0.3) : h < 0.8 ? vec3(0.62, 0.86, 1.0) : hue;
+  return h < 0.52 ? vec3(0.95, 0.59, 0.29) : h < 0.8 ? vec3(0.4, 0.56, 0.66) : hue * 0.75;
 }
 
 void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3 emit) {
@@ -55,9 +55,22 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
   if (kind == 3) {
     float run = 1.0 + 1.6 * smoothstep(0.92, 1.0, sin(f.y * 0.035 - uTime * 1.4 + seed * 40.0)) * step(0.4, seed);
     float beat = seed < 0.008 ? 0.35 + 0.65 * smoothstep(0.2, 0.8, sin(uTime * 1.9) * 0.5 + 0.5) : 1.0;
-    emit = hue * param * 4.2 * uNeon * run * beat;
+    emit = hue * param * (vSkin.z > 3.5 && vSkin.z < 4.5 ? 1.5 : 3.4) * uNeon * run * beat; // 흰빛은 휘도가 높아 따로 낮춘다
     col *= 0.3;
     rough = 0.4;
+    return;
+  }
+  if (kind == 9) {
+    float rib = 1.0 - fpulse(f.x / 12.0, 0.03, 0.97, w.x / 12.0);
+    float way = f.y < 10.0 ? 1.0 : -1.0;
+    float at = f.x * way - uTime * 46.0 + seed * 700.0;
+    float train = smoothstep(0.0, 3.0, mod(at, 640.0)) * smoothstep(84.0, 81.0, mod(at, 640.0));
+    float band = smoothstep(2.6, 3.4, abs(f.y - 10.0)) * smoothstep(7.4, 6.6, abs(f.y - 10.0));
+    float pane = fpulse(f.x / 3.0, 0.1, 0.9, w.x / 3.0);
+    col = mix(vec3(0.02, 0.028, 0.032), vec3(0.12, 0.13, 0.13), rib);
+    emit = (vec3(1.0, 0.86, 0.62) * train * band * pane * 1.1 + hue * rib * band * 0.35) * dim;
+    rough = mix(0.12, 0.5, rib);
+    metal = 0.4;
     return;
   }
   if (kind == 8 && flatFace) {
@@ -81,7 +94,7 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     float strip = fpulse(q.y, 0.46, 0.54, qw.y) * fpulse(q.x, 0.12, 0.88, qw.x) * step(h, 0.42);
     float pipes = fpulse(f.y / 1.5, 0.2, 0.55, w.y / 1.5) * step(0.7, h);
     col *= 0.7 + 0.5 * rib + 0.35 * pipes;
-    emit = mix(vec3(0.75, 0.9, 1.0), hue, step(0.24, h)) * strip * 1.7 * dim * (0.4 + param);
+    emit = mix(vec3(0.75, 0.9, 1.0), hue, step(0.24, h)) * strip * 0.85 * dim * (0.4 + param);
     rough = 0.7;
     metal = 0.3;
     return;
@@ -140,7 +153,7 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     float car = smoothstep(5.0, 1.5, abs(mod(f.y, 420.0) - at)) * fpulse(f.x / 5.0, 0.2, 0.8, w.x / 5.0);
     float rail = fpulse(f.x / 5.0, 0.47, 0.53, w.x / 5.0);
     col = mix(vec3(0.02, 0.028, 0.032), vec3(0.12), 1.0 - fpulse(fy, 0.05, 0.95, wy));
-    emit = (vec3(1.0, 0.8, 0.5) * car * 1.6 + hue * rail * 0.8) * dim;
+    emit = (vec3(1.0, 0.8, 0.5) * car * 0.85 + hue * rail * 0.8) * dim;
     float deck = fpulse(f.y / 8.4, 0.0, 0.05, w.y / 8.4);
     emit += vec3(0.8, 0.9, 1.0) * deck * 0.5 * dim;
     rough = 0.15;
@@ -248,7 +261,7 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
       );
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v2';
+  material.customProgramCacheKey = () => 'hangang-world-future-v4';
   return {
     material,
     geometry(m) {

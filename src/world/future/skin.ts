@@ -9,6 +9,7 @@ export const SKIN = {
   lift: 6, // 승강기가 오르내리는 유리 코어
   hive: 7, // 한 칸씩 끼운 주거 모듈
   garden: 8, // 테라스의 흙과 잎
+  tube: 9, // 자기부상 튜브. 면 좌표는 선을 따라간 m, 둘레 0..20
 } as const;
 export type SkinType = (typeof SKIN)[keyof typeof SKIN];
 

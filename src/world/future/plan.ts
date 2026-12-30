@@ -2,7 +2,7 @@ import type { P2 } from './blocks';
 import type { Rect } from './siting';
 
 // plan.json: scripts/world/plan.ts가 굽고 워커와 future 층이 읽는다. three와 DOM 없이 돈다
-export const PLAN_VERSION = 1;
+export const PLAN_VERSION = 2;
 export const PLAN_FILE = 'plan.json';
 
 export type BlockKind = 'old' | 'tower' | 'deck' | 'keep' | 'green';
@@ -40,6 +40,36 @@ export interface PlanArc extends Rect {
   feet: (Rect & { ground: number })[]; // 땅에 닿는 자리. 이 밖의 옛 건물은 아크 밑에 남는다
 }
 
+export interface PlanDeck extends Rect {
+  y: number; // m, 해발. 윗면
+  block: number;
+  plaza: boolean;
+  seed: number;
+}
+
+type Point3 = [x: number, y: number, z: number];
+
+export interface PlanLink {
+  a: Point3;
+  b: Point3;
+  w: number;
+  seed: number;
+}
+
+export interface PlanTube {
+  name: string; // 길 이름
+  half: number; // m, 길 폭의 절반
+  pts: number[]; // [x, y, z, …] 튜브의 축, 해발 m
+}
+
+export interface PlanStation {
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+}
+
 export interface PlanTile {
   roles: string; // 타일의 buildings 순서대로 Role 한 글자씩
   tops: number[]; // role이 deck인 건물 순서대로 maxTop(해발 m), 제한이 없으면 -1
@@ -52,6 +82,10 @@ export interface Plan {
   blocks: PlanBlock[];
   towers: PlanTower[];
   arcs: PlanArc[];
+  decks: PlanDeck[];
+  links: PlanLink[];
+  tubes: PlanTube[];
+  stations: PlanStation[];
 }
 
 interface PlanJson extends Omit<Plan, 'blocks'> {
@@ -72,8 +106,11 @@ export function packPlan(plan: Plan): string {
     const v = [b.low, b.high, b.height, b.deckY, b.front].map((n) => Math.round(n * 10) / 10);
     return { k: KINDS.indexOf(b.kind), s: b.seed, r, v };
   });
-  const round = (key: string, v: unknown): unknown =>
-    typeof v === 'number' && key !== '' ? Math.round(v * 1000) / 1000 : v;
+  const round = (key: string, v: unknown): unknown => {
+    if (typeof v !== 'number') return v;
+    const q = key === 'rot' ? 1000 : 100;
+    return Math.round(v * q) / q;
+  };
   return JSON.stringify({ ...plan, blocks } satisfies PlanJson, round);
 }
 

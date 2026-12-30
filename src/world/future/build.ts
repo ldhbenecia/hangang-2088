@@ -2,11 +2,12 @@ import { arcShape } from './arcs';
 import { emitShape, type Detail } from './emit';
 import { planLinks, type Link } from './links';
 import { FutureWriter, type FutureMesh, type V3 } from './mesh';
-import type { Plan, PlanArc, PlanTower } from './plan';
+import type { Plan, PlanArc, PlanBlock, PlanDeck, PlanLink, PlanStation, PlanTower } from './plan';
 import type { Shape } from './shape';
 import type { Rect } from './siting';
 import { glow, HUE, SKIN, type Hue, type Skin } from './skin';
 import { towerShape } from './towers';
+import { emitDeck, emitDeckLink, emitStation, emitTube, type TubeRun } from './waistEmit';
 
 // 구조물을 묶어 한 메시로 그리는 칸. 타일과 상관없이 따로 돈다
 export const CELL = 384; // m
@@ -18,6 +19,10 @@ export interface FutureCell {
   towers: number[];
   arcs: number[];
   links: number[];
+  decks: PlanDeck[];
+  spans: PlanLink[];
+  tubes: TubeRun[];
+  stations: PlanStation[];
 }
 
 export interface FutureModel {
@@ -27,6 +32,21 @@ export interface FutureModel {
   links: Link[];
   cells: FutureCell[];
 }
+
+const RUN = 8; // 튜브를 칸에 나눠 담는 점 수
+
+const emptyCell = (key: string, x: number, z: number): FutureCell => ({
+  key,
+  x,
+  z,
+  towers: [],
+  arcs: [],
+  links: [],
+  decks: [],
+  spans: [],
+  tubes: [],
+  stations: [],
+});
 
 export function buildModel(plan: Plan): FutureModel {
   const towers = plan.towers.map(towerShape);
@@ -39,18 +59,35 @@ export function buildModel(plan: Plan): FutureModel {
     const key = `${cx}_${cz}`;
     let c = cells.get(key);
     if (!c) {
-      c = { key, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, towers: [], arcs: [], links: [] };
+      c = emptyCell(key, (cx + 0.5) * CELL, (cz + 0.5) * CELL);
       cells.set(key, c);
     }
     return c;
   };
   plan.towers.forEach((t, i) => cellAt(t.x, t.z).towers.push(i));
   links.forEach((l, i) => cellAt(l.from[0], l.from[2]).links.push(i));
+  const { decks, links: spans, tubes, stations } = plan;
+  for (const d of decks) cellAt(d.x, d.z).decks.push(d);
+  for (const l of spans) cellAt(l.a[0], l.a[2]).spans.push(l);
+  for (const s of stations) cellAt(s.x, s.z).stations.push(s);
+  for (const tube of tubes) {
+    const { pts } = tube;
+    const end = pts.length / 3 - 1;
+    let at = 0;
+    for (let from = 0; from < end; from += RUN) {
+      const to = Math.min(end, from + RUN);
+      const mid = Math.floor((from + to) / 2) * 3;
+      cellAt(pts[mid] as number, pts[mid + 2] as number).tubes.push({ tube, from, to, at });
+      for (let i = from; i < to; i++)
+        at += Math.hypot(
+          (pts[i * 3 + 3] as number) - (pts[i * 3] as number),
+          (pts[i * 3 + 5] as number) - (pts[i * 3 + 2] as number),
+        );
+    }
+  }
   const list = [...cells.values()];
   // 아크는 여러 칸에 걸치므로 하나가 한 칸이다
-  plan.arcs.forEach((a, i) =>
-    list.push({ key: `arc${i}`, x: a.x, z: a.z, towers: [], arcs: [i], links: [] }),
-  );
+  plan.arcs.forEach((a, i) => list.push({ ...emptyCell(`arc${i}`, a.x, a.z), arcs: [i] }));
   return { plan, towers, arcs, links, cells: list };
 }
 
@@ -63,6 +100,10 @@ export function buildCell(model: FutureModel, cell: FutureCell, detail: Detail):
     emitShape(m, model.arcs[i] as Shape, a, detail);
   }
   for (const i of cell.links) emitLink(m, model.links[i] as Link, detail);
+  for (const d of cell.decks) emitDeck(m, d, model.plan.blocks[d.block] as PlanBlock, detail);
+  for (const l of cell.spans) emitDeckLink(m, l, detail);
+  for (const t of cell.tubes) emitTube(m, t, detail);
+  for (const s of cell.stations) emitStation(m, s, detail);
   return m.finish();
 }
 

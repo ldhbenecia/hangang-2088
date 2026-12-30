@@ -43,6 +43,7 @@ import {
   type Obstacle,
   type Rect,
 } from './siting';
+import { planDeckLinks, planDecks, planStations, planTubes } from './waist';
 
 export interface Lot {
   raw: RawBlock;
@@ -171,6 +172,7 @@ interface House {
   z: number;
   area: number;
   height: number;
+  top: number; // m, 해발
   ring: P2[];
   firm: boolean;
   keep: boolean;
@@ -204,6 +206,7 @@ function housesOf(tiles: readonly WorldTile[], landmarks: ReadonlySet<number>): 
         ...centroid(ring),
         area,
         height,
+        top: (B.base[index] as number) * UNIT + height,
         ring,
         keep,
         named,
@@ -386,6 +389,27 @@ function nameTowers(towers: PlanTower[], streets: readonly Street[]): void {
   }
 }
 
+// 환승역은 점이 노선마다 있어 이름으로 묶는다
+function subwayOf(tiles: readonly WorldTile[]): { name: string; x: number; z: number }[] {
+  const by = new Map<string, P2[]>();
+  for (const t of tiles) {
+    for (let i = 0; i < t.points.count; i++) {
+      if (t.points.kind[i] !== PointKind.station) continue;
+      const name = t.strings[t.points.name[i] as number] ?? '';
+      const p = {
+        x: t.tx * TILE_SIZE + (t.points.x[i] as number) * UNIT,
+        z: t.tz * TILE_SIZE + (t.points.z[i] as number) * UNIT,
+      };
+      by.set(name, [...(by.get(name) ?? []), p]);
+    }
+  }
+  return [...by].map(([name, ps]) => ({
+    name,
+    x: ps.reduce((n, p) => n + p.x, 0) / ps.length,
+    z: ps.reduce((n, p) => n + p.z, 0) / ps.length,
+  }));
+}
+
 const hash2 = (x: number, z: number): number =>
   (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
 
@@ -505,6 +529,16 @@ export function makePlan(
       tops[h.tile]?.set(h.index, base + h.height < limit ? limit : -1);
     }
   }
+  const solid = [...towers, ...arcs.flatMap((a) => a.feet)];
+  const widths = lots.map((l) =>
+    l.ring.map((p, k) => 2 * widthAt(l.raw, p, l.ring[(k + 1) % l.ring.length] as P2)),
+  );
+  const standing = inLot.map((list) =>
+    list.filter((h) => (roles[h.tile] as Uint8Array)[h.index] !== Role.gone),
+  );
+  const kept = houses.filter((h) => h.keep);
+  const decks = planDecks(blocks, widths, standing, kept, solid);
+  const tubes = planTubes(streets, ground, towers, arcs);
   return {
     version: PLAN_VERSION,
     hashes: {},
@@ -520,5 +554,9 @@ export function makePlan(
     blocks,
     towers,
     arcs,
+    decks,
+    links: planDeckLinks(decks, solid),
+    tubes,
+    stations: planStations(tubes, subwayOf(tiles)),
   };
 }

@@ -41,6 +41,10 @@ const arc = (form: PlanArc['form']): PlanArc => ({
 });
 const planOf = (towers: PlanTower[], arcs: PlanArc[] = []): Plan => ({
   ...makePlan([sampleTile()]),
+  decks: [],
+  links: [],
+  tubes: [],
+  stations: [],
   towers,
   arcs,
 });
