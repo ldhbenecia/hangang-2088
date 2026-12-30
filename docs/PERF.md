@@ -246,7 +246,7 @@ shader chunks behind `bumpMap`, `alphaHash`, `MeshPhysicalMaterial` transmission
 ## Asset budget (external files)
 
 Files under `public/assets/` are listed in `public/assets/LICENSES.md`, compressed, and not needed for the first
-frame. `npm run size` (`scripts/assets.ts`) checks them; now 11.5 MB in 42 files.
+frame. `npm run size` (`scripts/assets.ts`) checks them; now 11 MB in 58 files.
 
 | rule                                                                 | on breach |
 | -------------------------------------------------------------------- | --------- |

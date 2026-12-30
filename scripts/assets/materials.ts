@@ -1,5 +1,5 @@
 // 재질 질감을 굽는다: npm run assets. 원본(CC0)은 data-raw/에 받아 두고 커밋하지 않는다.
-// 결과: 층마다 흑백 webp 한 장(2×2칸: 밝기, 노멀 x, 노멀 y, 거칠기)과 묶음마다 색조 webp 한 장, src/materials/baked.ts
+// 결과: 층마다 흑백 webp 한 장(2×2칸: 밝기, 노멀 x, 노멀 y, 거칠기)과 묶음마다 색조 webp 한 장, src/materials/baked{Floor,Wall}.ts
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Page } from '@playwright/test';
+import { draw, slopes } from './procedural';
 import {
   DETAIL_SIZE,
   HUE_MAX,
@@ -25,7 +26,7 @@ const AGENT = { 'User-Agent': 'tile-builder/0.1' };
 const FULL = 1024;
 const AO_POWER = 0.7; // 줄눈의 그늘을 밝기에 굽는다
 
-type Source = { from: 'polyhaven' | 'ambientcg'; id: string; rough?: number }; // rough: 원본이 연마면이나 젖은 풀이라 평균 거칠기를 옮길 값
+type Source = { from: 'polyhaven' | 'ambientcg' | 'drawn'; id: string; rough?: number }; // rough: 원본이 연마면이나 젖은 풀이라 평균 거칠기를 옮길 값
 type MapName = 'color' | 'normal' | 'rough' | 'ao';
 
 const SOURCES: Readonly<Record<string, Source>> = {
@@ -38,21 +39,48 @@ const SOURCES: Readonly<Record<string, Source>> = {
   'floor/concrete': { from: 'ambientcg', id: 'Concrete042A' },
   'floor/soil': { from: 'ambientcg', id: 'Ground103' },
   'floor/grass': { from: 'ambientcg', id: 'Grass004', rough: 0.88 },
-  'wall/red-brick': { from: 'polyhaven', id: 'red_brick' },
+  'floor/grating': { from: 'drawn', id: 'grating' },
+  'floor/deck-plate': { from: 'polyhaven', id: 'metal_plate' },
+  'floor/deck-ceramic': { from: 'drawn', id: 'deckCeramic' },
+  'wall/old-brick': { from: 'ambientcg', id: 'Bricks097' },
   'wall/brown-brick': { from: 'polyhaven', id: 'brick_wall_10' },
-  'wall/plaster': { from: 'ambientcg', id: 'Plaster001' },
+  'wall/plaster': { from: 'polyhaven', id: 'damaged_plaster' },
   'wall/tile': { from: 'polyhaven', id: 'long_white_tiles' },
-  'wall/concrete': { from: 'polyhaven', id: 'concrete_wall_008' },
-  'wall/metal': { from: 'ambientcg', id: 'CorrugatedSteel009' },
-  'wall/stone': { from: 'polyhaven', id: 'granite_tile' },
+  'wall/concrete': { from: 'polyhaven', id: 'dirty_concrete' },
+  'wall/corrugated': { from: 'polyhaven', id: 'corrugated_iron_02' },
+  'wall/rust': { from: 'polyhaven', id: 'rust_coarse_01' },
+  'wall/painted-rust': { from: 'polyhaven', id: 'rusty_metal_02' },
+  'wall/metal-panel': { from: 'ambientcg', id: 'MetalPlates008' },
+  'wall/composite': { from: 'polyhaven', id: 'rubber_tiles' },
+  'wall/machinery': { from: 'drawn', id: 'machinery' },
+  'wall/black-glass': { from: 'drawn', id: 'blackGlass' },
 };
+
+const MAX_DOWNLOADS = 4;
+const TRIES = 4;
+let active = 0;
+const queue: (() => void)[] = [];
 
 async function download(url: string, file: string): Promise<void> {
   if (existsSync(file)) return;
-  const res = await fetch(url, { headers: AGENT });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  writeFileSync(`${file}.part`, Buffer.from(await res.arrayBuffer()));
-  renameSync(`${file}.part`, file);
+  if (active >= MAX_DOWNLOADS) await new Promise<void>((go) => queue.push(go));
+  active++;
+  try {
+    for (let i = 1; ; i++) {
+      try {
+        const res = await fetch(url, { headers: AGENT, signal: AbortSignal.timeout(30_000) });
+        if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+        writeFileSync(`${file}.part`, Buffer.from(await res.arrayBuffer()));
+        renameSync(`${file}.part`, file);
+        return;
+      } catch (e) {
+        if (i === TRIES) throw new Error(`${url}: ${String(e)}`, { cause: e });
+      }
+    }
+  } finally {
+    active--;
+    queue.shift()?.();
+  }
 }
 
 const PH_NAMES: Record<MapName, string> = {
@@ -137,7 +165,26 @@ interface Baked {
   rough: number;
 }
 
-async function bake(src: Source): Promise<Baked> {
+function level(luma: Float32Array): void {
+  for (let pass = 0; pass < 4; pass++) {
+    const m = mean(luma); // 잘린 만큼 평균이 내려가므로 되풀이한다: 멀리서 바탕색 그대로여야 한다
+    for (let i = 0; i < luma.length; i++) luma[i] = Math.min(LUMA_MAX, (luma[i] ?? 0) / m);
+  }
+}
+
+function bakeDrawn(id: string, period: number): Baked {
+  const d = draw(id, FULL);
+  level(d.luma);
+  return {
+    planes: [d.luma.map((v) => v / LUMA_MAX), ...slopes(d.height, FULL, period), d.rough],
+    hue: new Uint8Array(HUE_SIZE * HUE_SIZE * 3).fill(byte(1 / HUE_MAX)),
+    color: [...d.color],
+    rough: mean(d.rough),
+  };
+}
+
+async function bake(src: Source, period: number): Promise<Baked> {
+  if (src.from === 'drawn') return bakeDrawn(src.id, period);
   const files = await maps(src);
   const [color, normal, rough, ao] = await Promise.all(
     (['color', 'normal', 'rough', 'ao'] as const).map((n) => {
@@ -157,10 +204,7 @@ async function bake(src: Source): Promise<Baked> {
     const l = 0.2126 * (lin[0][i] ?? 0) + 0.7152 * (lin[1][i] ?? 0) + 0.0722 * (lin[2][i] ?? 0);
     luma[i] = l * (ao ? ((ao[i * 3] ?? 255) / 255) ** AO_POWER : 1);
   }
-  for (let pass = 0; pass < 4; pass++) {
-    const m = mean(luma); // 잘린 만큼 평균이 내려가므로 되풀이한다: 멀리서 바탕색 그대로여야 한다
-    for (let i = 0; i < n; i++) luma[i] = Math.min(LUMA_MAX, (luma[i] ?? 0) / m);
-  }
+  level(luma);
   const avg = lin.map(mean);
   const avgL = 0.2126 * (avg[0] ?? 0) + 0.7152 * (avg[1] ?? 0) + 0.0722 * (avg[2] ?? 0);
   const small = lin.map((p) => {
@@ -256,7 +300,6 @@ async function main(): Promise<void> {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
-  const baked: string[] = [];
   let total = 0;
   const save = (url: string, data: Buffer): void => {
     const file = join('public', url);
@@ -271,16 +314,16 @@ async function main(): Promise<void> {
         layers.map((l) => {
           const src = SOURCES[`${set}/${l.file}`];
           if (!src) throw new Error(`${set}/${l.file}: no source`);
-          return bake(src);
+          return bake(src, l.period);
         }),
       );
       const hue = new Uint8Array(HUE_SIZE * HUE_SIZE * 3 * layers.length);
-      baked.push(`  ${set}: [`);
+      const baked: string[] = [];
       for (const [i, layer] of layers.entries()) {
         const b = results[i] as Baked;
         hue.set(b.hue, i * HUE_SIZE * HUE_SIZE * 3);
-        for (const tier of Object.keys(DETAIL_SIZE) as MaterialTier[]) {
-          const size = DETAIL_SIZE[tier];
+        for (const tier of Object.keys(DETAIL_SIZE[set]) as MaterialTier[]) {
+          const size = DETAIL_SIZE[set][tier];
           const planes = b.planes.map((p) => {
             let q = p;
             for (let s = FULL; s > size; s /= 2) q = halve(q, s);
@@ -292,25 +335,25 @@ async function main(): Promise<void> {
           );
         }
         const c = b.color.map((v) => Number(v.toFixed(4))).join(', ');
-        baked.push(`    { color: [${c}], rough: ${Number(b.rough.toFixed(3))} }, // ${layer.file}`);
+        baked.push(`  { color: [${c}], rough: ${Number(b.rough.toFixed(3))} }, // ${layer.file}`);
       }
-      baked.push('  ],');
+      const name = set === 'floor' ? 'Floor' : 'Wall';
+      writeFileSync(
+        `src/materials/baked${name}.ts`,
+        `// npm run assets가 쓴다. 손으로 고치지 않는다
+import type { BakedLayer } from './shared';
+
+export const ${set.toUpperCase()}_BAKED: readonly BakedLayer[] = [
+${baked.join('\n')}
+];
+`,
+      );
       save(hueUrl(set), await encode(page, hue, HUE_SIZE, HUE_SIZE * layers.length, 0.85));
     }
   } finally {
     await browser.close();
     server.close();
   }
-  writeFileSync(
-    'src/materials/baked.ts',
-    `// npm run assets가 쓴다. 손으로 고치지 않는다
-export const BAKED: Readonly<
-  Record<'floor' | 'wall', readonly { color: readonly [number, number, number]; rough: number }[]>
-> = {
-${baked.join('\n')}
-};
-`,
-  );
   console.log(`total ${(total / 1024 / 1024).toFixed(2)} MB`);
 }
 
