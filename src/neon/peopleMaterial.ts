@@ -391,7 +391,7 @@ export function peopleMaterial(shared: NeonUniforms, slots: number, reach: numbe
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
       .replace(
         '#include <color_fragment>',
-        `float vFade = vKind.x * (1.0 - 0.42 * vKind.y * (1.0 - smoothstep(9.0, 16.0, length(vViewPosition)))); // 멀리서는 점묘가 무늬로 보인다
+        `float vFade = vKind.x * (1.0 - 0.42 * vKind.y * (1.0 - smoothstep(4.0, 8.0, length(vViewPosition)))); // 멀리서는 점묘가 무늬로 보인다
 ${NEAR_FADE_GLSL}
 float cloth = max(vKind.z, 0.0) * (1.0 - smoothstep(9.0, 26.0, length(vViewPosition)));
 diffuseColor.rgb = vPed * (1.0 + 0.07 * cloth * weave(vCloth));`,
