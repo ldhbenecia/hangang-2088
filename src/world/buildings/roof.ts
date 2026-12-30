@@ -136,7 +136,7 @@ export function pitchedRoof(
   flatCap(w, inner, [], y + rise, s);
 }
 
-interface FlatRoof {
+export interface FlatRoof {
   shape: Shape;
   box: Box;
   y: number; // 옥상 바닥
@@ -187,7 +187,12 @@ export function flatRoof(w: MeshWriter, r: FlatRoof, level: BuildLevel, rng: Rng
 }
 
 // 상자 네 귀가 모두 옥상 안에 드는 자리
-function spot(r: FlatRoof, w: number, d: number, rng: Rng): P2 | null {
+export function spot(
+  r: Pick<FlatRoof, 'shape' | 'box'>,
+  w: number,
+  d: number,
+  rng: Rng,
+): P2 | null {
   for (let i = 0; i < 6; i++) {
     const u = (rng.next() - 0.5) * Math.max(0, r.box.w - w - 1.2);
     const v = (rng.next() - 0.5) * Math.max(0, r.box.d - d - 1.2);
@@ -239,7 +244,12 @@ function roofProps(w: MeshWriter, r: FlatRoof, rng: Rng): void {
   }
 }
 
-const ACCENTS = [NEON.neonCyan.hex, NEON.neonAmber.hex, NEON.neonMagenta.hex, NEON.neonWhite.hex];
+export const ACCENTS = [
+  NEON.neonCyan.hex,
+  NEON.neonAmber.hex,
+  NEON.neonMagenta.hex,
+  NEON.neonWhite.hex,
+];
 
 // 2088년의 높은 건물: 들인 꼭대기 층과 빛나는 테두리. 옥상 바닥의 높이를 돌려준다
 export function crown(
