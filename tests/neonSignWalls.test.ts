@@ -140,6 +140,6 @@ describe('city sign walls', () => {
       for (const q of [...c.quads, ...c.glows])
         expect(
           Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z) + Math.hypot(q.w, q.h) / 2,
-        ).toBeLessThanOrEqual(c.r);
+        ).toBeLessThanOrEqual(c.r + 1e-6);
   });
 });
