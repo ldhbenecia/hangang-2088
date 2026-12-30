@@ -15,6 +15,12 @@ const CENTRES: readonly Centre[] = [
   { lat: 37.5563, lon: 126.9745, reach: 520, pull: 0.42 }, // 서울역 앞
   { lat: 37.5605, lon: 126.968, reach: 420, pull: 0.2 }, // 서소문
   { lat: 37.566, lon: 126.998, reach: 330, pull: 0.3 }, // 을지로4가
+  { lat: 37.5299, lon: 126.9648, reach: 620, pull: 0.42 }, // 용산역
+  { lat: 37.5347, lon: 126.973, reach: 380, pull: 0.25 }, // 삼각지
+  { lat: 37.5443, lon: 126.9516, reach: 480, pull: 0.32 }, // 공덕
+  { lat: 37.5216, lon: 126.9243, reach: 700, pull: 0.44 }, // 여의도역
+  { lat: 37.5198, lon: 126.94, reach: 480, pull: 0.36 }, // 여의도 동쪽 끝
+  { lat: 37.5049, lon: 127.005, reach: 480, pull: 0.36 }, // 고속터미널
   { lat: 37.5637, lon: 126.985, reach: 230, pull: -0.45 }, // 명동: 낮은 네온 골목으로 남긴다
   { lat: 37.5673, lon: 126.9915, reach: 330, pull: -0.3 }, // 을지로3가 공구 골목
   { lat: 37.5732, lon: 126.989, reach: 330, pull: -0.4 }, // 익선동
@@ -57,4 +63,6 @@ export const ARC_SITES: readonly ArcSite[] = [
   { name: '서울역 고리', form: 'ring', height: 210, at: [37.5556, 126.9726], w: 330, d: 330 },
   { name: '종로 게이트', form: 'bridge', height: 320, at: [37.57022, 126.98605], w: 56, d: 170 },
   { name: '남산 스파이어', form: 'spire', height: 330, at: [37.55117, 126.98822], w: 60, d: 60 },
+  { name: '용산 아크', form: 'terrace', height: 480, at: [37.5275, 126.9612], w: 220, d: 150 },
+  { name: '노들 고리', form: 'ring', height: 190, at: [37.5176, 126.959], w: 330, d: 330 },
 ];
