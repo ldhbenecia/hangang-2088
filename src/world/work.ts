@@ -1,7 +1,8 @@
 import { buildTileBuildings } from './buildings';
 import { inputFromTile } from './buildings/fromTile';
-import type { TileBuildingsMesh } from './buildings/types';
+import type { TileBuildingsMesh, TilePart } from './buildings/types';
 import { TILE_SIZE, groundAt, type WorldTile } from './format';
+import type { TileRoles } from './future/plan';
 import { buildGround, type GroundMesh } from './ground/build';
 import type { Level } from './rings';
 
@@ -10,6 +11,8 @@ export interface TileJob {
   tx: number;
   tz: number;
   level: Level;
+  part?: TilePart; // 없으면 타일 전체
+  roles: TileRoles | null; // null이면 모두 옛 건물
   ground: boolean; // 땅과 타일 자료는 처음 한 번만 보낸다
 }
 
@@ -26,6 +29,8 @@ export function buildTile(
   near: readonly WorldTile[],
   level: Level,
   withGround: boolean,
+  roles: TileRoles | null = null,
+  part?: TilePart,
 ): Pick<TileResult, 'ground' | 'buildings'> {
   const byKey = new Map(near.map((t) => [`${t.tx}_${t.tz}`, t]));
   const heightAt = (x: number, z: number): number => {
@@ -38,8 +43,12 @@ export function buildTile(
   return {
     ground: withGround ? buildGround(tile, heightAt) : null,
     buildings: buildTileBuildings(
-      { ...inputFromTile(tile, undefined, near), groundAt: heightAt },
+      {
+        ...inputFromTile(tile, roles ?? undefined, near),
+        groundAt: heightAt,
+      },
       level,
+      part,
     ),
   };
 }
