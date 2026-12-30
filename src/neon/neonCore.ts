@@ -301,7 +301,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     disposables.push(parkLights);
   });
   let signWalls: import('./signWalls').SignWalls | null = null;
-  if (env.quality !== 'ci')
+  let signWallsAsked = env.quality === 'ci';
+  const loadSignWalls = (): void => {
+    signWallsAsked = true;
     void Promise.all([load.signWalls(), atlas.ready])
       .then(([{ buildSignWalls }]) => {
         if (disposed) return null;
@@ -317,6 +319,7 @@ export function init(ctx: Ctx): CityModuleInstance {
         group.add(built.group);
         disposables.push(built);
       });
+  };
   let skyHolos: THREE.Mesh | null = null;
   void Promise.all([load.skyHolos(), atlas.ready]).then(([{ buildSkyHolos }]) => {
     if (disposed) return;
@@ -525,6 +528,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       shared.uGain.value = env.neonGain;
       shared.uScreenGain.value = Math.max(env.neonGain, SCREEN_MIN_GAIN);
       shared.uPower.value = env.powerOn;
+      if (!signWallsAsked && env.powerOn >= 1) loadSignWalls(); // 아틀라스를 그리는 일이 전원 켜짐을 늦추지 않게
       shared.uWet.value = env.wetness;
       shared.uNight.value = env.nightFactor;
       if (ribbons) ribbons.visible = view.traffic && env.nightFactor > 0.45;
