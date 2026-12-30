@@ -44,7 +44,8 @@ const DOT_BESIDE = Math.cos((64 * Math.PI) / 180); // 21:9 화면의 반각 50°
 
 export interface Pedestrians {
   mesh: THREE.Object3D; // 보행자와 인도 로봇
-  update(camera: THREE.Camera, env: Env): void;
+  update(camera: THREE.Camera, env: Env, floor?: number): void; // floor는 카메라 밑 땅의 높이(m)
+  load(life: Life): void; // 배치를 통째로 바꾼다. 처음 배치가 그려진 뒤에만 부른다
   dispose(): void;
 }
 
@@ -113,6 +114,7 @@ export function buildPedestrians(
   loading: Promise<Life>,
   windowAt: (roadId: number, s: number) => CrossingWindow,
   plain: boolean, // 에셋 없이 그린다
+  cargoLights = true, // 먼 화물 드론의 점
 ): Pedestrians {
   let packed: People | null = null;
   let found = new Float32Array(0); // 고르는 동안 쓰는 사람마다의 거리, 안 그리면 -1
@@ -313,6 +315,22 @@ export function buildPedestrians(
     );
   };
 
+  const adopt = (people: People): void => {
+    const { spot, waits } = people;
+    found = new Float32Array(spot.length / 4);
+    planned = new Uint8Array(found.length);
+    widest = 0;
+    for (let i = 3; i < spot.length; i += 4) widest = Math.max(widest, spot[i] ?? 0);
+    crossing = new Map(
+      Array.from({ length: waits.length / 3 }, (_, i) => [
+        waits[i * 3] ?? 0,
+        [waits[i * 3 + 1] ?? 0, waits[i * 3 + 2] ?? 0] as const,
+      ]),
+    );
+    packed = people;
+    lookKey = -1;
+  };
+
   // 한 콜백에서 이어 돌리면 100 ms 넘게 멈춰 단계마다 프레임을 넘긴다
   const pause = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
   const gone = (): boolean => disposed;
@@ -324,24 +342,14 @@ export function buildPedestrians(
     const people = buildPeople(kits);
     const life = await loading;
     if (gone()) return;
-    const { spot, waits } = life.people;
-    found = new Float32Array(spot.length / 4);
-    planned = new Uint8Array(found.length);
-    for (let i = 3; i < spot.length; i += 4) widest = Math.max(widest, spot[i] ?? 0);
-    crossing = new Map(
-      Array.from({ length: waits.length / 3 }, (_, i) => [
-        waits[i * 3] ?? 0,
-        [waits[i * 3 + 1] ?? 0, waits[i * 3 + 2] ?? 0] as const,
-      ]),
-    );
     folk.dress(people);
     tpl = people;
-    packed = life.people;
-    lookKey = -1;
+    adopt(life.people);
     await pause();
     if (gone()) return;
     robots = buildRobots(shared, life.robots, windowAt, machines);
     group.add(robots.mesh);
+    if (!cargoLights) return;
     await pause();
     const { buildCargoLights } = await import('./robotsSite');
     if (gone()) return;
@@ -354,10 +362,15 @@ export function buildPedestrians(
 
   return {
     mesh: group,
-    update(view, env) {
-      const busy = robots?.update(view, env) ?? false;
+    load(life) {
+      adopt(life.people);
+      robots?.load(life.robots);
+    },
+    update(view, env, floor = 0) {
+      const busy = robots?.update(view, env, floor) ?? false;
       const camera = view.position;
-      const shown = camera.y < PED_REACH;
+      const up = camera.y - floor;
+      const shown = up < PED_REACH;
       mesh.visible = shown;
       if (!shown) {
         dotMesh.visible = false;
@@ -370,10 +383,10 @@ export function buildPedestrians(
       view.getWorldDirection(dir);
       const crowd = Math.ceil(uCrowd.value * CROWD_STEPS) / CROWD_STEPS;
       // 문자열 없이 칸, 높이, 방향, 혼잡도, 화질을 한 수에 담는다(모두 합쳐 53비트 안)
-      const cell = camera.y > LOFT ? CELL * 2 : CELL; // 높이 칸(CLIMB)이 LOFT에서 갈려 key가 겹치지 않는다
+      const cell = up > LOFT ? CELL * 2 : CELL; // 높이 칸(CLIMB)이 LOFT에서 갈려 key가 겹치지 않는다
       let key = Math.floor(camera.x / cell) + 2048;
       key = key * 4096 + Math.floor(camera.z / cell) + 2048;
-      key = key * 64 + Math.max(0, Math.floor(camera.y / CLIMB));
+      key = key * 64 + Math.max(0, Math.floor(up / CLIMB));
       key = key * 32 + Math.round(Math.atan2(dir.x, dir.z) / TURN) + 16;
       key = key * 64 + Math.ceil(uCrowd.value * CROWD_STEPS) * 2 + (low ? 1 : 0);
       // 로봇을 다시 고른 프레임은 피해 한 프레임에 몰리지 않게 한다

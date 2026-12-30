@@ -1,10 +1,12 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createFuture } from './future';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createRiverWater } from './ground/water';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
+import type { WorldLife } from './life';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
 
@@ -21,7 +23,7 @@ export function nearPlane(aboveRoofs: number): number {
 export function init(ctx: Ctx): CityModuleInstance {
   const state = world.state;
   if (!state) throw new Error('world: not prepared');
-  const { store, index, base } = state;
+  const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
   const ground = createGroundMaterial();
   const water = createRiverWater(ground.material);
@@ -30,15 +32,30 @@ export function init(ctx: Ctx): CityModuleInstance {
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    plan,
     pool,
     ground,
     facade,
     knobs: ringKnobs(env.quality),
   });
   scene.add(tiles.group);
+  const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
+  const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
+  let life: WorldLife | null = null;
+  let disposed = false;
+  let asked = false;
+  // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
+  const wake = (): void => {
+    asked = true;
+    import('./life')
+      .then(({ createWorldLife }) => {
+        if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
+      })
+      .catch((err: unknown) => console.warn('world: street life skipped', err));
+  };
   const previous = { near: camera.near, far: camera.far };
 
   const view: TileView = { x: 0, z: 0, above: 0 };
@@ -46,9 +63,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     const p = camera.position;
     view.x = p.x;
     view.z = p.z;
-    view.above = Math.max(0, p.y - store.site.maxHeight);
+    view.above = Math.max(0, p.y - roofs);
     if (tiles.update(view)) ctx.requestShadowUpdate();
-    const near = nearPlane(view.above);
+    const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
       camera.far = FAR;
@@ -66,17 +83,27 @@ export function init(ctx: Ctx): CityModuleInstance {
         const { done, total } = tiles.counts();
         progress(`서울 지도 ${done} / ${total} 타일`);
       }
+      const late = new Promise<void>((r) =>
+        setTimeout(r, Math.max(0, deadline - performance.now())),
+      );
+      await Promise.race([future.ready(), late]);
     },
     update(dt, elapsed) {
       step();
       ground.update(env, elapsed);
       water.update(env, camera.position);
       facade.update(env, dt, elapsed);
+      if (!asked) wake();
+      life?.update(elapsed);
+      future.update(dt, elapsed);
     },
     dispose() {
+      disposed = true;
+      life?.dispose();
       offQuality();
       hideCredit();
       tiles.dispose();
+      future.dispose();
       pool.dispose();
       ground.dispose();
       water.dispose();

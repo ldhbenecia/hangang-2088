@@ -3,7 +3,9 @@ import { groundAt, TILE_SIZE } from '../src/world/format';
 import { sampleTile } from '../src/world/format/sample';
 import { buildGround, miter } from '../src/world/ground/build';
 import { Surface } from '../src/world/ground/surfaces';
-import { buildTile, buildingInputs } from '../src/world/work';
+import { Role } from '../src/world/future/plan';
+import { QUARTERS, partOf } from '../src/world/rings';
+import { buildTile } from '../src/world/work';
 
 const tile = sampleTile(0, 0);
 const mesh = buildGround(tile, (x, z) => groundAt(tile.ground, x, z));
@@ -65,6 +67,19 @@ describe('buildTile', () => {
     const b = buildTile(tile, [], 'mid', true);
     expect(a).toEqual(b);
     expect(buildTile(tile, [], 'near', false).ground).toBeNull();
-    expect(buildingInputs(tile)).toHaveLength(tile.buildings.count);
+    expect(a.buildings?.ids).toHaveLength(tile.buildings.count);
+  });
+
+  it('leaves out the buildings the plan tears down, in every quarter', () => {
+    const roles = new Uint8Array(tile.buildings.count);
+    roles[0] = Role.gone;
+    const plan = { roles, maxTop: new Float32Array(roles.length).fill(Infinity) };
+    const ids = (p: typeof plan | null): number[] =>
+      QUARTERS.flatMap((q) => [
+        ...(buildTile(tile, [], 'mid', false, p, partOf(q)).buildings?.ids ?? []),
+      ]).sort((a, b) => a - b);
+    const all = [...buildTile(tile, [], 'mid', false).buildings!.ids].sort((a, b) => a - b);
+    expect(ids(null)).toEqual(all);
+    expect(ids(plan)).toEqual(all.filter((id) => id !== tile.buildings.id[0]));
   });
 });

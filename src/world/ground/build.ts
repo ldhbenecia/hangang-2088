@@ -32,6 +32,12 @@ const L_WALK = 40;
 const L_PATH = 50; // 종류 번호가 작은(큰) 길이 위로 온다
 const L_BRIDGE = 80;
 const L_CROSSING = 90;
+
+// 발이 닿는 윗면이 땅에서 뜬 높이(m)
+export const WALK_LIFT = L_WALK * LAYER_LIFT;
+export const roadLift = (kind: number, crossing: boolean): number =>
+  (crossing ? L_CROSSING : L_PATH + (RoadKind.steps - kind)) * LAYER_LIFT;
+
 const DECK = 1.4; // m, 다리 상판 두께
 const DISC = 12; // 마디를 채우는 원의 변 수
 
