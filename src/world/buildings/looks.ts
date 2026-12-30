@@ -1,5 +1,7 @@
 import { FACADE, type FacadeType } from '../../buildings/facadeTypes';
+import { scaleHex } from '../../core/color';
 import type { Rng } from '../../core/random';
+import { WALL } from '../../materials/layers';
 import type { BuildingInput, BuildingUse } from './types';
 import { NO_LAYER } from './writer';
 
@@ -24,7 +26,7 @@ const CONCRETE = [0x74746f, 0x666a6a, 0x82807a];
 const PANEL = [0x4a5054, 0x5c6266, 0x3a4248, 0x747a7c, 0x54504a];
 const GLASS = [0x2c3a40, 0x34424a, 0x283238, 0x3c4444];
 const STONE = [0x8a8478, 0x9a948a, 0x76726a];
-const ROOFS = [0x4a4c4a, 0x565650, 0x3e6e58, 0x4a7a5e, 0x5a5c5a, 0x356452]; // 콘크리트와 녹색 방수
+const ROOFS = [0x34363a, 0x3c3c38, 0x2a3630, 0x333d36, 0x403c36, 0x2a2e30]; // 콘크리트와 바랜 녹색 방수
 
 const MATERIALS: Record<string, readonly number[]> = {
   brick: BRICK,
@@ -98,16 +100,13 @@ export interface Look {
   present: number; // 창이 있는 칸의 비율. 0이면 전부
 }
 
-// src/materials/layers.ts의 WALL과 같은 번호(assets 소유)
-const LAYER = { redBrick: 0, darkBrick: 1, plaster: 2, tile: 3, concrete: 4, metal: 5, stone: 6 };
-
 function layerOf(hexes: readonly number[], wall: number): number {
-  if (hexes === BRICK) return ((wall >> 16) & 255) > 0x6e ? LAYER.redBrick : LAYER.darkBrick;
-  if (hexes === PLASTER) return LAYER.plaster;
-  if (hexes === TILE) return LAYER.tile;
-  if (hexes === CONCRETE) return LAYER.concrete;
-  if (hexes === PANEL) return LAYER.metal;
-  if (hexes === STONE) return LAYER.stone;
+  if (hexes === BRICK) return ((wall >> 16) & 255) > 0x6e ? WALL.redBrick : WALL.brownBrick;
+  if (hexes === PLASTER) return WALL.plaster;
+  if (hexes === TILE) return WALL.tile;
+  if (hexes === CONCRETE) return WALL.concrete;
+  if (hexes === PANEL) return WALL.metal;
+  if (hexes === STONE) return WALL.stone;
   return NO_LAYER;
 }
 
@@ -158,7 +157,9 @@ const FLOOR: Record<Use, readonly [number, number]> = {
 export function lookOf(b: BuildingInput, use: Use, rng: Rng): Look {
   const skin = rng.pick(SKINS[use]);
   const tagged = b.material ? MATERIALS[b.material.toLowerCase()] : undefined;
-  const wall = tagColour(b.colour) ?? rng.pick(tagged ?? SKIN_HEX[skin]);
+  const clean = tagColour(b.colour) ?? rng.pick(tagged ?? SKIN_HEX[skin]);
+  const wall =
+    b.role === 'keep' || use === 'heritage' ? clean : scaleHex(clean, 0.62 + 0.24 * rng.next()); // 60년 묵은 때
   const glassy = tagged ? tagged === GLASS : skin === 'glass';
   const bricky = (tagged ? tagged === BRICK : skin === 'brick') && b.height < 24;
   const [floorH, groundH] = FLOOR[use];
@@ -166,7 +167,7 @@ export function lookOf(b: BuildingInput, use: Use, rng: Rng): Look {
   const roof = rng.pick(ROOFS);
   const base = {
     wall,
-    layer: layerOf(tagged ?? SKIN_HEX[skin], wall),
+    layer: layerOf(tagged ?? SKIN_HEX[skin], clean),
     roof,
     trim: rng.pick([0x1e2224, 0x3a3e40, 0x54504a]),
     floorH,

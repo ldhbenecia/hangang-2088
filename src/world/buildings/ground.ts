@@ -2,9 +2,10 @@ import { FACADE, NO_DOOR, SHOP, type ShopKind } from '../../buildings/facadeType
 import { scaleHex } from '../../core/color';
 import { NEON } from '../../core/palette';
 import type { Rng } from '../../core/random';
+import { at, panel, slab } from './edge';
 import type { Look, Use } from './looks';
 import type { Edge } from './street';
-import type { BuildLevel } from './types';
+import type { BuildLevel, WallRect } from './types';
 import { glow, makeStyle, plain, type MeshWriter, type Style, type V3 } from './writer';
 
 type BayKind = ShopKind | 'door' | 'garage' | 'shutter' | 'blank';
@@ -84,13 +85,22 @@ export function planBays(use: Use, edge: Edge, main: boolean, rng: Rng): Bay[] {
     if (use === 'religious') return main ? single('door', 2.6, 0.5, { awning: 'canopy' }) : [];
     const n = Math.max(1, Math.round(w / LOBBY_BAY));
     const mid = Math.floor(n / 2);
-    return Array.from({ length: n }, (_, i) =>
-      bay(SHOP.lobby, (w * i) / n, (w * (i + 1)) / n, {
-        door: main && i === mid,
-        awning: main && i === mid ? 'canopy' : 'none',
+    const lets = street && (use === 'office' || use === 'hotel'); // 로비 양옆은 가게로 세를 준다
+    return Array.from({ length: n }, (_, i) => {
+      const entry = main && i === mid;
+      if (lets && !entry)
+        return bay(
+          rng.pick([SHOP.glass, SHOP.glass, SHOP.kiosk, SHOP.sash]),
+          (w * i) / n,
+          (w * (i + 1)) / n,
+          { awning: rng.chance(0.3) ? 'flat' : 'none' },
+        );
+      return bay(SHOP.lobby, (w * i) / n, (w * (i + 1)) / n, {
+        door: entry,
+        awning: entry ? 'canopy' : 'none',
         depth: 2.2,
-      }),
-    );
+      });
+    });
   }
   if (use === 'warehouse' && (main || street)) {
     const n = Math.max(1, Math.floor(w / 7));
@@ -127,50 +137,7 @@ export interface GroundWall {
   y0: number; // 벽 밑동
   top: number; // 1층 천장. 창 좌표의 기준이기도 하다
   groundAt: (x: number, z: number) => number;
-}
-
-const at = (e: Edge, u: number, y: number, out: number): V3 => {
-  const t = u / e.len;
-  return [e.a.x + (e.b.x - e.a.x) * t + e.n.x * out, y, e.a.z + (e.b.z - e.a.z) * t + e.n.z * out];
-};
-
-function panel(
-  w: MeshWriter,
-  e: Edge,
-  u0: number,
-  u1: number,
-  y0: number,
-  y1: number,
-  s: Style,
-  out = 0,
-  from = 0,
-): void {
-  if (u1 - u0 < 1e-3 || y1 - y0 < 1e-3) return;
-  w.quad(at(e, u0, y0, out), at(e, u1, y0, out), at(e, u1, y1, out), at(e, u0, y1, out), s, [
-    u0 - from,
-    u1 - from,
-    u1 - from,
-    u0 - from,
-  ]);
-}
-
-// 벽에서 나온 판: 앞, 위, 아래, 양옆
-function slab(
-  w: MeshWriter,
-  e: Edge,
-  u0: number,
-  u1: number,
-  y0: number,
-  y1: number,
-  out: number,
-  s: Style,
-  under = s,
-): void {
-  panel(w, e, u0, u1, y0, y1, s, out);
-  w.quad(at(e, u0, y1, out), at(e, u1, y1, out), at(e, u1, y1, 0), at(e, u0, y1, 0), s);
-  w.quad(at(e, u0, y0, 0), at(e, u1, y0, 0), at(e, u1, y0, out), at(e, u0, y0, out), under);
-  w.quad(at(e, u0, y0, 0), at(e, u0, y0, out), at(e, u0, y1, out), at(e, u0, y1, 0), s);
-  w.quad(at(e, u1, y0, out), at(e, u1, y0, 0), at(e, u1, y1, 0), at(e, u1, y1, out), s);
+  datum: number; // 건물의 땅 높이
 }
 
 function fill(b: Bay, y0: number, y1: number): Style {
@@ -197,8 +164,9 @@ export function groundFloor(
   g: GroundWall,
   bays: readonly Bay[],
   level: BuildLevel,
-): void {
+): WallRect[] {
   const { edge: e, look, y0, top } = g;
+  const shops: WallRect[] = [];
   const wall = { ...plain(look.wall, top, 0.82), layer: look.layer };
   w.street = e.rank >= 0;
   let u = 0;
@@ -213,10 +181,18 @@ export function groundFloor(
     panel(w, e, b.u0, b.u1, sill, head, fill(b, sill, head), 0, b.u0);
     panel(w, e, b.u0, b.u1, head, top, wall);
     u = b.u1;
+    if (typeof b.kind === 'number' && b.kind !== SHOP.lobby)
+      shops.push({
+        u0: b.u0 - e.len / 2,
+        u1: b.u1 - e.len / 2,
+        y0: head + 0.04 - g.datum,
+        y1: top - 0.08 - g.datum,
+      });
     if (level === 'near') trim(w, g, b, sill, head, small);
   }
   panel(w, e, u, e.len, y0, top, wall);
   w.street = false;
+  return shops;
 }
 
 const xz = (p: V3): [number, number] => [p[0], p[2]];

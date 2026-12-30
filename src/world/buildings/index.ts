@@ -3,6 +3,7 @@ import { createRng } from '../../core/random';
 import { groundFloor, planBays } from './ground';
 import { lookOf, resolveUse, type Look, type Use } from './looks';
 import { orientedBox, toShape, type P2, type Shape } from './outline';
+import { dressWall, extend, stackModules } from './retrofit';
 import { crown, flatCap, flatRoof, pitchedRoof } from './roof';
 import {
   mainFront,
@@ -12,7 +13,13 @@ import {
   type Edge,
   type Neighbour,
 } from './street';
-import type { BuildingInput, BuildLevel, TileBuildingsInput, TileBuildingsMesh } from './types';
+import type {
+  BuildingInput,
+  BuildLevel,
+  TileBuildingsInput,
+  TileBuildingsMesh,
+  TilePart,
+} from './types';
 import { makeStyle, MeshWriter, plain, type Style } from './writer';
 
 export { meshBuffers } from './types';
@@ -20,7 +27,10 @@ export type {
   BuildingInput,
   BuildingUse,
   BuildLevel,
+  BuildingRole,
   RoadInput,
+  SignWall,
+  TilePart,
   TileBuildingsInput,
   TileBuildingsMesh,
 } from './types';
@@ -42,9 +52,11 @@ const CROWN_MIN = 45; // m
 export function buildTileBuildings(
   input: TileBuildingsInput,
   level: BuildLevel,
+  part?: TilePart,
 ): TileBuildingsMesh | null {
   const all: Prepared[] = [];
   for (const b of input.buildings) {
+    if (b.role === 'gone') continue;
     const shape = toShape(b.rings);
     if (shape && b.height > (b.minHeight ?? 0) + 0.3)
       all.push({ b, shape, top: b.baseY + b.height });
@@ -59,16 +71,27 @@ export function buildTileBuildings(
   const ids: number[] = [];
   const starts = [0];
   for (const p of all) {
-    building(w, p, ctx);
+    if (part && !within(p.shape, part)) continue;
+    building(w, p, ctx, ids.length);
     ids.push(p.b.id);
     starts.push(w.indexCount);
   }
   return w.finish(ids, starts);
 }
 
+function within(s: Shape, p: TilePart): boolean {
+  const xs = s.outer.map((q) => q.x);
+  const zs = s.outer.map((q) => q.z);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const z = (Math.min(...zs) + Math.max(...zs)) / 2;
+  return x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1;
+}
+
 const seedOf = (id: number): number => (id ^ Math.floor(id / 4294967296)) >>> 0;
 
-function building(w: MeshWriter, p: Prepared, ctx: Context): void {
+const DIGNIFIED = new Set<Use>(['heritage', 'religious', 'shed', 'canopy']); // 덧대지 않는다
+
+function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void {
   const { b, shape } = p;
   const { level } = ctx;
   const rng = createRng(seedOf(b.id));
@@ -118,16 +141,52 @@ function building(w: MeshWriter, p: Prepared, ctx: Context): void {
   const style = wallStyle(look, use, b.height, groundTop, floorH, seed);
   const y0 = b.baseY - UNDER;
 
+  const old = b.role !== 'keep' && !DIGNIFIED.has(use);
+  const wallSeed = roofRng.int(0, 1e9);
   edges.forEach((e, i) => {
     const hidden = e.partyTop >= eave - 0.5;
+    if (level === 'far') {
+      const blind = e.partyTop > -Infinity || e.len < 1.4 || groundTop >= eave;
+      const s = blind ? wallPlain(look, groundTop) : sized(faceStyle(style, use, e), look, e.len);
+      if (!blind) upper(w, e, y0, groundTop, wallPlain(look, groundTop));
+      upper(w, e, blind ? y0 : groundTop, eave, s);
+      return;
+    }
     const bays = hidden || e.partyTop > datum ? [] : planBays(use, e, i === front, bayRng);
-    groundFloor(w, { edge: e, look, y0, top: groundTop, groundAt }, bays, level);
+    const shops = groundFloor(
+      w,
+      { edge: e, look, y0, top: groundTop, groundAt, datum },
+      bays,
+      level,
+    );
     if (groundTop >= eave) return;
     const blind = e.partyTop > -Infinity || e.len < 1.4;
     const s = blind ? wallPlain(look, groundTop) : sized(faceStyle(style, use, e), look, e.len);
     upper(w, e, groundTop, eave + parapet, s, eave);
+    if (!old || blind) return;
+    const bay = s.type === FACADE.plain ? look.bay : s.cellW;
+    dressWall(
+      w,
+      {
+        edge: e,
+        look,
+        use,
+        y0: datum,
+        y1: groundTop,
+        y2: eave,
+        floorH,
+        bay,
+        main: i === front,
+        building: index,
+        seed,
+        shops,
+        name: b.name,
+      },
+      level,
+      createRng(wallSeed + i * 7919),
+    );
   });
-  for (const e of holeEdges(shape)) {
+  for (const e of level === 'far' ? [] : holeEdges(shape)) {
     upper(w, e, y0, groundTop, wallPlain(look, groundTop));
     if (groundTop < eave)
       upper(
@@ -141,6 +200,27 @@ function building(w: MeshWriter, p: Prepared, ctx: Context): void {
   }
   if (pitched) return pitchedRoof(w, shape, box, eave, rise, pitched, look, roofRng);
 
+  if (old) {
+    const deck = createRng(wallSeed + 104729);
+    const room = Math.max(0, (b.maxTop ?? Infinity) - eave - 1.5);
+    const ext = extend(w, shape, box, eave, room, b.height, seed, deck);
+    const grown = ext.y > eave;
+    if (level === 'far') {
+      flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
+      if (grown) flatCap(w, ext.shape.outer, [], ext.y, plain(look.roof, ext.y, 0.92));
+      return;
+    }
+    const props = { ...ext, parapet: grown ? 0 : parapet, look, use, height: b.height, seed };
+    if (grown) flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
+    flatRoof(w, props, level, roofRng);
+    const rest = room - (ext.y - eave);
+    stackModules(w, ext, rest, seed, level, deck);
+    return;
+  }
+  if (level === 'far') {
+    flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
+    return;
+  }
   let roof = { shape, y: eave };
   if (b.height >= CROWN_MIN && shape.area > 250) {
     roof = crown(w, shape, eave + parapet, b.height, sized(style, look, 12), roofRng);
