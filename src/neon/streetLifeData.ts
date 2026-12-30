@@ -34,11 +34,11 @@ const linear = (v: number): number =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); // THREE.Color가 sRGB 16진수에 하는 변환
 
 // 가운데 x 순서로 담는다. 고를 때 카메라 둘레만 훑기 위해서다
-export function packPeople(
+export function* packPeopleSteps(
   all: readonly Walker[],
   kindOf: (w: Walker) => DistrictKind = ({ a, b }) =>
     districtAt((a[0] + b[0]) / 2, (a[2] + b[2]) / 2),
-): People {
+): Generator<void, People> {
   const walkers = [...all].sort((p, q) => p.a[0] + p.b[0] - q.a[0] - q.b[0]);
   const data = new Float32Array(walkers.length * FLOATS);
   const spot = new Float32Array(walkers.length * 4);
@@ -49,7 +49,8 @@ export function packPeople(
     if (!c) colors.set(hex, (c = [16, 8, 0].map((k) => linear(((hex >> k) & 255) / 255))));
     return c;
   };
-  walkers.forEach((w, id) => {
+  for (const [id, w] of walkers.entries()) {
+    if (id % 100 === 99) yield;
     const o = id * FLOATS;
     const { a, b } = w;
     data.set(a, o);
@@ -81,33 +82,51 @@ export function packPeople(
     spot[id * 4 + 1] = (a[1] + b[1]) / 2;
     spot[id * 4 + 2] = (a[2] + b[2]) / 2;
     spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + w.shift;
-  });
+  }
   return { data, spot, waits: new Float32Array(waits) };
 }
 
-// 따로 담은 묶음들을 하나로 잇는다. 저마다의 차림은 그대로다
+export function packPeople(all: readonly Walker[], kindOf?: (w: Walker) => DistrictKind): People {
+  const steps = packPeopleSteps(all, kindOf);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+// 저마다 x 순서로 담긴 묶음들을 하나로 잇는다. 저마다의 차림은 그대로다
 export function mergePeople(parts: readonly People[]): People {
-  const who: { p: People; i: number; x: number }[] = [];
-  for (const p of parts)
-    for (let i = 0; i * 4 < p.spot.length; i++) who.push({ p, i, x: p.spot[i * 4] ?? 0 });
-  who.sort((a, b) => a.x - b.x);
-  const data = new Float32Array(who.length * FLOATS);
-  const spot = new Float32Array(who.length * 4);
-  const moved = new Map(parts.map((p) => [p, new Uint32Array(p.spot.length / 4)] as const));
-  who.forEach(({ p, i }, id) => {
-    data.set(p.data.subarray(i * FLOATS, (i + 1) * FLOATS), id * FLOATS);
-    spot.set(p.spot.subarray(i * 4, i * 4 + 4), id * 4);
-    const to = moved.get(p);
-    if (to) to[i] = id;
-  });
-  const waits = new Float32Array(parts.reduce((n, p) => n + p.waits.length, 0));
+  const sizes = parts.map((p) => p.spot.length / 4);
+  const n = sizes.reduce((a, b) => a + b, 0);
+  const data = new Float32Array(n * FLOATS);
+  const spot = new Float32Array(n * 4);
+  const waits = new Float32Array(parts.reduce((k, p) => k + p.waits.length, 0));
+  const heads = parts.map(() => 0);
+  const moved = sizes.map((k) => new Uint32Array(k));
+  for (let id = 0; id < n; id++) {
+    let from = -1;
+    let least = Infinity;
+    for (let k = 0; k < parts.length; k++) {
+      const at = heads[k] ?? 0;
+      const x = at < (sizes[k] ?? 0) ? (parts[k]?.spot[at * 4] ?? 0) : Infinity;
+      if (x < least) [from, least] = [k, x];
+    }
+    const p = parts[from];
+    const to = moved[from];
+    if (!p || !to) break;
+    const at = heads[from] ?? 0;
+    heads[from] = at + 1;
+    to[at] = id;
+    for (let k = 0; k < FLOATS; k++) data[id * FLOATS + k] = p.data[at * FLOATS + k] ?? 0;
+    for (let k = 0; k < 4; k++) spot[id * 4 + k] = p.spot[at * 4 + k] ?? 0;
+  }
   let o = 0;
-  for (const p of parts)
+  parts.forEach((p, k) => {
     for (let i = 0; i < p.waits.length; i += 3, o += 3) {
-      waits[o] = moved.get(p)?.[p.waits[i] ?? 0] ?? 0;
+      waits[o] = moved[k]?.[p.waits[i] ?? 0] ?? 0;
       waits[o + 1] = p.waits[i + 1] ?? 0;
       waits[o + 2] = p.waits[i + 2] ?? 0;
     }
+  });
   return { data, spot, waits };
 }
 
