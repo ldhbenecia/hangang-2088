@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAYOUT, buildingTop } from '../city/layout';
+import { SITE } from '../core/site';
 import { WALL_MARGIN, cameraFloor, resolveCollision } from './collision';
 
 // 카메라를 능선 링 안, 건물 밖, 지면 위로 되돌린다. moveTarget이면 링에서 민 만큼 타깃도 민다.
@@ -9,7 +10,7 @@ export function createCameraClamp(
   ring: number,
 ): (moveTarget: boolean) => void {
   // 모듈 평가 시점엔 레이아웃이 없을 수 있어 만들 때 읽는다.
-  const skyClear = LAYOUT.buildings.reduce((m, b) => Math.max(m, buildingTop(b)), 0) + WALL_MARGIN;
+  const cityTop = SITE ? 0 : LAYOUT.buildings.reduce((m, b) => Math.max(m, buildingTop(b)), 0);
   // 충돌 해석은 멱등이라 카메라가 그대로면 건너뛴다.
   const resolvedAt = new THREE.Vector3(Infinity, Infinity, Infinity);
   return (moveTarget) => {
@@ -27,7 +28,7 @@ export function createCameraClamp(
         target.z -= dz;
       }
     }
-    if (p.y <= skyClear) {
+    if (p.y <= (SITE?.maxHeight ?? cityTop) + WALL_MARGIN) {
       const fixed = resolveCollision(LAYOUT, p);
       if (fixed) p.set(fixed.x, fixed.y, fixed.z);
     }
