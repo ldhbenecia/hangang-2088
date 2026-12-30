@@ -104,13 +104,13 @@ const VERTEX = /* glsl */ `
       float jt = mod(uTime + iParam.z * 20.0, period);
       float jitter = (jt < 0.12 && uMotion > 0.5 && iSize.y < 0.5) ? (nHash(floor(uTime * 20.0) + iParam.z) - 0.5) * 0.04 : 0.0;
       vec3 world = iPos.xyz + vec3(c * p.x + s * p.z, p.y + jitter * iPos.w, -s * p.x + c * p.z);
-      mvPosition = viewMatrix * vec4(world, 1.0);
+      mvPosition = modelViewMatrix * vec4(world, 1.0);
       vUv = uv; vRect = iRect; vParam = iParam; vWorldY = world.y;
       vPower = powerOn(iParam.w, iParam.z * 30.0);
       // 십자의 거울 사본이 겹치지 않게 비스듬한 면은 흐림
       vec3 n0 = abs(position.x) < 1e-3 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
-      float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
+      float facing = dot(safeNormalize(-mvPosition.xyz, vec3(0.0, 0.0, 1.0)), mat3(modelViewMatrix) * n);
       vFace = iSize.y > 0.5 ? 1.0 : smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
     } else if (uMode > 8.5) {
       // iPos = 신호등 자리와 반지름, iColor.xz = 바라보는 쪽, iParam = (초록이 켜지는 때, 초록 길이, 노랑 길이, 주기)

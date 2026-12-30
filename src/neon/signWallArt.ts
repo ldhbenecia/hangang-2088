@@ -355,7 +355,7 @@ function ground(g: G, w: number, h: number, top: string, bottom: string): void {
   g.fillRect(0, 0, w, h);
 }
 
-function drawRow(g: G, c: WallCell, rng: Rng): void {
+export function drawRow(g: G, c: WallCell, rng: Rng): void {
   const { pw: w, ph: h } = c;
   const col = hex(c.color);
   const font = fontStack(c.font);
