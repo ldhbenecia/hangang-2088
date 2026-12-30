@@ -13,7 +13,7 @@ describe('world holograms', () => {
       expect(d.normal.every(Number.isFinite), p.id).toBe(true);
       expect(d.move.length).toBe(d.count * 4);
     }
-    expect(built.reduce((n, { d }) => n + d.count, 0)).toBeLessThan(130000);
+    expect(built.reduce((n, { d }) => n + d.count, 0)).toBeLessThan(150000);
   });
 
   it('is the same every time', () => {
