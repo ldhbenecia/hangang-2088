@@ -1,6 +1,7 @@
 import { createRng } from '../../core/random';
 import {
   AreaKind,
+  BuildingFlag,
   BuildingKind,
   PointKind,
   RoadKind,
@@ -42,6 +43,7 @@ import {
   type Obstacle,
   type Rect,
 } from './siting';
+import { planDeckLinks, planDecks, planStations, planTubes } from './waist';
 
 export interface Lot {
   raw: RawBlock;
@@ -55,6 +57,7 @@ export interface Facts {
   built: number; // 건물 바닥 넓이 / 땅 넓이
   mean: number; // m, 바닥 넓이로 무게를 준 높이
   top: number; // m
+  plot: number; // m², 건물 한 채의 평균 바닥 넓이. 건물이 없으면 0
   kept: number; // 보존 건물의 바닥 몫
   heritage: number; // 땅에서 궁과 종묘 터, 녹지, 물이 차지하는 비율
   green: number;
@@ -96,10 +99,15 @@ export function scoreOf(f: Facts, pull: number): number {
   return road + station + tall + pull - fine;
 }
 
+// 북촌, 서촌, 익선동: 궁 가까이의 낮고 작은 집들. 지붕이 내려다보이게 덱도 얹지 않는다
+export const isHanokQuarter = (f: Facts): boolean =>
+  f.plot > 0 &&
+  ((f.heritageAt < 900 && f.plot < 190 && f.mean < 11.5) || (f.heritageAt < 420 && f.mean < 13));
+
 export function kindOf(f: Facts, score: number, area: number): BlockKind {
   if (f.heritage > 0.25 || f.kept > 0.35) return 'keep';
   if (f.green + f.water > 0.5) return 'green';
-  if (f.campus > 0.6) return 'old';
+  if (f.campus > 0.6 || isHanokQuarter(f)) return 'old';
   if (score >= TOWER_AT && area > 1100 && heightCap(f.heritageAt) > 90) return 'tower';
   return score >= DECK_AT ? 'deck' : 'old';
 }
@@ -107,7 +115,7 @@ export function kindOf(f: Facts, score: number, area: number): BlockKind {
 export function towerHeight(score: number, cap: number, area: number, r: number): number {
   const t = Math.min(1, Math.max(0, (score - TOWER_AT) / 0.5));
   const slim = Math.min(1, 0.55 + area / 9000); // 좁은 땅에는 아주 높은 타워가 서지 못한다
-  return Math.min(cap, (170 + 680 * t) * slim * (0.72 + 0.56 * r));
+  return Math.min(cap, Math.min(640, 170 + 680 * t) * slim * (0.72 + 0.5 * r));
 }
 
 function centroid(r: readonly P2[]): P2 {
@@ -164,6 +172,7 @@ interface House {
   z: number;
   area: number;
   height: number;
+  top: number; // m, 해발
   ring: P2[];
   firm: boolean;
   keep: boolean;
@@ -197,6 +206,7 @@ function housesOf(tiles: readonly WorldTile[], landmarks: ReadonlySet<number>): 
         ...centroid(ring),
         area,
         height,
+        top: (B.base[index] as number) * UNIT + height,
         ring,
         keep,
         named,
@@ -207,7 +217,7 @@ function housesOf(tiles: readonly WorldTile[], landmarks: ReadonlySet<number>): 
   return out;
 }
 
-const isHeritage = (flags = 0): boolean => (flags & 8) !== 0; // map이 BuildingFlag.heritage로 더할 비트
+const isHeritage = (flags = 0): boolean => (flags & BuildingFlag.heritage) !== 0;
 
 function factsOf(tiles: readonly WorldTile[], lots: readonly Lot[], inLot: House[][]): Facts[] {
   const rings: P2[][] = [];
@@ -262,6 +272,7 @@ function factsOf(tiles: readonly WorldTile[], lots: readonly Lot[], inLot: House
       ...share,
       built: Math.min(1, floor / lot.area),
       mean: floor > 0 ? houses.reduce((s, h) => s + h.area * h.height, 0) / floor : 0,
+      plot: houses.length > 0 ? floor / houses.length : 0,
       top: Math.max(0, ...houses.map((h) => h.height)),
       kept: floor > 0 ? houses.reduce((s, h) => s + (h.keep ? h.area : 0), 0) / floor : 0,
       road: Math.min(...lot.raw.kinds),
@@ -364,6 +375,41 @@ function widthAt(raw: RawBlock, a: P2, b: P2): number {
   return half;
 }
 
+// 지어낸 건물에는 기업 이름 대신 앞길의 이름을 붙인다
+function nameTowers(towers: PlanTower[], streets: readonly Street[]): void {
+  const count = new Map<string, number>();
+  for (const t of towers) {
+    const near = streetsNear(streets, t.x, t.z, 160).filter((s) => s.name);
+    const rank = (s: { kind: number; d: number }): number => s.d + s.kind * 12;
+    near.sort((p, q) => rank(p) - rank(q));
+    const road = near[0]?.name ?? '도심';
+    const n = (count.get(road) ?? 0) + 1;
+    count.set(road, n);
+    t.name = `${road} 타워 ${n}`;
+  }
+}
+
+// 환승역은 점이 노선마다 있어 이름으로 묶는다
+function subwayOf(tiles: readonly WorldTile[]): { name: string; x: number; z: number }[] {
+  const by = new Map<string, P2[]>();
+  for (const t of tiles) {
+    for (let i = 0; i < t.points.count; i++) {
+      if (t.points.kind[i] !== PointKind.station) continue;
+      const name = t.strings[t.points.name[i] as number] ?? '';
+      const p = {
+        x: t.tx * TILE_SIZE + (t.points.x[i] as number) * UNIT,
+        z: t.tz * TILE_SIZE + (t.points.z[i] as number) * UNIT,
+      };
+      by.set(name, [...(by.get(name) ?? []), p]);
+    }
+  }
+  return [...by].map(([name, ps]) => ({
+    name,
+    x: ps.reduce((n, p) => n + p.x, 0) / ps.length,
+    z: ps.reduce((n, p) => n + p.z, 0) / ps.length,
+  }));
+}
+
 const hash2 = (x: number, z: number): number =>
   (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
 
@@ -427,6 +473,7 @@ export function makePlan(
       const h = height * (k === 0 ? 1 : rng.range(0.42, 0.8));
       towers.push({
         ...r,
+        name: '',
         block: i,
         seed: rng.int(1, 1e9),
         ground: lowest(r),
@@ -434,6 +481,7 @@ export function makePlan(
       });
     });
   });
+  nameTowers(towers, streets);
   const high = lots.filter((_, i) => kinds[i] === 'tower');
   lots.forEach((l, i) => {
     if (kinds[i] !== 'deck') return;
@@ -481,6 +529,16 @@ export function makePlan(
       tops[h.tile]?.set(h.index, base + h.height < limit ? limit : -1);
     }
   }
+  const solid = [...towers, ...arcs.flatMap((a) => a.feet)];
+  const widths = lots.map((l) =>
+    l.ring.map((p, k) => 2 * widthAt(l.raw, p, l.ring[(k + 1) % l.ring.length] as P2)),
+  );
+  const standing = inLot.map((list) =>
+    list.filter((h) => (roles[h.tile] as Uint8Array)[h.index] !== Role.gone),
+  );
+  const kept = houses.filter((h) => h.keep);
+  const decks = planDecks(blocks, widths, standing, kept, solid);
+  const tubes = planTubes(streets, ground, towers, arcs);
   return {
     version: PLAN_VERSION,
     hashes: {},
@@ -496,5 +554,9 @@ export function makePlan(
     blocks,
     towers,
     arcs,
+    decks,
+    links: planDeckLinks(decks, solid),
+    tubes,
+    stations: planStations(tubes, subwayOf(tiles)),
   };
 }

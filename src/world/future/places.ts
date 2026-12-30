@@ -55,6 +55,6 @@ export const ARC_SITES: readonly ArcSite[] = [
   },
   { name: '을지 아크', form: 'terrace', height: 430, at: [37.5669, 126.9853], w: 190, d: 130 },
   { name: '서울역 고리', form: 'ring', height: 210, at: [37.5556, 126.9726], w: 330, d: 330 },
-  { name: '종각 게이트', form: 'bridge', height: 320, at: [37.57022, 126.9879], w: 56, d: 170 },
+  { name: '종로 게이트', form: 'bridge', height: 320, at: [37.57022, 126.98605], w: 56, d: 170 },
   { name: '남산 스파이어', form: 'spire', height: 330, at: [37.55117, 126.98822], w: 60, d: 60 },
 ];
