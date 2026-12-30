@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoadKind } from '../src/world/format';
 import { ringArea, type P2, type Street } from '../src/world/future/blocks';
+import { beaconsOf } from '../src/world/future/beacons';
 import { buildCell, buildModel } from '../src/world/future/build';
 import { parsePlan, type PlanBlock, type PlanDeck } from '../src/world/future/plan';
 import { rectsOverlap, ringHitsRect } from '../src/world/future/siting';
@@ -156,6 +157,17 @@ describe('구워 둔 계획', () => {
     expect(new Set(kinds.values())).toEqual(
       new Set(['tower', 'arc', 'deck', 'tube', 'station', 'skybridge']),
     );
+  });
+
+  it('물에 비칠 불빛은 타워마다 하나, 아크는 하나 넘게 나온다', () => {
+    const list = beaconsOf(buildModel(plan));
+    expect(list.length).toBeGreaterThan(plan.towers.length + plan.arcs.length - 1);
+    for (const b of list) {
+      expect(b.top).toBeGreaterThan(b.base);
+      expect(b.half).toBeGreaterThan(0);
+      expect(Object.values(b).every(Number.isFinite)).toBe(true);
+    }
+    expect(new Set(list.map((b) => b.color)).size).toBeGreaterThan(4);
   });
 
   it('빛 지도는 역 밑이 밝고 경복궁 안은 어둡다', () => {

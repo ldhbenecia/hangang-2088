@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx, Quality } from '../../core/types';
 import type { MaterialUniforms } from '../../materials/uniforms';
+import type { FutureBeacon } from './beacons';
 import type { Level } from './build';
 import type { FutureReply, FutureRequest } from './future.worker';
 import { createFutureMaterial } from './material';
@@ -41,6 +42,7 @@ export function createFuture(
     light: WaistLight;
     walls: MaterialUniforms;
     onSolids(list: FutureSolid[]): void;
+    onTowers?(list: FutureBeacon[]): void; // 물에 비칠 불빛. 한 번 부른다
   },
 ): Future {
   const group = new THREE.Group();
@@ -118,6 +120,7 @@ export function createFuture(
         boxes.push(b);
       }
       opts.onSolids(m.solids);
+      opts.onTowers?.(m.beacons);
       light.set(m.glow);
       for (const { key, x, z } of m.cells) {
         cells.set(key, {
