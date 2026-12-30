@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { TILE_SIZE, unproject } from '../../src/world/format/projection';
+import { WIDE_FILE } from '../../src/world/format/tile';
 import { bake } from './bake';
 import type { TileRange } from './bake';
 import type { Point2 } from './clip';
@@ -11,12 +12,10 @@ import { bakePlaces } from './places';
 import { contains, ringDistance } from './polygon';
 import { usefulTags } from './tags';
 
-const PILOT: TileRange = { x0: -4, z0: -4, x1: 4, z1: 4 };
-const RIVER: TileRange = { x0: -9, z0: -4, x1: 6, z1: 15 }; // 여의도 동쪽, 용산, 한강대교, 반포까지
+const COMMITTED: TileRange = { x0: -9, z0: -4, x1: 6, z1: 15 }; // 시청 둘레에서 여의도 동쪽, 용산, 한강대교, 반포까지
 const SEOUL: TileRange = { x0: -43, z0: -33, x1: 52, z1: 35 };
 const OUT = 'public/world/v0';
 const FULL_OUT = 'data-raw/world-full'; // 커밋하지 않는다
-const WIDE_OUT = `${FULL_OUT}/wide.bin`;
 const SOURCE = 'Geofabrik south-korea-261229';
 const SEOUL_MARGIN = 1000; // m
 const FETCH_MARGIN = 700; // m. 지형을 고르게 펴는 창이 가장자리 밖을 읽는다
@@ -83,15 +82,18 @@ async function bakeRange(range: TileRange, out: string, wideFile?: string): Prom
 
 const stages: Record<string, () => Promise<void>> = {
   fetch: async () => {
-    await Promise.all([fetchPbf(), fetchDem(boundsOf(PILOT)), fetchDistricts().then(fetchRiver)]);
+    await Promise.all([
+      fetchPbf(),
+      fetchDem(boundsOf(COMMITTED)),
+      fetchDistricts().then(fetchRiver),
+    ]);
   },
-  bake: () => bakeRange(PILOT, OUT),
+  bake: () => bakeRange(COMMITTED, OUT),
   places: async () => writeFileSync(`${OUT}/places.json`, `${JSON.stringify(await places())}\n`),
   'fetch-full': async () => {
     await Promise.all([fetchPbf(), fetchDem(boundsOf(SEOUL)), fetchDistricts().then(fetchRiver)]);
   },
-  river: () => bakeRange(RIVER, 'data-raw/world-river'),
-  full: () => bakeRange(SEOUL, FULL_OUT, WIDE_OUT),
+  full: () => bakeRange(SEOUL, FULL_OUT, `${OUT}/${WIDE_FILE}`),
 };
 
 const stage = stages[process.argv[2] ?? ''];

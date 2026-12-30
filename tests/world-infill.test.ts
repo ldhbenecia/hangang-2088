@@ -23,6 +23,7 @@ describe('houses on unmapped alleys', () => {
     expect(lots.length).toBeGreaterThan(10);
     expect(infill(alleys)).toEqual(lots);
     expect(new Set(lots.map((lot) => lot.id)).size).toBe(lots.length);
+    expect(lots.every((lot) => lot.id >= 2 ** 31 && lot.id < 2 ** 32)).toBe(true);
   });
 
   it('never overlaps a mapped building or another house', () => {

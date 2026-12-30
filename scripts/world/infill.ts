@@ -116,7 +116,7 @@ class ShapeGrid {
 function hashId(way: number, side: number, n: number): number {
   let h = Math.imul(way ^ 0x9e3779b9, 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13) ^ (n * 2 + side), 0xc2b2ae35);
-  return (h ^ (h >>> 16)) >>> 0;
+  return 2 ** 31 + ((h ^ (h >>> 16)) >>> 1); // OSM 번호는 아직 2^31보다 작다
 }
 
 export function infill({ roads, outlines, empty, sample }: InfillInput): InfillLot[] {
@@ -132,6 +132,7 @@ export function infill({ roads, outlines, empty, sample }: InfillInput): InfillL
     });
   }
   const lots: InfillLot[] = [];
+  const used = new Set<number>();
   for (const road of [...roads].sort((a, b) => a.id - b.id)) {
     const setback = SETBACK[road.kind];
     if (setback === undefined) continue;
@@ -175,7 +176,16 @@ export function infill({ roads, outlines, empty, sample }: InfillInput): InfillL
             if (!empty(cx, cz) || taken.hits(guard) || lanes.hits(guard)) continue;
             const ring = ringOf(0);
             taken.add(ring);
-            lots.push({ id, roadKind: road.kind, ring, area: wide * depth, levels: house.levels });
+            let own = id;
+            while (used.has(own)) own = own === 0xffffffff ? 2 ** 31 : own + 1;
+            used.add(own);
+            lots.push({
+              id: own,
+              roadKind: road.kind,
+              ring,
+              area: wide * depth,
+              levels: house.levels,
+            });
             placed = true;
             break;
           }

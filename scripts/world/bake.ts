@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { TileBuilder } from '../../src/world/format/builder';
@@ -24,7 +24,7 @@ import {
   project,
 } from '../../src/world/format/projection';
 import { packWide } from '../../src/world/format/wide';
-import { FORMAT_VERSION, tilePath } from '../../src/world/format/tile';
+import { FORMAT_VERSION, WIDE_FILE, tilePath } from '../../src/world/format/tile';
 import type { WorldIndex, WorldTile } from '../../src/world/format/tile';
 import { TILE_UNITS, homeTile, orient, ringArea, splitArea, splitLine } from './clip';
 import type { Point2, Point3 } from './clip';
@@ -585,7 +585,7 @@ export function bake(
       roadDistance: Infinity,
       nearby: undefined,
     });
-    buildings.push({
+    const house: Building = {
       id: lot.id,
       relation: false,
       part: false,
@@ -603,7 +603,9 @@ export function bake(
       synthetic: true,
       tile: homeTile(outer),
       index: -1,
-    });
+    };
+    buildings.push(house);
+    buildingIndex.add(house, ...bounds(outer)); // 둘레의 실제 가게가 이 건물에 붙는다
   }
 
   const drawn = buildings.filter(
@@ -996,6 +998,7 @@ export function bake(
     groundSamples: GROUND_SAMPLES,
     attribution: ['© OpenStreetMap contributors', TERRAIN_CREDIT],
     source,
+    ...wideEntry(outDir),
     tiles: [],
   };
   const report: BakeReport = {
@@ -1016,7 +1019,7 @@ export function bake(
     const file = deflateRawSync(packTile(tile), { level: 9 });
     const path = tilePath({ tx, tz });
     writeFileSync(join(outDir, path), file);
-    const hash = createHash('sha256').update(file).digest('hex').slice(0, 10);
+    const hash = hashOf(file);
     index.tiles.push({ tx, tz, bytes: file.length, hash, bounds: tileBounds(tile) });
     report.tiles++;
     report.bytes += file.length;
@@ -1041,6 +1044,16 @@ export function bake(
   );
   return report;
 }
+
+function wideEntry(outDir: string): Pick<WorldIndex, 'wide'> {
+  const path = join(outDir, WIDE_FILE);
+  if (!existsSync(path)) return {};
+  const file = readFileSync(path);
+  return { wide: { bytes: file.length, hash: hashOf(file) } };
+}
+
+const hashOf = (file: Uint8Array): string =>
+  createHash('sha256').update(file).digest('hex').slice(0, 10);
 
 function tileBounds(tile: WorldTile): WorldIndex['tiles'][number]['bounds'] {
   let [x0, y0, z0, x1, y1, z1] = [0, Infinity, 0, TILE_SIZE, -Infinity, TILE_SIZE];
