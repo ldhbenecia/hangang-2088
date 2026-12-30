@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { surfaceHeight } from '../city/layout';
+import { groundAt } from './collision';
 import { dampFactor, moveSpeed } from './motion';
 
 const MOVE_TAU = 0.25; // s
@@ -53,7 +53,7 @@ export function keyboardStep(
   const f = keyAxis(pressed, 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown');
   const s = keyAxis(pressed, 'KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft');
   const u = keyAxis(pressed, 'KeyE', 'KeyE', 'KeyQ', 'KeyQ');
-  const height = position.y - surfaceHeight(position.x, position.z);
+  const height = position.y - groundAt(position.x, position.z);
   const speed = moveSpeed(height, pressed.has('ShiftLeft') || pressed.has('ShiftRight'));
   _move.set(0, 0, 0).addScaledVector(forward, f).addScaledVector(right, s);
   if (_move.lengthSq() > 1) _move.normalize();

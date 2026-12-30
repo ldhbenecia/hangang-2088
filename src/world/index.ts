@@ -1,0 +1,87 @@
+import type { CityModuleInstance, Ctx } from '../core/types';
+import { createWorldFacade } from './buildings/material';
+import { showCredit } from './credit';
+import { createGroundMaterial } from './ground/material';
+import { createPool } from './pool';
+import { ringKnobs } from './rings';
+import { world } from './state';
+import { createTileLayer, type TileView } from './tiles';
+
+const FAR = 40000; // m
+const NEAR = 0.3; // m, 눈높이
+const READY_RADIUS = 900; // m, 부팅이 기다리는 타일
+const READY_TIMEOUT = 20000; // ms
+
+// 지붕들보다 높이 뜨면 가까운 면을 밀어 먼 땅의 깊이 정밀도를 얻는다
+export function nearPlane(aboveRoofs: number): number {
+  return Math.min(30, Math.max(NEAR, aboveRoofs * 0.25));
+}
+
+export function init(ctx: Ctx): CityModuleInstance {
+  const state = world.state;
+  if (!state) throw new Error('world: not prepared');
+  const { store, index, base } = state;
+  const { camera, env, scene } = ctx;
+  const ground = createGroundMaterial();
+  const facade = createWorldFacade(ctx);
+  const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const tiles = createTileLayer({
+    tiles: index.tiles,
+    store,
+    pool,
+    ground,
+    facade,
+    knobs: ringKnobs(env.quality),
+  });
+  scene.add(tiles.group);
+  const hideCredit = showCredit(index.attribution);
+  const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
+  ctx.world = { pending: () => tiles.pending() };
+  const previous = { near: camera.near, far: camera.far };
+
+  const view: TileView = { x: 0, z: 0, above: 0 };
+  const step = (): void => {
+    const p = camera.position;
+    view.x = p.x;
+    view.z = p.z;
+    view.above = Math.max(0, p.y - store.site.maxHeight);
+    if (tiles.update(view)) ctx.requestShadowUpdate();
+    const near = nearPlane(view.above);
+    if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
+      camera.near = near;
+      camera.far = FAR;
+      camera.updateProjectionMatrix();
+    }
+  };
+
+  return {
+    async ready(progress) {
+      const deadline = performance.now() + READY_TIMEOUT;
+      step();
+      while (!tiles.settled(READY_RADIUS) && performance.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 16));
+        step();
+        const { done, total } = tiles.counts();
+        progress(`서울 지도 ${done} / ${total} 타일`);
+      }
+    },
+    update(dt, elapsed) {
+      step();
+      ground.update(env, elapsed);
+      facade.update(env, dt, elapsed);
+    },
+    dispose() {
+      offQuality();
+      hideCredit();
+      tiles.dispose();
+      pool.dispose();
+      ground.dispose();
+      facade.dispose();
+      scene.remove(tiles.group);
+      delete ctx.world;
+      camera.near = previous.near;
+      camera.far = previous.far;
+      camera.updateProjectionMatrix();
+    },
+  };
+}

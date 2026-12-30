@@ -1,5 +1,6 @@
 import { DEG } from '../city/math';
 import { CAMERA_FOV } from '../core/cameraPoses';
+import { SITE } from '../core/site';
 import { frameBuilding, type Pose } from './motion';
 import {
   RIVER,
@@ -19,16 +20,21 @@ import {
 
 const GROUND_CLEARANCE = 2; // m
 const WATER_CLEARANCE = 3; // m
+const SITE_CLEARANCE = 1.5; // m, 새 세계는 눈높이까지 내려간다
 export const WALL_MARGIN = 1.5; // m
 const EDGE_EPS = 1e-6; // 경계로 밀린 점이 회전 반올림 오차에도 바깥으로 판정되게
 
+export const groundAt = (x: number, z: number): number =>
+  SITE ? SITE.groundHeight(x, z) : surfaceHeight(x, z);
+
 export function cameraFloor(x: number, z: number): number {
+  if (SITE) return SITE.groundHeight(x, z) + SITE_CLEARANCE;
   const s = surfaceHeight(x, z);
   return s <= RIVER.waterY + 1e-3 ? RIVER.waterY + WATER_CLEARANCE : s + GROUND_CLEARANCE;
 }
 
 export function targetFloor(x: number, z: number): number {
-  return terrainHeight(x, z) + 1;
+  return (SITE ? SITE.groundHeight(x, z) : terrainHeight(x, z)) + 1;
 }
 
 interface Box {
@@ -131,6 +137,7 @@ function settle(L: Layout, p: Vec3, m: number): { at: Vec3; moved: boolean; sett
 
 // 여백이 겹치는 좁은 건물 줄에선 수렴하지 않아 건물 안의 점만 지붕 위로 올린다. 결과에 다시 적용하면 null.
 export function resolveCollision(L: Layout, p: Vec3, margin = WALL_MARGIN): Vec3 | null {
+  if (SITE) return SITE.resolve(p, margin);
   const r = settle(L, p, margin);
   if (r.settled) return r.moved ? r.at : null;
   if (buildingContaining(L, p.x, p.y, p.z) === null) return null;
@@ -265,6 +272,7 @@ export type Pick =
   | { kind: 'ground'; point: Vec3; t: number };
 
 export function pick(L: Layout, o: Vec3, dir: Vec3): Pick | null {
+  if (SITE) return SITE.raycast(o, dir, 6000);
   const ground = raycastSurface(o, dir);
   const hit = raycastBuildings(L, o, dir);
   const at = (t: number): Vec3 => ({ x: o.x + dir.x * t, y: o.y + dir.y * t, z: o.z + dir.z * t });
