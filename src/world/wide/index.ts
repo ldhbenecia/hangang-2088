@@ -22,6 +22,7 @@ uniform vec3 uFill;
 uniform vec3 uLow;
 uniform vec3 uHigh;
 uniform vec3 uCyan;
+uniform vec3 uPink;
 float wGrain( vec2 p ) {
   vec3 q = fract( vec3( floor( p ).xyx ) * 0.1031 );
   q += dot( q, q.yzx + 33.33 );
@@ -36,10 +37,14 @@ if ( texture2D( uDrawn, wAt ).r > 0.5 ) discard;
 vec4 wKind = texture2D( uWide, wAt );
 float wWater = smoothstep( 0.35, 0.65, wKind.r );
 float wPx = max( length( dFdx( vPlace ) ), length( dFdy( vPlace ) ) );
-float wNear = 1.0 - smoothstep( 6.0, 24.0, wPx );
-float wBlock = mix( 0.5, wGrain( vPlace / 22.0 ), wNear ); // 집 하나 크기의 얼룩. 멀어지면 평균이 된다
+float wLevel = max( 0.0, log2( wPx / 9.0 ) ); // 칸이 화면에서 두 픽셀보다 작아지지 않게 키운다
+float wCell = 22.0 * exp2( floor( wLevel ) );
+vec2 wPair = vec2( wGrain( vPlace / wCell ), wGrain( vPlace / ( wCell * 2.0 ) ) );
+float wFar = fract( wLevel );
+float wBlock = mix( wPair.x, wPair.y, wFar );
+float wTown = smoothstep( 0.02, 0.3, wKind.b );
 vec3 wLand = mix( vec3( 0.011, 0.013, 0.014 ), vec3( 0.012, 0.034, 0.015 ), wKind.a );
-wLand = mix( wLand, vec3( 0.03, 0.032, 0.034 ) * ( 0.5 + wBlock ), min( 1.0, wKind.b * 1.6 ) );
+wLand = mix( wLand, vec3( 0.062, 0.066, 0.07 ) * ( 0.35 + 1.3 * wBlock * wBlock ), wTown * 0.92 );
 wLand = mix( wLand, vec3( 0.008 ), wKind.g );
 diffuseColor.rgb = mix( wLand, vec3( 0.0 ), wWater );
 `;
@@ -47,9 +52,12 @@ diffuseColor.rgb = mix( wLand, vec3( 0.0 ), wWater );
 const GLOW = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * uFill * 0.8;
-float wLit = mix( 0.22, step( 0.78, wBlock ), wNear );
+vec2 wOn = smoothstep( vec2( 0.8 ), vec2( 0.98 ), wPair );
+float wLit = mix( wOn.x, wOn.y, wFar );
+float wHue = wGrain( vPlace / 700.0 + 7.0 ); // 동네마다 섞이는 네온의 색
+vec3 wNeon = wHue < 0.5 ? uCyan : uPink;
 totalEmissiveRadiance += ( 1.0 - wWater ) * uLamps * (
-  vec3( 1.0, 0.55, 0.22 ) * wLit * wKind.b * 0.22 + uCyan * wKind.g * 0.2 );
+  mix( vec3( 1.0, 0.55, 0.22 ), wNeon, step( 0.8, fract( wBlock * 37.0 ) ) ) * ( wLit * 0.9 + 0.03 ) * wTown + uCyan * wKind.g * 0.22 );
 `;
 
 // 환경 맵의 네온 판이 물에 얼룩으로 맺히지 않게 하늘색만 비춘다
@@ -73,6 +81,7 @@ export function createWideLand(ctx: Ctx, url: string): WideLand {
     uLow: { value: new THREE.Color() },
     uHigh: { value: new THREE.Color() },
     uCyan: { value: new THREE.Color(NEON.neonCyan.hex) },
+    uPink: { value: new THREE.Color(NEON.neonMagenta.hex) },
   };
   const material = new THREE.MeshStandardMaterial({ roughness: 1 });
   material.name = 'world.wide';
@@ -89,7 +98,10 @@ export function createWideLand(ctx: Ctx, url: string): WideLand {
   };
 
   const worker = new Worker(new URL('./wide.worker.ts', import.meta.url), { type: 'module' });
-  let mesh: THREE.Mesh | null = null;
+  const group = new THREE.Group();
+  group.name = 'world.wide';
+  group.position.y = -SINK;
+  const pieces: THREE.BufferGeometry[] = [];
   let mask: {
     texture: THREE.DataTexture;
     x: number;
@@ -131,15 +143,19 @@ export function createWideLand(ctx: Ctx, url: string): WideLand {
     mask = { texture, x: box[0] / TILE_SIZE, z: box[1] / TILE_SIZE, cols, rows };
     uniforms.uDrawn.value = texture;
     paintMask();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 4, true));
-    g.setIndex(new THREE.BufferAttribute(m.index, 1));
-    mesh = new THREE.Mesh(g, material);
-    mesh.name = 'world.wide';
-    mesh.position.y = -SINK;
-    mesh.frustumCulled = false;
-    ctx.scene.add(mesh);
+    const position = new THREE.BufferAttribute(m.position, 3);
+    const normal = new THREE.BufferAttribute(m.normal, 4, true);
+    for (const { index, sphere } of m.parts) {
+      const [x, y, z, r] = sphere;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', position);
+      g.setAttribute('normal', normal);
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), r);
+      pieces.push(g);
+      group.add(new THREE.Mesh(g, material));
+    }
+    ctx.scene.add(group);
   };
   worker.onerror = (e) => console.warn(`world: wide land skipped: ${e.message}`);
   worker.postMessage(url);
@@ -157,10 +173,8 @@ export function createWideLand(ctx: Ctx, url: string): WideLand {
     },
     dispose() {
       worker.terminate();
-      if (mesh) {
-        ctx.scene.remove(mesh);
-        mesh.geometry.dispose();
-      }
+      ctx.scene.remove(group);
+      for (const g of pieces) g.dispose();
       for (const t of [blank, uniforms.uWide.value, uniforms.uDrawn.value]) t.dispose();
       material.dispose();
     },

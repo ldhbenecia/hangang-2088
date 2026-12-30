@@ -19,7 +19,7 @@ self.onmessage = async (e: MessageEvent<string>) => {
       [
         mesh.position.buffer,
         mesh.normal.buffer,
-        mesh.index.buffer,
+        ...mesh.parts.map((p) => p.index.buffer),
         raster.data.buffer,
       ] as ArrayBuffer[],
     );

@@ -30,6 +30,7 @@ export interface SiteBuilding {
   baseY: number;
   x: number;
   z: number;
+  synthetic: boolean; // 지도에 없어 지어낸 건물
 }
 
 export type SiteHit =

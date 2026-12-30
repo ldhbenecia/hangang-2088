@@ -68,9 +68,15 @@ describe('meshWide', () => {
   it('faces up and puts samples at the cell centres', () => {
     const m = meshWide(world());
     expect([...m.position.slice(0, 3)]).toEqual([-256 + WIDE_CELL / 2, 12, -128 + WIDE_CELL / 2]);
-    const [a, b, c] = [...m.index.slice(0, 3)].map((i) => m.position.slice(i * 3, i * 3 + 3));
+    const [a, b, c] = [...(m.parts.find((p) => p.index.length > 0)?.index.slice(0, 3) ?? [])].map(
+      (i) => m.position.slice(i * 3, i * 3 + 3),
+    );
     const up = (b![2]! - a![2]!) * (c![0]! - a![0]!) - (b![0]! - a![0]!) * (c![2]! - a![2]!);
     expect(up).toBeGreaterThan(0);
     expect(m.normal[1]).toBe(127);
+    const quads = m.parts.reduce((n, p) => n + p.index.length / 6, 0);
+    const xs = new Set([...m.position].filter((_, i) => i % 3 === 0));
+    const zs = new Set([...m.position].filter((_, i) => i % 3 === 2));
+    expect(quads).toBe((xs.size - 1) * (zs.size - 1));
   });
 });

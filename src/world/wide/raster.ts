@@ -24,6 +24,7 @@ const ROAD_WIDTH: Partial<Record<number, number>> = {
   [RoadKind.trunk]: 30,
   [RoadKind.primary]: 26,
 };
+const PARTS = 5; // 가로와 세로로 나누는 수
 const SUB = 4; // 물가를 부드럽게 하려고 한 칸을 네 줄로 나눠 채운다
 
 export function rasterWide(w: WideWorld): WideRaster {
@@ -112,7 +113,13 @@ export function rasterWide(w: WideWorld): WideRaster {
 export interface WideMesh {
   position: Float32Array; // 절대 좌표 m
   normal: Int8Array; // 4개씩, 마지막은 비움
+  parts: WidePart[];
+}
+
+// 정점을 함께 쓰는 조각. 보이는 것만 그리려고 나눈다
+export interface WidePart {
   index: Uint32Array;
+  sphere: [x: number, y: number, z: number, r: number];
 }
 
 export function meshWide(w: WideWorld): WideMesh {
@@ -126,8 +133,6 @@ export function meshWide(w: WideWorld): WideMesh {
   };
   const position = new Float32Array(cols * rows * 3);
   const normal = new Int8Array(cols * rows * 4);
-  const index = new Uint32Array((cols - 1) * (rows - 1) * 6);
-  let q = 0;
   for (let z = 0; z < rows; z++) {
     for (let x = 0; x < cols; x++) {
       const i = z * cols + x;
@@ -139,11 +144,38 @@ export function meshWide(w: WideWorld): WideMesh {
       const nz = h(x, z - 1) - h(x, z + 1);
       const l = 127 / Math.hypot(nx, 2 * step, nz);
       normal.set([nx * l, 2 * step * l, nz * l, 0], i * 4);
-      if (x + 1 < cols && z + 1 < rows) {
-        index.set([i, i + cols, i + 1, i + 1, i + cols, i + cols + 1], q);
-        q += 6;
-      }
     }
   }
-  return { position, normal, index };
+  const parts: WidePart[] = [];
+  const cut = (n: number, k: number): number => Math.round(((n - 1) * k) / PARTS);
+  for (let pz = 0; pz < PARTS; pz++) {
+    for (let px = 0; px < PARTS; px++) {
+      const [x0, x1, z0, z1] = [cut(cols, px), cut(cols, px + 1), cut(rows, pz), cut(rows, pz + 1)];
+      const index = new Uint32Array((x1 - x0) * (z1 - z0) * 6);
+      let q = 0;
+      let [low, high] = [Infinity, -Infinity];
+      for (let z = z0; z <= z1; z++) {
+        for (let x = x0; x <= x1; x++) {
+          const i = z * cols + x;
+          const y = position[i * 3 + 1] ?? 0;
+          [low, high] = [Math.min(low, y), Math.max(high, y)];
+          if (x === x1 || z === z1) continue;
+          index.set([i, i + cols, i + 1, i + 1, i + cols, i + cols + 1], q);
+          q += 6;
+        }
+      }
+      const at = (a: number, b: number, from: number): number =>
+        from + WIDE_CELL / 2 + ((a + b) / 2) * step;
+      parts.push({
+        index,
+        sphere: [
+          at(x0, x1, w.x0),
+          (low + high) / 2,
+          at(z0, z1, w.z0),
+          Math.hypot(((x1 - x0) * step) / 2, (high - low) / 2, ((z1 - z0) * step) / 2),
+        ],
+      });
+    }
+  }
+  return { position, normal, parts };
 }

@@ -345,6 +345,7 @@ export function createStore(index: WorldIndex): WorldStore {
         baseY: y0,
         x: (Math.min(...mine.map((f) => f.minX)) + Math.max(...mine.map((f) => f.maxX))) / 2,
         z: (Math.min(...mine.map((f) => f.minZ)) + Math.max(...mine.map((f) => f.maxZ))) / 2,
+        synthetic: false,
       };
     }
     for (const { tile, feet } of entries.values()) {
@@ -359,6 +360,7 @@ export function createStore(index: WorldIndex): WorldStore {
         baseY: (B.base[f.row] ?? 0) * UNIT,
         x: (f.minX + f.maxX) / 2,
         z: (f.minZ + f.maxZ) / 2,
+        synthetic: ((B.flags[f.row] ?? 0) & BuildingFlag.synthetic) !== 0,
       };
     }
     return null;

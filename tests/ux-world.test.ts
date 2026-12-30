@@ -102,6 +102,7 @@ describe('buildings of the real map', () => {
     baseY: 30,
     x: 0,
     z: 0,
+    synthetic: false,
   };
 
   it('has a Korean label for every kind in the tiles', () => {
