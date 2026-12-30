@@ -3,12 +3,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
+  BuildingFlag,
   GROUND_SAMPLES,
   NodeFlag,
   TILE_SIZE,
   UNIT,
   tilePath,
   unpackTile,
+  unpackWide,
+  WIDE_FILE,
 } from '../src/world/format';
 import type { WorldIndex, WorldTile } from '../src/world/format';
 
@@ -17,6 +20,7 @@ const LIMIT_MB = 8; // docs/WORLD_DATA.md
 const index = JSON.parse(readFileSync(`${DIR}/index.json`, 'utf8')) as WorldIndex;
 const files = index.tiles.map((entry) => readFileSync(`${DIR}/${tilePath(entry)}`));
 const tiles = files.map((file): WorldTile => unpackTile(new Uint8Array(inflateRawSync(file))));
+const decodedWide = (file: Buffer) => unpackWide(new Uint8Array(inflateRawSync(file)));
 const byKey = new Map(tiles.map((tile) => [`${tile.tx},${tile.tz}`, tile]));
 
 describe('committed world tiles', () => {
@@ -28,6 +32,12 @@ describe('committed world tiles', () => {
       expect(files[i]!.length).toBe(entry.bytes);
       expect([tiles[i]!.tx, tiles[i]!.tz]).toEqual([entry.tx, entry.tz]);
     });
+    if (index.wide) {
+      const wide = readFileSync(`${DIR}/${WIDE_FILE}`);
+      const hash = createHash('sha256').update(wide).digest('hex');
+      expect(hash.startsWith(index.wide.hash)).toBe(true);
+      expect(decodedWide(wide).cols).toBeGreaterThan(500);
+    }
     const total = files.reduce((sum, file) => sum + file.length, 0);
     expect(total).toBeLessThan(LIMIT_MB * 1024 * 1024);
   });
@@ -74,6 +84,30 @@ describe('committed world tiles', () => {
     }
     expect(ends.size).toBeGreaterThan(100);
     expect([...ends].filter(([, count]) => count % 2 !== 0)).toEqual([]);
+  });
+
+  it('tell invented houses apart from mapped buildings by flag, id and name', () => {
+    for (const { buildings } of tiles) {
+      buildings.flags.forEach((flags, i) => {
+        const invented = (flags & BuildingFlag.synthetic) !== 0;
+        expect(buildings.id[i]! >= 2 ** 31).toBe(invented);
+        if (invented) expect(buildings.name[i]! + buildings.address[i]!).toBe(0);
+      });
+    }
+  });
+
+  it('leave Nodeul island to its park and theatre', () => {
+    const [west, east, north, south] = [-1950, -1450, 5330, 5480]; // m. 섬의 안쪽
+    const invented = tiles.flatMap(({ tx, tz, buildings, buildingRings, buildingVertices }) =>
+      [...buildings.flags].filter((flags, i) => {
+        const first = buildingRings.vertices[buildings.rings[i]!]!;
+        const x = tx * TILE_SIZE + buildingVertices.x[first]! * UNIT;
+        const z = tz * TILE_SIZE + buildingVertices.z[first]! * UNIT;
+        const inside = x > west && x < east && z > north && z < south;
+        return inside && (flags & BuildingFlag.synthetic) !== 0;
+      }),
+    );
+    expect(invented).toHaveLength(0);
   });
 
   it('carry no hanja or kana and no zero-height buildings', () => {

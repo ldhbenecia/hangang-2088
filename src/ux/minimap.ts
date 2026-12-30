@@ -51,6 +51,41 @@ export function landmarkAt(
   return best;
 }
 
+// 패널이 숨은 채(폭 0 px) 시작하므로 크기가 생긴 뒤 그린다. 높이는 CSS aspect-ratio가 정한다.
+// 콜백에서 CSS 크기를 바꾸면 ResizeObserver가 무한 반복한다.
+export function watchMapSize(
+  canvas: HTMLCanvasElement,
+  redraw: (width: number, dpr: number) => void,
+): () => void {
+  let width = 0;
+  let dpr = 0;
+  const resize = (): void => {
+    const w = canvas.clientWidth;
+    const r = Math.min(window.devicePixelRatio || 1, 2);
+    if (w === 0 || (w === width && r === dpr)) return;
+    width = w;
+    dpr = r;
+    redraw(w, r);
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  let dprQuery: MediaQueryList | null = null;
+  const watchDpr = (): void => {
+    dprQuery?.removeEventListener('change', onDpr);
+    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprQuery.addEventListener('change', onDpr);
+  };
+  function onDpr(): void {
+    resize();
+    watchDpr();
+  }
+  watchDpr();
+  return () => {
+    ro.disconnect();
+    dprQuery?.removeEventListener('change', onDpr);
+  };
+}
+
 interface Minimap {
   update(x: number, z: number, dirX: number, dirZ: number): void;
   dispose(): void;
@@ -62,7 +97,6 @@ export function createMinimap(
   canPick: (zoneId: string) => boolean,
   onLandmark: (id: string) => void,
 ): Minimap {
-  // resize 콜백에서 바꾸면 관찰 상자가 바뀌어 ResizeObserver가 무한 반복한다.
   const rect = mapRect(LAYOUT.bounds, CITY.halfX, CITY.halfZ);
   const spanX = rect.maxX - rect.minX;
   const spanZ = rect.maxZ - rect.minZ;
@@ -189,29 +223,12 @@ export function createMinimap(
   canvas.addEventListener('click', onClick as EventListener);
   canvas.addEventListener('pointermove', onMove);
 
-  // 패널이 숨은 채(폭 0 px) 시작하므로 크기가 생긴 뒤 그린다. 높이는 CSS aspect-ratio가 정한다.
-  const resize = (): void => {
-    const w = canvas.clientWidth;
-    const r = Math.min(window.devicePixelRatio || 1, 2);
-    if (w === 0 || (w === width && r === dpr)) return;
+  const unwatch = watchMapSize(canvas, (w, r) => {
     width = w;
     dpr = r;
     drawBase();
     draw();
-  };
-  const ro = new ResizeObserver(resize);
-  ro.observe(canvas);
-  let dprQuery: MediaQueryList | null = null;
-  const watchDpr = (): void => {
-    dprQuery?.removeEventListener('change', onDpr);
-    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-    dprQuery.addEventListener('change', onDpr);
-  };
-  function onDpr(): void {
-    resize();
-    watchDpr();
-  }
-  watchDpr();
+  });
 
   return {
     update(x, z, dirX, dirZ) {
@@ -225,8 +242,7 @@ export function createMinimap(
       draw();
     },
     dispose() {
-      ro.disconnect();
-      dprQuery?.removeEventListener('change', onDpr);
+      unwatch();
       base.width = base.height = 0;
       canvas.removeEventListener('click', onClick as EventListener);
       canvas.removeEventListener('pointermove', onMove);

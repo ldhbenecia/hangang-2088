@@ -1,4 +1,5 @@
 import { CAMERA_LIMITS } from '../core/query';
+import { SITE } from '../core/site';
 import type { Pose } from './motion';
 
 export interface UxQuery {
@@ -12,10 +13,12 @@ export interface UxQuery {
   nan: boolean; // NaN/Inf HDR 픽셀 표시, ctx.debug.nan으로 넘어간다
 }
 
+export const maxDistance = (): number => SITE?.maxDistance ?? CAMERA_LIMITS.maxDistance;
+
 // 범위 밖 자세는 OrbitControls가 첫 update에서 말없이 옮긴다.
 export function poseInLimits({ position: p, target: t }: Pose): boolean {
   const d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
-  return d >= CAMERA_LIMITS.minDistance && d <= CAMERA_LIMITS.maxDistance;
+  return d >= CAMERA_LIMITS.minDistance && d <= maxDistance();
 }
 
 const OFF = new Set(['0', 'false', 'off', 'no']);
@@ -53,4 +56,13 @@ export function parseUxQuery(search: string, presetCount = 8): UxQuery {
     if (poseInLimits(p)) out.pose = p;
   }
   return out;
+}
+
+// 두 세계는 좌표가 달라 자리를 가리키는 값은 넘기지 않는다
+export function otherWorld(search: string): string {
+  const q = new URLSearchParams(search);
+  if (q.get('world') === 'real') q.delete('world');
+  else q.set('world', 'real');
+  for (const k of ['pose', 'preset', 'district', 'cam']) q.delete(k);
+  return q.toString();
 }

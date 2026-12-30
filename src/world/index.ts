@@ -8,6 +8,7 @@ import { Surface } from './ground/surfaces';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
 import { shopSpill } from './spill';
+import type { WorldLife } from './life';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
 
@@ -24,7 +25,7 @@ export function nearPlane(aboveRoofs: number): number {
 export function init(ctx: Ctx): CityModuleInstance {
   const state = world.state;
   if (!state) throw new Error('world: not prepared');
-  const { store, index, base } = state;
+  const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
@@ -36,13 +37,14 @@ export function init(ctx: Ctx): CityModuleInstance {
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    plan,
     pool,
     ground,
     facade,
     knobs: ringKnobs(env.quality),
-    onWalls(key, x, z, walls) {
-      if (walls.length) spill.set(`shops ${key}`, shopSpill(walls, x, z));
-      else spill.remove(`shops ${key}`);
+    onWalls(id, x, z, walls) {
+      if (walls.length) spill.set(`shops ${id}`, shopSpill(walls, x, z));
+      else spill.remove(`shops ${id}`);
     },
   });
   scene.add(tiles.group);
@@ -51,6 +53,18 @@ export function init(ctx: Ctx): CityModuleInstance {
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
+  let life: WorldLife | null = null;
+  let disposed = false;
+  let asked = false;
+  // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
+  const wake = (): void => {
+    asked = true;
+    import('./life')
+      .then(({ createWorldLife }) => {
+        if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
+      })
+      .catch((err: unknown) => console.warn('world: street life skipped', err));
+  };
   const previous = { near: camera.near, far: camera.far };
 
   const view: TileView = { x: 0, z: 0, above: 0 };
@@ -88,9 +102,13 @@ export function init(ctx: Ctx): CityModuleInstance {
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
       spill.update(camera.position, env);
+      if (!asked) wake();
+      life?.update(elapsed);
       future.update(dt, elapsed);
     },
     dispose() {
+      disposed = true;
+      life?.dispose();
       offQuality();
       hideCredit();
       tiles.dispose();

@@ -144,8 +144,11 @@ export function initUx(ctx: Ctx, opts: UxOptions): Ux {
       if (districtFor <= 0) {
         districtFor = 0.5;
         const t = rig.debug().target;
-        if (SITE) hud.setDistrict(SITE.placeName(t.x, t.z));
-        else markZone(t.x, t.z);
+        if (SITE) {
+          const p = ctx.camera.position;
+          const height = p.y - SITE.groundHeight(p.x, p.z);
+          hud.setDistrict(ui?.title(t.x, t.z, height) ?? SITE.placeName(t.x, t.z));
+        } else markZone(t.x, t.z);
       }
       statsHooks?.afterUpdate();
     },
