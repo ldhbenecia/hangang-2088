@@ -79,7 +79,7 @@ diffuseColor.rgb = uSurface[ gKind ] * gSurf.tint;
 bool gRoad = gKind == ${Surface.asphalt} || gKind == ${Surface.asphaltOld} || gKind == ${Surface.cycle};
 bool gHard = gRoad || gKind == ${Surface.land} || gKind == ${Surface.paving} || gKind == ${Surface.granite} || gKind == ${Surface.concrete};
 // 빗물이 고인 자리. 512 m 타일의 이음매가 보이지 않게 격자 주기를 접는다
-float gPool = gHard ? smoothstep( 0.52, 0.7, gWrap( vTile, 8.0 ) * 0.65 + gWrap( vTile, 2.0 ) * 0.35 ) : 0.0;
+float gPool = gHard ? smoothstep( 0.6, 0.84, gWrap( vTile, 8.0 ) * 0.6 + gWrap( vTile, 2.0 ) * 0.4 ) : 0.0;
 gPool *= uWetness * ( 1.0 - smoothstep( 0.6, 2.5, gPx ) );
 diffuseColor.rgb *= 1.0 - 0.45 * uWetness * ( gHard ? 0.6 + 0.4 * gPool : 0.3 );
 vec3 gGlow = vec3( 0.0 );
@@ -223,20 +223,14 @@ if ( uLamps > 0.0 ) {
     if ( gOne ) pool.y = 0.0;
     vec3 lamp = vec3( 0.62, 0.9, 1.0 ) * pool.x + vec3( 0.8, 0.88, 1.0 ) * pool.y;
     totalEmissiveRadiance += ( diffuseColor.rgb + 0.014 ) * lamp * uLamps * 2.2;
-    // 젖은 바닥에 번진 네온. 비스듬히 볼수록 진하다
-    float graze = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
-    float tone = gWrap( vTile, 32.0 );
-    vec3 neon = mix( uCyan, uMagenta, smoothstep( 0.3, 0.8, tone ) );
-    neon = mix( neon, uAmber, smoothstep( 0.5, 0.9, gWrap( vTile + 77.0, 32.0 ) ) );
-    totalEmissiveRadiance += neon * ( 0.004 + 0.035 * gPool ) * graze * uWetness * uLamps;
   }
   float far = 1.0 - 0.55 * smoothstep( 2.0, 10.0, gPx );
   totalEmissiveRadiance += gGlow * uLamps * far;
   // 멀리서 본 길: 큰길은 흐르는 청록의 강, 작은 길은 따뜻한 실핏줄
   float river = smoothstep( 0.5, 2.5, min( length( gDx ), length( gDy ) ) ); // 눈높이에서 비스듬히 본 길에는 켜지지 않는다
   if ( gHas( ${Mark.artery}.0 ) ) {
-    float run = fract( ( gA * gDir - uTime * 24.0 ) / 128.0 );
-    totalEmissiveRadiance += ( uCyan * 0.11 + mix( uCyan, vec3( 1.0, 0.85, 0.6 ), 0.6 ) * 0.7 * pow( run, 6.0 ) ) * river * uLamps;
+    float run = gWrap( vTile - uTime * vec2( 18.0, 11.0 ), 64.0 ); // 길 조각마다 끊기지 않게 땅 좌표로 흐른다
+    totalEmissiveRadiance += ( uCyan * 0.11 + mix( uCyan, vec3( 1.0, 0.85, 0.6 ), 0.6 ) * 0.6 * pow( run, 4.0 ) ) * river * uLamps;
   } else if ( gRoad && vRoad.w > 1.5 ) totalEmissiveRadiance += uAmber * 0.035 * river * uLamps;
 }
 if ( gKind == ${Surface.lamp} ) totalEmissiveRadiance += vec3( 0.7, 0.93, 1.0 ) * ( 0.3 + 1.1 * uLamps ) * uPower;
@@ -248,7 +242,7 @@ const REFLECT = /* glsl */ `
 #include <lights_fragment_end>
 if ( gHard ) {
   float l = dot( reflectedLight.indirectSpecular, vec3( 0.2126, 0.7152, 0.0722 ) );
-  reflectedLight.indirectSpecular = mix( l * vec3( 0.14, 0.2, 0.24 ), reflectedLight.indirectSpecular, 0.8 * gPool );
+  reflectedLight.indirectSpecular = mix( l * vec3( 0.14, 0.2, 0.24 ), reflectedLight.indirectSpecular, 0.5 * gPool );
   reflectedLight.indirectDiffuse *= vec3( 0.6, 0.8, 0.95 );
   reflectedLight.directDiffuse *= vec3( 0.62, 0.8, 0.92 );
   reflectedLight.directSpecular *= mix( vec3( 0.2, 0.27, 0.32 ), vec3( 0.8 ), gPool ); // 따뜻한 해가 비스듬히 비치면 노면이 갈색으로 뜬다
