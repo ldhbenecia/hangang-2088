@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleTile } from '../src/world/format/sample';
+import { anchorsOf } from '../src/world/future/anchors';
 import { arcShape } from '../src/world/future/arcs';
 import { buildCell, buildModel, type FutureCell } from '../src/world/future/build';
 import { planLinks } from '../src/world/future/links';
@@ -128,5 +129,26 @@ describe('아크', () => {
     );
     expect(solids.every((s) => s.id < 0 && s.y1 > s.y0)).toBe(true);
     expect(new Set(solids.map((s) => s.id)).size).toBe(3);
+  });
+});
+
+describe('간판과 홀로그램 자리', () => {
+  it('면은 타워 바깥을 보고, 앞을 막는 타워가 없다', () => {
+    const many = seeds.map((s, i) => tower(s, { x: (i % 9) * 140, z: Math.floor(i / 9) * 140 }));
+    const { faces } = anchorsOf(buildModel(planOf(many)));
+    expect(faces.length).toBeGreaterThan(8);
+    for (const f of faces) {
+      const t = many.find((q) => q.seed === f.seed) as PlanTower;
+      expect(Math.hypot(f.nx, f.nz)).toBeCloseTo(1);
+      expect((f.x - t.x) * f.nx + (f.z - t.z) * f.nz).toBeGreaterThan(0);
+      expect(f.y).toBeGreaterThan(t.ground);
+    }
+  });
+
+  it('고리와 계단 산의 빈 가운데에 큰 홀로그램 자리를 낸다', () => {
+    const { holos } = anchorsOf(
+      buildModel(planOf([], [arc('ring'), arc('terrace'), arc('spine')])),
+    );
+    expect(holos.map((h) => h.place)).toEqual(['void', 'void']);
   });
 });
