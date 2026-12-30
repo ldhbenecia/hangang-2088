@@ -78,7 +78,7 @@ export function planDecks(
         const v = d / 2 + 0.5;
         const r = { x: e.a.x + ux * s + uz * v, z: e.a.z + uz * s - ux * v, w: w + 0.3, d, rot };
         if (!free(r)) continue;
-        out.push({ ...r, y: b.deckY, block: b.id, plaza: bay > 1.5, seed: rng.int(1, 1e6) });
+        out.push({ ...r, y: b.deckY, block: b.id, plaza: bay > 1.5, seed: rng.int(1, 9999) });
         covered += w * d;
       }
     }

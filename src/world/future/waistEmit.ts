@@ -57,9 +57,11 @@ const part = (r: Rect, u: number, v: number, w: number, d: number): Rect => ({
   rot: r.rot,
 });
 
+export const deckHue = (b: PlanBlock): Hue => HUES[b.seed % HUES.length] as Hue;
+
 export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail: Detail): void {
   const rng = createRng(d.seed);
-  const hue = HUES[block.seed % HUES.length] as Hue;
+  const hue = deckHue(block);
   const steel = skin(SKIN.panel, STEEL, hue, d.seed);
   const belly = skin(SKIN.under, 0x1c2224, hue, d.seed, 0.75);
   const lawn = skin(SKIN.garden, 0x39444a, hue, d.seed);
@@ -68,6 +70,18 @@ export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail:
     const p = toWorld(d, u, v);
     return [p.x, h, p.z];
   };
+  if (detail === 'dist') {
+    const c = [
+      [-1, 1],
+      [1, 1],
+      [1, -1],
+      [-1, -1],
+    ].map(([u = 0, v = 0]) => at((u * d.w) / 2, y, (v * d.d) / 2));
+    m.cap(c, lawn);
+    if (block.seed % 3 !== 0)
+      m.wire(at(-d.w / 2, y - 1, d.d / 2), at(d.w / 2, y - 1, d.d / 2), 1.3, glow(hue, 0.5));
+    return;
+  }
   slab(m, d, y - 1.3, y, steel, lawn, detail === 'near' ? belly : null);
   slab(m, part(d, 0, 0, d.w * 0.98, d.d * 0.62), y - 4, y - 1.3, belly, null, belly);
   const lit = block.seed % 3 !== 0;
@@ -114,7 +128,7 @@ export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail:
       null,
     );
   }
-  if (detail === 'far') return;
+  if (detail !== 'near') return;
   const edge = d.d / 2 - 0.15;
   m.beam(at(-d.w / 2, y + 1.15, edge), at(d.w / 2, y + 1.15, edge), 0.12, steel);
   m.beam(at(-d.w / 2, y + 0.6, edge), at(d.w / 2, y + 0.6, edge), 0.06, steel);
@@ -149,13 +163,14 @@ export function emitDeckLink(m: FutureWriter, l: PlanLink, detail: Detail): void
   const len = Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) || 1;
   const n = [(l.b[2] - l.a[2]) / len, -(l.b[0] - l.a[0]) / len] as const;
   const off = (p: V3, s: number, h: number): V3 => [p[0] + n[0] * s, p[1] + h, p[2] + n[1] * s];
+  if (detail === 'dist') return m.wire(l.a, l.b, 1.6, glow(hue, 0.5));
   m.beam(down(l.a, -0.5), down(l.b, -0.5), l.w, belly, 0.8);
   for (const s of [-1, 1]) {
     const e = (s * l.w) / 2;
     m.beam(off(l.a, e, -0.9), off(l.b, e, -0.9), detail === 'near' ? 0.25 : 0.6, glow(hue, 0.5));
     m.beam(off(l.a, e, 0.6), off(l.b, e, 0.6), 0.12, steel, 1.1);
   }
-  if (detail === 'far') return;
+  if (detail !== 'near') return;
   const hoops = Math.max(2, Math.round(len / 7));
   for (let i = 0; i <= hoops; i++) {
     const t = i / hoops;
@@ -194,7 +209,7 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
   };
   const shell = skin(SKIN.tube, 0x20282c, HUE.cyan, tube.name.length * 37, 0.8);
   const steel = skin(SKIN.panel, STEEL, HUE.cyan, 9);
-  const n = detail === 'near' ? SIDES : 6;
+  const n = { near: SIDES, far: 6, dist: 3 }[detail];
   let at = run.at;
   let prev: number[] = [];
   for (let i = from; i <= to; i++) {
@@ -226,6 +241,7 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
       m.tri(a, q, r);
     }
     prev = ids;
+    if (detail === 'dist') continue;
     if (i > from) {
       const o = p(i - 1);
       m.beam([o[0], o[1] - 4.1, o[2]], [c[0], c[1] - 4.1, c[2]], 2.6, steel, 1.6);
