@@ -15,6 +15,8 @@ import {
   type WorldTile,
 } from './format';
 import { Role, type TileRoles } from './future/plan';
+import { LANDMARK_IDS } from './buildings/landmarks';
+import { landmarkOf } from './landmarks/seats';
 import { pointInRings, pushOut } from './polygon';
 import { tileKey } from './rings';
 import { VIEWS } from './views';
@@ -97,14 +99,19 @@ function footprints(tile: WorldTile, roles: TileRoles | null): Footprint[] {
   for (let i = 0; i < B.count; i++) {
     if ((B.flags[i] ?? 0) & BuildingFlag.part) continue; // 전체 윤곽이 충돌을 맡는다
     if (roles?.roles[i] === Role.gone) continue;
-    const rings = ringsOf(tile, i, ox, oz);
+    const id = B.id[i] ?? 0;
+    const landmark = landmarkOf(tile, i);
+    // 부지 전체가 한 윤곽인 탑은 탑이 선 부분만 막는다
+    const at = landmark?.anchor ? B.id.indexOf(landmark.anchor) : i;
+    const rings = ringsOf(tile, at < 0 ? i : at, ox, oz);
     const outer = rings[0];
     if (!outer) continue;
     const base = (B.base[i] ?? 0) * UNIT;
     const lifted = B.kind[i] === BuildingKind.canopy; // 지붕만 있는 곳은 밑으로 지나간다
-    const y1 = Math.min(base + (B.height[i] ?? 0) / 10, roles?.maxTop[i] ?? Infinity);
+    const height = landmark?.h ?? (B.height[i] ?? 0) / 10;
+    const y1 = Math.min(base + height, roles?.maxTop[i] ?? Infinity);
     const y0 = lifted ? y1 - 0.5 : base + (B.minHeight[i] ?? 0) / 10;
-    out.push({ row: i, id: B.id[i] ?? 0, rings, ...extent(outer), y0, y1 });
+    out.push({ row: i, id, rings, ...extent(outer), y0, y1 });
   }
   return out;
 }
@@ -351,11 +358,12 @@ export function createStore(index: WorldIndex): WorldStore {
       const f = feet.find((q) => q.id === id);
       if (!f) continue;
       const B = tile.buildings;
+      const landmark = landmarkOf(tile, f.row);
       return {
         id,
-        name: tile.strings[B.name[f.row] ?? 0] ?? '',
+        name: landmark?.name ?? (tile.strings[B.name[f.row] ?? 0] || (LANDMARK_IDS.get(id) ?? '')),
         kind: KIND_NAME.get(B.kind[f.row] ?? 0) ?? 'unknown',
-        height: (B.height[f.row] ?? 0) / 10,
+        height: landmark?.h ?? (B.height[f.row] ?? 0) / 10,
         baseY: (B.base[f.row] ?? 0) * UNIT,
         x: (f.minX + f.maxX) / 2,
         z: (f.minZ + f.maxZ) / 2,
