@@ -219,7 +219,13 @@ const BUILDING_NAMES: [RegExp, number][] = [
 ];
 
 // 태그와 이름만으로 정한다. 알 수 없으면 unknown이고, 둘레를 보는 추정은 heights.ts가 한다.
+const isMast = (tags: Tags): boolean =>
+  ['tower', 'mast'].includes(tags.man_made ?? '') &&
+  !tags.tourism && // 남산서울타워 같은 전망탑
+  (tags['tower:type'] === 'communication' || tags['tower:construction'] === 'lattice');
+
 export function classifyBuilding(tags: Tags): number {
+  if (isMast(tags)) return BuildingKind.mast;
   if (tags['building:part'] && !tags.building) return BuildingKind.unknown;
   const direct = BUILDINGS[tags.building ?? ''];
   if (direct !== undefined && direct !== BuildingKind.commercial) return direct;

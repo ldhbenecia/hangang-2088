@@ -58,6 +58,7 @@ export const BuildingKind = {
   sports: 16,
   shed: 17, // 초소, 창고, 매점
   canopy: 18, // 벽 없는 지붕
+  mast: 19, // 통신탑, 송전탑. 층과 지붕이 없고 height가 전체 높이다
 } as const;
 
 export const BuildingFlag = {

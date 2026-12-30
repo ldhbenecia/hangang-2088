@@ -80,6 +80,10 @@ describe('building, area and point tags', () => {
     expect(classifyBuilding({ building: 'yes', name: '남산아파트' })).toBe(BuildingKind.apartments);
     expect(classifyBuilding({ building: 'commercial' })).toBe(BuildingKind.commercial);
     expect(classifyBuilding({ building: 'yes' })).toBe(BuildingKind.unknown);
+    const tower = { building: 'yes', man_made: 'tower', 'tower:type': 'communication' };
+    expect(classifyBuilding(tower)).toBe(BuildingKind.mast);
+    expect(classifyBuilding({ ...tower, tourism: 'attraction' })).not.toBe(BuildingKind.mast);
+    expect(classifyBuilding({ ...tower, 'tower:type': 'bell_tower' })).not.toBe(BuildingKind.mast);
   });
 
   it('separates palaces, rivers and covered areas', () => {

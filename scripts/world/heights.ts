@@ -67,6 +67,12 @@ export function buildingHeight(input: HeightInput): HeightResult {
         levels: 1,
         source: HeightSource.estimated,
       };
+    case BuildingKind.mast:
+      return {
+        height: Math.min(Math.max(Math.sqrt(area) * 3, 20), 60),
+        levels: 1,
+        source: HeightSource.estimated,
+      };
     case BuildingKind.house:
       range = between(area, [[60, 1, 2], [130, 2, 3], [Infinity, 2, 4]]); // prettier-ignore
       break;
