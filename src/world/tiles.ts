@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import { TILE_SIZE, type WorldIndexTile } from './format';
 import type { GroundMaterial } from './ground/material';
+import type { RiverWater } from './ground/water';
 import type { TilePool } from './pool';
 import { rolesOf, type Plan, type TileRoles } from './future/plan';
 import {
@@ -22,6 +23,7 @@ import type { TileResult } from './work';
 interface Shown {
   group: THREE.Group;
   ground: THREE.Mesh | null;
+  water: THREE.Mesh | null;
   units: Map<Slot, { mesh: THREE.Mesh | null; level: Level }>; // 건물이 없는 조각은 mesh가 null
   bytes: number;
 }
@@ -56,10 +58,11 @@ export function createTileLayer(opts: {
   plan: Plan | null;
   pool: TilePool;
   ground: GroundMaterial;
+  water: RiverWater;
   facade: WorldFacade;
   knobs: RingKnobs;
 }): TileLayer {
-  const { tiles, store, plan, pool, ground, facade } = opts;
+  const { tiles, store, plan, pool, ground, water, facade } = opts;
   let knobs = opts.knobs;
   const group = new THREE.Group();
   group.name = 'world.tiles';
@@ -134,6 +137,7 @@ export function createTileLayer(opts: {
     const s = shown.get(key);
     if (!s) return;
     drop(s.ground);
+    drop(s.water);
     for (const u of s.units.values()) drop(u.mesh);
     bytes -= s.bytes;
     group.remove(s.group);
@@ -151,7 +155,7 @@ export function createTileLayer(opts: {
       g.position.set(t.tx * TILE_SIZE, 0, t.tz * TILE_SIZE);
       g.matrixAutoUpdate = false;
       g.updateMatrix();
-      s = { group: g, ground: null, units: new Map(), bytes: 0 };
+      s = { group: g, ground: null, water: null, units: new Map(), bytes: 0 };
       shown.set(w.key, s);
       group.add(g);
     }
@@ -162,6 +166,16 @@ export function createTileLayer(opts: {
       s.ground = mesh(ground.geometry(r.ground), ground.material, r.ground.bounds, 'world.ground');
       delta += geometryBytes(s.ground.geometry);
       s.group.add(s.ground);
+      drop(s.water); // 정점은 땅과 함께 써서 크기를 따로 세지 않는다
+      s.water = null;
+      if (r.ground.water.length > 0) {
+        const wet = new THREE.BufferGeometry();
+        for (const [name, a] of Object.entries(s.ground.geometry.attributes))
+          wet.setAttribute(name, a);
+        wet.setIndex(new THREE.BufferAttribute(r.ground.water, 1));
+        s.water = mesh(wet, water.material, r.ground.bounds, 'world.water');
+        s.group.add(s.water);
+      }
     }
     // 오는 사이에 통째와 조각이 바뀌었으면 건물은 버린다
     if (wanted.has(w.id)) {

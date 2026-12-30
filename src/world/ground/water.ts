@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Env } from '../../core/types';
 import { createRng } from '../../core/random';
-import { Surface } from './surfaces';
+import { ROAD_UNIT } from './build';
 
 export const WATER_TOWERS = 16; // 물에 비치는 타워 수. 셰이더 배열의 길이
 
@@ -54,6 +54,11 @@ export function waveSlopes(): Uint8Array<ArrayBuffer> {
 }
 
 const WATER_PARS = /* glsl */ `
+varying float vShore; // m, 물가까지의 거리
+varying vec2 vTile;
+uniform float uTime;
+uniform float uLamps;
+uniform float uWetness;
 uniform vec3 uWaterLow;
 uniform vec3 uWaterHigh;
 uniform vec3 uWaterAnti; // 해 반대쪽 지평선
@@ -77,7 +82,7 @@ void wAdd( vec2 slope, float wave, float steep ) {
 
 // 정수 행렬로만 돌려야 512 m 주기가 남아 타일 사이가 이어진다
 const WATER_NORMAL = /* glsl */ `
-if ( gKind == ${Surface.water} ) {
+{
   vec2 p = vTile + vec2( uTime * 0.7, 0.0 ); // 한강은 서쪽으로 흐른다
   wPx = max( length( dFdx( vTile ) ), length( dFdy( vTile ) ) );
   const mat2 M1 = mat2( 1.0, 1.0, -1.0, 1.0 );
@@ -94,7 +99,7 @@ if ( gKind == ${Surface.water} ) {
 
 // 환경 맵의 네온 판은 실제 불빛 자리와 맞지 않아 평평한 물에 얼룩으로 맺힌다. 하늘색과 실제 타워로 바꾼다
 const WATER_LIGHT = /* glsl */ `
-if ( gKind == ${Surface.water} ) {
+{
   vec3 toEye = transformDirectionByInverseViewMatrix( geometryViewDir, viewMatrix );
   vec3 from = - toEye * length( vViewPosition ); // 카메라에서 잰 물의 자리
   vec2 fwd = - toEye.xz / max( length( toEye.xz ), 1e-3 );
@@ -131,7 +136,7 @@ if ( gKind == ${Surface.water} ) {
   }
   vec3 deep = mix( low, uWaterHigh, 0.5 ) * vec3( 0.05, 0.094, 0.086 );
   // 물가는 바닥이 비쳐 밝고 푸르다
-  deep = mix( deep * vec3( 2.2, 2.6, 2.1 ), deep, smoothstep( 0.0, 22.0, vRoad.x ) );
+  deep = mix( deep * vec3( 2.2, 2.6, 2.1 ), deep, smoothstep( 0.0, 22.0, vShore ) );
   reflectedLight.indirectDiffuse = deep * ( 1.0 - fr ) + vec3( 0.002, 0.007, 0.008 ) * uLamps;
   reflectedLight.indirectSpecular = ( sky * ( 1.0 - 0.75 * shade ) + lights * uLamps ) * fr;
   vec3 ds = reflectedLight.directSpecular;
@@ -143,13 +148,14 @@ if ( gKind == ${Surface.water} ) {
 const EMPTY = new THREE.Vector4();
 
 export interface RiverWater {
+  readonly material: THREE.Material;
   setTowers(list: readonly WaterTower[]): void;
-  update(env: Env, camera: THREE.Vector3): void;
+  update(env: Env, camera: THREE.Vector3, elapsed: number): void;
   dispose(): void;
 }
 
-// 땅 재질에 물을 얹는다. material.ts의 셰이더가 정한 gKind, vTile, uTime, uLamps, uWetness를 읽는다
-export function createRiverWater(material: THREE.Material): RiverWater {
+// 땅 셰이더에 얹으면 땅 전체가 느려져 재질을 따로 둔다
+export function createRiverWater(): RiverWater {
   const at = Array.from({ length: WATER_TOWERS }, () => new THREE.Vector4());
   const glow = Array.from({ length: WATER_TOWERS }, () => new THREE.Vector4());
   const waves = new THREE.DataTexture(waveSlopes(), WAVE_TEXELS, WAVE_TEXELS);
@@ -161,6 +167,9 @@ export function createRiverWater(material: THREE.Material): RiverWater {
   waves.needsUpdate = true;
   const uniforms = {
     uWaves: { value: waves },
+    uTime: { value: 0 },
+    uLamps: { value: 0 },
+    uWetness: { value: 0 },
     uWaterLow: { value: new THREE.Color() },
     uWaterHigh: { value: new THREE.Color() },
     uWaterAnti: { value: new THREE.Color() },
@@ -173,25 +182,46 @@ export function createRiverWater(material: THREE.Material): RiverWater {
   let picked: { x: number; z: number } | null = null;
   const color = new THREE.Color();
 
-  const ground = material.onBeforeCompile.bind(material);
-  material.onBeforeCompile = (shader, renderer) => {
-    ground(shader, renderer);
+  const material = new THREE.MeshStandardMaterial({ color: 0x000000 });
+  material.name = 'world.water';
+  material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${WATER_PARS}\nvoid main() {`)
+    shader.vertexShader = shader.vertexShader
       .replace(
-        '#include <lights_physical_fragment>',
-        `${WATER_NORMAL}\n#include <lights_physical_fragment>`,
+        '#include <common>',
+        `#include <common>
+        attribute vec4 aRoad;
+        attribute vec4 aMat;
+        varying float vShore;
+        varying vec2 vTile;`,
       )
-      .replace('#include <aomap_fragment>', `${WATER_LIGHT}\n#include <aomap_fragment>`);
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vShore = aRoad.x * ${ROAD_UNIT};
+        vTile = position.xz;`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        gl_Position.z -= aMat.y * ( 1.2e-6 * gl_Position.w + 4e-5 );`, // 밑의 지형과 같은 평면이다. 식은 material.ts의 층 치우침과 같다
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WATER_PARS}`)
+      .replace('#include <normal_fragment_maps>', WATER_NORMAL)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${WATER_LIGHT}`);
   };
 
   return {
+    material,
     setTowers(list) {
       towers = list;
       picked = null;
     },
-    update(env, camera) {
+    update(env, camera, elapsed) {
+      uniforms.uTime.value = elapsed % 1000;
+      uniforms.uLamps.value = env.lampsOn * env.powerOn;
+      uniforms.uWetness.value = env.wetness;
       uniforms.uWaterLow.value.copy(env.horizonColor);
       uniforms.uWaterHigh.value.copy(env.skyColor);
       uniforms.uWaterAnti.value.copy(env.horizonAntiColor ?? env.horizonColor);
@@ -212,6 +242,7 @@ export function createRiverWater(material: THREE.Material): RiverWater {
     },
     dispose() {
       waves.dispose();
+      material.dispose();
     },
   };
 }

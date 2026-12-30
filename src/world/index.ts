@@ -26,7 +26,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
   const ground = createGroundMaterial();
-  const water = createRiverWater(ground.material);
+  const water = createRiverWater();
   const facade = createWorldFacade(ctx);
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const tiles = createTileLayer({
@@ -35,6 +35,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     plan,
     pool,
     ground,
+    water,
     facade,
     knobs: ringKnobs(env.quality),
   });
@@ -91,7 +92,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     update(dt, elapsed) {
       step();
       ground.update(env, elapsed);
-      water.update(env, camera.position);
+      water.update(env, camera.position, elapsed);
       facade.update(env, dt, elapsed);
       if (!asked) wake();
       life?.update(elapsed);
