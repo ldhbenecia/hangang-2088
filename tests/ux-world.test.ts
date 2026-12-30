@@ -119,6 +119,10 @@ describe('buildings of the real map', () => {
       floors: '약 20층',
     });
     expect(siteCard({ site: { ...b, name: '서울시청' }, zone: '' }).name).toBe('서울시청');
+    expect(siteCard({ site: { ...b, kind: 'mast' }, zone: '' })).toMatchObject({
+      name: '철탑',
+      floors: '없음',
+    });
   });
 
   it('frames from a side where nothing stands in between', () => {

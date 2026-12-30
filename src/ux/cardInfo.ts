@@ -152,8 +152,10 @@ export const SITE_KIND_KO: Readonly<Record<string, string>> = {
   sports: '체육 시설',
   shed: '부속 건물',
   canopy: '지붕 구조물',
+  mast: '철탑', // 통신탑과 송전탑
 };
 
+const NO_FLOORS = new Set(['canopy', 'mast']);
 const FLOOR_M = 3.6; // m, 층수 자료가 없을 때의 층 높이
 
 export function siteCard({ site: b, zone }: SiteSubject): CardInfo {
@@ -163,7 +165,9 @@ export function siteCard({ site: b, zone }: SiteSubject): CardInfo {
     name: b.name || kind,
     sub: '',
     height: `${Math.round(b.height)} m`,
-    floors: `약 ${Math.max(1, Math.round(b.height / FLOOR_M))}층`,
+    floors: NO_FLOORS.has(b.kind)
+      ? '없음'
+      : `약 ${Math.max(1, Math.round(b.height / FLOOR_M))}층`,
     archetype: kind,
   };
 }
