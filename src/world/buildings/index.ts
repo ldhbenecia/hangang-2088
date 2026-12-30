@@ -3,6 +3,7 @@ import { createRng } from '../../core/random';
 import { panel, strip } from './edge';
 import { groundFloor, planBays } from './ground';
 import { lookOf, resolveUse, type Look, type Use } from './looks';
+import { mast } from './mast';
 import { orientedBox, toShape, type P2, type Shape } from './outline';
 import { dressWall, extend, roofLife, stackModules } from './retrofit';
 import { crown, flatCap, flatRoof, pitchedRoof } from './roof';
@@ -98,6 +99,11 @@ const DIGNIFIED = new Set<Use>(['heritage', 'religious', 'shed', 'canopy']); // 
 function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void {
   const { b, shape } = p;
   const { level } = ctx;
+  if (b.use === 'mast') {
+    w.groundY = b.baseY;
+    mast(w, orientedBox(shape.outer), b.baseY, b.height, level);
+    return;
+  }
   const rng = createRng(seedOf(b.id));
   const lookRng = createRng(rng.int(0, 1e9));
   const bayRng = createRng(rng.int(0, 1e9));

@@ -5,13 +5,13 @@ import { WALL } from '../../materials/layers';
 import type { BuildingInput, BuildingUse } from './types';
 import { NO_LAYER } from './writer';
 
-export type Use = Exclude<BuildingUse, 'unknown'>;
+export type Use = Exclude<BuildingUse, 'unknown' | 'mast'>;
 
 export function resolveUse(b: BuildingInput, area: number, rank: number, rng: Rng): Use {
   const r = rng.next(); // 갈래와 상관없이 난수를 하나 쓴다
   if (b.use === 'canopy') return 'canopy';
   if (area < 22 && b.height < 6) return 'shed';
-  if (b.use !== 'unknown') return b.use;
+  if (b.use !== 'unknown' && b.use !== 'mast') return b.use;
   if (b.height > 34 || area > 1400) return 'office';
   if (rank >= 2) return b.height > 20 && r < 0.6 ? 'office' : 'shop';
   if (rank === 1) return r < 0.75 ? 'shop' : 'house';
