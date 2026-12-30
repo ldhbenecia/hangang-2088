@@ -1,6 +1,5 @@
-import { type BuildingSpec } from '../city/layout';
 import { clockMinutes, formatClock } from '../core/clock';
-import type { CardInfo } from './cardInfo';
+import type { CardInfo, CardSubject } from './cardInfo';
 
 export type RigMode = 'orbit' | 'fly' | 'cinematic' | 'flight';
 
@@ -9,7 +8,7 @@ export interface Hud {
   setDistrict(name: string): void; // ''이면 숨김
   onCard(fn: (open: boolean) => void): () => void;
   onHelp(fn: (open: boolean) => void): () => void;
-  showCard(b: BuildingSpec | null): void;
+  showCard(b: CardSubject | null): void;
   toast(text: string): void;
   toggle(force?: boolean): boolean;
   toggleHelp(force?: boolean): boolean;
@@ -70,7 +69,7 @@ export function createHud(opts: {
     if (root) root.dataset[name] = open ? 'open' : 'closed';
   };
 
-  let shown: BuildingSpec | null = null;
+  let shown: CardSubject | null = null;
   let cardInfo: Promise<typeof import('./cardInfo')> | null = null;
   const loadCardInfo = (): Promise<typeof import('./cardInfo')> =>
     (cardInfo ??= import('./cardInfo')
@@ -79,7 +78,7 @@ export function createHud(opts: {
         cardInfo = null; // 두 번 실패하면 다음 선택 때 다시 받는다
         throw err;
       }));
-  const open = (b: BuildingSpec | null): void => {
+  const open = (b: CardSubject | null): void => {
     if (!card) return;
     card.hidden = !b;
     mark('card', !!b);
@@ -142,9 +141,9 @@ export function createHud(opts: {
       }
       // 카드 문구는 첫 선택 때 받는 청크다. 기다리는 사이 다른 건물을 고르면 마지막 것만 연다
       void loadCardInfo().then(
-        ({ buildingCard }) => {
+        ({ cardOf }) => {
           if (shown !== b) return;
-          const info = buildingCard(b);
+          const info = cardOf(b);
           for (const k of Object.keys(info) as (keyof CardInfo)[]) field(k, info[k]);
           open(b);
         },

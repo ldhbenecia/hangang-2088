@@ -1,4 +1,4 @@
-import type { Site, SiteBuilding, SiteHit, SiteRoad, SiteView } from '../core/site';
+import type { Site, SiteBuilding, SiteHit, SiteRoad } from '../core/site';
 import type { Vec3 } from '../city/types';
 import {
   AreaKind,
@@ -16,6 +16,7 @@ import {
 } from './format';
 import { pointInRings, pushOut } from './polygon';
 import { tileKey } from './rings';
+import { VIEWS } from './views';
 
 interface Footprint {
   row: number;
@@ -105,45 +106,6 @@ function footprints(tile: WorldTile): Footprint[] {
 }
 
 // 시작 자세와 프리셋. 높이는 해발이고 시청 앞 지면이 30 m쯤이다
-const VIEWS: readonly SiteView[] = [
-  {
-    id: 'overview',
-    name: '도심 상공',
-    position: { x: 420, y: 620, z: 1150 },
-    target: { x: 0, y: 40, z: -150 },
-  },
-  {
-    id: 'cityhall',
-    name: '시청 앞',
-    position: { x: 60, y: 130, z: 260 },
-    target: { x: -20, y: 40, z: -120 },
-  },
-  {
-    id: 'gwanghwamun',
-    name: '광화문',
-    position: { x: -90, y: 120, z: -350 },
-    target: { x: -110, y: 45, z: -900 },
-  },
-  {
-    id: 'jongno',
-    name: '종로',
-    position: { x: 80, y: 140, z: -330 },
-    target: { x: 700, y: 40, z: -430 },
-  },
-  {
-    id: 'myeongdong',
-    name: '명동',
-    position: { x: 380, y: 170, z: 760 },
-    target: { x: 720, y: 50, z: 300 },
-  },
-  {
-    id: 'station',
-    name: '서울역',
-    position: { x: -250, y: 180, z: 1000 },
-    target: { x: -540, y: 45, z: 1400 },
-  },
-];
-
 export function createStore(index: WorldIndex): WorldStore {
   const entries = new Map<string, Entry>();
   const listed = new Set(index.tiles.map((t) => tileKey(t.tx, t.tz)));
