@@ -5,7 +5,9 @@ import { dampFactor } from './motion';
 import type { RigPicker } from './rigPicker';
 
 const ZOOM_TAU = 0.12; // s
+const ANCHOR_GAP = 3; // m, 줌인이 커서 아래 점 앞에서 멈추는 거리
 const MIN_DISTANCE = CAMERA_LIMITS.minDistance;
+const REPICK_DISTANCE = 20; // m, 앵커가 이보다 가까우면 매번 다시 찾는다
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -35,7 +37,7 @@ export function createRigZoom(
       const ray = picker.ray;
       const moved = Math.hypot(clientX - lastAnchorPx.x, clientY - lastAnchorPx.y);
       const toAnchor = _w.copy(anchor).sub(ray.origin);
-      const near = toAnchor.length() < MIN_DISTANCE;
+      const near = toAnchor.length() < REPICK_DISTANCE;
       const offRay = toAnchor.normalize().dot(ray.direction) < Math.cos(0.04);
       if (moved > 8 || elapsed - lastAnchorAt > 0.25 || near || offRay) {
         const hit = picker.pickRay();
@@ -66,7 +68,8 @@ export function createRigZoom(
         s = Math.max(1, CAMERA_LIMITS.maxDistance / orbit);
         pending = Math.max(pending, 0); // 한계에서 남은 줌아웃을 버려 다음 줌인이 바로 반응
       }
-      if (s < 1 && toAnchor * s < 6) s = Math.min(1, 6 / Math.max(toAnchor, 1e-6));
+      if (s < 1 && toAnchor * s < ANCHOR_GAP)
+        s = Math.min(1, ANCHOR_GAP / Math.max(toAnchor, 1e-6));
       if (s > 1) {
         // 줌아웃은 커서가 아닌 궤도 타깃 기준, 능선 링까지만.
         const out = (k: number): THREE.Vector3 =>

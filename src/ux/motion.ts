@@ -1,6 +1,6 @@
 import type { BuildingSpec, Vec3 } from '../city/layout';
 
-import { DEG, clamp } from '../city/math';
+import { DEG, clamp, smoothstep } from '../city/math';
 import { CAMERA_FOV } from '../core/cameraPoses';
 
 export function easeInOutCubic(t: number): number {
@@ -13,7 +13,14 @@ export function dampFactor(dt: number, tau: number): number {
 }
 
 export function moveSpeed(heightAboveSurface: number, boost: boolean): number {
-  return clamp(heightAboveSurface * 0.9, 12, 420) * (boost ? 3 : 1);
+  return clamp(heightAboveSurface * 0.9, 4, 420) * (boost ? 3 : 1);
+}
+
+const LOOK_UP = 55 * DEG; // 거리에서 수평 위로 올려다볼 수 있는 각
+
+// 길 가까이에서 타깃도 가까울 때만 수평 위를 본다. 물러나면 한계가 base로 돌아와 카메라가 다시 위로 올라간다
+export function streetPolar(base: number, height: number, distance: number): number {
+  return base + LOOK_UP * (1 - smoothstep(8, 30, height)) * (1 - smoothstep(12, 40, distance));
 }
 
 export function panSpeedFor(height: number): number {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LAYOUT, surfaceHeight, type Vec3 } from '../city/layout';
 import type { Ctx } from '../core/types';
 import { track } from './track';
-import { frameBuildingClear, pick, targetFloor } from './collision';
+import { cameraFloor, frameBuildingClear, pick, targetFloor } from './collision';
 import type { Hud, RigMode } from './hud';
 import { reducedMotion } from '../core/reducedMotion';
 import { clamp } from '../city/math';
@@ -12,6 +12,7 @@ import {
   flightPose,
   panSpeedFor,
   planFlight,
+  streetPolar,
   type Flight,
   type Pose,
 } from './motion';
@@ -564,7 +565,18 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     controls.panSpeed = panSpeedFor(height);
     const tf = targetFloor(controls.target.x, controls.target.z);
     if (controls.target.y < tf) controls.target.y = tf;
+    controls.maxPolarAngle = streetPolar(
+      CAMERA_LIMITS.maxPolarAngle,
+      height,
+      camera.position.distanceTo(controls.target),
+    );
     controls.update();
+    // 바닥에 닿은 카메라만 올리면 시선이 아래로 꺾인다. 타깃도 같이 올려 끄는 만큼 올려다보게 한다
+    const sunk = cameraFloor(camera.position.x, camera.position.z) - camera.position.y;
+    if (sunk > 0 && controls.maxPolarAngle > CAMERA_LIMITS.maxPolarAngle) {
+      camera.position.y += sunk;
+      controls.target.y += sunk;
+    }
   };
 
   const updateFly = (dt: number): void => {
