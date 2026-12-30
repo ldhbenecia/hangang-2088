@@ -40,6 +40,7 @@ import {
   moveSpeed,
   planFlight,
   polarAngle,
+  streetPolar,
   type Pose,
 } from '../src/ux/motion';
 import {
@@ -70,13 +71,26 @@ describe('motion', () => {
     expect(easeInOutCubic(2)).toBe(1);
   });
 
+  it('lets the view rise above the horizon only down in the street', () => {
+    const base = CAMERA_LIMITS.maxPolarAngle;
+    expect(streetPolar(base, 2, 4)).toBeGreaterThan(Math.PI / 2 + 0.4);
+    expect(streetPolar(base, 2, 40)).toBe(base);
+    expect(streetPolar(base, 30, 4)).toBe(base);
+    let prev = Infinity;
+    for (let d = 4; d <= 60; d += 2) {
+      const limit = streetPolar(base, 2, d);
+      expect(limit).toBeLessThanOrEqual(prev);
+      prev = limit;
+    }
+  });
+
   it('damps frame-rate independently', () => {
     const twoHalf = 1 - (1 - dampFactor(1 / 120, 0.25)) ** 2;
     expect(twoHalf).toBeCloseTo(dampFactor(1 / 60, 0.25), 10);
   });
 
   it('scales keyboard speed with height (8.2)', () => {
-    expect(moveSpeed(0, false)).toBe(12);
+    expect(moveSpeed(0, false)).toBe(4);
     expect(moveSpeed(100, false)).toBe(90);
     expect(moveSpeed(5000, false)).toBe(420);
     expect(moveSpeed(100, true)).toBe(270);
