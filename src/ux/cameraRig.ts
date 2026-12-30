@@ -17,7 +17,13 @@ import {
   type Flight,
   type Pose,
 } from './motion';
-import { DEFAULT_PRESET, districtViewById, landmarkViewById, rigPreset } from './presets';
+import {
+  DEFAULT_PRESET,
+  districtViewById,
+  landmarkViewById,
+  rigPreset,
+  rigPresets,
+} from './presets';
 import { CAMERA_FOV, CAMERA_LIMITS, cameraRing } from '../core/query';
 import { SITE, type Site } from '../core/site';
 import { maxDistance } from './query';
@@ -492,6 +498,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     if (e.repeat) return;
     const cmd = keyCommand(code, e.key, e.shiftKey);
     if (typeof cmd === 'number') {
+      if (cmd > rigPresets().length) return;
       goPreset(cmd);
       return;
     }
