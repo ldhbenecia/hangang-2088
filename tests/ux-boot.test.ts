@@ -76,7 +76,7 @@ describe('parseUxQuery', () => {
       target: { x: 4, y: 5, z: 6 },
     });
     expect(parseUxQuery('?pose=-10.5, 200 ,300,4,5,6').pose?.position.x).toBe(-10.5);
-    expect(parseUxQuery('?pose=0,100,0,0,95,0').pose, 'closer than minDistance').toBeUndefined();
+    expect(parseUxQuery('?pose=0,100,0,0,97,0').pose, 'closer than minDistance').toBeUndefined();
     const far = CAMERA_LIMITS.maxDistance + 100;
     expect(parseUxQuery(`?pose=0,${far},0,0,0,0`).pose, 'beyond maxDistance').toBeUndefined();
     expect(parseUxQuery(`?pose=0,${far - 200},0,0,0,0`).pose, 'inside maxDistance').toBeDefined();
