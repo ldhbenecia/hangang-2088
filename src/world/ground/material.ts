@@ -15,7 +15,9 @@ export interface GroundMaterial {
   dispose(): void;
 }
 
-const LAYER_BIAS = 1.2e-6; // NDC. 같은 평면에 겹친 층의 깊이 다툼을 층 번호 순서로 푼다
+// 같은 평면에 겹친 층의 깊이 다툼을 층 번호 순서로 푼다. w에 대한 일차식이라야 다르게 쪼갠 삼각형끼리 어긋나지 않는다
+const LAYER_BIAS = 1.2e-6; // NDC, 층마다
+const LAYER_BIAS_NEAR = 4e-5; // 클립 공간, 층마다. 가까운 곳(w가 작은 곳)의 깊이 오차를 넘긴다
 const SURFACES = Object.keys(Surface) as (keyof typeof Surface)[];
 
 const VERTEX_PARS = /* glsl */ `
@@ -302,7 +304,7 @@ export function createGroundMaterial(ctx: Ctx): GroundMaterial {
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-        gl_Position.z -= aMat.y * ${LAYER_BIAS.toExponential()} * gl_Position.w;`,
+        gl_Position.z -= aMat.y * ( ${LAYER_BIAS.toExponential()} * gl_Position.w + ${LAYER_BIAS_NEAR.toExponential()} );`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>${FRAGMENT_PARS}`)

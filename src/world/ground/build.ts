@@ -65,7 +65,7 @@ export function spread(boxes: readonly (Box | null)[], count: number): number[] 
 export function surfaceLift(what: 'road' | 'sidewalk' | 'crossing' | 'area', kind = 0): number {
   const layer = {
     road: L_PATH + (RoadKind.steps - kind) * SUBLAYERS + SUBLAYERS - 1,
-    sidewalk: L_WALK,
+    sidewalk: L_WALK + SUBLAYERS - 1,
     crossing: L_CROSSING,
     area: kind,
   }[what];

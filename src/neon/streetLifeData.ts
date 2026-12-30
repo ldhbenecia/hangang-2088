@@ -1,5 +1,6 @@
 import type { Layout } from '../city/layout';
 import { districtAt } from '../city/layout';
+import type { DistrictKind } from '../city/types';
 import { lookOf } from './peopleLook';
 import type { Robot } from './robots';
 import { STAND, WALK, type Walker } from './walkerMotion';
@@ -33,7 +34,11 @@ const linear = (v: number): number =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); // THREE.Color가 sRGB 16진수에 하는 변환
 
 // 가운데 x 순서로 담는다. 고를 때 카메라 둘레만 훑기 위해서다
-export function packPeople(all: readonly Walker[]): People {
+export function packPeople(
+  all: readonly Walker[],
+  kindOf: (w: Walker) => DistrictKind = ({ a, b }) =>
+    districtAt((a[0] + b[0]) / 2, (a[2] + b[2]) / 2),
+): People {
   const walkers = [...all].sort((p, q) => p.a[0] + p.b[0] - q.a[0] - q.b[0]);
   const data = new Float32Array(walkers.length * FLOATS);
   const spot = new Float32Array(walkers.length * 4);
@@ -64,9 +69,8 @@ export function packPeople(all: readonly Walker[]): People {
       data[o + At.x] = w.yaw;
       data[o + At.x + 1] = w.sit;
     } else waits.push(id, w.road, w.s);
-    const mid = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2] as const;
     const still = w.kind === STAND;
-    const look = lookOf(districtAt(...mid), data[o + At.hash] ?? 0, still, still && w.sit > 0);
+    const look = lookOf(kindOf(w), data[o + At.hash] ?? 0, still, still && w.sit > 0);
     data.set(rgb(look.top), o + At.top);
     data.set(rgb(w.umbrella), o + At.umbrella);
     data.set(rgb(look.trim), o + At.trim);
@@ -79,6 +83,32 @@ export function packPeople(all: readonly Walker[]): People {
     spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + w.shift;
   });
   return { data, spot, waits: new Float32Array(waits) };
+}
+
+// 따로 담은 묶음들을 하나로 잇는다. 저마다의 차림은 그대로다
+export function mergePeople(parts: readonly People[]): People {
+  const who: { p: People; i: number; x: number }[] = [];
+  for (const p of parts)
+    for (let i = 0; i * 4 < p.spot.length; i++) who.push({ p, i, x: p.spot[i * 4] ?? 0 });
+  who.sort((a, b) => a.x - b.x);
+  const data = new Float32Array(who.length * FLOATS);
+  const spot = new Float32Array(who.length * 4);
+  const moved = new Map(parts.map((p) => [p, new Uint32Array(p.spot.length / 4)] as const));
+  who.forEach(({ p, i }, id) => {
+    data.set(p.data.subarray(i * FLOATS, (i + 1) * FLOATS), id * FLOATS);
+    spot.set(p.spot.subarray(i * 4, i * 4 + 4), id * 4);
+    const to = moved.get(p);
+    if (to) to[i] = id;
+  });
+  const waits = new Float32Array(parts.reduce((n, p) => n + p.waits.length, 0));
+  let o = 0;
+  for (const p of parts)
+    for (let i = 0; i < p.waits.length; i += 3, o += 3) {
+      waits[o] = moved.get(p)?.[p.waits[i] ?? 0] ?? 0;
+      waits[o + 1] = p.waits[i + 1] ?? 0;
+      waits[o + 2] = p.waits[i + 2] ?? 0;
+    }
+  return { data, spot, waits };
 }
 
 const ROBOT_FLOATS = 20;
