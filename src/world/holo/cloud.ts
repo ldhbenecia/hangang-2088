@@ -19,6 +19,7 @@ export interface CloudData {
   normal: Float32Array; // 0이면 어느 쪽에서나 같은 밝기로 보이는 선
   color: Uint8Array;
   move: Float32Array; // 종류, a, b, 밝기
+  solids: Float32Array; // 타원체 가운데 셋, 반지름 셋. 뒤에 있는 점을 가린다
 }
 
 interface Style {
@@ -28,6 +29,7 @@ interface Style {
   keep?: (p: V3) => boolean; // 무늬: false면 점을 뺀다
 }
 
+const ORIGIN: V3 = [0, 0, 0];
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 export class Cloud {
@@ -36,7 +38,12 @@ export class Cloud {
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
   private readonly mov: number[] = [];
-  constructor(seed: number) {
+  private readonly solid: number[] = [];
+  // point는 점의 지름(m). 점이 촘촘히 겹치는 만큼 어둡게 해 어디나 밝기가 고르다
+  constructor(
+    seed: number,
+    private readonly point: number,
+  ) {
     this.rng = createRng(seed);
   }
 
@@ -53,7 +60,15 @@ export class Cloud {
     this.mov.push(...(s.move ?? [Move.none, 0, 0]), s.gain ?? 1);
   }
 
-  ball(c: V3, r: V3, n: number, s: Style): void {
+  private even(s: Style, spacing: number): Style {
+    const k = Math.min(1, spacing / this.point);
+    return { ...s, gain: (s.gain ?? 1) * k };
+  }
+
+  ball(c: V3, r: V3, n: number, style: Style): void {
+    const mean = (r[0] * r[1] + r[1] * r[2] + r[0] * r[2]) / 3;
+    const s = this.even(style, (4 * Math.PI * mean) / n / this.point);
+    if (!style.move) this.solid.push(...c, ...r);
     for (let i = 0; i < n; i++) {
       const y = 1 - (2 * (i + 0.5)) / n;
       const k = Math.sqrt(1 - y * y);
@@ -90,11 +105,16 @@ export class Cloud {
     }
   }
 
-  line(path: readonly V3[], n: number, s: Style): void {
+  line(path: readonly V3[], n: number, style: Style): void {
+    let length = 0;
+    for (let i = 1; i < path.length; i++)
+      length += Math.hypot(...sub(path[i] ?? ORIGIN, path[i - 1] ?? ORIGIN));
+    const s = this.even(style, length / n);
     for (let i = 0; i < n; i++) this.add(curveAt(path, i / Math.max(1, n - 1)), [0, 0, 0], s);
   }
 
-  ring(c: V3, r: number, n: number, s: Style, tilt: 'flat' | 'front' = 'front'): void {
+  ring(c: V3, r: number, n: number, style: Style, tilt: 'flat' | 'front' = 'front'): void {
+    const s = this.even(style, (Math.PI * 2 * r) / n);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       const [u, v] = [Math.cos(a) * r, Math.sin(a) * r];
@@ -131,6 +151,7 @@ export class Cloud {
       normal: new Float32Array(this.nor),
       color: new Uint8Array(this.col),
       move: new Float32Array(this.mov),
+      solids: new Float32Array(this.solid),
     };
   }
 }

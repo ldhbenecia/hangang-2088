@@ -5,7 +5,7 @@ const PI2 = Math.PI * 2;
 
 // 민화의 호랑이와 까치. 앉은키 44 m
 export function tiger(): CloudData {
-  const c = new Cloud(2088);
+  const c = new Cloud(2088, 0.34);
   const k = 4.4;
   const at = (x: number, y: number, z: number): V3 => [x * k, y * k, z * k];
   const r = (x: number, y: number, z: number): V3 => [x * k, y * k, z * k];
@@ -159,7 +159,7 @@ export function tiger(): CloudData {
 
 // 일월오봉: 해와 달, 다섯 봉우리, 폭포, 물결, 양쪽의 소나무. 폭 170 m
 export function sunMoonPeaks(): CloudData {
-  const c = new Cloud(5);
+  const c = new Cloud(5, 0.7 / 1.9);
   const PEAKS = [
     { x: 0, h: 66, w: 40, z: 0 },
     { x: -31, h: 52, w: 30, z: 5 },
@@ -187,8 +187,8 @@ export function sunMoonPeaks(): CloudData {
   }
   const disc = (x: number, y: number, r: number, color: 'neonRed' | 'neonWhite'): void => {
     c.ring([x, y, 0], r, 500, { color, gain: 1.6 });
-    for (let i = 0; i < 900; i++) {
-      const q = r * Math.sqrt((i + 0.5) / 900);
+    for (let i = 0; i < 700; i++) {
+      const q = r * Math.sqrt((i + 0.5) / 700);
       const a = i * 2.39996;
       c.add([x + Math.cos(a) * q, y + Math.sin(a) * q, 0], [0, 0, 0], { color, gain: 0.8 });
     }
@@ -227,13 +227,13 @@ export function sunMoonPeaks(): CloudData {
         },
       );
       for (let q = 0; q < 5; q++)
-        c.ball([m * (x - 4 + (q % 2) * 8), y + 24 + q * 6, 14], [7 - q * 0.6, 2.4, 4], 420, {
+        c.ball([m * (x - 4 + (q % 2) * 8), y + 24 + q * 6, 14], [7 - q * 0.6, 2.4, 4], 240, {
           color: 'neonTeal',
           gain: 0.8,
         });
     }
   }
-  for (let row = 0; row < 5; row++)
+  for (let row = 0; row < 4; row++)
     for (let i = 0; i < 26; i++) {
       const x = -90 + i * 7.2 + (row % 2) * 3.6;
       for (const r of [3.4, 2.3, 1.2])
@@ -251,7 +251,7 @@ export function sunMoonPeaks(): CloudData {
 
 // 고래. 길이 120 m, 머리가 +x
 export function whale(): CloudData {
-  const c = new Cloud(77);
+  const c = new Cloud(77, 0.5);
   const L = 120;
   const x = (t: number): number => (0.5 - t) * L;
   const radius = (t: number): number =>
@@ -323,7 +323,7 @@ export function whale(): CloudData {
 
 // 학 아홉 마리가 쐐기꼴로 난다. 앞이 +x
 export function cranes(): CloudData {
-  const c = new Cloud(9);
+  const c = new Cloud(9, 0.42 / 1.25);
   for (let i = 0; i < 9; i++) {
     const side = i % 2 ? 1 : -1;
     const n = Math.ceil(i / 2);
@@ -362,7 +362,7 @@ export function cranes(): CloudData {
 
 // 연꽃. 지름 44 m
 export function lotus(): CloudData {
-  const c = new Cloud(31);
+  const c = new Cloud(31, 0.3);
   for (let ring = 0; ring < 3; ring++) {
     const n = 8 + ring * 2;
     const len = 12 + ring * 4.5;
@@ -398,7 +398,7 @@ export function lotus(): CloudData {
 
 // 달에서 절구질하는 토끼 둘. 지름 130 m, 앞이 +z
 export function moonRabbits(): CloudData {
-  const c = new Cloud(15);
+  const c = new Cloud(15, 0.75 / 1.15);
   const R = 65;
   const craters = Array.from({ length: 15 }, () => {
     const a = c.rng.range(0, PI2);

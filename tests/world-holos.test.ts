@@ -38,8 +38,10 @@ describe('world holograms', () => {
       const ahead = ((b.x - a.x) * Math.cos(a.turn) - (b.z - a.z) * Math.sin(a.turn)) / step;
       expect(ahead, p.id).toBeGreaterThan(0.99);
     }
-    const cranes = HOLO_PLACES.find((p) => p.id === 'cranes');
-    expect(cranes && poseAt(cranes, 0).fade).toBe(0);
+    const cranes = HOLO_PLACES.find((p) => p.path?.kind === 'along');
+    const fades = Array.from({ length: 101 }, (_, i) => (cranes ? poseAt(cranes, i).fade : 1));
+    expect(Math.min(...fades)).toBeLessThan(0.1);
+    expect(fades[0]).toBe(1);
   });
 
   it('passes a curve through its points', () => {

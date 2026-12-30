@@ -8,7 +8,7 @@ export interface HoloPlace {
   lift: number; // m, 땅에서 원점까지
   turn: number; // rad, y축. 0이면 앞이 남쪽(+z)
   size: number; // 배율
-  point: number; // m, 점 하나의 지름
+  point: number; // m, 점 하나의 지름(배율을 곱한 뒤)
   build: () => CloudData;
   beam: number; // m, 바닥에 놓인 투사기 고리의 반지름. 0이면 없다
   path?:
@@ -31,7 +31,7 @@ export const HOLO_PLACES: readonly HoloPlace[] = [
   {
     id: 'peaks', // 경복궁 뒤, 어좌 뒤의 병풍처럼
     at: project(37.5813, 126.977),
-    lift: 46,
+    lift: 130,
     turn: 0,
     size: 1.9,
     point: 0.7,
@@ -99,7 +99,7 @@ export function poseAt(
     };
   }
   const { length, speed } = p.path;
-  const s = (elapsed * speed) % length;
+  const s = (elapsed * speed + length * 0.4) % length;
   const d = s - length / 2;
   const end = Math.min(s, length - s) / 120;
   return {

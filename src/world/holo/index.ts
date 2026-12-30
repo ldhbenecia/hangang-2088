@@ -6,6 +6,7 @@ import { Cloud, type CloudData } from './cloud';
 import { holoMaterial } from './material';
 import { HOLO_PLACES, poseAt, type HoloPlace } from './places';
 
+const SHRINK = 0.95;
 const REACH = 6000; // m
 
 export interface WorldHolos {
@@ -15,7 +16,7 @@ export interface WorldHolos {
 
 // 바닥의 투사기 고리와 그 위로 오르는 빛
 export function projector(r: number, top: number): CloudData {
-  const c = new Cloud(3);
+  const c = new Cloud(3, 0.3);
   for (const q of [1, 0.94, 0.86])
     c.ring([0, 0, 0], r * q, 420, { color: 'neonCyan', gain: 1.4 }, 'flat');
   for (let i = 0; i < 48; i++) {
@@ -58,6 +59,25 @@ function points(d: CloudData, mat: THREE.Material): THREE.Points {
   return p;
 }
 
+// 깊이만 적는 몸통. 제 뒤쪽과 뒤에 선 홀로그램의 점을 가려 입체로 읽히게 한다
+function occluder(
+  d: CloudData,
+  ball: THREE.BufferGeometry,
+  mat: THREE.Material,
+): THREE.InstancedMesh {
+  const n = d.solids.length / 6;
+  const mesh = new THREE.InstancedMesh(ball, mat, Math.max(1, n));
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const [x = 0, y = 0, z = 0, a = 0, b = 0, c = 0] = d.solids.subarray(i * 6, i * 6 + 6);
+    m.makeScale(a * SHRINK, b * SHRINK, c * SHRINK).setPosition(x, y, z);
+    mesh.setMatrixAt(i, m);
+  }
+  mesh.count = n;
+  mesh.renderOrder = 2.5;
+  return mesh;
+}
+
 export function createWorldHolos(
   ctx: Ctx,
   shared: NeonUniforms,
@@ -71,6 +91,9 @@ export function createWorldHolos(
     base: THREE.Points | null;
     mat: THREE.ShaderMaterial;
   }[] = [];
+  const ball = new THREE.IcosahedronGeometry(1, 3);
+  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
+  const bodies: THREE.InstancedMesh[] = [];
   let disposed = false;
   void later(build()).then((list) => {
     if (disposed) return;
@@ -81,6 +104,11 @@ export function createWorldHolos(
       mesh.scale.setScalar(place.size);
       const ring = base ? points(base, mat) : null;
       group.add(mesh);
+      if (data.solids.length > 0) {
+        const body = occluder(data, ball, depth);
+        bodies.push(body);
+        mesh.add(body);
+      }
       if (ring) group.add(ring);
       items.push({ place, mesh, base: ring, mat });
     }
@@ -102,6 +130,9 @@ export function createWorldHolos(
     dispose() {
       disposed = true;
       ctx.scene.remove(group);
+      for (const b of bodies) b.dispose();
+      ball.dispose();
+      depth.dispose();
       for (const { mesh, base, mat } of items) {
         mesh.geometry.dispose();
         base?.geometry.dispose();

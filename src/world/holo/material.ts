@@ -41,8 +41,7 @@ export function holoMaterial(shared: NeonUniforms, point: number): THREE.ShaderM
         p.x += tear * 2.5;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        float scale = length(modelMatrix[0].xyz);
-        float px = uPoint * scale * projectionMatrix[1][1] * uViewH * 0.5 / max(-mvPosition.z, 1.0);
+        float px = uPoint * projectionMatrix[1][1] * uViewH * 0.5 / max(-mvPosition.z, 1.0);
         gl_PointSize = clamp(px, ${MIN_PX.toFixed(1)}, 9.0);
         float thin = min(1.0, px / ${MIN_PX.toFixed(1)});
         // 옆으로 선 면의 가장자리가 밝고 뒤쪽 면은 옅다
@@ -50,11 +49,11 @@ export function holoMaterial(shared: NeonUniforms, point: number): THREE.ShaderM
         if (dot(normal, normal) > 0.1) {
           float f = dot(safeNormalize(normalMatrix * normal, vec3(0.0, 0.0, 1.0)), safeNormalize(-mvPosition.xyz, vec3(0.0, 0.0, 1.0)));
           float rim = 1.0 - abs(f);
-          shade = (0.28 + 1.1 * rim * rim) * (f < 0.0 ? 0.3 : 1.0);
+          shade = (0.28 + 1.1 * rim * rim) * (f < 0.0 ? 0.08 : 1.0);
         }
         float scan = 0.62 + 0.38 * smoothstep(0.35, 0.5, abs(fract(p.y / 5.0 - t * 0.25) - 0.5));
         float day = mix(0.3, 1.0, smoothstep(0.2, 0.8, uNight));
-        vCol = aColor * aMove.w * shade * scan * thin * thin * day * uFade * powerOn(0.5, position.x) * 1.5;
+        vCol = aColor * aMove.w * shade * scan * thin * thin * day * uFade * powerOn(0.5, position.x) * 1.1;
         #include <fog_vertex>
       }
     `,
