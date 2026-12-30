@@ -39,6 +39,13 @@ float fpulse(float x, float a, float b, float w) {
   w = clamp(w, 1e-4, 64.0);
   return (pulseI(x + 0.5 * w, a, b) - pulseI(x - 0.5 * w, a, b)) / w;
 }
+// 네모 칸이 보이지 않는 얼룩. 0..1
+float blotch(vec2 p) {
+  vec2 i = floor(p);
+  vec2 t = fract(p);
+  t *= t * (3.0 - 2.0 * t);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), t.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + 1.0), t.x), t.y);
+}
 vec3 roomTint(float h, vec3 hue) {
   return h < 0.52 ? vec3(0.95, 0.59, 0.29) : h < 0.8 ? vec3(0.4, 0.56, 0.66) : hue * 0.75;
 }
@@ -78,7 +85,8 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     // 어두운 세라믹 판 위에 화단, 보행 유도선, 조명 점을 얹는다
     vec2 q = f / 5.0;
     float bed = hash12(floor(q / vec2(2.0, 1.0)) + seed * 91.0);
-    float leaf = mix(hash12(floor(f * 1.7) + 5.0), 0.5, smoothstep(0.3, 1.0, max(w.x, w.y)));
+    float fine = smoothstep(0.35, 0.08, max(w.x, w.y));
+    float leaf = 0.6 * blotch(f * 0.55 + seed * 17.0) + 0.4 * mix(0.5, blotch(f * 5.0), fine);
     vec3 green = mix(vec3(0.006, 0.02, 0.008), vec3(0.018, 0.042, 0.014), leaf);
     float planted = fpulse(q.x * 0.5, 0.06, 0.94, w.x / 10.0) * fpulse(q.y, 0.1, 0.9, w.y / 5.0) * step(bed, 0.42);
     float joint = fpulse(f.x / 2.5, 0.015, 0.985, w.x / 2.5) * fpulse(f.y / 2.5, 0.015, 0.985, w.y / 2.5);
@@ -169,9 +177,9 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
   }
   if (kind == 4) {
     float shelf = fpulse(f.y / 2.6, 0.55, 0.8, w.y / 2.6);
-    float leaf = hash12(floor(vec2(f.x * 1.6, f.y / 2.6)) + seed);
+    float leaf = 0.55 * blotch(f * vec2(1.1, 1.7) + seed * 31.0) + 0.45 * blotch(f * 4.3) * smoothstep(0.7, 0.15, w.x);
     float frame = fpulse(f.x / 3.2, 0.05, 0.95, w.x / 3.2);
-    col = mix(vec3(0.1), vec3(0.03, 0.09, 0.03) * (0.6 + leaf), frame);
+    col = mix(vec3(0.1), vec3(0.012, 0.036, 0.013) * (0.35 + 1.3 * leaf), frame);
     emit = mix(vec3(1.0, 0.16, 0.62), vec3(0.55, 0.2, 1.0), step(0.5, seed)) * (shelf * 1.1 + 0.16) * frame * (0.7 + 0.3 * leaf) * dim;
     rough = 0.3;
     return;
@@ -297,7 +305,7 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
       );
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v5';
+  material.customProgramCacheKey = () => 'hangang-world-future-v6';
   return {
     material,
     geometry(m) {
