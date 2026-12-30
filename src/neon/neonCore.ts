@@ -87,6 +87,7 @@ const load = {
     late(import('./streetLifeData').then((m) => m.loadStreetLife(L))),
   robotsSite: () => late(import('./robotsSite')),
   skyRibbons: () => late(import('./skyRibbons')),
+  signWalls: () => late(import('./signWalls')),
 };
 
 export function init(ctx: Ctx): CityModuleInstance {
@@ -299,6 +300,23 @@ export function init(ctx: Ctx): CityModuleInstance {
     group.add(parkLights.mesh);
     disposables.push(parkLights);
   });
+  let signWalls: import('./signWalls').SignWalls | null = null;
+  if (env.quality !== 'ci')
+    void Promise.all([load.signWalls(), atlas.ready])
+      .then(([{ buildSignWalls }]) => {
+        if (disposed) return null;
+        return buildSignWalls(shared, ctx.renderer, L, faces, P, strings);
+      })
+      .then((built) => {
+        if (!built) return;
+        if (disposed) {
+          built.dispose();
+          return;
+        }
+        signWalls = built;
+        group.add(built.group);
+        disposables.push(built);
+      });
   let skyHolos: THREE.Mesh | null = null;
   void Promise.all([load.skyHolos(), atlas.ready]).then(([{ buildSkyHolos }]) => {
     if (disposed) return;
@@ -523,6 +541,7 @@ export function init(ctx: Ctx): CityModuleInstance {
         }
       }
       peds?.update(ctx.camera, env);
+      signWalls?.update(ctx.camera.position, env.quality, view.signs);
       stationSigns?.update(ctx.camera.position, env.quality);
       parkLights?.update(dt, ctx.camera.position, env.nightFactor, view.reflections && !lowFx);
       lights.update(dt, ctx.camera.position, env.neonGain * env.nightFactor * env.powerOn);
