@@ -42,6 +42,17 @@ const GUARD = 8; // m, 가드 한 토막
 const POLE = 7.5; // m
 const DISC = 12; // 마디를 채우는 원의 변 수
 
+// 바닥 윗면이 지형에서 뜬 높이(m). 그 위에 서는 것이 발을 맞춘다. kind는 RoadKind나 AreaKind
+export function surfaceLift(what: 'road' | 'sidewalk' | 'crossing' | 'area', kind = 0): number {
+  const layer = {
+    road: L_PATH + (RoadKind.steps - kind) * SUBLAYERS + SUBLAYERS - 1,
+    sidewalk: L_WALK,
+    crossing: L_CROSSING,
+    area: kind,
+  }[what];
+  return layer * LAYER_LIFT;
+}
+
 const WALK_WIDTH: Partial<Record<number, number>> = {
   [RoadKind.trunk]: 4,
   [RoadKind.primary]: 5,
@@ -539,7 +550,7 @@ export function buildGround(
     if (band > 0) {
       const walk: Style = {
         surface: Surface.paving,
-        layer: L_WALK,
+        layer: L_WALK + (i % SUBLAYERS), // 이웃한 길의 보도끼리도 겹친다
         marks: Mark.walk,
         lanes: 0,
         half,

@@ -1,0 +1,154 @@
+import { groundAt } from '../format/ground';
+import {
+  BuildingFlag,
+  BuildingKind,
+  BuildingMaterial,
+  RoadFlag,
+  RoadKind,
+  RoofShape,
+} from '../format/kinds';
+import { TILE_SIZE, UNIT } from '../format/projection';
+import type { WorldTile } from '../format/tile';
+import type {
+  BuildingInput,
+  BuildingRole,
+  BuildingUse,
+  RoadInput,
+  TileBuildingsInput,
+} from './types';
+
+const byNumber = <T>(pairs: readonly (readonly [number, T])[]): ReadonlyMap<number, T> =>
+  new Map(pairs);
+
+const USE = byNumber<BuildingUse>([
+  [BuildingKind.house, 'house'],
+  [BuildingKind.apartments, 'apartment'],
+  [BuildingKind.office, 'office'],
+  [BuildingKind.commercial, 'shop'],
+  [BuildingKind.retail, 'shop'],
+  [BuildingKind.hotel, 'hotel'],
+  [BuildingKind.school, 'civic'],
+  [BuildingKind.hospital, 'civic'],
+  [BuildingKind.government, 'civic'],
+  [BuildingKind.religious, 'religious'],
+  [BuildingKind.traditional, 'heritage'],
+  [BuildingKind.culture, 'civic'],
+  [BuildingKind.station, 'station'],
+  [BuildingKind.industrial, 'warehouse'],
+  [BuildingKind.parking, 'parking'],
+  [BuildingKind.sports, 'civic'],
+  [BuildingKind.shed, 'shed'],
+  [BuildingKind.canopy, 'canopy'],
+]);
+
+const MATERIAL = byNumber<string>(Object.entries(BuildingMaterial).map(([k, v]) => [v, k]));
+
+const ROOF = byNumber<NonNullable<BuildingInput['roof']>>([
+  [RoofShape.gabled, 'gabled'],
+  [RoofShape.hipped, 'hipped'],
+  [RoofShape.pyramidal, 'hipped'],
+  [RoofShape.flat, 'flat'],
+]);
+
+const RANK = byNumber<number>([
+  [RoadKind.trunk, 3],
+  [RoadKind.primary, 3],
+  [RoadKind.secondary, 3],
+  [RoadKind.tertiary, 2],
+  [RoadKind.busway, 2],
+  [RoadKind.unclassified, 1],
+  [RoadKind.residential, 1],
+  [RoadKind.livingStreet, 1],
+  [RoadKind.pedestrian, 1],
+  [RoadKind.service, 0],
+  [RoadKind.footway, 0],
+  [RoadKind.path, 0],
+  [RoadKind.steps, 0],
+]);
+
+const ROLES: readonly BuildingRole[] = ['old', 'gone', 'deck', 'keep']; // src/world/future의 roles 번호
+
+const hexOf565 = (c: number): string => {
+  const v =
+    (Math.round((((c >> 11) & 31) * 255) / 31) << 16) |
+    (Math.round((((c >> 5) & 63) * 255) / 63) << 8) |
+    Math.round(((c & 31) * 255) / 31);
+  return `#${v.toString(16).padStart(6, '0')}`;
+};
+
+const REACH = 20; // m, 이웃 타일의 길은 이만큼 가까운 것만 넘긴다. 안 그러면 건물마다 여덟 장의 길을 훑는다
+
+// t의 길을 (dx, dz)만큼 옮겨 만드는 타일의 좌표로 바꾼다
+export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
+  const out: RoadInput[] = [];
+  const { roads, roadVertices: v } = t;
+  for (let i = 0; i < roads.count; i++) {
+    const rank = RANK.get(roads.kind[i] as number);
+    const flags = roads.flags[i] as number;
+    if (rank === undefined || flags & (RoadFlag.bridge | RoadFlag.tunnel)) continue;
+    const pts: number[] = [];
+    let close = dx === 0 && dz === 0;
+    for (let k = roads.vertices[i] as number; k < (roads.vertices[i + 1] as number); k++) {
+      const x = (v.x[k] as number) * UNIT + dx;
+      const z = (v.z[k] as number) * UNIT + dz;
+      pts.push(x, z);
+      close ||= Math.max(-x, x - TILE_SIZE, -z, z - TILE_SIZE) < REACH;
+    }
+    if (!close || pts.length < 4) continue;
+    out.push({ pts, rank, halfWidth: Math.max(0.75, (roads.width[i] as number) / 8) });
+  }
+  return out;
+}
+
+export function inputFromTile(
+  t: WorldTile,
+  plan?: { roles: Uint8Array; maxTop: Float32Array },
+  neighbours: readonly WorldTile[] = [],
+): TileBuildingsInput {
+  const { buildings: b, buildingRings: r, buildingVertices: v } = t;
+  const out: BuildingInput[] = [];
+  for (let i = 0; i < b.count; i++) {
+    const flags = b.flags[i] as number;
+    if (flags & BuildingFlag.hasParts) continue;
+    const rings: number[][] = [];
+    for (let k = b.rings[i] as number; k < (b.rings[i + 1] as number); k++) {
+      const ring: number[] = [];
+      for (let p = r.vertices[k] as number; p < (r.vertices[k + 1] as number); p++)
+        ring.push((v.x[p] as number) * UNIT, (v.z[p] as number) * UNIT);
+      rings.push(ring);
+    }
+    if (rings.length === 0) continue;
+    const input: BuildingInput = {
+      id: b.id[i] as number,
+      rings,
+      height: Math.max(2.4, (b.height[i] as number) / 10),
+      minHeight: (b.minHeight[i] as number) / 10,
+      levels: b.levels[i],
+      use: USE.get(b.kind[i] as number) ?? 'unknown',
+      roofHeight: (b.roofHeight[i] as number) / 10,
+      baseY: (b.base[i] as number) * UNIT,
+      role: plan
+        ? (ROLES[plan.roles[i] as number] ?? 'old')
+        : flags & BuildingFlag.heritage
+          ? 'keep'
+          : 'old',
+    };
+    const name = t.strings[b.name[i] as number];
+    const material = MATERIAL.get(b.material[i] as number);
+    const roof = ROOF.get(b.roofShape[i] as number);
+    const colour = b.colour[i] as number;
+    if (name) input.name = name;
+    if (material && material !== 'unknown') input.material = material;
+    if (roof) input.roof = roof;
+    if (colour) input.colour = hexOf565(colour);
+    if (plan) input.maxTop = plan.maxTop[i];
+    out.push(input);
+  }
+  return {
+    buildings: out,
+    roads: [t, ...neighbours].flatMap((n) =>
+      roadsFromTile(n, (n.tx - t.tx) * TILE_SIZE, (n.tz - t.tz) * TILE_SIZE),
+    ),
+    groundAt: (x, z) => groundAt(t.ground, x, z),
+  };
+}
