@@ -122,7 +122,7 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     float cut = fpulse(f.x / 1.4, 0.05, 0.95, w.x / 1.4);
     float edge = fpulse(fy, 0.0, 0.07, wy);
     col = mix(col, vec3(0.012, 0.018, 0.022), 0.6) + edge * 0.05;
-    col = mix(col, vec3(0.1, 0.11, 0.11) * (0.5 + 0.5 * fpulse(fy * 5.0, 0.0, 0.5, wy * 5.0)), tech);
+    col = mix(col, vec3(0.045, 0.05, 0.052) * (0.5 + 0.5 * fpulse(fy * 5.0, 0.0, 0.5, wy * 5.0)), tech);
     vec3 tint = roomTint(hash12(vec2(seg, row * 3.0) + seed), hue);
     // 가까이서는 방마다 밝기가 다르고 천장 쪽이 밝다
     float room = 0.3 + 0.95 * hash12(vec2(floor(f.x / 2.8), row) + seed * 11.0);
