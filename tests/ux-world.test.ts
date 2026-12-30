@@ -1,0 +1,170 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { Site, SiteBuilding } from '../src/core/site';
+import { SITE_KIND_KO, siteCard } from '../src/ux/cardInfo';
+import { farFlight, planFlight, type Pose } from '../src/ux/motion';
+import { frameSiteBuilding } from '../src/ux/siteView';
+import {
+  areaAt,
+  areaPose,
+  districtAlpha,
+  dongAlpha,
+  indexPlaces,
+  mapWindow,
+  placeTitle,
+} from '../src/ux/world/places';
+import { CREDITS } from '../src/ux/world/credits';
+import { otherWorld } from '../src/ux/query';
+import { VIEWS } from '../src/world/views';
+import { BuildingKind } from '../src/world/format/kinds';
+import type { WorldPlaces } from '../src/world/format/places';
+
+const places = indexPlaces(
+  JSON.parse(
+    readFileSync(new URL('../public/world/v0/places.json', import.meta.url), 'utf8'),
+  ) as WorldPlaces,
+);
+const pilot = { minX: -2048, maxX: 2048, minZ: -2048, maxZ: 2048 };
+
+describe('place names of the real map', () => {
+  it('finds the district and dong under a point', () => {
+    expect(areaAt(places.districts, 0, 0)?.name).toBe('중구'); // 시청
+    expect(areaAt(places.districts, -100, -1300)?.name).toBe('종로구'); // 경복궁
+    expect(areaAt(places.dongs, 700, 300)?.name).toBe('명동');
+    expect(areaAt(places.districts, 90000, 0)).toBeNull();
+  });
+
+  it('every label stands inside its own border', () => {
+    for (const d of places.districts) expect(areaAt([d], d.x, d.z)?.name).toBe(d.name);
+  });
+
+  it('names wider areas from higher up and the road down in the street', () => {
+    const road = (): string => '남대문로';
+    expect(placeTitle(places, 700, 300, 5000, road)).toBe('중구');
+    expect(placeTitle(places, 700, 300, 800, road)).toBe('중구 명동');
+    expect(placeTitle(places, 700, 300, 5, road)).toBe('명동 남대문로');
+    expect(placeTitle(places, 700, 300, 5, () => '')).toBe('명동');
+  });
+
+  it('hands labels over from dongs to districts with height', () => {
+    expect(dongAlpha(100)).toBe(0);
+    expect(dongAlpha(1000)).toBe(1);
+    expect(dongAlpha(4000)).toBe(0);
+    expect(districtAlpha(1000)).toBe(0);
+    expect(districtAlpha(4000)).toBe(1);
+  });
+
+  it('shows the covered part while the tiles are a pilot, all of Seoul later', () => {
+    const near = mapWindow(places, pilot);
+    expect(near.minX).toBeLessThan(pilot.minX);
+    expect(near.maxX - near.minX).toBeLessThan(9000);
+    const all = mapWindow(places, { minX: -18000, maxX: 18000, minZ: -15000, maxZ: 15000 });
+    expect(all.maxX - all.minX).toBeGreaterThan(30000);
+  });
+
+  it('flies to an area keeping the bearing', () => {
+    const from: Pose = { position: { x: 500, y: 100, z: 0 }, target: { x: 0, y: 0, z: 0 } };
+    const p = areaPose({ x: 1000, z: 2000, radius: 600 }, 30, from);
+    expect(p.position.x).toBeGreaterThan(1000);
+    expect(p.position.z).toBeCloseTo(2000);
+    expect(p.position.y).toBeGreaterThan(p.target.y);
+  });
+});
+
+describe('far flights', () => {
+  const at = (x: number, y: number): Pose => ({
+    position: { x, y, z: 0 },
+    target: { x: x + 100, y: 0, z: 0 },
+  });
+
+  it('leave short hops and the old city as they were', () => {
+    expect(farFlight(200, 100, 800)).toEqual({ lift: 0, minDuration: 0 });
+    expect(farFlight(4000, 100, -Infinity)).toEqual({ lift: 0, minDuration: 0 });
+  });
+
+  it('clear the roofs on the way and take longer across the city', () => {
+    expect(farFlight(2000, 100, 800).lift).toBeCloseTo(760);
+    const far = farFlight(20000, 200, 800);
+    expect(far.lift).toBeGreaterThan(3000);
+    expect(far.minDuration).toBeGreaterThan(3);
+    expect(planFlight(at(0, 200), at(20000, 200), far.lift, far.minDuration).duration).toBe(
+      far.minDuration,
+    );
+  });
+});
+
+describe('buildings of the real map', () => {
+  const b: SiteBuilding = {
+    id: 7,
+    name: '',
+    kind: 'office',
+    height: 72,
+    baseY: 30,
+    x: 0,
+    z: 0,
+  };
+
+  it('has a Korean label for every kind in the tiles', () => {
+    for (const kind of Object.keys(BuildingKind)) {
+      if (kind !== 'unknown') expect(SITE_KIND_KO[kind], kind).toBeDefined();
+    }
+  });
+
+  it('cards show the real name, or the kind when the map has none', () => {
+    expect(siteCard({ site: b, zone: '명동' })).toMatchObject({
+      name: '업무 빌딩',
+      zone: '명동',
+      height: '72 m',
+      floors: '약 20층',
+    });
+    expect(siteCard({ site: { ...b, name: '서울시청' }, zone: '' }).name).toBe('서울시청');
+  });
+
+  it('frames from a side where nothing stands in between', () => {
+    const site = {
+      groundHeight: () => 30,
+      resolve: () => null,
+      // 남쪽에서 오는 시선만 다른 건물이 막는다
+      raycast: (o: { z: number }) =>
+        o.z > 20 ? { kind: 'building', id: 9, point: b, t: 10 } : null,
+    } as unknown as Site;
+    const p = frameSiteBuilding(site, b, { x: 0, y: 200, z: 400 });
+    expect(p.position.z).toBeLessThanOrEqual(20);
+  });
+});
+
+describe('credits, views and the world switch', () => {
+  const read = (p: string): string =>
+    readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
+
+  it('credits carry every attribution line of the tiles', () => {
+    const { attribution } = JSON.parse(read('world/v0/index.json')) as { attribution: string[] };
+    const shown = CREDITS.map((c) => c.text);
+    for (const line of attribution) expect(shown).toContain(line);
+  });
+
+  it('credits name every author and source site in LICENSES.md', () => {
+    const shown = CREDITS.map((c) => c.text).join(' ');
+    for (const row of read('assets/LICENSES.md').split('\n')) {
+      const cells = row.split('|').map((c) => c.trim());
+      const at = cells.findIndex((c) => c.startsWith('https://'));
+      if (at < 0) continue;
+      const author = (cells[at + 1] ?? '').replace(' (Poly Haven)', '');
+      for (const name of author.split(/, (?!Ltd)/)) expect(shown).toContain(name);
+    }
+  });
+
+  it('keeps every view inside the pilot tiles, all with their own name', () => {
+    expect(new Set(VIEWS.map((v) => v.name)).size).toBe(VIEWS.length);
+    expect(VIEWS.length).toBeLessThanOrEqual(9); // 숫자 키 1~9
+    for (const v of VIEWS) {
+      expect(Math.abs(v.target.x)).toBeLessThan(2048);
+      expect(Math.abs(v.target.z)).toBeLessThan(2048);
+    }
+  });
+
+  it('switches worlds and drops places that mean nothing in the other one', () => {
+    expect(otherWorld('?quality=high&pose=1,2,3,4,5,6')).toBe('quality=high&world=real');
+    expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
+  });
+});

@@ -9,6 +9,7 @@ export interface Street {
   pts: P2[]; // 기준점에서 잰 m
   half: number; // m, 차도 폭의 절반
   kind: number; // RoadKind
+  name: string;
 }
 
 export interface RawBlock {
@@ -58,7 +59,10 @@ export function streetsOf(tiles: readonly WorldTile[]): Street[] {
           z: t.tz * TILE_SIZE + (t.roadVertices.z[v] as number) * UNIT,
         });
       }
-      if (pts.length > 1) out.push({ pts, half: (R.width[i] as number) / 8, kind });
+      if (pts.length > 1) {
+        const name = t.strings[R.name[i] as number] ?? '';
+        out.push({ pts, half: (R.width[i] as number) / 8, kind, name });
+      }
     }
   }
   return out;

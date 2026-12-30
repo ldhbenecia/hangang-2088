@@ -9,6 +9,7 @@ import { fetchDem, fetchDistricts, fetchPbf, fetchRiver } from './fetch';
 import type { Bounds } from './fetch';
 import { readPbfCached } from './pbf';
 import { bakePlaces } from './places';
+import { bakePlan } from './plan';
 import { contains, ringDistance } from './polygon';
 import { usefulTags } from './tags';
 
@@ -94,6 +95,9 @@ const stages: Record<string, () => Promise<void>> = {
     await Promise.all([fetchPbf(), fetchDem(boundsOf(SEOUL)), fetchDistricts().then(fetchRiver)]);
   },
   full: () => bakeRange(SEOUL, FULL_OUT, `${OUT}/${WIDE_FILE}`),
+  plan: async () => {
+    await bakePlan(OUT);
+  },
 };
 
 const stage = stages[process.argv[2] ?? ''];
