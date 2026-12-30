@@ -57,3 +57,12 @@ export function parseUxQuery(search: string, presetCount = 8): UxQuery {
   }
   return out;
 }
+
+// 두 세계는 좌표가 달라 자리를 가리키는 값은 넘기지 않는다
+export function otherWorld(search: string): string {
+  const q = new URLSearchParams(search);
+  if (q.get('world') === 'real') q.delete('world');
+  else q.set('world', 'real');
+  for (const k of ['pose', 'preset', 'district', 'cam']) q.delete(k);
+  return q.toString();
+}

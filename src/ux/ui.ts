@@ -5,7 +5,7 @@ import type { CameraRig } from './cameraRig';
 import { createControls } from './controls';
 import type { Hud } from './hud';
 import type { Perf } from './perf';
-import type { WorldUi } from './world/index';
+import type { WorldUi, createWorldStatus } from './world/index';
 import { createZoneLabels } from './zoneLabels';
 
 export interface Ui {
@@ -29,11 +29,16 @@ export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
     throw err;
   }
   let world: WorldUi | null = null;
+  let status: ReturnType<typeof createWorldStatus> | null = null;
   let disposed = false;
   if (SITE) {
     const site = SITE;
     import('./world/index')
-      .then((m) => m.createWorldUi(ctx, site, rig, hud))
+      .then((m) => {
+        if (disposed) return null;
+        status = m.createWorldStatus(site);
+        return m.createWorldUi(ctx, site, rig, hud);
+      })
       .then((w) => {
         if (disposed) w?.dispose();
         else world = w;
@@ -46,6 +51,7 @@ export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
     title: (x, z, height) => world?.title(x, z, height) ?? null,
     update() {
       controls.update();
+      status?.update();
       world?.update();
       if (zoneLabels) {
         const shown = hud.visible && rig.mode !== 'fly' && rig.mode !== 'cinematic';
@@ -57,6 +63,7 @@ export function createUi(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): Ui {
     },
     dispose() {
       disposed = true;
+      status?.dispose();
       world?.dispose();
       zoneLabels?.dispose();
       controls.dispose();

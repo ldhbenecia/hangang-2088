@@ -5,6 +5,7 @@ import type { CameraRig } from '../cameraRig';
 import { listen } from '../dom';
 import type { Hud } from '../hud';
 import { createZoneLabels } from '../zoneLabels';
+import { attachCredits } from './credits';
 import { createWorldMap } from './map';
 import { loadPlaces } from './load';
 import { areaPose, districtAlpha, dongAlpha, inRect, placeTitle, type Area } from './places';
@@ -16,6 +17,31 @@ export interface WorldUi {
 }
 
 const ROAD_REACH = 40; // m
+
+// 출처와 진행 표시는 이름표 자료와 상관없이 뜬다
+export function createWorldStatus(site: Site): { update(): void; dispose(): void } {
+  const detach = attachCredits();
+  const el = document.createElement('div');
+  el.id = 'map-progress';
+  el.className = 'map-progress';
+  el.hidden = true;
+  document.getElementById('hud')?.append(el);
+  let shown = '';
+  return {
+    update() {
+      const { done, total } = site.progress();
+      const text = done < total ? `지도 불러오는 중 ${done}/${total}` : '';
+      if (text === shown) return;
+      shown = text;
+      el.textContent = text;
+      el.hidden = text === '';
+    },
+    dispose() {
+      detach();
+      el.remove();
+    },
+  };
+}
 
 // 이름표 자료가 없으면 null: 카메라와 프리셋만으로 돈다
 export async function createWorldUi(

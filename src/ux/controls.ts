@@ -8,6 +8,7 @@ import type { Perf } from './perf';
 import { districtViewById } from './presets';
 import { listen } from './dom';
 import { buildDistrictChips, buildLandmarkChips, buildPresetChips } from './panelChips';
+import { otherWorld } from './query';
 import { wireQuality } from './panelQuality';
 import { wireTimeline } from './panelTimeline';
 import { wireWeather } from './panelWeather';
@@ -149,6 +150,11 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   on(swCine, 'click', () => {
     rig.setCinematic(rig.mode !== 'cinematic');
     if (rig.mode === 'cinematic') setPanel(false);
+  });
+  const swWorld = document.getElementById('sw-world');
+  swWorld?.setAttribute('aria-checked', String(SITE !== null));
+  on(swWorld, 'click', () => {
+    location.search = otherWorld(location.search);
   });
   on(swFly, 'click', () => {
     rig.setFly(rig.mode !== 'fly');

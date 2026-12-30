@@ -13,6 +13,9 @@ import {
   mapWindow,
   placeTitle,
 } from '../src/ux/world/places';
+import { CREDITS } from '../src/ux/world/credits';
+import { otherWorld } from '../src/ux/query';
+import { VIEWS } from '../src/world/views';
 import { BuildingKind } from '../src/world/format/kinds';
 import type { WorldPlaces } from '../src/world/format/places';
 
@@ -127,5 +130,41 @@ describe('buildings of the real map', () => {
     } as unknown as Site;
     const p = frameSiteBuilding(site, b, { x: 0, y: 200, z: 400 });
     expect(p.position.z).toBeLessThanOrEqual(20);
+  });
+});
+
+describe('credits, views and the world switch', () => {
+  const read = (p: string): string =>
+    readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
+
+  it('credits carry every attribution line of the tiles', () => {
+    const { attribution } = JSON.parse(read('world/v0/index.json')) as { attribution: string[] };
+    const shown = CREDITS.map((c) => c.text);
+    for (const line of attribution) expect(shown).toContain(line);
+  });
+
+  it('credits name every author and source site in LICENSES.md', () => {
+    const shown = CREDITS.map((c) => c.text).join(' ');
+    for (const row of read('assets/LICENSES.md').split('\n')) {
+      const cells = row.split('|').map((c) => c.trim());
+      const at = cells.findIndex((c) => c.startsWith('https://'));
+      if (at < 0) continue;
+      const author = (cells[at + 1] ?? '').replace(' (Poly Haven)', '');
+      for (const name of author.split(/, (?!Ltd)/)) expect(shown).toContain(name);
+    }
+  });
+
+  it('keeps every view inside the pilot tiles, all with their own name', () => {
+    expect(new Set(VIEWS.map((v) => v.name)).size).toBe(VIEWS.length);
+    expect(VIEWS.length).toBeLessThanOrEqual(9); // 숫자 키 1~9
+    for (const v of VIEWS) {
+      expect(Math.abs(v.target.x)).toBeLessThan(2048);
+      expect(Math.abs(v.target.z)).toBeLessThan(2048);
+    }
+  });
+
+  it('switches worlds and drops places that mean nothing in the other one', () => {
+    expect(otherWorld('?quality=high&pose=1,2,3,4,5,6')).toBe('quality=high&world=real');
+    expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
   });
 });
