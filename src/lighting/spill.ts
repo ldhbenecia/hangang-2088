@@ -12,7 +12,8 @@ import {
 export interface Spill {
   set(key: string, sources: readonly SpillSource[]): void; // 타일이나 묶음마다 통째로 바꾼다
   remove(key: string): void;
-  light(material: THREE.Material, kind: 'wall' | 'ground'): void; // 첫 컴파일 전에 부른다
+  // 첫 컴파일 전에 부른다. where는 받을 자리를 고르는 GLSL 조건으로, 그 재질의 main 안 변수를 쓴다
+  light(material: THREE.Material, kind: 'wall' | 'ground', where?: string): void;
   update(camera: THREE.Vector3, env: Env): void;
   dispose(): void;
 }
@@ -132,7 +133,7 @@ export function createSpill(): Spill {
     remove(key) {
       if (groups.delete(key)) dirty = true;
     },
-    light(material, kind) {
+    light(material, kind, where = 'true') {
       const base = material.onBeforeCompile.bind(material);
       const key = material.customProgramCacheKey();
       material.onBeforeCompile = (shader, renderer) => {
@@ -146,9 +147,9 @@ export function createSpill(): Spill {
           .replace('#include <project_vertex>', VERTEX_MAIN);
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', `${PARS}\nvoid main() {`)
-          .replace(main, `${kind === 'wall' ? WALL : GROUND}\n${main}`);
+          .replace(main, `if ( ${where} ) {${kind === 'wall' ? WALL : GROUND}}\n${main}`);
       };
-      material.customProgramCacheKey = () => `${key}-spill-${kind}`;
+      material.customProgramCacheKey = () => `${key}-spill-${kind}-${where}`;
     },
     update(camera, env) {
       const x = spillOrigin(camera.x);

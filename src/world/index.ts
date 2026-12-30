@@ -3,6 +3,7 @@ import { createWorldFacade } from './buildings/material';
 import { createSpill } from '../lighting/spill';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
+import { Surface } from './ground/surfaces';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
 import { shopSpill } from './spill';
@@ -27,7 +28,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
   const spill = createSpill();
-  spill.light(ground.material, 'ground');
+  spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
   spill.light(facade.near, 'wall');
   spill.light(facade.mid, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
