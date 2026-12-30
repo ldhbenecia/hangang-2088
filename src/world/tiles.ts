@@ -62,6 +62,7 @@ export function createTileLayer(opts: {
   let picked: TileView = { x: NaN, z: NaN, above: 0 };
   let frame = 0;
   let bytes = 0;
+  let reach = Infinity; // m, 메모리 상한에 걸린 뒤로 이보다 먼 타일은 부르지 않는다
   let disposed = false;
 
   const mesh = (
@@ -176,7 +177,8 @@ export function createTileLayer(opts: {
         picked = { ...view };
         const held = new Map<string, Level>();
         for (const [key, s] of shown) if (s.level) held.set(key, s.level);
-        wants = selectTiles(tiles, held, view, knobs);
+        if (bytes < MEMORY_LIMIT * 0.8) reach = Infinity;
+        wants = selectTiles(tiles, held, view, knobs).filter((w) => w.dist < reach);
         wanted = new Map(wants.map((w) => [w.key, w]));
         for (const key of [...shown.keys()]) {
           if (wanted.has(key) || running.has(key)) continue;
@@ -197,7 +199,8 @@ export function createTileLayer(opts: {
         const far = wants.filter((w) => shown.has(w.key) && !running.has(w.key)).at(-1);
         if (far) {
           remove(far.key);
-          wants = wants.filter((w) => w.dist < far.dist); // 다음에 움직일 때까지 다시 부르지 않는다
+          reach = far.dist;
+          wants = wants.filter((w) => w.dist < reach);
           wanted = new Map(wants.map((w) => [w.key, w]));
           changed = true;
         }

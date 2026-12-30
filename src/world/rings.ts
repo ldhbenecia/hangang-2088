@@ -20,8 +20,8 @@ export const tileKey = (tx: number, tz: number): string => `${tx}_${tz}`;
 export function ringKnobs(quality: string): RingKnobs {
   if (quality === 'ci') return { near: 0, mid: 700, slack: 60 };
   if (quality === 'low') return { near: 0, mid: 1500, slack: 80 };
-  if (quality === 'medium') return { near: 160, mid: 2200, slack: 60 };
-  return { near: 250, mid: 3000, slack: 60 };
+  if (quality === 'medium') return { near: 90, mid: 2200, slack: 60 };
+  return { near: 130, mid: 3000, slack: 60 };
 }
 
 export function boxDistance(
