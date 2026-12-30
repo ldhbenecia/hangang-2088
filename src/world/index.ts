@@ -1,5 +1,6 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
@@ -33,6 +34,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     knobs: ringKnobs(env.quality),
   });
   scene.add(tiles.group);
+  const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
   const previous = { near: camera.near, far: camera.far };
@@ -70,6 +72,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     },
     dispose() {
       offQuality();
+      hideCredit();
       tiles.dispose();
       pool.dispose();
       ground.dispose();
