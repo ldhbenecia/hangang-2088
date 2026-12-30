@@ -2,7 +2,7 @@ import { FACADE, NO_DOOR, SHOP, type ShopKind } from '../../buildings/facadeType
 import { scaleHex } from '../../core/color';
 import { NEON } from '../../core/palette';
 import type { Rng } from '../../core/random';
-import { at, panel, slab } from './edge';
+import { at, panel, slab, strip } from './edge';
 import type { Look, Use } from './looks';
 import type { Edge } from './street';
 import type { BuildLevel, WallRect } from './types';
@@ -170,15 +170,15 @@ export function groundFloor(
   const wall = { ...plain(look.wall, top, 0.82), layer: look.layer };
   w.street = e.rank >= 0;
   let u = 0;
-  for (const b of bays) {
+  for (const [i, b] of bays.entries()) {
     const yu = Math.max(...[b.u0, b.u1].map((k) => g.groundAt(...xz(at(e, k, 0, 0.3)))), y0);
     const sill = yu + (b.kind === 'garage' || b.kind === 'shutter' ? 0.02 : FOOT);
     const small = b.kind === 'door' || b.kind === 'garage' || b.kind === 'shutter';
     const head = small ? Math.min(top - 0.3, sill + (b.kind === 'door' ? 2.2 : 2.9)) : top - SIGN;
     if (head - sill < 1.7) continue; // 비탈에 묻힌 칸은 민벽으로 둔다
     panel(w, e, u, b.u0, y0, top, wall);
-    panel(w, e, b.u0, b.u1, y0, sill, wall);
-    panel(w, e, b.u0, b.u1, sill, head, fill(b, sill, head), 0, b.u0);
+    if (level === 'near') panel(w, e, b.u0, b.u1, y0, sill, wall);
+    panel(w, e, b.u0, b.u1, level === 'near' ? sill : y0, head, fill(b, sill, head), 0, b.u0);
     panel(w, e, b.u0, b.u1, head, top, wall);
     u = b.u1;
     if (typeof b.kind === 'number' && b.kind !== SHOP.lobby)
@@ -188,21 +188,36 @@ export function groundFloor(
         y0: head + 0.04 - g.datum,
         y1: top - 0.08 - g.datum,
       });
-    if (level === 'near') trim(w, g, b, sill, head, small);
+    if (level === 'near') trim(w, g, b, sill, head, small, !joined(bays, i));
   }
   panel(w, e, u, e.len, y0, top, wall);
   w.street = false;
   return shops;
 }
 
+// 다음 칸이 바로 붙어 있으면 사이 기둥은 그 칸이 세운다
+const joined = (bays: readonly Bay[], i: number): boolean => {
+  const [b, next] = [bays[i], bays[i + 1]];
+  return !!b && !!next && next.u0 - b.u1 < 0.01;
+};
+
 const xz = (p: V3): [number, number] => [p[0], p[2]];
 
-function trim(w: MeshWriter, g: GroundWall, b: Bay, sill: number, head: number, small: boolean) {
+function trim(
+  w: MeshWriter,
+  g: GroundWall,
+  b: Bay,
+  sill: number,
+  head: number,
+  small: boolean,
+  last: boolean,
+) {
   const { edge: e, look, y0, top } = g;
   const frame = plain(small ? look.trim : scaleHex(look.wall, 1.12), top, small ? 0.5 : 0.8);
   const pw = small ? 0.09 : 0.14;
   const out = small ? 0.08 : PIER;
-  for (const u of [b.u0, b.u1]) slab(w, e, u - pw, u + pw, y0, head, out, frame);
+  strip(w, e, b.u0, pw * 2, y0, head, out, frame);
+  if (last) strip(w, e, b.u1, pw * 2, y0, head, out, frame);
   const board = small || b.kind === SHOP.lobby ? frame : plain(b.color, top, 0.5);
   slab(w, e, b.u0 - pw, b.u1 + pw, head, small ? head + 0.12 : top - 0.08, out + 0.06, board);
   if (b.awning === 'none') return;
