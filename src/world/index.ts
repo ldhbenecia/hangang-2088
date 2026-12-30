@@ -13,6 +13,7 @@ const FAR = 40000; // m
 const NEAR = 0.3; // m, 눈높이
 const READY_RADIUS = 900; // m, 부팅이 기다리는 타일
 const READY_TIMEOUT = 20000; // ms
+const SHADOW_GAP = 500; // ms, 타일이 몰려오는 동안 그림자 지도를 다시 그리는 간격
 
 // 지붕들보다 높이 뜨면 가까운 면을 밀어 먼 땅의 깊이 정밀도를 얻는다
 export function nearPlane(aboveRoofs: number): number {
@@ -57,12 +58,20 @@ export function init(ctx: Ctx): CityModuleInstance {
   const previous = { near: camera.near, far: camera.far };
 
   const view: TileView = { x: 0, z: 0, above: 0 };
+  let stale = false; // 그림자 지도에 아직 없는 타일이 있다
+  let shadowAt = -Infinity;
   const step = (): void => {
     const p = camera.position;
     view.x = p.x;
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
-    if (tiles.update(view)) ctx.requestShadowUpdate();
+    if (tiles.update(view)) stale = true;
+    const now = performance.now();
+    if (stale && (now - shadowAt > SHADOW_GAP || tiles.pending() === 0)) {
+      ctx.requestShadowUpdate();
+      stale = false;
+      shadowAt = now;
+    }
     const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
