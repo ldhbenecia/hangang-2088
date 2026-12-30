@@ -285,7 +285,7 @@ vBotN = normalMatrix * objectNormal;
 const SKIN_FRAG = /* glsl */ `
 int rPart = int(vSkin.w + 0.5);
 float rClose = 1.0 - smoothstep(5.0, 14.0, length(vViewPosition));
-float roughnessFactor = mix(0.62, rPart == ${Part.dark} ? 0.4 : 0.5, rClose); // 멀리서 매끈하면 해가 비친 면이 한 프레임씩 번쩍인다
+float roughnessFactor = mix(0.62, rPart == ${Part.dark} ? 0.4 : 0.5, rClose);
 float rLines = rPart == ${Part.screen} ? 1.0 - 0.35 * rClose * step(0.5, fract(vSkin.y * 55.0)) : 1.0;
 if (rPart == ${Part.shell} || rPart == ${Part.trim}) {
   float seam = abs(fract(vSkin.y * 2.7 + 0.35) - 0.5) / max(fwidth(vSkin.y * 2.7), 1e-4);
