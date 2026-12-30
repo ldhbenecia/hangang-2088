@@ -88,6 +88,8 @@ uniform highp sampler2D uTpl;
 uniform highp sampler2D uBot;
 varying vec3 vCol;
 varying vec3 vGlow;
+varying vec4 vSkin; // 몸 좌표, 부위
+varying vec3 vBotN;
 ${TRACK_GLSL}${KERB_GLSL}
 void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec2 F, out float moving, out float travel, out float show) {
   vec3 a = iA.xyz;
@@ -130,7 +132,7 @@ void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec
     F = (b.xz - a.xz) / len;
     moving = 1.0;
     show = iT.x == 0.0 ? 1.0 : smoothstep(0.0, 2.5, d) * smoothstep(0.0, 2.5, len - d);
-    if (iK.x > 27.5) P.y += sin(uTime * 0.6 + iT.w * 6.28) * 0.8; // 화물 드론
+    if (iK.x == 28.0 || iK.x > 34.5) P.y += sin(uTime * 0.6 + iT.w * 6.28) * 0.8; // 화물 드론, 거리 위 드론
   } else {
     float yaw = iK.y;
     float ph = iT.w * 6.28;
@@ -238,6 +240,7 @@ vec4 rShell = texelFetch(uBot, ivec2(5, rSlot), 0);
 vec3 iShell = rShell.rgb;
 vec3 iAccent = rTint.rgb;
 float aPart = rT0.w;
+vSkin = rT0;
 vec3 rP; vec2 rF2; float rMove; float rTravel; float rShow;
 robotFrame(iA, iB, iT, iX, iK.xy, rP, rF2, rMove, rTravel, rShow);
 float rEdge = uEdge[int(rShell.a)];
@@ -275,6 +278,19 @@ if (aPart > ${Part.lamp}.5 - 1.0) { vCol = uLamp * 0.6; vGlow = uLamp * mix(0.25
 float flow = smoothstep(0.55, 0.95, fract(uTime * 0.45 - dot(rP.xz, vec2(0.011, 0.007)))); // 높은 화면에서는 작업등이 거리를 따라 흐른다
 if (aPart > ${Part.dark}.5) vGlow *= mix(1.0, 0.5 + 2.6 * flow, high);
 vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
+vBotN = normalMatrix * objectNormal;
+`;
+
+// 도장은 매끈하고 유리는 더 매끈하다. 이음매와 화면의 주사선은 가까이서만 보인다
+const SKIN_FRAG = /* glsl */ `
+int rPart = int(vSkin.w + 0.5);
+float rClose = 1.0 - smoothstep(5.0, 14.0, length(vViewPosition));
+float roughnessFactor = mix(0.62, rPart == ${Part.dark} ? 0.4 : 0.5, rClose);
+float rLines = rPart == ${Part.screen} ? 1.0 - 0.35 * rClose * step(0.5, fract(vSkin.y * 55.0)) : 1.0;
+if (rPart == ${Part.shell} || rPart == ${Part.trim}) {
+  float seam = abs(fract(vSkin.y * 2.7 + 0.35) - 0.5) / max(fwidth(vSkin.y * 2.7), 1e-4);
+  diffuseColor.rgb *= 1.0 - 0.45 * rClose * (1.0 - smoothstep(0.6, 1.8, seam));
+}
 `;
 
 // 멀수록 솎을 때 이 로봇이 사라지는 거리. 400 m에서 셋에 하나가 남는다
@@ -381,14 +397,24 @@ export function buildRobots(
         'vec3 transformed = rP + (rR * local.x + vec3(0.0, local.y, 0.0) + rF * local.z) * grow;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;')
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;\nvarying vec4 vSkin;\nvarying vec3 vBotN;\nuniform float uNight;\nuniform float uPower;`,
+      )
       .replace(
         '#include <color_fragment>',
         `diffuseColor.rgb = vCol;\nfloat vFade = smoothstep(0.7, 1.9, length(vViewPosition));\n${NEAR_FADE_GLSL}`,
       )
+      .replace('#include <roughnessmap_fragment>', SKIN_FRAG)
+      .replace(
+        '#include <normal_fragment_begin>', // normal 속성이 없으면 three가 면 법선을 써서 둥근 몸이 각져 보인다
+        'float faceDirection = gl_FrontFacing ? 1.0 : -1.0;\nvec3 normal = normalize(vBotN) * faceDirection;\nvec3 nonPerturbedNormal = normal;',
+      )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;',
+        `#include <emissivemap_fragment>
+float rim = 1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
+totalEmissiveRadiance += vGlow * rLines + (vCol * 0.35 + vec3(0.02, 0.05, 0.06)) * pow(max(rim, 0.0), 3.0) * uNight * uPower;`,
       );
   };
   mat.customProgramCacheKey = () => 'neon-robot';
