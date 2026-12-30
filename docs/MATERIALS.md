@@ -72,3 +72,12 @@ normal = normalize(normal + (viewMatrix * vec4(s.slope.x, 0.0, s.slope.y, 0.0)).
 ## 층을 더할 때
 
 `layers.ts`의 목록 끝과 `scripts/assets/materials.ts`의 `SOURCES`에 넣고 `npm run assets`를 돌린 뒤 `LICENSES.md`에 적는다. CC0 원본만 쓰고, 원본에 없는 표면은 `scripts/assets/procedural.ts`에서 높이맵으로 그린다.
+
+## 가까운 발광면의 빛 받기
+
+새 세계의 간판, 가게, 화면은 실제 광원이 아니다. `src/lighting/spill.ts`가 이들이 둘레에 뿌리는 빛을 카메라 둘레 512 m의 격자(2 m 칸)에 모으고, 벽과 땅 재질이 읽는다. `src/world/index.ts`가 하나를 만들어 나눠 쓴다.
+
+- 빛을 내는 쪽: `spill.set(이름, SpillSource[])`로 묶음을 통째로 넣고 `spill.remove(이름)`으로 뺀다. 좌표는 세계 m, 색은 선형이고 세기를 곱해 둔다. 폭 10 m쯤의 가게가 0.7이다. 움직이거나 깜박이는 것은 넣지 않는다(넣을 때마다 격자를 다시 만든다).
+- 받는 쪽: 첫 컴파일 전에 `spill.light(재질, 'wall' | 'ground')`를 한 번 부른다. three의 표준 재질이면 된다. `'ground'`는 젖은 정도(`env.wetness`)와 거칠기에 따라 색이 보는 사람 쪽으로 길게 번진다.
+- 세기는 `lampsOn × powerOn × neonGain`을 안에서 곱한다. 낮에는 0이라 읽지 않는다.
+- 덱 밑면처럼 넓은 빛은 `src/world/future/`의 빛 지도가 맡는다. 두 곳에 같은 빛을 넣지 않는다.
