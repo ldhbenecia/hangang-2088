@@ -28,6 +28,7 @@ export interface HeightInput {
   tags: Tags;
   roadDistance: number; // 가장 가까운 간선도로까지, m
   nearby: number | undefined; // 둘레에서 높이를 아는 건물의 중앙값, m
+  alike?: { height: number; weight: number } | undefined; // 가깝고 넓이가 비슷할수록 무겁게 본 평균(m)과 무게의 합
 }
 export interface HeightResult {
   height: number;
@@ -37,6 +38,22 @@ export interface HeightResult {
 
 const between = (area: number, table: [limit: number, low: number, high: number][]) =>
   table.find(([limit]) => area < limit) ?? table[table.length - 1] ?? [0, 1, 1];
+
+const isShop = (kind: number): boolean =>
+  kind === BuildingKind.commercial || kind === BuildingKind.retail;
+
+// 둘레의 실측 높이를 무겁게 볼 정도. distance는 m
+export const likeness = (distance: number, area: number, other: number): number =>
+  Math.exp(-distance / 60 - 0.7 * Math.abs(Math.log(other / area)));
+
+function ofFloors(floors: number, perFloor: number): HeightResult {
+  const count = Math.max(1, Math.round(floors));
+  return {
+    height: count * perFloor + (count > 3 ? 1.2 : 0.4),
+    levels: clampLevels(count),
+    source: HeightSource.estimated,
+  };
+}
 
 export function buildingHeight(input: HeightInput): HeightResult {
   const { id, kind, area, tags, roadDistance, nearby } = input;
@@ -55,6 +72,17 @@ export function buildingHeight(input: HeightInput): HeightResult {
     };
   }
   const rng = createRng(id);
+  const trust = input.alike ? input.alike.weight / (input.alike.weight + 0.3) : 0;
+  if (input.alike && trust > 0.2 && isShop(kind)) {
+    // 높이를 아는 상가·상업 건물 1,764채에 맞춘 식. 큰길과 역까지의 거리는 오차를 줄이지 못해 뺐다
+    const size = Math.log(Math.max(area, 20) / 300);
+    const fitted =
+      (kind === BuildingKind.commercial ? 2.79 : 2.65) +
+      0.2 * size -
+      0.12 * Math.max(size, 0) +
+      trust * (0.89 * (Math.log(input.alike.height) - 3) + 0.49);
+    return ofFloors(Math.exp(fitted + rng.range(-0.15, 0.15)) / perFloor, perFloor);
+  }
   let range: [number, number, number];
   switch (kind) {
     case BuildingKind.shed:
@@ -110,12 +138,7 @@ export function buildingHeight(input: HeightInput): HeightResult {
     const pull = complex ? 0.85 : 0.3;
     floors = floors ** (1 - pull) * (nearby / perFloor) ** pull;
   }
-  const count = Math.max(1, complex ? Math.round(floors) : Math.floor(floors));
-  return {
-    height: count * perFloor + (count > 3 ? 1.2 : 0.4),
-    levels: clampLevels(count),
-    source: HeightSource.estimated,
-  };
+  return ofFloors(complex ? floors : Math.floor(floors), perFloor);
 }
 
 const clampLevels = (levels: number) => Math.min(Math.max(Math.round(levels), 1), 255);

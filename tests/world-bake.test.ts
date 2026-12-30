@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { Grid, decodePng, fillVoids } from '../scripts/world/dem';
-import { buildingHeight } from '../scripts/world/heights';
+import { buildingHeight, likeness } from '../scripts/world/heights';
 import { solveHeights } from '../scripts/world/network';
 import {
   assembleRings,
@@ -125,6 +125,17 @@ describe('building heights', () => {
     expect(levels.height).toBeCloseTo(40.2);
     const typo = buildingHeight({ ...input, tags: { height: '0' } });
     expect(typo.source).toBe(HeightSource.estimated);
+  });
+
+  it('lets shops follow measured buildings that are near and of a like size', () => {
+    expect(likeness(20, 300, 300)).toBeGreaterThan(likeness(80, 300, 300));
+    expect(likeness(20, 300, 300)).toBeGreaterThan(likeness(20, 300, 3000));
+    const shop = { ...input, kind: BuildingKind.commercial, area: 600 };
+    const beside = (height: number) =>
+      buildingHeight({ ...shop, alike: { height, weight: 2 } }).height;
+    expect(beside(60)).toBeGreaterThan(beside(12) * 2);
+    const far = buildingHeight({ ...shop, alike: { height: 200, weight: 0.01 } });
+    expect(far).toEqual(buildingHeight(shop));
   });
 
   it('estimates the same value for the same building and never zero', () => {

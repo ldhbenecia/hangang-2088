@@ -30,7 +30,7 @@ import { TILE_UNITS, homeTile, orient, ringArea, splitArea, splitLine } from './
 import type { Point2, Point3 } from './clip';
 import { Grid, bareEarth, fillVoids } from './dem';
 import type { Sampler } from './dem';
-import { buildingHeight } from './heights';
+import { buildingHeight, likeness } from './heights';
 import { infill } from './infill';
 import { hiddenOf, isPodium, isTiledRoof, nestingOf } from './nested';
 import { solveHeights } from './network';
@@ -116,6 +116,7 @@ const ALLEY_CELL = 64; // m
 const ALLEY_DENSITY = 0.012; // m/m². 둘레 192 m에 주거 도로가 440 m쯤
 const HOUSES_NEARBY = 3;
 const PODIUM = 12; // m
+const ALIKE_REACH = 250; // m
 const EMPTY_COVERAGE = 0.05; // 둘레 120 m의 건폐율이 이보다 낮으면 집이 안 찍힌 곳으로 본다
 const LIVED_IN = new Set<number>([AreaKind.residential, AreaKind.commercial]);
 const HOUSE_LIKE = new Set<number>([
@@ -457,7 +458,11 @@ export function bake(
     if (b.tags.building === 'yes' && isTiledRoof(b, inner)) b.kind = BuildingKind.traditional;
   }
   const knownIndex = new SpatialGrid<Building>(units(150));
-  const setHeight = (b: Building, nearby: number | undefined) => {
+  const setHeight = (
+    b: Building,
+    nearby: number | undefined,
+    alike?: { height: number; weight: number },
+  ) => {
     const result = buildingHeight({
       id: b.id,
       kind: b.kind,
@@ -465,6 +470,7 @@ export function bake(
       tags: b.tags,
       roadDistance: roadDistance(b.cx, b.cz),
       nearby,
+      alike,
     });
     b.height = result.height;
     b.levels = result.levels;
@@ -476,17 +482,22 @@ export function bake(
   }
   for (const b of buildings) {
     if (b.source !== HeightSource.estimated) continue;
-    const known = [...knownIndex.near(b.cx, b.cz, units(150))]
-      .filter(
-        (k) =>
-          Math.hypot(k.cx - b.cx, k.cz - b.cz) < units(150) && k.kind !== BuildingKind.traditional,
-      )
-      .map((k) => k.height)
-      .sort((p, q) => p - q);
+    const known: number[] = [];
+    let [weight, sum] = [0, 0];
+    for (const k of knownIndex.near(b.cx, b.cz, units(ALIKE_REACH))) {
+      const distance = Math.hypot(k.cx - b.cx, k.cz - b.cz) * UNIT;
+      if (k.kind === BuildingKind.traditional || distance > ALIKE_REACH) continue;
+      if (distance < 150) known.push(k.height);
+      const w = likeness(distance, b.area, k.area);
+      weight += w;
+      sum += w * Math.log(k.height);
+    }
+    known.sort((p, q) => p - q);
+    const alike = weight > 0 ? { height: Math.exp(sum / weight), weight } : undefined;
     if (b.parent) {
       b.height = b.parent.height;
       b.levels = b.parent.levels;
-    } else setHeight(b, known.length >= 3 ? known[known.length >> 1] : undefined);
+    } else setHeight(b, known.length >= 3 ? known[known.length >> 1] : undefined, alike);
   }
   for (const [b, inner] of nesting) {
     if (isPodium(b, inner))
