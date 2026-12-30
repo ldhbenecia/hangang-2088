@@ -144,6 +144,7 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
   w.street = street;
   const floors = Math.max(1, Math.round((y2 - y1) / o.floorH));
   const blocked: WallRect[] = [];
+  if (floors >= 4 && e.len > 9 && !e.tight) patches(w, o, floors, level, rng);
   if (street && e.len > 5) blocked.push(...bulges(w, o, floors, level, rng));
   if (o.y2 - o.y1 > 24 && e.len > 9) blocked.push(...exoFrame(w, o, floors, level, rng));
   if (street) signWall(w, o, blocked);
@@ -205,6 +206,48 @@ function exoFrame(
     }
   }
   return out;
+}
+
+// 구역마다 주인이 따로 갈아 끼운 외벽: 창 크기와 재질이 다른 조각이 원래의 격자를 끊는다
+function patches(w: MeshWriter, o: OldWall, floors: number, level: BuildLevel, rng: Rng): void {
+  const { edge: e, y1, floorH, bay } = o;
+  const cells = Math.floor(e.len / bay);
+  const n = Math.min(9, 1 + Math.round((floors * cells) / 26));
+  const used: [number, number, number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const cols = Math.min(cells, rng.int(2, 6));
+    const rows = Math.min(floors, rng.int(1, 4));
+    const c = rng.int(0, cells - cols);
+    const f = rng.int(0, floors - rows);
+    const kind = rng.next();
+    const hex = rng.pick(MODULE);
+    const split = rng.int(1, 2);
+    const seed = rng.int(1, 900) / 1024;
+    const lit = rng.next() < 0.3 ? 2.2 : 0.9;
+    if (used.some(([a, b, p, q]) => c < a + p && a < c + cols && f < b + q && b < f + rows))
+      continue;
+    used.push([c, f, cols, rows]);
+    const u0 = c * bay;
+    const y = y1 + f * floorH;
+    const wide = cols * bay;
+    const skin =
+      kind < 0.18
+        ? { ...plain(hex, y, 0.6), layer: WALL.metal } // 막아 버린 창
+        : makeStyle(kind < 0.55 ? FACADE.curtain : FACADE.punched, hex, {
+            cellW: bay / split,
+            cellH: floorH,
+            winW: (bay / split) * (kind < 0.55 ? 0.92 : 0.6),
+            winH: kind < 0.55 ? floorH - 0.5 : 1.3,
+            windowY: y,
+            seed,
+            lit,
+            param: 0.7,
+            layer: WALL.metal,
+          });
+    const top = y + rows * floorH - 0.12;
+    if (level === 'near') slab(w, e, u0, u0 + wide, y, top, 0.14, skin);
+    else panel(w, e, u0, u0 + wide, y, top, skin, 0.2, u0);
+  }
 }
 
 // 창 앞에 내어 단 방과 발코니
