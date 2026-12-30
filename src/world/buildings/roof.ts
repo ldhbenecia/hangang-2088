@@ -3,6 +3,7 @@ import { ROOF } from '../../buildings/roofUses';
 import { scaleHex } from '../../core/color';
 import { NEON } from '../../core/palette';
 import type { Rng } from '../../core/random';
+import { WALL } from '../../materials/layers';
 import type { Look, Use } from './looks';
 import {
   inShape,
@@ -225,18 +226,26 @@ function roofProps(w: MeshWriter, r: FlatRoof, rng: Rng): void {
   const house = spot(r, hw, hd, rng); // 계단실이나 기계실
   if (house) {
     const h = big ? 4 : 2.5;
-    w.box(house.x, y, house.z, hw, h, hd, box.rotY, plain(scaleHex(look.wall, 0.95), y));
+    const wall = { ...plain(scaleHex(look.wall, 0.85), y), layer: look.layer };
+    w.box(house.x, y, house.z, hw, h, hd, box.rotY, wall);
     w.box(house.x, y + h, house.z, hw + 0.3, 0.15, hd + 0.3, box.rotY, plain(look.roof, y));
     if (r.height < 26 && rng.chance(0.55))
-      w.drum(house.x, y + h + 0.15, house.z, 0.8, 1.5, plain(rng.pick(TANKS), y, 0.5));
+      w.drum(house.x, y + h + 0.15, house.z, 0.8, 1.5, {
+        ...plain(scaleHex(rng.pick(TANKS), 0.75), y, 0.6),
+        layer: WALL.paintedRust,
+      });
   }
   const n = Math.min(big ? 6 : 3, Math.floor(shape.area / 60));
   for (let i = 0; i < n; i++) {
     const p = spot(r, big ? 2.4 : 1, big ? 1.6 : 0.5, rng);
     if (!p || (house && Math.hypot(p.x - house.x, p.z - house.z) < hw * 0.7 + 1)) continue;
-    const unit = plain(0x8a8e8e, y, 0.5);
-    if (big) w.box(p.x, y + 0.2, p.z, 2.4, 1.6, 1.6, box.rotY, unit);
-    else w.box(p.x, y + 0.1, p.z, 0.95, 0.8, 0.4, box.rotY, unit); // 실외기
+    // 60년 묵은 설비. 깨끗한 회색이면 낮에 흰 상자로 튄다
+    const unit = {
+      ...plain(scaleHex(0x8a8e8e, 0.45 + 0.3 * rng.next()), y, 0.7),
+      layer: rng.chance(0.4) ? WALL.rust : WALL.metalPanel,
+    };
+    if (big) w.box(p.x, y, p.z, 2.4, 1.8, 1.6, box.rotY, unit);
+    else w.box(p.x, y, p.z, 0.95, 0.9, 0.4, box.rotY, unit); // 실외기
   }
   if (r.height > 25 && rng.chance(0.5)) {
     const p = spot(r, 1, 1, rng);

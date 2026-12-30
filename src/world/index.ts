@@ -6,6 +6,7 @@ import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { Surface } from './ground/surfaces';
+import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
 import { shopSpill } from './spill';
@@ -37,9 +38,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   spill.light(facade.near, 'wall');
   spill.light(facade.mid, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    landmarks,
     plan,
     pool,
     ground,
@@ -50,7 +53,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       else spill.remove(`shops ${id}`);
     },
   });
-  scene.add(tiles.group);
+  scene.add(tiles.group, landmarks.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
   const future = createFuture(ctx, {
     base,
@@ -63,7 +66,8 @@ export function init(ctx: Ctx): CityModuleInstance {
   let life: WorldLife | null = null;
   let lifeless = false; // 받지 못했다
   ctx.world = {
-    pending: () => tiles.pending() + (life ? life.pending() : lifeless ? 0 : 1),
+    pending: () =>
+      tiles.pending() + landmarks.pending() + (life ? life.pending() : lifeless ? 0 : 1),
   };
   let disposed = false;
   let asked = false;
@@ -87,7 +91,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     view.x = p.x;
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
-    if (tiles.update(view)) ctx.requestShadowUpdate();
+    const changed = tiles.update(view);
+    if (landmarks.update() || changed) ctx.requestShadowUpdate();
     const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
@@ -126,6 +131,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       offQuality();
       hideCredit();
       tiles.dispose();
+      landmarks.dispose();
       future.dispose();
       light.dispose();
       pool.dispose();
