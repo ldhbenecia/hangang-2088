@@ -201,6 +201,72 @@ export class Builder {
     for (let i = 0; i < n; i++) this.tri([cx, y1, cz], at(i, r1, y1), at(i + 1, r1, y1), cap);
   }
 
+  // [높이, 반지름]을 이어 돌린 몸. 먼 몸은 처음, 가장 굵은 곳, 끝만 쓴다
+  lathe(
+    profile: readonly (readonly [number, number])[],
+    n: number,
+    p: number,
+    cap = -1,
+    cx = 0,
+    cz = 0,
+  ): void {
+    const wide = profile.reduce((m, q, i) => (q[1] > (profile[m]?.[1] ?? 0) ? i : m), 0);
+    const keep = this.near
+      ? profile
+      : profile.filter((_, i) => i === 0 || i === wide || i === profile.length - 1);
+    for (let i = 1; i < keep.length; i++) {
+      const [a, b] = [keep[i - 1], keep[i]];
+      if (!a || !b) continue;
+      this.prism(n, a[1], b[1], a[0], b[0], p, i === keep.length - 1 ? cap : -1, 1, 1, cx, cz);
+    }
+  }
+
+  // 두 점을 잇는 끝이 가는 원통. 끝쪽만 막는다
+  tube(a: P3, b: P3, r0: number, r1: number, n: number, p: number): void {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const u = Math.abs(d.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+    const s = u.clone().cross(d).normalize();
+    const t = d.clone().cross(s);
+    const at = (q: P3, i: number, r: number): P3 => {
+      const k = (i / n) * Math.PI * 2;
+      const [x, y] = [Math.cos(k) * r, Math.sin(k) * r];
+      return [q[0] + s.x * x + t.x * y, q[1] + s.y * x + t.y * y, q[2] + s.z * x + t.z * y];
+    };
+    for (let i = 0; i < n; i++) {
+      this.quad(at(a, i, r0), at(a, i + 1, r0), at(b, i + 1, r1), at(b, i, r1), p);
+      this.tri(b, at(b, i, r1), at(b, i + 1, r1), p);
+    }
+  }
+
+  // 완만하게 꺾인 면끼리 법선을 이어 둥글게 보이게 한다. 상자의 모서리는 그대로 남는다
+  soften(crease = 0.62): void {
+    const groups = new Map<string, number[]>();
+    for (let i = 0; i < this.part.length; i++) {
+      const at = this.pos.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 2000));
+      const key = `${at.join()}:${this.part[i]}:${this.pivot[i * 4 + 3]}`;
+      const g = groups.get(key);
+      if (g) g.push(i);
+      else groups.set(key, [i]);
+    }
+    const old = this.nrm.slice();
+    const of = (i: number): P3 => [old[i * 3] ?? 0, old[i * 3 + 1] ?? 0, old[i * 3 + 2] ?? 0];
+    for (const g of groups.values())
+      for (const i of g) {
+        const n = of(i);
+        const sum = [0, 0, 0];
+        const seen = new Set<string>(); // 한 면의 두 삼각형을 두 번 세지 않는다
+        for (const j of g) {
+          const m = of(j);
+          const id = m.map((v) => v.toFixed(3)).join();
+          if (seen.has(id) || n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < crease) continue;
+          seen.add(id);
+          m.forEach((v, k) => (sum[k] = (sum[k] ?? 0) + v));
+        }
+        const l = Math.hypot(...sum);
+        if (l > 1e-6) sum.forEach((v, k) => (this.nrm[i * 3 + k] = v / l));
+      }
+  }
+
   ring(n: number, r0: number, r1: number, y: number, p: number, cx = 0, cz = 0): void {
     const at = (i: number, r: number): P3 => {
       const a = (i / n) * Math.PI * 2;
@@ -224,6 +290,11 @@ export class Builder {
         this.quad(at(i + 1, x0, 1), at(i + 1, x1, 1), at(i, x1, 1), at(i, x0, 1), tire);
         const [a, b] = out > 0 ? [i, i + 1] : [i + 1, i];
         this.tri([face, cy, cz], at(a, face, 1), at(b, face, 1), tire);
+        const back = out > 0 ? x0 : x1;
+        if (this.near && i > 0 && i < n - 1) {
+          const [c, d] = out > 0 ? [i + 1, i] : [i, i + 1];
+          this.tri(at(0, back, 1), at(c, back, 1), at(d, back, 1), tire); // 안쪽 면
+        }
         if (this.near && i % 2 === 0)
           this.tri(
             [face + out * 0.004, cy, cz],

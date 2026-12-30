@@ -18,11 +18,34 @@ const DAY_PRINT_LIGHT = 0.6; // 한낮 인쇄 판에 닿는 빛(선형). 맑은 
 
 const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
 
+export type SignQuad = Pick<
+  FlatSign,
+  | 'kind'
+  | 'x'
+  | 'y'
+  | 'z'
+  | 'nx'
+  | 'nz'
+  | 'w'
+  | 'h'
+  | 'cell'
+  | 'color'
+  | 'anim'
+  | 'zone'
+  | 'seed'
+  | 'doubleSided'
+  | 'dim'
+>;
+
 export function buildFlatSigns(
   shared: NeonUniforms,
   atlas: THREE.Texture,
-  cat: { cells: readonly Pick<Cell, 'uv' | 'aspect' | 'chars' | 'text' | 'light'>[] },
-  flats: readonly FlatSign[],
+  cat: {
+    cells: readonly (Pick<Cell, 'uv' | 'aspect' | 'chars' | 'text' | 'light'> & {
+      picture?: boolean;
+    })[];
+  },
+  flats: readonly SignQuad[],
 ): THREE.Mesh {
   const n = flats.length;
   const iPos = new Float32Array(n * 3);
@@ -40,8 +63,8 @@ export function buildFlatSigns(
         s.nx,
         s.nz,
         s.doubleSided ? 1 : 0,
-        (FAR_FADE_KINDS.has(s.kind) ? 1 : 0) + (cell?.light ? 2 : 0),
-      ], // 비트 0 먼 곳 페이드, 1 라이트박스
+        (FAR_FADE_KINDS.has(s.kind) ? 1 : 0) + (cell?.picture ? 4 : cell?.light ? 2 : 0),
+      ], // 비트 0 먼 곳 페이드, 1 라이트박스, 2 그림(낮에도 색 그대로)
       i * 4,
     );
     iSize.set(
@@ -56,11 +79,13 @@ export function buildFlatSigns(
     );
     iRect.set(cell?.uv ?? [0, 0, 0, 0], i * 4);
     const hdr =
-      s.kind === 'ad' || s.kind === 'tent'
-        ? 1.6
-        : s.kind === 'crown'
-          ? 1.5
-          : neonHdr(s.color, (s.seed % 97) / 97) * 0.75;
+      cell?.picture && s.kind === 'ad'
+        ? 1.15 // 색 면이 넓어 더 밝으면 하얗게 탄다
+        : s.kind === 'ad' || s.kind === 'tent'
+          ? 1.6
+          : s.kind === 'crown'
+            ? 1.5
+            : neonHdr(s.color, (s.seed % 97) / 97) * 0.75;
     iAnim.set([s.anim, (s.seed % 9973) / 9973, s.zone, hdr], i * 4);
   });
   const geo = toInstanced(new THREE.PlaneGeometry(1, 1));
@@ -89,7 +114,7 @@ export function buildFlatSigns(
         gl_Position = projectionMatrix * mvPosition;
         vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z; vHue = iHue;
         float dist = length(cameraPosition - iPos);
-        vLight = step(1.5, iDir.w);
+        vLight = step(1.5, iDir.w) + step(3.5, iDir.w);
         vFar = mod(iDir.w, 2.0) > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
         vNear = 1.0 - smoothstep(25.0, 140.0, dist); // 가까이서는 블룸 아래로 눌러 한글 가독성 유지
         vPower = powerOn(iAnim.z, iAnim.y * 50.0);
@@ -121,7 +146,7 @@ export function buildFlatSigns(
         float cellAspect = vSize.z;
         vec2 q = uv;
         float mode = vAnim.x;
-        if (mode > 1.5 && mode < 2.5) {
+        if ((mode > 1.5 && mode < 2.5) || mode > 6.5) {
           float glyphs = max(4.0, cellAspect * 1.4);
           q.x = fract(uv.x * quadAspect / cellAspect + uTime * uScroll * mix(0.5, 1.5, vAnim.y) / glyphs);
         } else if (quadAspect > cellAspect) {
@@ -130,7 +155,17 @@ export function buildFlatSigns(
           q.y = (uv.y - 0.5) * cellAspect / quadAspect + 0.5;
         }
         q = clamp(q, vec2(0.004), vec2(0.996));
+        if (mode > 4.5 && mode < 5.5) q.x = (q.x + step(0.5, fract(uTime * uMotion * mix(0.5, 0.9, vAnim.y) + vAnim.y))) * 0.5;
         vec3 col = texture2D(uAtlas, vRect.xy + q * vRect.zw).rgb;
+        if (mode > 5.5 && mode < 6.5) {
+          float run = fract(dot(vUv, vSize.xy) / 9.0 - uTime * uMotion * 0.35 + vAnim.y);
+          col = vHue.rgb * (0.4 + 0.6 * smoothstep(0.55, 1.0, run));
+        }
+        if (mode > 6.5) {
+          vec2 dots = vUv * vSize.xy / 0.045;
+          vec2 c = fract(dots) - 0.5;
+          col *= mix(0.75, smoothstep(0.55, 0.3, length(c)) * 1.25, 1.0 - smoothstep(0.2, 0.6, max(fwidth(dots.x), fwidth(dots.y))));
+        }
         float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
         float on = vPower * vHue.w;
         if (mode > 0.5 && mode < 1.5) on *= flicker(vAnim.y * 100.0);
@@ -156,7 +191,7 @@ export function buildFlatSigns(
           float hueMax = max(vHue.r, max(vHue.g, vHue.b));
           float pale = min(vHue.r, min(vHue.g, vHue.b)) / max(hueMax, 0.001); // 흰빛·연한 색 글자는 흰 판에서 검게
           vec3 inkC = white ? mix(vHue.rgb * 0.3 / max(hueMax, 0.3), vec3(0.015), pale) : vec3(0.015);
-          vec3 printed = mix(paper, inkC, ink) * uSkyFill * DAY_LIGHT;
+          vec3 printed = (vLight > 1.5 ? col * 0.8 + 0.05 : mix(paper, inkC, ink)) * uSkyFill * DAY_LIGHT;
           lit = mix(lit, printed + col * boost * uGain * on * 0.3, day);
         }
         gl_FragColor = vec4(lit, 1.0);

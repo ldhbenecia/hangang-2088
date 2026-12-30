@@ -62,6 +62,14 @@ export const RideKind = {
 } as const;
 export type RideKind = (typeof RideKind)[keyof typeof RideKind];
 
+// 외벽과 거리 위에서 일하는 로봇(robotsAir.ts)
+export const AirKind = {
+  fixer: 34, // 외벽 간판 수리
+  flock: 35, // 배송 드론 일곱 대의 떼
+  adDrone: 36, // 휜 화면을 단 광고 드론
+} as const;
+export type AirKind = (typeof AirKind)[keyof typeof AirKind];
+
 export const DRONE_BODY = 900; // m, 이 밖의 화물 드론은 점만 그린다(robotsSite.ts cargoLights)
 export const DRONE_FADE = 630; // m, 여기서부터 몸이 줄고 점의 판이 그만큼 커진다
 
@@ -75,7 +83,7 @@ export const RobotMode = {
 export type RobotMode = (typeof RobotMode)[keyof typeof RobotMode];
 
 export interface Robot {
-  kind: RobotKind | YardKind | BigKind | ShopKind | RideKind;
+  kind: RobotKind | YardKind | BigKind | ShopKind | RideKind | AirKind;
   mode: RobotMode;
   a: V3; // track: 트랙 시작, cross: 출발 쪽, stay: 자리
   b: V3;

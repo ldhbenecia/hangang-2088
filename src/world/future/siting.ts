@@ -93,14 +93,14 @@ export function siteTowers(
   const firm = obstacles.filter((o) => o.firm);
   const out: Rect[] = [];
   for (let n = 0; n < count; n++) {
-    const want = n === 0 ? 1 : 0.7;
-    const w0 = rng.range(44, 72) * want;
-    const d0 = rng.range(34, 54) * want;
+    const want = n === 0 ? 1 : 0.74;
+    const w0 = rng.range(58, 104) * want;
+    const d0 = rng.range(46, 72) * want;
     const found: { r: Rect; score: number }[] = [];
-    for (const shrink of [1, 0.8, 0.64, 0.5]) {
+    for (const shrink of [1, 0.82, 0.66, 0.52, 0.4]) {
       for (const [k, e] of edges.entries()) {
-        const w = Math.max(20, w0 * shrink);
-        const d = Math.max(20, d0 * shrink);
+        const w = Math.max(24, w0 * shrink);
+        const d = Math.max(21, d0 * shrink);
         const [ux, uz] = [(e.b.x - e.a.x) / e.len, (e.b.z - e.a.z) / e.len];
         const rot = Math.atan2(-uz, ux);
         for (let s = w / 2; s <= e.len - w / 2 + 0.1; s += 8) {
@@ -131,13 +131,13 @@ export function siteTowers(
 }
 
 export function streetsNear(streets: readonly Street[], x: number, z: number, reach: number) {
-  const out: { a: P2; b: P2; half: number; kind: number; d: number }[] = [];
+  const out: { a: P2; b: P2; half: number; kind: number; name: string; d: number }[] = [];
   for (const s of streets) {
     for (let i = 1; i < s.pts.length; i++) {
       const a = s.pts[i - 1] as P2;
       const b = s.pts[i] as P2;
       const d = segmentDistance({ x, z }, a, b);
-      if (d <= reach) out.push({ a, b, half: s.half, kind: s.kind, d });
+      if (d <= reach) out.push({ a, b, half: s.half, kind: s.kind, name: s.name, d });
     }
   }
   return out;
