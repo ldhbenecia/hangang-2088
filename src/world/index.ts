@@ -44,8 +44,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
-  ctx.world = { pending: () => tiles.pending() };
   let life: WorldLife | null = null;
+  let lifeless = false; // 받지 못했다
+  ctx.world = {
+    pending: () => tiles.pending() + (life ? life.pending() : lifeless ? 0 : 1),
+  };
   let disposed = false;
   let asked = false;
   // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
@@ -55,7 +58,10 @@ export function init(ctx: Ctx): CityModuleInstance {
       .then(({ createWorldLife }) => {
         if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
       })
-      .catch((err: unknown) => console.warn('world: street life skipped', err));
+      .catch((err: unknown) => {
+        lifeless = true;
+        console.warn('world: street life skipped', err);
+      });
   };
   const previous = { near: camera.near, far: camera.far };
 
