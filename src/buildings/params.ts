@@ -6,23 +6,9 @@ import { ZONES } from '../city/districts';
 import type { Bounds } from '../city/spatial';
 import type { Archetype, BuildingSpec, DistrictKind, Side } from '../city/types';
 import type { Quality } from '../core/types';
+import { FACADE, type FacadeType } from './facadeTypes';
 
-export const FACADE = {
-  // 셰이더가 읽는 type id
-  plain: 0,
-  curtain: 1,
-  punched: 2,
-  aptSouth: 3,
-  aptCorridor: 4,
-  emissive: 5,
-  dong: 6,
-  corrugated: 7,
-  awning: 8,
-  brick: 9,
-  roof: 10, // aFace가 로컬 xz(m), aWin이 (폭, 깊이, 쓰임 a + 8b, 나눔선)
-} as const;
-
-export type FacadeType = (typeof FACADE)[keyof typeof FACADE];
+export { FACADE, type FacadeType };
 
 interface WindowStyle {
   type: FacadeType;
