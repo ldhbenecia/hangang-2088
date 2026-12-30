@@ -1,5 +1,6 @@
 import { FACADE, type FacadeType } from '../../buildings/facadeTypes';
 import type { Rng } from '../../core/random';
+import { WALL } from '../../materials/layers';
 import type { BuildingInput, BuildingUse } from './types';
 import { NO_LAYER } from './writer';
 
@@ -98,16 +99,13 @@ export interface Look {
   present: number; // 창이 있는 칸의 비율. 0이면 전부
 }
 
-// src/materials/layers.ts의 WALL과 같은 번호(assets 소유)
-const LAYER = { redBrick: 0, darkBrick: 1, plaster: 2, tile: 3, concrete: 4, metal: 5, stone: 6 };
-
 function layerOf(hexes: readonly number[], wall: number): number {
-  if (hexes === BRICK) return ((wall >> 16) & 255) > 0x6e ? LAYER.redBrick : LAYER.darkBrick;
-  if (hexes === PLASTER) return LAYER.plaster;
-  if (hexes === TILE) return LAYER.tile;
-  if (hexes === CONCRETE) return LAYER.concrete;
-  if (hexes === PANEL) return LAYER.metal;
-  if (hexes === STONE) return LAYER.stone;
+  if (hexes === BRICK) return ((wall >> 16) & 255) > 0x6e ? WALL.redBrick : WALL.brownBrick;
+  if (hexes === PLASTER) return WALL.plaster;
+  if (hexes === TILE) return WALL.tile;
+  if (hexes === CONCRETE) return WALL.concrete;
+  if (hexes === PANEL) return WALL.metal;
+  if (hexes === STONE) return WALL.stone;
   return NO_LAYER;
 }
 
