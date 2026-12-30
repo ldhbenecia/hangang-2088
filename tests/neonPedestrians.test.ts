@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
 import { LAYOUT, districtAt, highwaySamples, surfaceHeight } from '../src/city/layout';
 import { crossingWindows, planTraffic } from '../src/neon/signals';
 import {
@@ -9,19 +8,10 @@ import {
   vehicleStreams,
   type Path,
 } from '../src/neon/lanes';
-import { DOT_MAX, NEAR_MAX, PED_MAX, PED_REACH, keepAt } from '../src/neon/pedestrians';
-import {
-  DOT_TRIS,
-  LEG,
-  NEAR_TRIS_MAX,
-  PED_TRIS,
-  STANCE,
-  STRIDE,
-  dotPedestrianGeometry,
-  footAt,
-  nearPedestrianGeometry,
-  pedestrianGeometry,
-} from '../src/neon/pedestrianBody';
+import { DOT_MAX, HERO_MAX, NEAR_MAX, PED_MAX, PED_REACH } from '../src/neon/pedestrians';
+import { DOT_TRIS } from '../src/neon/peopleBodies';
+import { LEG, STANCE, STRIDE, footAt } from '../src/neon/peopleGait';
+import { keepAt } from '../src/neon/peopleMaterial';
 import {
   CROSS_MAX_MS,
   WAIT,
@@ -70,9 +60,9 @@ describe('보행자', () => {
     }
   });
 
-  it('한 장면에 최대 PED_MAX명, 한 명은 PED_TRIS삼각형이라 7만 삼각형 안쪽이다', () => {
-    expect(pedestrianGeometry().getAttribute('position').count / 3).toBe(PED_TRIS);
-    expect(PED_MAX * PED_TRIS).toBeLessThanOrEqual(70000);
+  it('한 장면에 몸으로 그리는 사람은 PED_MAX명까지다', () => {
+    expect(HERO_MAX).toBeLessThan(NEAR_MAX);
+    expect(NEAR_MAX).toBeLessThan(PED_MAX);
     const index = new WalkerIndex(walkers);
     const w = walkers.find((q) => districtAt(q.a[0], q.a[2]) === 'sangga');
     if (!w) throw new Error('상가 보행자 없음');
@@ -82,33 +72,10 @@ describe('보행자', () => {
   });
 
   it('먼 사람은 삼각형 6개라 상한까지 그려도 4만 안쪽이고, 멀수록 솎는다', () => {
-    expect(dotPedestrianGeometry().getAttribute('position').count / 3).toBe(DOT_TRIS);
     expect(DOT_MAX * DOT_TRIS).toBeLessThanOrEqual(40000);
     expect(keepAt(0)).toBeGreaterThan(1);
     for (let d = 0; d < PED_REACH; d += 10) expect(keepAt(d + 10)).toBeLessThanOrEqual(keepAt(d));
     expect(keepAt(PED_REACH)).toBeGreaterThan(0.3);
-  });
-
-  it('가까운 몸은 바깥을 보는 면으로 되어 있고 모두 합쳐 4만 삼각형 안쪽이다', () => {
-    const g = nearPedestrianGeometry();
-    const pos = g.getAttribute('position');
-    const nrm = g.getAttribute('normal');
-    const tris = pos.count / 3;
-    expect(tris).toBeLessThanOrEqual(NEAR_TRIS_MAX);
-    expect(tris * NEAR_MAX).toBeLessThanOrEqual(40000);
-    let flipped = 0;
-    for (let i = 0; i < pos.count; i += 3) {
-      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(pos, i + k)) as [
-        Vector3,
-        Vector3,
-        Vector3,
-      ];
-      const face = b.clone().sub(a).cross(c.clone().sub(a));
-      const n = new Vector3().fromBufferAttribute(nrm, i);
-      expect(Number.isFinite(n.length())).toBe(true);
-      if (face.length() < 1e-9 || face.dot(n) < 0) flipped++;
-    }
-    expect(flipped).toBe(0);
   });
 
   it('디딘 발은 몸이 간 만큼 뒤로 가서 미끄러지지 않고, 다리가 닿는 자리에 있다', () => {

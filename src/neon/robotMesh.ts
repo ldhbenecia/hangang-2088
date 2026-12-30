@@ -3,7 +3,7 @@ import { MATERIAL, NEON } from '../core/palette';
 import type { Env } from '../core/types';
 import type { CrossingWindow } from './signals';
 import type { NeonUniforms } from './glsl';
-import { NEAR_FADE_GLSL } from './pedestrianBody';
+import { NEAR_FADE_GLSL } from './peopleGait';
 import { Joint, Part, TPL_ROW, type Templates } from './robotBuilder';
 import { BigKind, DRONE_BODY, DRONE_FADE, RobotMode, type Robot } from './robots';
 import { TRACK_GLSL } from './sidewalks';

@@ -55,3 +55,13 @@
 ## 프로젝트 자체 렌더 (`public/` 루트)
 
 `og-image.jpg`(공유 이미지, 반포 밤 화면 1200 × 630), `apple-touch-icon.png`, `icons/`(파비콘 SVG와 그 PNG 렌더)는 이 프로젝트가 직접 렌더한 화면과 그림이다. 외부 에셋이 아니며 저장소의 라이선스를 따른다.
+
+## `life/` 사람의 몸
+
+`life/people.bin`은 사람 몸의 메시(남녀, 두 단계)다. MakeHuman의 기본 몸 `base.obj`에 체형 자료 두 개를 더하고, 팔다리를 곧게 편 자세로 바꿔 삼각형을 줄였다(`scripts/life/people.ts`). 옷, 머리, 의수 같은 부품은 이 프로젝트가 코드로 만든다.
+
+| 파일              | 원본                                                                                                                             | 출처                                                                                          | 저작자                                           | 라이선스 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------- |
+| `life/people.bin` | `makehuman/data/3dobjs/base.obj`, `makehuman/data/targets/macrodetails/asian-male-young.target`, `.../asian-female-young.target` | https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482 | Data Collection AB, Joel Palmius, Jonas Hauquier | CC0 1.0  |
+
+라이선스는 같은 커밋의 `LICENSE.md` C절("The base mesh and proxies", "Targets and modifiers")과 `LICENSE.ASSETS.md`, 그리고 각 파일의 머리말에서 확인했다(2026-12-31).
