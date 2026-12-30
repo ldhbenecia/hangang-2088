@@ -2,9 +2,10 @@ import { FACADE, NO_DOOR, SHOP, type ShopKind } from '../../buildings/facadeType
 import { scaleHex } from '../../core/color';
 import { NEON } from '../../core/palette';
 import type { Rng } from '../../core/random';
+import { at, panel, slab } from './edge';
 import type { Look, Use } from './looks';
 import type { Edge } from './street';
-import type { BuildLevel } from './types';
+import { SIGN_SLOT, type BuildLevel } from './types';
 import { glow, makeStyle, plain, type MeshWriter, type Style, type V3 } from './writer';
 
 type BayKind = ShopKind | 'door' | 'garage' | 'shutter' | 'blank';
@@ -127,50 +128,7 @@ export interface GroundWall {
   y0: number; // 벽 밑동
   top: number; // 1층 천장. 창 좌표의 기준이기도 하다
   groundAt: (x: number, z: number) => number;
-}
-
-const at = (e: Edge, u: number, y: number, out: number): V3 => {
-  const t = u / e.len;
-  return [e.a.x + (e.b.x - e.a.x) * t + e.n.x * out, y, e.a.z + (e.b.z - e.a.z) * t + e.n.z * out];
-};
-
-function panel(
-  w: MeshWriter,
-  e: Edge,
-  u0: number,
-  u1: number,
-  y0: number,
-  y1: number,
-  s: Style,
-  out = 0,
-  from = 0,
-): void {
-  if (u1 - u0 < 1e-3 || y1 - y0 < 1e-3) return;
-  w.quad(at(e, u0, y0, out), at(e, u1, y0, out), at(e, u1, y1, out), at(e, u0, y1, out), s, [
-    u0 - from,
-    u1 - from,
-    u1 - from,
-    u0 - from,
-  ]);
-}
-
-// 벽에서 나온 판: 앞, 위, 아래, 양옆
-function slab(
-  w: MeshWriter,
-  e: Edge,
-  u0: number,
-  u1: number,
-  y0: number,
-  y1: number,
-  out: number,
-  s: Style,
-  under = s,
-): void {
-  panel(w, e, u0, u1, y0, y1, s, out);
-  w.quad(at(e, u0, y1, out), at(e, u1, y1, out), at(e, u1, y1, 0), at(e, u0, y1, 0), s);
-  w.quad(at(e, u0, y0, 0), at(e, u1, y0, 0), at(e, u1, y0, out), at(e, u0, y0, out), under);
-  w.quad(at(e, u0, y0, 0), at(e, u0, y0, out), at(e, u0, y1, out), at(e, u0, y1, 0), s);
-  w.quad(at(e, u1, y0, out), at(e, u1, y0, 0), at(e, u1, y1, 0), at(e, u1, y1, out), s);
+  building: number; // ids의 순번
 }
 
 function fill(b: Bay, y0: number, y1: number): Style {
@@ -213,6 +171,10 @@ export function groundFloor(
     panel(w, e, b.u0, b.u1, sill, head, fill(b, sill, head), 0, b.u0);
     panel(w, e, b.u0, b.u1, head, top, wall);
     u = b.u1;
+    if (typeof b.kind === 'number' && b.kind !== SHOP.lobby) {
+      const p = at(e, (b.u0 + b.u1) / 2, head + 0.04, level === 'near' ? PIER + 0.07 : 0.02);
+      w.signs.push(SIGN_SLOT.shop, ...p, e.n.x, e.n.z, b.u1 - b.u0, SIGN - 0.12, g.building);
+    }
     if (level === 'near') trim(w, g, b, sill, head, small);
   }
   panel(w, e, u, e.len, y0, top, wall);

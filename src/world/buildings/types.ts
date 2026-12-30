@@ -14,6 +14,13 @@ export type BuildingUse =
   | 'canopy' // 벽 없는 지붕
   | 'unknown';
 
+// 블록이 2088년에 무엇이 됐는가(src/world/future가 고른다)
+export type BuildingRole =
+  | 'old' // 60년 묵고 덧댄 옛 건물
+  | 'keep' // 덧댐 없이 보존
+  | 'deck' // old와 같고, 위로 덱이 지난다(maxTop)
+  | 'gone'; // 타워나 아크가 대신 선다. 그리지 않는다
+
 export interface BuildingInput {
   id: number; // OSM id. 시드로도 쓴다
   rings: ArrayLike<number>[]; // [x, z, x, z…] 타일 원점 기준 m. 첫 고리가 바깥, 나머지는 구멍
@@ -27,6 +34,8 @@ export interface BuildingInput {
   material?: string; // building:material
   colour?: string; // building:colour
   baseY: number; // 윤곽 안 가장 낮은 지면
+  role?: BuildingRole; // 없으면 old
+  maxTop?: number; // m, 절대 높이. 위를 지나는 덱에 옥상 증축이 닿지 않게 한다
 }
 
 export interface RoadInput {
@@ -54,11 +63,30 @@ export interface TileBuildingsMesh {
   aWall: Uint8Array; // 정규화하지 않은 4개: 땅에서 잰 높이(0.25 m), 길 쪽 벽 1, 벽 질감 층(255 없음), 0
   index: Uint16Array | Uint32Array;
   bounds: { min: [number, number, number]; max: [number, number, number] };
+  signs: Float32Array; // 간판 자리. SIGN_STRIDE개씩: 종류, x, y, z(아래쪽 가운데), 간판 면의 법선 x, z, 폭, 높이, ids의 순번
   ids: Float64Array;
   starts: Uint32Array; // 건물 i의 삼각형은 index[starts[i]]부터 index[starts[i + 1]]까지. 길이는 ids보다 하나 길다
 }
 
+export const SIGN_STRIDE = 9;
+export const SIGN_SLOT = {
+  band: 0, // 길 쪽 벽의 층 사이 띠
+  blade: 1, // 벽에서 직각으로 나온 세로 간판. 법선이 벽을 따라간다
+  roof: 2, // 옥상 입간판
+  shop: 3, // 1층 가게 위 간판 띠
+} as const;
+
 export const meshBuffers = (m: TileBuildingsMesh): ArrayBuffer[] =>
-  [m.position, m.normal, m.color, m.aFace, m.aWin, m.aInfo, m.aWall, m.index, m.ids, m.starts].map(
-    (a) => a.buffer as ArrayBuffer,
-  );
+  [
+    m.position,
+    m.normal,
+    m.color,
+    m.aFace,
+    m.aWin,
+    m.aInfo,
+    m.aWall,
+    m.index,
+    m.signs,
+    m.ids,
+    m.starts,
+  ].map((a) => a.buffer as ArrayBuffer);
