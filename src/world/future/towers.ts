@@ -1,7 +1,7 @@
 import { createRng, type Rng } from '../../core/random';
 import type { PlanTower } from './plan';
 import { section, type Beam, type Section, type Shape, type Volume } from './shape';
-import { glow, HUE, SKIN, type Hue, type Skin, type SkinType } from './skin';
+import { glow, HUE, NIGHT_ONLY, SKIN, type Hue, type Skin, type SkinType } from './skin';
 
 export const FORMS = [
   'stack',
@@ -235,7 +235,7 @@ function summit(k: Kit, t: PlanTower): void {
       a: [0, top - 2, 0],
       b: [0, top + h, 0],
       size: 0.7,
-      skin: glow(k.hue, 0.32),
+      skin: glow(k.hue, 0.32, NIGHT_ONLY),
     });
   }
 }

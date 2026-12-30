@@ -7,11 +7,12 @@ import { materialGlsl } from '../../materials/glsl';
 import { WALL } from '../../materials/layers';
 import { bindMaterial, type MaterialUniforms } from '../../materials/uniforms';
 import type { FutureMesh } from './mesh';
-import { HUE, hueHex, SKIN } from './skin';
+import { HUE, hueHex, NIGHT_ONLY, SKIN } from './skin';
 
 const VERT = /* glsl */ `
 attribute vec2 aFace;
 attribute vec4 aSkin;
+uniform float uNight;
 varying vec2 vFace;
 flat varying vec4 vSkin;
 varying float vUp;
@@ -244,7 +245,7 @@ const DISSOLVE = /* glsl */ `
 #ifdef USE_FOG
 {
   float away = length((vec4(-vViewPosition, 0.0) * viewMatrix).xz);
-  float gone = smoothstep(uEdge * 0.78, uEdge, away);
+  float gone = smoothstep(uEdge * 0.92, uEdge * 1.05, away);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, gone);
 }
 #endif
@@ -281,6 +282,11 @@ export function createFutureMaterial(walls: MaterialUniforms): FutureMaterial {
       .replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvFace = aFace;\nvSkin = aSkin;\nvUp = normal.y;',
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+if (aSkin.x == ${SKIN.glow}.0 && aSkin.y == ${NIGHT_ONLY}.0 && uNight < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
       )
       .replace(
         '#include <color_vertex>',
@@ -321,7 +327,7 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
       .replace('#include <fog_fragment>', DISSOLVE);
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v7';
+  material.customProgramCacheKey = () => 'hangang-world-future-v8';
   return {
     material,
     geometry(m) {
