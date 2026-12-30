@@ -96,6 +96,20 @@ describe('committed world tiles', () => {
     }
   });
 
+  it('leave Nodeul island to its park and theatre', () => {
+    const [west, east, north, south] = [-1950, -1450, 5330, 5480]; // m. 섬의 안쪽
+    const invented = tiles.flatMap(({ tx, tz, buildings, buildingRings, buildingVertices }) =>
+      [...buildings.flags].filter((flags, i) => {
+        const first = buildingRings.vertices[buildings.rings[i]!]!;
+        const x = tx * TILE_SIZE + buildingVertices.x[first]! * UNIT;
+        const z = tz * TILE_SIZE + buildingVertices.z[first]! * UNIT;
+        const inside = x > west && x < east && z > north && z < south;
+        return inside && (flags & BuildingFlag.synthetic) !== 0;
+      }),
+    );
+    expect(invented).toHaveLength(0);
+  });
+
   it('carry no hanja or kana and no zero-height buildings', () => {
     for (const { strings, buildings } of tiles) {
       expect(strings.filter((s) => /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(s))).toEqual(

@@ -18,6 +18,7 @@ import {
   classifyRoad,
   cleanName,
   colourOf,
+  isOwnGround,
   levelOf,
   meters,
 } from '../scripts/world/tags';
@@ -38,6 +39,15 @@ describe('names', () => {
     expect(cleanName('スシ', '스시')).toBe('스시');
     expect(cleanName('서울역 (공항철도)')).toBe('서울역 (공항철도)');
     expect(cleanName(undefined)).toBe('');
+  });
+});
+
+describe('ground that is empty on purpose', () => {
+  it('covers islands and venues but not buildings or plain housing land', () => {
+    expect(isOwnGround({ place: 'islet', amenity: 'theatre' })).toBe(true);
+    expect(isOwnGround({ tourism: 'attraction' })).toBe(true);
+    expect(isOwnGround({ building: 'yes', amenity: 'theatre' })).toBe(false);
+    expect(isOwnGround({ landuse: 'residential' })).toBe(false);
   });
 });
 

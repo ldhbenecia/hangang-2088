@@ -52,6 +52,7 @@ import {
   colourOf,
   englishOf,
   isCommonHousing,
+  isOwnGround,
   isShopfront,
   layerOf,
   levelOf,
@@ -108,6 +109,11 @@ const POINT_REACH = 8; // m. 이만큼 떨어진 가게는 그 건물에 붙인�
 
 const units = (m: number): number => Math.round(m / UNIT);
 const COVER_CELL = 40; // m
+const OWN_GROUND_MAX = 1e6; // m². 여의도처럼 큰 섬에는 동네가 있다
+const HOUSE_REACH = 200; // m
+const ALLEY_CELL = 64; // m
+const ALLEY_DENSITY = 0.012; // m/m². 둘레 192 m에 주거 도로가 440 m쯤
+const HOUSES_NEARBY = 3;
 const EMPTY_COVERAGE = 0.05; // 둘레 120 m의 건폐율이 이보다 낮으면 집이 안 찍힌 곳으로 본다
 const LIVED_IN = new Set<number>([AreaKind.residential, AreaKind.commercial]);
 const HOUSE_LIKE = new Set<number>([
@@ -211,6 +217,11 @@ export function bake(
   };
 
   // --- 면과 건물 모으기
+  const grounds = new SpatialGrid<Polygon>(units(128)); // 지어낸 건물을 세우지 않는 터
+  const addGround = (rings: Polygon) => {
+    if (!rings[0] || Math.abs(ringArea(rings[0])) * UNIT ** 2 > OWN_GROUND_MAX) return;
+    grounds.add(rings, ...bounds(rings[0]));
+  };
   const areas: Area[] = [];
   const buildings: Building[] = [];
   const absorbed = new Set<number>();
@@ -274,6 +285,7 @@ export function bake(
       for (const m of relation.members) if (m.role !== 'inner') absorbed.add(m.ref);
       continue;
     }
+    if (isOwnGround(tags)) polygons(relation, id).forEach(addGround);
     const kind = classifyArea(tags);
     if (kind === undefined) continue;
     for (const rings of polygons(relation, id)) areas.push({ id, kind, name: nameOf(tags), rings });
@@ -285,6 +297,7 @@ export function bake(
       if (!absorbed.has(id)) addBuilding(id, false, way.tags, [ring]);
       continue;
     }
+    if (isOwnGround(way.tags)) addGround([ring]);
     const kind = classifyArea(way.tags);
     if (kind !== undefined) areas.push({ id, kind, name: nameOf(way.tags), rings: [ring] });
   }
@@ -292,6 +305,9 @@ export function bake(
   areas.sort((a, b) => a.kind - b.kind || a.id - b.id);
 
   const areaIndex = new SpatialGrid<Area>(units(128));
+  for (const { kind, rings } of areas) {
+    if (kind === AreaKind.river) for (const island of rings.slice(1)) addGround([island]);
+  }
   for (const area of areas) {
     // 산이나 강은 꼭짓점이 수천 개라 타일로 나눠 찾는다
     for (const { shape } of splitArea(area.rings)) {
@@ -489,6 +505,7 @@ export function bake(
   };
   const openLand = (x: number, z: number) => {
     const [ux, uz] = [units(x), units(z)];
+    if (grounds.some(ux, uz, ux, uz, (rings) => inPolygon(rings, ux, uz))) return false;
     return !areaIndex.some(
       ux,
       uz,
@@ -497,7 +514,6 @@ export function bake(
       ({ kind, rings }) => !LIVED_IN.has(kind) && inPolygon(rings, ux, uz),
     );
   };
-  const empty = (x: number, z: number) => covered(x, z) < EMPTY_COVERAGE && openLand(x, z);
   const inRange = (x: number, z: number) => {
     const [tx, tz] = [Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)];
     return (
@@ -546,6 +562,49 @@ export function bake(
     if (!HOUSE_LIKE.has(b.kind)) continue;
     houses.add(b, b.cx, b.cz, b.cx, b.cz);
   }
+  const alleys = new Map<string, number>(); // ALLEY_CELL 칸마다 주거 도로의 길이(m)
+  for (const { kind, line } of infillRoads) {
+    if (kind !== RoadKind.residential && kind !== RoadKind.livingStreet) continue;
+    line.slice(1).forEach(([x, z], i) => {
+      const [px, pz] = line[i] ?? [x, z];
+      const key = `${Math.floor((x + px) / 2 / ALLEY_CELL)},${Math.floor((z + pz) / 2 / ALLEY_CELL)}`;
+      alleys.set(key, (alleys.get(key) ?? 0) + Math.hypot(x - px, z - pz));
+    });
+  }
+  const amongAlleys = (x: number, z: number): boolean => {
+    const [i, j] = [Math.floor(x / ALLEY_CELL), Math.floor(z / ALLEY_CELL)];
+    let length = 0;
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) length += alleys.get(`${i + di},${j + dj}`) ?? 0;
+    }
+    return length / (3 * ALLEY_CELL) ** 2 > ALLEY_DENSITY;
+  };
+  const housing = new Map<string, boolean>(); // 32 m 칸마다 둘레에 실제 집이 있는지
+  const amongHouses = (x: number, z: number): boolean => {
+    const key = `${Math.floor(x / 32)},${Math.floor(z / 32)}`;
+    let known = housing.get(key);
+    if (known === undefined) {
+      const [ux, uz, r] = [units(x), units(z), units(HOUSE_REACH)];
+      let count = 0;
+      known = houses.some(
+        ux - r,
+        uz - r,
+        ux + r,
+        uz + r,
+        (b) => Math.hypot(b.cx - ux, b.cz - uz) < r && ++count >= HOUSES_NEARBY,
+      );
+      housing.set(key, known);
+    }
+    return known;
+  };
+  const housingLand = (x: number, z: number): boolean => {
+    const [ux, uz] = [units(x), units(z)];
+    const inside = ({ kind, rings }: Area) =>
+      kind === AreaKind.residential && inPolygon(rings, ux, uz);
+    return areaIndex.some(ux, uz, ux, uz, inside) || amongHouses(x, z) || amongAlleys(x, z);
+  };
+  const empty = (x: number, z: number) =>
+    covered(x, z) < EMPTY_COVERAGE && openLand(x, z) && housingLand(x, z);
   const nearHouses = new Map<string, Building[]>();
   const sample = (x: number, z: number, pick: number) => {
     const key = `${Math.floor(x / 500)},${Math.floor(z / 500)}`;

@@ -383,6 +383,13 @@ export function classifyArea(tags: Tags): number | undefined {
   return NATURAL[tags.natural ?? ''] ?? LANDUSE[tags.landuse ?? ''];
 }
 
+// 집이 없어도 빈 동네가 아닌 터: 섬, 공연장, 관광지, 유적, 관공서
+export function isOwnGround(tags: Tags): boolean {
+  if (tags.building || tags.indoor === 'yes') return false;
+  if (['island', 'islet'].includes(tags.place ?? '')) return true;
+  return [tags.amenity, tags.tourism, tags.historic, tags.healthcare].some(Boolean);
+}
+
 const AMENITY: Record<string, number> = {
   restaurant: PointKind.food,
   fast_food: PointKind.food,
