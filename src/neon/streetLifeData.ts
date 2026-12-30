@@ -1,19 +1,27 @@
 import type { Layout } from '../city/layout';
+import { districtAt } from '../city/layout';
+import { lookOf } from './peopleLook';
 import type { Robot } from './robots';
 import { STAND, WALK, type Walker } from './walkerMotion';
 import type { StreetLife } from './walkers';
 
-// 사람 한 명의 인스턴스 값. 셰이더 속성 순서 그대로라 고를 때 옮겨 담기만 한다
-export const FIELDS = [
-  ['iA', 4],
-  ['iB', 4],
-  ['iP', 4],
-  ['iX', 4],
-  ['iColor', 3],
-  ['iUmb', 3],
-] as const;
-export const FLOATS = FIELDS.reduce((n, [, size]) => n + size, 0);
-export const At = { kind: 3, speed: 7, phase: 8, delay: 9, act: 10, hash: 11, x: 12 } as const;
+// 사람 한 명의 값. 셰이더가 읽는 텍셀 순서 그대로라 고를 때 옮겨 담기만 한다
+export const FLOATS = 28;
+export const At = {
+  kind: 3,
+  speed: 7,
+  phase: 8,
+  delay: 9,
+  act: 10,
+  hash: 11,
+  x: 12,
+  top: 16,
+  outfit: 19,
+  umbrella: 20,
+  accent: 23,
+  trim: 24,
+  pose: 27,
+} as const;
 
 export interface People {
   data: Float32Array<ArrayBuffer>;
@@ -56,8 +64,15 @@ export function packPeople(all: readonly Walker[]): People {
       data[o + At.x] = w.yaw;
       data[o + At.x + 1] = w.sit;
     } else waits.push(id, w.road, w.s);
-    data.set(rgb(w.color), o + 16);
-    data.set(rgb(w.umbrella), o + 19);
+    const mid = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2] as const;
+    const still = w.kind === STAND;
+    const look = lookOf(districtAt(...mid), data[o + At.hash] ?? 0, still, still && w.sit > 0);
+    data.set(rgb(look.top), o + At.top);
+    data.set(rgb(w.umbrella), o + At.umbrella);
+    data.set(rgb(look.trim), o + At.trim);
+    data[o + At.outfit] = look.outfit;
+    data[o + At.accent] = look.accent;
+    data[o + At.pose] = look.pose;
     spot[id * 4] = (a[0] + b[0]) / 2;
     spot[id * 4 + 1] = (a[1] + b[1]) / 2;
     spot[id * 4 + 2] = (a[2] + b[2]) / 2;
