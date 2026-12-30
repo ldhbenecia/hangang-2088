@@ -67,7 +67,7 @@ if ( uSpillAt.w > 0.0 ) {
     streak += spillAt( vSpillP + spillD * 28.0, 10.0 );
     float graze = pow( clamp( 1.0 - abs( spillV.y ) / length( spillV ), 0.0, 1.0 ), 3.0 );
     float gloss = 1.0 - smoothstep( 0.0, 1.0, roughnessFactor ); // 넓게 잡아 거칠기 얼룩이 그대로 드러나지 않게 한다
-    totalEmissiveRadiance += streak * ( 0.02 + 0.3 * graze ) * gloss * uSpillWet * uSpillAt.w * ( 1.0 - smoothstep( 140.0, 220.0, spillL ) );
+    totalEmissiveRadiance += streak * ( 0.02 + 0.16 * graze ) * gloss * uSpillWet * uSpillAt.w * ( 1.0 - smoothstep( 140.0, 220.0, spillL ) );
   }
 }
 `;
