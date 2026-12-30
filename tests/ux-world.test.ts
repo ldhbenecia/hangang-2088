@@ -167,6 +167,8 @@ describe('credits, views and the world switch', () => {
   it('switches worlds and drops places that mean nothing in the other one', () => {
     expect(otherWorld('?quality=high&pose=1,2,3,4,5,6')).toBe('quality=high&world=real');
     expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
+    expect(otherWorld('', 0.92)).toBe('world=real&time=0.9200');
+    expect(otherWorld('?world=real&time=0.5', 0.25)).toBe('time=0.2500');
   });
 });
 

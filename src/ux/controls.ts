@@ -154,7 +154,7 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   const swWorld = document.getElementById('sw-world');
   swWorld?.setAttribute('aria-checked', String(SITE !== null));
   on(swWorld, 'click', () => {
-    location.search = otherWorld(location.search);
+    location.search = otherWorld(location.search, env.timeLocked ? env.timeOfDay : null);
   });
   on(swFly, 'click', () => {
     rig.setFly(rig.mode !== 'fly');
