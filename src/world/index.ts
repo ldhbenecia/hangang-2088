@@ -1,6 +1,7 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
 import { createFuture } from './future';
+import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
@@ -36,6 +37,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   scene.add(tiles.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
   const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
+  const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
   const previous = { near: camera.near, far: camera.far };
@@ -78,6 +80,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     },
     dispose() {
       offQuality();
+      hideCredit();
       tiles.dispose();
       future.dispose();
       pool.dispose();
