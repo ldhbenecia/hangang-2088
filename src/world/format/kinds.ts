@@ -58,6 +58,7 @@ export const BuildingKind = {
   sports: 16,
   shed: 17, // 초소, 창고, 매점
   canopy: 18, // 벽 없는 지붕
+  mast: 19, // 통신탑, 송전탑. 층과 지붕이 없고 height가 전체 높이다
 } as const;
 
 export const BuildingFlag = {
@@ -65,6 +66,7 @@ export const BuildingFlag = {
   part: 2, // building:part
   hasParts: 4, // part가 이 윤곽을 채운다. 그리지 않고 카드와 충돌에만 쓴다
   heritage: 8, // 궁, 성문, 문화재. 2088년에도 그대로 남긴다
+  synthetic: 16, // 지도에 집이 없는 골목을 채운 지어낸 건물. id는 OSM 번호가 아니다
 } as const;
 
 export const HeightSource = { estimated: 0, levels: 1, tagged: 2 } as const;

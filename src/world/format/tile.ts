@@ -95,6 +95,7 @@ export interface WorldIndex {
   groundSamples: number;
   attribution: string[];
   source: string; // 자료를 받은 날짜
+  wide?: { bytes: number; hash: string }; // 하늘에서 볼 거친 자료(WIDE_FILE)
   tiles: WorldIndexTile[];
 }
 
@@ -107,6 +108,7 @@ export interface WorldIndexTile {
 }
 
 export const FORMAT_VERSION = 0;
+export const WIDE_FILE = 'wide.bin';
 
 export function tilePath(tile: { tx: number; tz: number }): string {
   return `tiles/${tile.tx}_${tile.tz}.bin`;

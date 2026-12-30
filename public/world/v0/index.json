@@ -12,6 +12,7 @@
     "Terrain Tiles: Mapzen; SRTM and GMTED2010 courtesy of the U.S. Geological Survey; ETOPO1 U.S. National Oceanic and Atmospheric Administration"
   ],
   "source": "2026-12-31",
+  "wide": {"bytes": 1052447, "hash": "b99e89e551"},
   "tiles": [
     {"tx":-4,"tz":-4,"bytes":7186,"hash":"b80fe7a341","bounds":[0,129,0,512,321,512]},
     {"tx":-3,"tz":-4,"bytes":14272,"hash":"2d6e266cbc","bounds":[0,56,0,516,204,516]},
