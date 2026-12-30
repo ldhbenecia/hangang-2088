@@ -101,12 +101,12 @@ export interface Look {
 }
 
 function layerOf(hexes: readonly number[], wall: number): number {
-  if (hexes === BRICK) return ((wall >> 16) & 255) > 0x6e ? WALL.redBrick : WALL.brownBrick;
+  if (hexes === BRICK) return ((wall >> 16) & 255) > 0x6e ? WALL.oldBrick : WALL.brownBrick;
   if (hexes === PLASTER) return WALL.plaster;
   if (hexes === TILE) return WALL.tile;
   if (hexes === CONCRETE) return WALL.concrete;
-  if (hexes === PANEL) return WALL.metal;
-  if (hexes === STONE) return WALL.stone;
+  if (hexes === PANEL) return WALL.metalPanel;
+  if (hexes === STONE) return WALL.concrete;
   return NO_LAYER;
 }
 

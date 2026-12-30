@@ -1,0 +1,121 @@
+import type { FutureWriter, V3 } from './mesh';
+import type { Section, Shape, Volume } from './shape';
+import { sectionRing } from './shape';
+import { toWorld, type Rect } from './siting';
+import { glow, type Skin } from './skin';
+
+export type Detail = 'near' | 'far';
+
+const FAR_SEAM = 1.5; // m, 멀리서도 한 픽셀은 남는 발광선 폭
+const NEAR_SEAM = 0.5;
+
+// 자료로 된 형태를 삼각형으로 바꾼다. 가까운 것과 먼 것은 같은 윤곽을 쓰므로 바뀔 때 실루엣이 움직이지 않는다
+export function emitShape(
+  m: FutureWriter,
+  shape: Shape,
+  frame: Rect & { ground: number },
+  detail: Detail,
+): void {
+  const at = (u: number, y: number, v: number): V3 => {
+    const p = toWorld(frame, u, v);
+    return [p.x, frame.ground + y, p.z];
+  };
+  for (const v of shape.volumes) emitVolume(m, v, at, detail);
+  for (const b of shape.beams) {
+    if (b.near && detail === 'far') continue;
+    m.beam(at(...b.a), at(...b.b), b.size, b.skin, b.depth ?? b.size);
+  }
+}
+
+type At = (u: number, y: number, v: number) => V3;
+
+function emitVolume(m: FutureWriter, v: Volume, at: At, detail: Detail): void {
+  const round = detail === 'near' ? v.round : Math.min(2, v.round);
+  const rings = v.secs.map((s) => sectionRing(s, round).map(([u, w]) => at(u, s.y, w)));
+  const n = rings[0]?.length ?? 0;
+  for (let i = 1; i < rings.length; i++) {
+    const lo = rings[i - 1] as V3[];
+    const hi = rings[i] as V3[];
+    let u = 0;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n;
+      const [a, b, c, d] = [lo[k] as V3, lo[j] as V3, hi[j] as V3, hi[k] as V3];
+      const len = Math.max(
+        Math.hypot(b[0] - a[0], b[2] - a[2]),
+        Math.hypot(c[0] - d[0], c[2] - d[2]),
+      );
+      if (len > 0.02) m.quad(a, b, c, d, v.skin, u, u + len);
+      u += len;
+    }
+  }
+  const first = rings[0];
+  const last = rings[rings.length - 1];
+  if (last) m.cap(last, v.top ?? { ...v.skin, type: 0 });
+  if (first && v.under) m.cap(first, v.under, true);
+  const width = detail === 'near' ? NEAR_SEAM : FAR_SEAM;
+  if (v.seams) {
+    const total = (v.round + 1) * 4;
+    const line = glow(v.seams.hue, v.seams.power, v.skin.seed);
+    for (let k = 0; k < total; k += v.seams.every) {
+      for (let i = 1; i < v.secs.length; i++) {
+        const a = v.secs[i - 1] as Section;
+        const b = v.secs[i] as Section;
+        m.beam(edgeAt(a, v.round, k, at, 0.2), edgeAt(b, v.round, k, at, 0.2), width, line);
+      }
+    }
+  }
+  for (const i of v.belts?.at ?? []) {
+    const s = v.secs[i];
+    if (!s || !v.belts) continue;
+    belt(
+      m,
+      s,
+      round,
+      at,
+      glow(v.belts.hue, v.belts.power, v.skin.seed),
+      width,
+      i === 0 ? 0.4 : -0.6,
+    );
+  }
+  if (v.ribs && detail === 'near') {
+    const total = (v.round + 1) * 4;
+    for (let k = 0; k < total; k += v.ribs.step) {
+      for (let i = 1; i < v.secs.length; i++) {
+        const a = v.secs[i - 1] as Section;
+        const b = v.secs[i] as Section;
+        const turn = i % 2 === 0 ? v.ribs.step : 0;
+        m.beam(
+          edgeAt(a, v.round, k + turn, at, v.ribs.out),
+          edgeAt(b, v.round, k + v.ribs.step - turn, at, v.ribs.out),
+          v.ribs.size,
+          v.ribs.skin,
+        );
+      }
+    }
+  }
+}
+
+function edgeAt(s: Section, round: number, k: number, at: At, out: number): V3 {
+  const grown = { ...s, w: s.w + 2 * out, d: s.d + 2 * out, r: s.r + out };
+  const ring = sectionRing(grown, round);
+  const [u, v] = ring[k % ring.length] as [number, number];
+  return at(u, s.y, v);
+}
+
+function belt(
+  m: FutureWriter,
+  s: Section,
+  round: number,
+  at: At,
+  skin: Skin,
+  height: number,
+  dy: number,
+): void {
+  const ring = sectionRing({ ...s, w: s.w + 0.4, d: s.d + 0.4, r: s.r + 0.2 }, round);
+  const y = s.y + dy - height / 2;
+  ring.forEach(([u, v], k) => {
+    const [u1, v1] = ring[(k + 1) % ring.length] as [number, number];
+    if (Math.hypot(u1 - u, v1 - v) < 0.02) return;
+    m.quad(at(u, y, v), at(u1, y, v1), at(u1, y + height, v1), at(u, y + height, v), skin);
+  });
+}

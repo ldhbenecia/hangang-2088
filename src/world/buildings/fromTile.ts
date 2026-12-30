@@ -7,7 +7,7 @@ import {
   RoadKind,
   RoofShape,
 } from '../format/kinds';
-import { UNIT } from '../format/projection';
+import { TILE_SIZE, UNIT } from '../format/projection';
 import type { WorldTile } from '../format/tile';
 import type {
   BuildingInput,
@@ -76,7 +76,9 @@ const hexOf565 = (c: number): string => {
   return `#${v.toString(16).padStart(6, '0')}`;
 };
 
-// (dx, dz)는 이 타일의 원점에서 받을 타일의 원점까지 옮기는 거리(m). 이웃 타일의 길을 넘길 때 쓴다
+const REACH = 20; // m, 이웃 타일의 길은 이만큼 가까운 것만 넘긴다. 안 그러면 건물마다 여덟 장의 길을 훑는다
+
+// t의 길을 (dx, dz)만큼 옮겨 만드는 타일의 좌표로 바꾼다
 export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
   const out: RoadInput[] = [];
   const { roads, roadVertices: v } = t;
@@ -85,8 +87,14 @@ export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
     const flags = roads.flags[i] as number;
     if (rank === undefined || flags & (RoadFlag.bridge | RoadFlag.tunnel)) continue;
     const pts: number[] = [];
-    for (let k = roads.vertices[i] as number; k < (roads.vertices[i + 1] as number); k++)
-      pts.push((v.x[k] as number) * UNIT + dx, (v.z[k] as number) * UNIT + dz);
+    let close = dx === 0 && dz === 0;
+    for (let k = roads.vertices[i] as number; k < (roads.vertices[i + 1] as number); k++) {
+      const x = (v.x[k] as number) * UNIT + dx;
+      const z = (v.z[k] as number) * UNIT + dz;
+      pts.push(x, z);
+      close ||= Math.max(-x, x - TILE_SIZE, -z, z - TILE_SIZE) < REACH;
+    }
+    if (!close || pts.length < 4) continue;
     out.push({ pts, rank, halfWidth: Math.max(0.75, (roads.width[i] as number) / 8) });
   }
   return out;
@@ -95,7 +103,7 @@ export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
 export function inputFromTile(
   t: WorldTile,
   plan?: { roles: Uint8Array; maxTop: Float32Array },
-  neighbours: readonly RoadInput[] = [],
+  neighbours: readonly WorldTile[] = [],
 ): TileBuildingsInput {
   const { buildings: b, buildingRings: r, buildingVertices: v } = t;
   const out: BuildingInput[] = [];
@@ -109,10 +117,11 @@ export function inputFromTile(
         ring.push((v.x[p] as number) * UNIT, (v.z[p] as number) * UNIT);
       rings.push(ring);
     }
+    if (rings.length === 0) continue;
     const input: BuildingInput = {
       id: b.id[i] as number,
       rings,
-      height: (b.height[i] as number) / 10,
+      height: Math.max(2.4, (b.height[i] as number) / 10),
       minHeight: (b.minHeight[i] as number) / 10,
       levels: b.levels[i],
       use: USE.get(b.kind[i] as number) ?? 'unknown',
@@ -137,7 +146,9 @@ export function inputFromTile(
   }
   return {
     buildings: out,
-    roads: [...roadsFromTile(t), ...neighbours],
+    roads: [t, ...neighbours].flatMap((n) =>
+      roadsFromTile(n, (n.tx - t.tx) * TILE_SIZE, (n.tz - t.tz) * TILE_SIZE),
+    ),
     groundAt: (x, z) => groundAt(t.ground, x, z),
   };
 }
