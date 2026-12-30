@@ -75,15 +75,21 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     return;
   }
   if (kind == 8 && flatFace) {
+    // 어두운 세라믹 판 위에 화단, 보행 유도선, 조명 점을 얹는다
     vec2 q = f / 5.0;
-    float bed = hash12(floor(q) + seed * 91.0);
-    float leaf = hash12(floor(f * 1.7) + 5.0);
-    vec3 green = mix(vec3(0.016, 0.05, 0.02), vec3(0.06, 0.1, 0.03), leaf * 0.6 + bed * 0.4);
-    float path = 1.0 - fpulse(q.x, 0.08, 0.92, w.x / 5.0) * fpulse(q.y, 0.08, 0.92, w.y / 5.0);
-    col = mix(bed < 0.72 ? green : vec3(0.07, 0.075, 0.075), vec3(0.13, 0.12, 0.11), path);
+    float bed = hash12(floor(q / vec2(2.0, 1.0)) + seed * 91.0);
+    float leaf = mix(hash12(floor(f * 1.7) + 5.0), 0.5, smoothstep(0.3, 1.0, max(w.x, w.y)));
+    vec3 green = mix(vec3(0.006, 0.02, 0.008), vec3(0.018, 0.042, 0.014), leaf);
+    float planted = fpulse(q.x * 0.5, 0.06, 0.94, w.x / 10.0) * fpulse(q.y, 0.1, 0.9, w.y / 5.0) * step(bed, 0.42);
+    float joint = fpulse(f.x / 2.5, 0.015, 0.985, w.x / 2.5) * fpulse(f.y / 2.5, 0.015, 0.985, w.y / 2.5);
+    vec3 plate = vec3(0.024, 0.028, 0.03) * (0.8 + 0.4 * hash12(floor(f / 2.5) + seed)) * mix(0.45, 1.0, joint);
+    col = mix(plate, green, planted);
+    float guide = fpulse(f.y / 20.0, 0.496, 0.504, w.y / 20.0) * fpulse(f.x / 3.0, 0.1, 0.8, w.x / 3.0) * (1.0 - planted);
+    col += vec3(0.16, 0.13, 0.05) * guide;
     vec2 lampAt = abs(fract(f / 10.0) - 0.5) * 10.0;
     float lamp = smoothstep(0.7, 0.2, length(lampAt)) * smoothstep(3.0, 0.4, max(w.x, w.y));
     emit = (hue * 0.5 + vec3(0.5, 0.32, 0.14)) * lamp * 1.4 * dim * step(0.4, hash12(floor(f / 10.0) + seed));
+    emit += hue * guide * 0.5 * uNeon;
     rough = 0.95;
     return;
   }
@@ -202,12 +208,13 @@ vec2 wallDy = dFdy(wallP);
 WallSurface wallS = WallSurface(vec3(1.0), vec2(0.0), 0.0);
 int wallKind = int(vSkin.x + 0.5);
 int wallLayer = -1;
-if (wallKind == ${SKIN.panel}) wallLayer = vColor.r > vColor.b * 2.2 && vColor.r > vColor.g * 2.2 ? ${WALL.paintedRust} : ${WALL.metalPanel};
+if (wallKind == ${SKIN.panel}) wallLayer = vColor.r > vColor.g * 1.7 ? ${WALL.rust} : ${WALL.metalPanel};
 else if (wallKind == ${SKIN.ceramic} || wallKind == ${SKIN.hive}) wallLayer = ${WALL.composite};
 else if (wallKind == ${SKIN.glass} || wallKind == ${SKIN.lift} || wallKind == ${SKIN.tube}) wallLayer = ${WALL.blackGlass};
 else if (wallKind == ${SKIN.under}) wallLayer = ${WALL.machinery};
 if (wallLayer >= 0) {
   wallS = wallSurface(wallLayer, wallP, wallDx, wallDy);
+  if (wallLayer == ${WALL.rust}) wallS.tint = mix(vec3(dot(wallS.tint, vec3(0.3, 0.6, 0.1))), wallS.tint, 0.35); // 바탕색이 이미 녹빛이다
   float bay = hash12(floor(vFace / vec2(16.0, 12.6)) + vSkin.y); // 4 m 반복을 깬다
   fCol *= wallS.tint * mix(1.0, 0.8 + 0.4 * bay, uWallMix);
   fRough = clamp(fRough + wallS.rough, 0.05, 1.0);

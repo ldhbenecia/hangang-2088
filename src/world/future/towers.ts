@@ -24,7 +24,7 @@ const DARK = [0x12171a, 0x1a2125, 0x161c20];
 // 낮에는 검은 유리와 어두운 금속이 바탕이다. 밝은 판이 번갈아 나오면 바둑판이 된다
 const METAL = [0x2b3438, 0x353e42, 0x232c31, 0x3d3a36];
 const PALE = [0x74736c, 0x656b6a, 0x7d786e];
-const RUST = [0x5c3226, 0x4a3f3a, 0x3f4f48];
+const RUST = [0x402a24, 0x352f2c, 0x2f3a36];
 
 interface Kit {
   rng: Rng;
