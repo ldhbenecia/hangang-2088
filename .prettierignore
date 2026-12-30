@@ -4,3 +4,4 @@ test-results
 playwright-report
 package-lock.json
 .claude
+public/world/v0
