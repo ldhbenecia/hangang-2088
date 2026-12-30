@@ -2,21 +2,13 @@ import { NEON } from '../core/palette';
 import type { BuildingSpec, Side } from '../city/types';
 import { ALL_SIDES, type Bld, type StreetTest } from './bld';
 import type { GeoBuilder, Style, V3 } from './builder';
+import { NO_DOOR, SHOP, type ShopKind } from './facadeTypes';
 import { frontFrame } from './lowRise';
 import { FACADE, scaleHex, seeded01, type BaseSpec } from './params';
 import { glow, plain, style, type P2 } from './shapes';
 
 // 1층 상가 전면. 첫 프레임 뒤 skyworks가 불러와 근경 청크에 붙인다
-export const SHOP = {
-  // 셰이더(facadeGlsl.ts)가 aWin.z로 읽는 진열창 종류
-  glass: 1,
-  shutter: 2, // 낮에는 열고 밤에 내린 셔터
-  kiosk: 3, // 무인 매장
-  sash: 4, // 타일 턱과 미닫이문이 남은 낡은 상가
-  lobby: 5,
-  market: 6,
-} as const;
-type ShopKind = (typeof SHOP)[keyof typeof SHOP];
+export { SHOP };
 type AwningKind = 'none' | 'flat' | 'slope' | 'round' | 'tent' | 'canopy';
 
 interface Shop {
@@ -409,8 +401,6 @@ export function storefront(g: GeoBuilder, bld: Bld, side: Side, onStreet: Street
     if (!onStreet(p[0], p[2])) terrace(g, f, k);
   }
 }
-
-const NO_DOOR = 0.4; // 로비 종류에 더하면 셰이더가 문을 그리지 않는다(facadeGlsl.ts)
 
 function pane(g: GeoBuilder, f: Front, k: Shop, door = true): void {
   const y0 = f.y0 + FOOT;
