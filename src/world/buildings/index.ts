@@ -281,6 +281,8 @@ function colonnade(
   const reach = (y1 - y0) * 0.4;
   const wall = { ...wash(look.wall, y0, 5, reach), layer: look.layer };
   panel(w, e, 0, e.len, y0, y1 - 0.7, wall, 0.06);
+  const dado = { ...wash(0x3f251c, y0, 5, reach), layer: look.layer };
+  panel(w, e, 0, e.len, y0, y0 + (y1 - y0) * 0.42, dado, 0.09); // 회벽 아래의 나무 벽
   if (level !== 'near') return;
   const n = Math.max(1, Math.round(e.len / 3));
   const red = wash(0x5a1a14, y0, 3, reach);

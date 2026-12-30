@@ -15,6 +15,7 @@ import {
   type WorldTile,
 } from './format';
 import { Role, type TileRoles } from './future/plan';
+import { LANDMARK_IDS } from './buildings/landmarks';
 import { landmarkOf } from './landmarks/seats';
 import { pointInRings, pushOut } from './polygon';
 import { tileKey } from './rings';
@@ -360,7 +361,7 @@ export function createStore(index: WorldIndex): WorldStore {
       const landmark = landmarkOf(tile, f.row);
       return {
         id,
-        name: landmark?.name ?? tile.strings[B.name[f.row] ?? 0] ?? '',
+        name: landmark?.name ?? (tile.strings[B.name[f.row] ?? 0] || (LANDMARK_IDS.get(id) ?? '')),
         kind: KIND_NAME.get(B.kind[f.row] ?? 0) ?? 'unknown',
         height: landmark?.h ?? (B.height[f.row] ?? 0) / 10,
         baseY: (B.base[f.row] ?? 0) * UNIT,

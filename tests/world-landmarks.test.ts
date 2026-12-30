@@ -12,6 +12,16 @@ import { LANDMARK_IDS } from '../src/world/buildings/landmarks';
 import { seatOf } from '../src/world/landmarks/fit';
 import { LANDMARK_SEATS } from '../src/world/landmarks/table';
 
+describe('궁궐의 행각', () => {
+  it('겹친 부분은 빼고 윤곽을 부분의 꼭대기 높이로 짓는다', async () => {
+    const t = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
+    const { buildings } = inputFromTile(t);
+    const hall = buildings.find((b) => b.id === 279961010);
+    expect([hall?.use, hall?.height]).toEqual(['heritage', 8]);
+    expect(buildings.some((b) => b.id === 1583598367 || b.id === 1583598369)).toBe(false);
+  });
+});
+
 const box = (w: number, d: number, rotY: number): Box => ({ x: 5, z: 7, w, d, rotY, fill: 1 });
 const front = (rotY: number) => [Math.sin(rotY), Math.cos(rotY)] as const;
 

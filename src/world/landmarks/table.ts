@@ -54,5 +54,10 @@ export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
   [759569673, { name: '문화역서울284', form: { kind: 'station' }, h: 26, face: [1, 0] }],
 ]);
 
-// 랜드마크의 부분인데 가운데가 경계를 넘어 이웃 타일에 담긴 것. 이웃 타일은 윤곽을 모르므로 번호로 뺀다
-export const STRAY_PARTS: ReadonlySet<number> = new Set([1203368744, 1203371173]); // 종로타워의 기둥 둘
+// 랜드마크의 부분인데 가운데가 윤곽 밖이거나 이웃 타일에 담겨 윤곽으로는 거를 수 없는 것
+export const STRAY_PARTS: ReadonlySet<number> = new Set([
+  1203368744, // 종로타워의 기둥 둘
+  1203371173,
+  1203368740, // 서울도서관의 시계탑과 현관. 가운데가 윤곽의 오목한 자리에 있다
+  1275728634,
+]);

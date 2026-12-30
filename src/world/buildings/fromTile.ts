@@ -11,7 +11,7 @@ import { TILE_SIZE, UNIT } from '../format/projection';
 import type { WorldTile } from '../format/tile';
 import { landmarksIn, ringsOf } from '../landmarks/seats';
 import { STRAY_PARTS } from '../landmarks/table';
-import { inShape, orientedBox, toShape, type Shape } from './outline';
+import { inShape, orientedBox, toShape, type Box, type Shape } from './outline';
 import type {
   BuildingInput,
   BuildingRole,
@@ -104,7 +104,23 @@ export function roadsFromTile(t: WorldTile, dx = 0, dz = 0): RoadInput[] {
 }
 
 const MASTS = new Set([238866254]); // 남산의 통신용 철탑. 타일에 철탑 종류가 생기면 종류로 읽는다
-const KIOSK = /매표소|기념품점/; // 궁 안의 단층 한옥인데 지도에 층수가 없어 3층으로 어림돼 있다
+const PLAIN_USE = new Set<BuildingUse>([
+  'shop',
+  'house',
+  'apartment',
+  'office',
+  'warehouse',
+  'unknown',
+]);
+const NOT_HANOK = /중명전|독립문|양관|대온실|아파트|봉수대|박물관|미술관/;
+
+// 유적으로 표시됐는데 종류가 비어 상점이나 주택으로 어림된 전각, 행각, 매표소. 높이도 어림값이라 단층으로 본다
+function isHanok(b: BuildingInput, name: string | undefined, ring: readonly number[]): boolean {
+  if (NOT_HANOK.test(name ?? '')) return false;
+  if (PLAIN_USE.has(b.use)) return true;
+  const shape = b.use === 'civic' ? toShape([ring]) : null;
+  return shape !== null && shape.area < 200;
+}
 
 // 랜드마크 형태로 대신 그리는 윤곽 안에 가운데가 든 부분(지붕, 기단)
 const covers = (s: Shape, ring: readonly number[]): boolean => {
@@ -114,6 +130,34 @@ const covers = (s: Shape, ring: readonly number[]): boolean => {
   return inShape(s, c.x, c.z);
 };
 
+// 행각은 윤곽과 그 부분(아랫벽, 윗벽, 지붕)이 같은 자리에 겹쳐 있고, 가운데가 마당이라 부분으로 표시되지 않는다.
+// 부분은 빼고 윤곽을 부분의 꼭대기 높이로 짓는다
+function layeredHalls(t: WorldTile): { tops: Map<number, number>; parts: Set<number> } {
+  const b = t.buildings;
+  const halls: [number, Box][] = [];
+  const pieces: [number, Box][] = [];
+  for (let i = 0; i < b.count; i++) {
+    const flags = b.flags[i] as number;
+    if (!(flags & BuildingFlag.heritage) || flags & BuildingFlag.hasParts) continue;
+    const s = toShape(ringsOf(t, i));
+    if (s) (flags & BuildingFlag.part ? pieces : halls).push([i, orientedBox(s.outer)]);
+  }
+  const tops = new Map<number, number>();
+  const parts = new Set<number>();
+  for (const [j, p] of pieces) {
+    const hall = halls.find(
+      ([, h]) =>
+        Math.hypot(h.x - p.x, h.z - p.z) < 2.5 &&
+        Math.abs(Math.max(h.w, h.d) - Math.max(p.w, p.d)) < 4 &&
+        Math.abs(Math.min(h.w, h.d) - Math.min(p.w, p.d)) < 4,
+    );
+    if (!hall) continue;
+    parts.add(j);
+    tops.set(hall[0], Math.max(tops.get(hall[0]) ?? 0, (b.height[j] as number) / 10));
+  }
+  return { tops, parts };
+}
+
 export function inputFromTile(
   t: WorldTile,
   plan?: { roles: Uint8Array; maxTop: Float32Array },
@@ -121,10 +165,12 @@ export function inputFromTile(
 ): TileBuildingsInput {
   const b = t.buildings;
   const seats = landmarksIn(t);
+  const layered = layeredHalls(t);
   const out: BuildingInput[] = [];
   for (let i = 0; i < b.count; i++) {
     const flags = b.flags[i] as number;
     if (flags & BuildingFlag.hasParts || STRAY_PARTS.has(b.id[i] as number)) continue;
+    if (layered.parts.has(i)) continue;
     const rings = ringsOf(t, i);
     const outer = rings[0];
     if (!outer) continue;
@@ -138,7 +184,7 @@ export function inputFromTile(
     const input: BuildingInput = {
       id: b.id[i] as number,
       rings,
-      height: Math.max(2.4, (b.height[i] as number) / 10),
+      height: Math.max(2.4, layered.tops.get(i) ?? top),
       minHeight: (b.minHeight[i] as number) / 10,
       levels: b.levels[i],
       use: MASTS.has(b.id[i] as number) ? 'mast' : (USE.get(b.kind[i] as number) ?? 'unknown'),
@@ -155,9 +201,9 @@ export function inputFromTile(
     const roof = ROOF.get(b.roofShape[i] as number);
     const colour = b.colour[i] as number;
     if (name) input.name = name;
-    if (input.role === 'keep' && KIOSK.test(name ?? '')) {
+    if (flags & BuildingFlag.heritage && input.role === 'keep' && isHanok(input, name, outer)) {
       input.use = 'heritage';
-      input.height = Math.min(input.height, 4.2);
+      input.height = Math.min(input.height, 7);
       input.levels = 1;
     }
     if (material && material !== 'unknown') input.material = material;
