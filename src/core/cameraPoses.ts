@@ -31,7 +31,7 @@ const FIT_DISTANCE = Math.ceil(
 );
 // main.ts가 OrbitControls에 거는 한계. 프리셋이 벗어나면 첫 프레임의 controls.update()가 카메라를 말없이 옮긴다
 export const CAMERA_LIMITS = {
-  minDistance: 20,
+  minDistance: 4,
   maxDistance: Math.max(FIT_DISTANCE, TOPDOWN_Y + 700),
   maxPolarAngle: Math.PI * 0.495,
 } as const;
