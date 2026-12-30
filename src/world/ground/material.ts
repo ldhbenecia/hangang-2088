@@ -3,6 +3,7 @@ import { NEON } from '../../core/palette';
 import type { Ctx, Env } from '../../core/types';
 import { materialGlsl } from '../../materials/glsl';
 import { createMaterialLibrary } from '../../materials/library';
+import { bindMaterial } from '../../materials/uniforms';
 import { ROAD_UNIT, type GroundMesh } from './build';
 import { CHARGE, POD_LANE, POLE_GAP, RAIL, RAIL_HALF } from './profile';
 import { Mark, SURFACE_COLORS, SURFACE_FLOOR, Surface } from './surfaces';
@@ -287,7 +288,8 @@ export function createGroundMaterial(ctx: Ctx): GroundMaterial {
   });
   material.name = 'world.ground';
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, floor.uniforms);
+    Object.assign(shader.uniforms, uniforms);
+    bindMaterial('floor', floor.uniforms, shader.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${VERTEX_PARS}`)
       .replace(
