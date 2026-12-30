@@ -14,6 +14,7 @@ import {
   type WorldIndex,
   type WorldTile,
 } from './format';
+import { Role, type TileRoles } from './future/plan';
 import { pointInRings, pushOut } from './polygon';
 import { tileKey } from './rings';
 import { VIEWS } from './views';
@@ -48,7 +49,7 @@ export interface Solid {
 export interface WorldStore {
   readonly site: Site;
   setSolids(list: readonly Solid[]): void;
-  add(tile: WorldTile): void;
+  add(tile: WorldTile, roles: TileRoles | null): void;
   remove(key: string): void;
   has(key: string): boolean;
   setProgress(done: number, total: number): void;
@@ -86,19 +87,20 @@ function extent(ring: Float32Array): Pick<Footprint, 'minX' | 'maxX' | 'minZ' | 
   return e;
 }
 
-function footprints(tile: WorldTile): Footprint[] {
+function footprints(tile: WorldTile, roles: TileRoles | null): Footprint[] {
   const ox = tile.tx * TILE_SIZE;
   const oz = tile.tz * TILE_SIZE;
   const B = tile.buildings;
   const out: Footprint[] = [];
   for (let i = 0; i < B.count; i++) {
     if ((B.flags[i] ?? 0) & BuildingFlag.part) continue; // 전체 윤곽이 충돌을 맡는다
+    if (roles?.roles[i] === Role.gone) continue;
     const rings = ringsOf(tile, i, ox, oz);
     const outer = rings[0];
     if (!outer) continue;
     const base = (B.base[i] ?? 0) * UNIT;
     const lifted = B.kind[i] === BuildingKind.canopy; // 지붕만 있는 곳은 밑으로 지나간다
-    const y1 = base + (B.height[i] ?? 0) / 10;
+    const y1 = Math.min(base + (B.height[i] ?? 0) / 10, roles?.maxTop[i] ?? Infinity);
     const y0 = lifted ? y1 - 0.5 : base + (B.minHeight[i] ?? 0) / 10;
     out.push({ row: i, id: B.id[i] ?? 0, rings, ...extent(outer), y0, y1 });
   }
@@ -421,8 +423,8 @@ export function createStore(index: WorldIndex): WorldStore {
         return [{ row, id: q.id, rings: q.rings, ...extent(outer), y0: q.y0, y1: q.y1 }];
       });
     },
-    add(tile) {
-      entries.set(tileKey(tile.tx, tile.tz), { tile, feet: footprints(tile) });
+    add(tile, roles) {
+      entries.set(tileKey(tile.tx, tile.tz), { tile, feet: footprints(tile, roles) });
     },
     remove(key) {
       entries.delete(key);
