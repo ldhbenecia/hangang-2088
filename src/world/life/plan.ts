@@ -25,6 +25,7 @@ import {
 } from '../format';
 import { WALK_LIFT, isWalkway, roadLift, walkWidth } from '../ground/build';
 import { pointInRings } from '../polygon';
+import type { Solid } from '../store';
 import { moodMap, type Mood } from './mood';
 import { Streets, areaRings, chords, roadLine, type Chord, type P2 } from './streets';
 
@@ -64,8 +65,9 @@ class Planner {
   constructor(
     readonly tile: WorldTile,
     around: readonly WorldTile[],
+    solids: readonly Solid[],
   ) {
-    this.streets = new Streets(tile, around);
+    this.streets = new Streets(tile, around, solids);
     this.rng = createRng(
       (Math.imul(tile.tx + 512, 73856093) ^ Math.imul(tile.tz + 512, 19349663)) >>> 0,
     );
@@ -486,8 +488,9 @@ function machines(P: Planner, roads: readonly Road[]): void {
 export function* planTile(
   tile: WorldTile,
   around: readonly WorldTile[],
+  solids: readonly Solid[] = [],
 ): Generator<void, TileLife> {
-  const P = new Planner(tile, around);
+  const P = new Planner(tile, around, solids);
   yield;
   const roads = roadsOf(tile);
   machines(P, roads);

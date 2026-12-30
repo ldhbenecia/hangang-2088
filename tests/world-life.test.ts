@@ -91,6 +91,22 @@ describe('planTile', () => {
     expect(inside).toEqual([]);
   });
 
+  it('leaves the ground under a new tower empty, but not under a raised one', () => {
+    const [cx, cz] = [tile.tx * TILE_SIZE + 250, tile.tz * TILE_SIZE + 250];
+    const ring = new Float32Array([-60, -60, -60, 60, 60, 60, 60, -60].map((v, i) => v + (i % 2 ? cz : cx))); // prettier-ignore
+    const ground = groundAt(tile.ground, 250, 250);
+    const count = (y0: number): number => {
+      const g = planTile(tile, around, [{ id: -1, name: '', kind: '', rings: [ring], y0, y1: y0 + 200 }]); // prettier-ignore
+      let r = g.next();
+      while (!r.done) r = g.next();
+      return r.value.walkers.filter(
+        ({ kind, a }) => kind !== WAIT && Math.abs(a[0] - cx) < 60 && Math.abs(a[2] - cz) < 60,
+      ).length;
+    };
+    expect(count(ground)).toBe(0);
+    expect(count(ground + 40)).toBeGreaterThan(20);
+  });
+
   it('keeps walkers off roads that have a sidewalk', () => {
     const R = tile.roads;
     let least = Infinity;

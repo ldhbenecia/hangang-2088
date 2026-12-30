@@ -40,6 +40,7 @@ export function createWorldLife(
   const plain = env.quality === 'low' || env.quality === 'ci';
   const size = new THREE.Vector2();
   let folk: Pedestrians | null = null;
+  let known = store.solids();
   let busy = false;
   let dirty = false;
   let done = false;
@@ -63,8 +64,9 @@ export function createWorldLife(
   };
 
   const plan = async (key: string, tile: WorldTile, around: WorldTile[]): Promise<void> => {
-    const { walkers, kinds, street, big, sky } = await later(planTile(tile, around), SLICE);
-    if (disposed) return;
+    const solids = known;
+    const { walkers, kinds, street, big, sky } = await later(planTile(tile, around, solids), SLICE);
+    if (disposed || solids !== known) return; // 그사이 타워가 섰으면 다시 세운다
     const kindOf = new Map(walkers.map((w, i) => [w, kinds[i] ?? 'midtown'] as const));
     lives.set(key, {
       people: packPeople(walkers, (w) => kindOf.get(w) ?? 'midtown'),
@@ -94,6 +96,10 @@ export function createWorldLife(
   };
 
   const step = (): void => {
+    if (store.solids() !== known) {
+      known = store.solids();
+      lives.clear();
+    }
     if (busy) return;
     const p = camera.position;
     for (const key of lives.keys()) {

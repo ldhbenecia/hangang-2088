@@ -51,6 +51,7 @@ export interface WorldStore {
   remove(key: string): void;
   has(key: string): boolean;
   tile(key: string): WorldTile | null;
+  solids(): readonly Solid[];
   setProgress(done: number, total: number): void;
 }
 
@@ -467,6 +468,7 @@ export function createStore(index: WorldIndex): WorldStore {
       entries.delete(key);
     },
     has: (key) => entries.has(key),
+    solids: () => solids,
     tile: (key) => entries.get(key)?.tile ?? null,
     setProgress(done, total) {
       progress.done = done;

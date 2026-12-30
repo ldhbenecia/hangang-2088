@@ -10,9 +10,10 @@ import {
 } from '../format';
 import { isWalkway } from '../ground/build';
 import { nearestEdge, pointInRings } from '../polygon';
-import { ringsOf } from '../store';
+import { ringsOf, type Solid } from '../store';
 
 const CELL = 12; // m
+const OVERHEAD = 3; // m, 이보다 높이 떠 있으면 밑으로 지나간다
 const REACH = 40; // m, 이웃 타일의 건물과 길을 이만큼까지 본다
 
 interface Lane {
@@ -71,6 +72,7 @@ export class Streets {
   constructor(
     readonly tile: WorldTile,
     around: readonly WorldTile[] = [],
+    solids: readonly Solid[] = [],
   ) {
     for (const t of [tile, ...around]) {
       const ox = (t.tx - tile.tx) * TILE_SIZE;
@@ -78,6 +80,7 @@ export class Streets {
       this.addBuildings(t, ox, oz);
       this.addRoads(t, ox, oz, t === tile);
     }
+    for (const s of solids) this.addSolid(s);
     for (let i = 0; i < tile.areas.count; i++)
       if (WET.has(tile.areas.kind[i] ?? 0)) this.addMass({ rings: areaRings(tile, i), wet: true });
   }
@@ -155,10 +158,18 @@ export class Streets {
     const B = t.buildings;
     for (let i = 0; i < B.count; i++) {
       if ((B.flags[i] ?? 0) & BuildingFlag.part || B.kind[i] === BuildingKind.canopy) continue;
-      if ((B.minHeight[i] ?? 0) > 30) continue; // 3 m 넘게 떠 있으면 밑으로 지나간다
+      if ((B.minHeight[i] ?? 0) / 10 > OVERHEAD) continue;
       const rings = ringsOf(t, i, ox, oz);
       if (rings.length > 0) this.addMass({ rings, wet: false });
     }
+  }
+
+  private addSolid(s: Solid): void {
+    const [ox, oz] = [this.tile.tx * TILE_SIZE, this.tile.tz * TILE_SIZE];
+    const rings = s.rings.map((r) => Array.from(r, (v, i) => v - (i % 2 ? oz : ox)));
+    const outer = rings[0];
+    if (!outer || s.y0 > this.ground(outer[0] ?? 0, outer[1] ?? 0) + OVERHEAD) return;
+    this.addMass({ rings, wet: false });
   }
 
   private addRoads(t: WorldTile, ox: number, oz: number, own: boolean): void {
