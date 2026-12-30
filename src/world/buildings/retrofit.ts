@@ -245,7 +245,10 @@ function exoFrame(
 ): WallRect[] {
   const out: WallRect[] = [];
   const { edge: e, y1, y2, floorH } = o;
-  const steel = plain(rng.pick([0x24292c, 0x2e3032, 0x382c26]), y1, 0.5);
+  const steel = {
+    ...plain(rng.pick([0x24292c, 0x2e3032, 0x382c26]), y1, 0.5),
+    layer: WALL.paintedRust,
+  };
   const seam = glow(rng.pick(ACCENTS), 1.3);
   const n = Math.max(1, Math.round(e.len / 9));
   const bays = Math.max(1, Math.round(floors / 4));
@@ -381,7 +384,7 @@ function bulges(
     const u0 = c * bay + 0.15;
     const u1 = Math.min(e.len - 0.1, (c + wide) * bay - 0.15);
     const y = y1 + f * floorH + 0.15;
-    const metal = plain(rng.pick(RUST), y1, 0.6);
+    const metal = { ...plain(rng.pick(RUST), y1, 0.6), layer: WALL.rust };
     if (u1 - u0 < 1) continue;
     rects.push({
       u0: u0 - e.len / 2,
@@ -451,7 +454,10 @@ function services(w: MeshWriter, o: OldWall, street: boolean, rng: Rng): void {
     const low = street ? y1 + 0.1 : y0 + 0.4;
     if (rng.chance(0.4)) {
       const wide = 0.45 + rng.next() * 0.35;
-      strip(w, e, u, wide, low, y2 + 1.3, wide * 0.8, plain(rng.pick(PIPE), y1, 0.5));
+      strip(w, e, u, wide, low, y2 + 1.3, wide * 0.8, {
+        ...plain(rng.pick(PIPE), y1, 0.5),
+        layer: WALL.metalPanel,
+      });
       strip(w, e, u, wide + 0.12, y2 - 0.6, y2 - 0.45, wide * 0.8 + 0.06, plain(0x24282a, y1));
       continue;
     }
@@ -522,7 +528,7 @@ function canopy(w: MeshWriter, o: OldWall, rng: Rng): void {
 // 뒷벽의 철제 계단
 function stairs(w: MeshWriter, o: OldWall, floors: number, rng: Rng): void {
   const { edge: e, y0, y1, floorH } = o;
-  const steel = plain(rng.pick(RUST), y1, 0.6);
+  const steel = { ...plain(rng.pick(RUST), y1, 0.6), layer: WALL.rust };
   const u0 = 1 + rng.next() * Math.max(0, e.len - 6);
   const u1 = Math.min(e.len - 0.3, u0 + 3.4);
   let y = y0 + 0.1;
