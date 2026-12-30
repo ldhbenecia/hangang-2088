@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
-import { TILE_SIZE, type WorldIndexTile } from './format';
+import type { TileBuildingsMesh } from './buildings/types';
+import { TILE_SIZE, type WorldIndexTile, type WorldTile } from './format';
 import type { GroundMaterial } from './ground/material';
 import type { TilePool } from './pool';
 import { boxDistance, selectTiles, tileKey, type Level, type RingKnobs, type Want } from './rings';
@@ -46,6 +47,8 @@ export function createTileLayer(opts: {
   ground: GroundMaterial;
   facade: WorldFacade;
   knobs: RingKnobs;
+  onAdd?: (key: string, group: THREE.Group, tile: WorldTile, buildings: TileBuildingsMesh) => void;
+  onRemove?: (key: string) => void;
 }): TileLayer {
   const { tiles, store, pool, ground, facade } = opts;
   let knobs = opts.knobs;
@@ -91,6 +94,7 @@ export function createTileLayer(opts: {
   const remove = (key: string): void => {
     const s = shown.get(key);
     if (!s) return;
+    opts.onRemove?.(key);
     drop(s.ground);
     drop(s.buildings);
     bytes -= s.bytes;
@@ -134,6 +138,7 @@ export function createTileLayer(opts: {
       delta += geometryBytes(s.buildings.geometry);
       s.group.add(s.buildings);
     }
+    if (r.tile && r.buildings) opts.onAdd?.(key, s.group, r.tile, r.buildings);
     s.level = level;
     s.bytes += delta;
     bytes += delta;

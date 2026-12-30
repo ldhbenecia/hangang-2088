@@ -5,6 +5,7 @@ import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
 import { world } from './state';
+import { createWorldSigns } from './signs';
 import { createTileLayer, type TileView } from './tiles';
 
 const FAR = 40000; // m
@@ -25,6 +26,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const signs = env.quality === 'ci' ? null : createWorldSigns(ctx);
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
@@ -32,6 +34,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     ground,
     facade,
     knobs: ringKnobs(env.quality),
+    onAdd: (key, group, tile, buildings) => signs?.add(key, group, tile, buildings),
+    onRemove: (key) => signs?.remove(key),
   });
   scene.add(tiles.group);
   const hideCredit = showCredit(index.attribution);
@@ -69,11 +73,13 @@ export function init(ctx: Ctx): CityModuleInstance {
       step();
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
+      signs?.update(elapsed);
     },
     dispose() {
       offQuality();
       hideCredit();
       tiles.dispose();
+      signs?.dispose();
       pool.dispose();
       ground.dispose();
       facade.dispose();

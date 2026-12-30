@@ -50,6 +50,7 @@
 | `fonts/hand.woff2`    | Gaegu Bold             | https://github.com/google/fonts/tree/main/ofl/gaegu        | The Gaegu Project Authors                    | OFL 1.1  |
 | `fonts/gothic.woff2`  | Gothic A1 Bold         | https://github.com/google/fonts/tree/main/ofl/gothica1     | HanYang I&C Co., Ltd.                        | OFL 1.1  |
 | `fonts/display.woff2` | Bebas Neue Regular     | https://github.com/google/fonts/tree/main/ofl/bebasneue    | The Bebas Neue Project Authors (Dharma Type) | OFL 1.1  |
+| `fonts/place.woff2`   | Do Hyeon Regular       | https://github.com/google/fonts/tree/main/ofl/dohyeon      | The Do Hyeon Project Authors                 | OFL 1.1  |
 | `fonts/tech.woff2`    | Chakra Petch Bold      | https://github.com/google/fonts/tree/main/ofl/chakrapetch  | The Chakra Petch Project Authors             | OFL 1.1  |
 
 ## 프로젝트 자체 렌더 (`public/` 루트)
