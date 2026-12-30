@@ -21,9 +21,10 @@ const HUES: readonly Hue[] = [
 ];
 const LIFT = 26; // m, 땅에서 몸통까지. 덱(30 m쯤)이 그 위를 지난다
 const DARK = [0x12171a, 0x1a2125, 0x161c20];
-const METAL = [0x39444a, 0x4b5558, 0x2c363c, 0x57504a];
-const PALE = [0x8d8b82, 0x7a807f, 0x9a9488, 0x6b7473];
-const RUST = [0x5c3226, 0x6b4a2c, 0x3f4f48];
+// 낮에는 검은 유리와 어두운 금속이 바탕이다. 밝은 판이 번갈아 나오면 바둑판이 된다
+const METAL = [0x2b3438, 0x353e42, 0x232c31, 0x3d3a36];
+const PALE = [0x74736c, 0x656b6a, 0x7d786e];
+const RUST = [0x402a24, 0x352f2c, 0x2f3a36];
 
 interface Kit {
   rng: Rng;
@@ -60,7 +61,7 @@ export function towerShape(t: PlanTower): Shape {
     param,
   });
   const hue = rng.pick(HUES);
-  const pale = rng.chance(0.45);
+  const pale = rng.chance(0.14);
   const body = pale ? s(SKIN.ceramic, PALE) : s(SKIN.panel, rng.chance(0.25) ? RUST : METAL);
   const k: Kit = {
     rng,
@@ -70,7 +71,7 @@ export function towerShape(t: PlanTower): Shape {
     hue,
     body,
     frame: { ...body, param: 0 },
-    second: rng.chance(0.5) ? s(SKIN.hive, rng.chance(0.5) ? PALE : METAL) : s(SKIN.glass, DARK),
+    second: rng.chance(0.5) ? s(SKIN.hive, METAL) : s(SKIN.glass, DARK),
     glass: s(SKIN.glass, DARK, 0.4 + 0.5 * rng.next()),
     under: s(SKIN.under, [0x20272a]),
     shape: { volumes: [], beams: [] },

@@ -1,3 +1,5 @@
+import { NEON } from '../../core/palette';
+
 // 외피 종류. material.ts의 셰이더가 같은 번호를 읽는다
 export const SKIN = {
   panel: 0, // 이음매만 있는 금속판
@@ -31,3 +33,14 @@ export const glow = (hue: Hue, strength = 0.5, seed = 0): Skin => ({
   hue,
   param: strength,
 });
+
+const HUE_HEX = [
+  NEON.neonCyan.hex,
+  NEON.neonMagenta.hex,
+  NEON.neonAmber.hex,
+  NEON.neonTeal.hex,
+  NEON.neonWhite.hex,
+  NEON.neonRed.hex,
+  0x9a5cff,
+];
+export const hueHex = (h: Hue): number => HUE_HEX[h] ?? 0xffffff;

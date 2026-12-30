@@ -6,12 +6,13 @@ import type { Ctx, Env } from '../../core/types';
 import { materialGlsl } from '../../materials/glsl';
 import { WALL } from '../../materials/layers';
 import { createMaterialLibrary, type MaterialLibrary } from '../../materials/library';
-import { bindMaterial } from '../../materials/uniforms';
+import { bindMaterial, type MaterialUniforms } from '../../materials/uniforms';
 import type { TileBuildingsMesh } from './types';
 
 export interface WorldFacade {
   near: THREE.MeshStandardMaterial; // 창 너머 방과 가게 안을 그린다
   mid: THREE.MeshStandardMaterial;
+  walls: MaterialUniforms; // future의 타워 외피가 나눠 쓴다
   update(env: Env, dt: number, elapsed: number): void;
   dispose(): void;
 }
@@ -90,6 +91,7 @@ export function createWorldFacade(ctx: Ctx): WorldFacade {
   return {
     near,
     mid,
+    walls: walls.uniforms,
     update(env, dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio;
       uniforms.uNight.value = env.nightFactor;
