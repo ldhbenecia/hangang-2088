@@ -75,6 +75,78 @@ export function extend(
   return { shape: { outer: ring, holes: [], area }, box: orientedBox(ring), y: top, skin };
 }
 
+const SHEET = [0x4a3226, 0x3a4246, 0x524638, 0x2e3a38, 0x5a3a28]; // 골강판
+const STAIN = [0x24282a, 0x3e403c, 0x2e3a32, 0x4a463c, 0x1c1e20];
+
+// 옛 옥상의 바닥: 덧바른 방수 얼룩, 골강판 지붕을 인 헛간, 분홍 생육등을 켠 온실
+export function roofLife(
+  w: MeshWriter,
+  r: Pick<Extension, 'shape' | 'box' | 'y'>,
+  room: number,
+  level: BuildLevel,
+  rng: Rng,
+): void {
+  const { shape, box, y } = r;
+  if (shape.area < 45) return;
+  const rot = box.rotY;
+  const stains = Math.min(7, 2 + Math.floor(shape.area / 90));
+  for (let i = 0; i < stains; i++) {
+    const [a, b] = [
+      rng.range(2, Math.max(2.5, box.w * 0.4)),
+      rng.range(1.5, Math.max(2, box.d * 0.4)),
+    ];
+    const p = spot(r, a, b, rng);
+    const s = { ...plain(rng.pick(STAIN), y, rng.range(0.55, 0.95)), layer: WALL.concrete };
+    if (!p || (level !== 'near' && i > 2)) continue;
+    const lift = level === 'near' ? 0.03 : 0.2; // 멀리서 깊이가 겹치지 않게
+    lid(w, p.x, y + lift + i * 0.01, p.z, a, b, rot, s);
+  }
+  if (room < 3) return;
+  const n = Math.min(3, Math.floor(shape.area / 110) + (rng.chance(0.5) ? 1 : 0));
+  for (let i = 0; i < n; i++) {
+    const long = rng.range(4, Math.max(4.5, Math.min(11, box.w * 0.4)));
+    const deep = rng.range(2.8, 4.5);
+    const p = spot(r, long, deep, rng);
+    const house = rng.chance(0.35);
+    const hex = rng.pick(SHEET);
+    const h = rng.range(2.1, 2.7);
+    if (!p) continue;
+    if (house) {
+      w.box(p.x, y, p.z, long, h, deep, rot, plain(0x1c2626, y, 0.25));
+      const pink = glow(NEON.neonMagenta.hex, 0.55);
+      for (const k of [-0.3, 0, 0.3]) {
+        const [dx, dz] = [Math.sin(rot) * k * deep, Math.cos(rot) * k * deep];
+        lid(w, p.x + dx, y + h + 0.06, p.z + dz, long * 0.92, 0.22, rot, pink);
+      }
+      continue;
+    }
+    w.box(p.x, y, p.z, long, h, deep, rot, { ...plain(scaleHex(hex, 0.8), y), layer: WALL.metal });
+    const eave = { ...plain(hex, y, 0.6), layer: WALL.metal };
+    lid(w, p.x, y + h + 0.12, p.z, long + 0.7, deep + 0.7, rot, eave, 0.5);
+  }
+}
+
+// 수평으로(또는 뒤로 갈수록 tilt만큼 높게) 덮은 판
+function lid(
+  w: MeshWriter,
+  x: number,
+  y: number,
+  z: number,
+  long: number,
+  deep: number,
+  rot: number,
+  s: Style,
+  tilt = 0,
+): void {
+  const [c, n] = [Math.cos(rot), Math.sin(rot)];
+  const at4 = (u: number, v: number): V3 => [
+    x + (c * u * long + n * v * deep) / 2,
+    y + (v < 0 ? tilt : 0),
+    z + (c * v * deep - n * u * long) / 2,
+  ];
+  w.quad(at4(-1, 1), at4(1, 1), at4(1, -1), at4(-1, -1), s);
+}
+
 // 옥상에 얹은 가건물: 컨테이너와 조립 모듈이 두세 겹으로 엇갈려 쌓인다
 export function stackModules(
   w: MeshWriter,
@@ -146,7 +218,8 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
   const blocked: WallRect[] = [];
   if (floors >= 4 && e.len > 9 && !e.tight) patches(w, o, floors, level, rng);
   if (street && e.len > 5) blocked.push(...bulges(w, o, floors, level, rng));
-  if (o.y2 - o.y1 > 24 && e.len > 9) blocked.push(...exoFrame(w, o, floors, level, rng));
+  if (floors >= 6 && e.len > 12 && !e.tight) blocked.push(...belts(w, o, floors, level, rng));
+  if (o.y2 - o.y1 > 15 && e.len > 9) blocked.push(...exoFrame(w, o, floors, level, rng));
   if (street) signWall(w, o, blocked);
   if (level === 'near' && !e.tight) {
     services(w, o, street, rng);
@@ -204,6 +277,31 @@ function exoFrame(
         steel,
       );
     }
+  }
+  return out;
+}
+
+// 한 층을 통째로 벽 밖으로 넓힌 증축 띠
+function belts(w: MeshWriter, o: OldWall, floors: number, level: BuildLevel, rng: Rng): WallRect[] {
+  const out: WallRect[] = [];
+  const { edge: e, y1, floorH, bay } = o;
+  const n = Math.min(3, Math.round(floors / 6));
+  for (let i = 0; i < n; i++) {
+    const f = Math.floor(((i + 0.3 + rng.next() * 0.5) * floors) / n);
+    const from = rng.next() * 0.45 * e.len;
+    const wide = Math.min(e.len - from, e.len * rng.range(0.3, 0.75));
+    const hex = rng.pick(MODULE);
+    const seed = rng.int(1, 900) / 1024;
+    const edgeLit = rng.chance(0.4) ? rng.pick(TUBE) : 0;
+    if (f >= floors || wide < 5) continue;
+    const y = y1 + f * floorH;
+    const s = { ...windows(hex, y, seed, bay * 0.8, 1.6), cellH: floorH };
+    const under = plain(0x1e2224, y1, 0.7);
+    const u0 = from - e.len / 2;
+    out.push({ u0, u1: u0 + wide, y0: y - o.y0, y1: y + floorH - 0.1 - o.y0 });
+    slab(w, e, from, from + wide, y, y + floorH - 0.1, 1.1, s, under);
+    if (edgeLit && level === 'near')
+      panel(w, e, from, from + wide, y + 0.02, y + 0.1, glow(edgeLit, 1.2), 1.12);
   }
   return out;
 }

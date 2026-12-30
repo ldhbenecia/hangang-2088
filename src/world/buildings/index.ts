@@ -3,7 +3,7 @@ import { createRng } from '../../core/random';
 import { groundFloor, planBays } from './ground';
 import { lookOf, resolveUse, type Look, type Use } from './looks';
 import { orientedBox, toShape, type P2, type Shape } from './outline';
-import { dressWall, extend, stackModules } from './retrofit';
+import { dressWall, extend, roofLife, stackModules } from './retrofit';
 import { crown, flatCap, flatRoof, pitchedRoof } from './roof';
 import {
   mainFront,
@@ -214,6 +214,8 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
     if (grown) flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
     flatRoof(w, props, level, roofRng);
     const rest = room - (ext.y - eave);
+    const deckY = level === 'near' ? ext.y : ext.y + props.parapet; // mid는 난간 높이에 지붕을 덮는다
+    roofLife(w, { ...ext, y: deckY }, rest, level, deck);
     stackModules(w, ext, rest, seed, level, deck);
     return;
   }
