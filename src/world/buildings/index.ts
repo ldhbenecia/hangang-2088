@@ -145,6 +145,13 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
   const wallSeed = roofRng.int(0, 1e9);
   edges.forEach((e, i) => {
     const hidden = e.partyTop >= eave - 0.5;
+    if (level === 'far') {
+      const blind = e.partyTop > -Infinity || e.len < 1.4 || groundTop >= eave;
+      const s = blind ? wallPlain(look, groundTop) : sized(faceStyle(style, use, e), look, e.len);
+      if (!blind) upper(w, e, y0, groundTop, wallPlain(look, groundTop));
+      upper(w, e, blind ? y0 : groundTop, eave, s);
+      return;
+    }
     const bays = hidden || e.partyTop > datum ? [] : planBays(use, e, i === front, bayRng);
     const shops = groundFloor(
       w,
@@ -179,7 +186,7 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
       createRng(wallSeed + i * 7919),
     );
   });
-  for (const e of holeEdges(shape)) {
+  for (const e of level === 'far' ? [] : holeEdges(shape)) {
     upper(w, e, y0, groundTop, wallPlain(look, groundTop));
     if (groundTop < eave)
       upper(
@@ -198,11 +205,20 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
     const room = Math.max(0, (b.maxTop ?? Infinity) - eave - 1.5);
     const ext = extend(w, shape, box, eave, room, b.height, seed, deck);
     const grown = ext.y > eave;
+    if (level === 'far') {
+      flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
+      if (grown) flatCap(w, ext.shape.outer, [], ext.y, plain(look.roof, ext.y, 0.92));
+      return;
+    }
     const props = { ...ext, parapet: grown ? 0 : parapet, look, use, height: b.height, seed };
     if (grown) flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
     flatRoof(w, props, level, roofRng);
     const rest = room - (ext.y - eave);
     stackModules(w, ext, rest, seed, level, deck);
+    return;
+  }
+  if (level === 'far') {
+    flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
     return;
   }
   let roof = { shape, y: eave };

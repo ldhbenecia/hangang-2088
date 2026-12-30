@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTileBuildings,
   type BuildingInput,
+  type BuildLevel,
   type TileBuildingsMesh,
 } from '../src/world/buildings';
 import { inputFromTile, roadsFromTile } from '../src/world/buildings/fromTile';
@@ -17,7 +18,7 @@ const box = (id: number, o: Partial<BuildingInput> = {}): BuildingInput => ({
   ...o,
 });
 const roads = [{ pts: [-40, -6, 60, -6], halfWidth: 4, rank: 1 }];
-const build = (b: BuildingInput[], level: 'near' | 'mid' = 'near'): TileBuildingsMesh => {
+const build = (b: BuildingInput[], level: BuildLevel = 'near'): TileBuildingsMesh => {
   const m = buildTileBuildings({ buildings: b, roads }, level);
   if (!m) throw new Error('empty');
   return m;
@@ -55,6 +56,21 @@ describe('옛 서울 층의 덧댐', () => {
       expect(a.signWalls, String(id)).toEqual(b.signWalls);
       expect(Math.abs(topOf(a) - topOf(b)), String(id)).toBeLessThan(10);
     }
+  });
+
+  it('far는 증축한 실루엣을 지키고 삼각형이 mid의 절반도 안 된다', () => {
+    let far = 0;
+    let mid = 0;
+    for (const id of ids) {
+      const f = build([box(id)], 'far');
+      const m = build([box(id)], 'mid');
+      far += f.index.length;
+      mid += m.index.length;
+      expect(f.signWalls).toEqual([]);
+      expect(topOf(f)).toBeLessThanOrEqual(topOf(m));
+      expect(topOf(f), String(id)).toBeGreaterThan(topOf(m) - 10);
+    }
+    expect(far).toBeLessThan(mid / 2);
   });
 
   it('조각을 모으면 타일 전체와 같다', () => {

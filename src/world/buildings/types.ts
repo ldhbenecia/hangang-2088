@@ -50,7 +50,7 @@ export interface TileBuildingsInput {
   groundAt?: (x: number, z: number) => number; // 없으면 건물마다 baseY가 평평한 땅이다
 }
 
-export type BuildLevel = 'near' | 'mid';
+export type BuildLevel = 'near' | 'mid' | 'far'; // far는 윤곽 벽, 증축 덩어리, 평평한 지붕만. signWalls도 비어 있다
 
 // 타일의 한 조각만 만든다. 건물은 윤곽 상자의 가운데가 든 조각에 하나씩 속한다
 export interface TilePart {
