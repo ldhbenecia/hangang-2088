@@ -39,6 +39,7 @@ export interface TileLayer {
   pending(): number;
   settled(radius: number): boolean; // radius m 안의 타일이 모두 왔거나 포기했는가
   counts(): { done: number; total: number };
+  drawn(): [tx: number, tz: number][]; // 땅이 그려진 타일
   dispose(): void;
 }
 
@@ -295,6 +296,11 @@ export function createTileLayer(opts: {
       );
     },
     counts: tileCounts,
+    drawn: () =>
+      [...shown].flatMap(([key, s]) => {
+        const t = s.ground && byKey.get(key);
+        return t ? [[t.tx, t.tz] as [number, number]] : [];
+      }),
     dispose() {
       disposed = true;
       for (const key of [...shown.keys()]) remove(key);

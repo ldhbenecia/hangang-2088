@@ -6,6 +6,8 @@ import { createGroundMaterial } from './ground/material';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
 import type { WorldLife } from './life';
+import { WIDE_FILE } from './format';
+import type { WideLand } from './wide';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
 
@@ -43,6 +45,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   ctx.world = { pending: () => tiles.pending() };
   let life: WorldLife | null = null;
+  let wide: WideLand | null = null;
   let disposed = false;
   let asked = false;
   // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
@@ -53,6 +56,16 @@ export function init(ctx: Ctx): CityModuleInstance {
         if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
       })
       .catch((err: unknown) => console.warn('world: street life skipped', err));
+    const file =
+      index.wide && base && env.quality !== 'ci' && `${base}${WIDE_FILE}?${index.wide.hash}`;
+    if (!file) return;
+    import('./wide')
+      .then(({ createWideLand }) => {
+        if (disposed) return;
+        wide = createWideLand(ctx, file);
+        wide.setDrawn(tiles.drawn());
+      })
+      .catch((err: unknown) => console.warn('world: wide land skipped', err));
   };
   const previous = { near: camera.near, far: camera.far };
 
@@ -62,7 +75,10 @@ export function init(ctx: Ctx): CityModuleInstance {
     view.x = p.x;
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
-    if (tiles.update(view)) ctx.requestShadowUpdate();
+    if (tiles.update(view)) {
+      ctx.requestShadowUpdate();
+      wide?.setDrawn(tiles.drawn());
+    }
     const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
@@ -92,11 +108,13 @@ export function init(ctx: Ctx): CityModuleInstance {
       facade.update(env, dt, elapsed);
       if (!asked) wake();
       life?.update(elapsed);
+      wide?.update(env);
       future.update(dt, elapsed);
     },
     dispose() {
       disposed = true;
       life?.dispose();
+      wide?.dispose();
       offQuality();
       hideCredit();
       tiles.dispose();
