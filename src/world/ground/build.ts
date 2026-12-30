@@ -17,7 +17,7 @@ import { Mark, Surface } from './surfaces';
 export interface GroundMesh {
   position: Float32Array; // 타일 원점 기준 m
   normal: Int8Array; // 정규화, 4개씩(마지막은 비움)
-  aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다
+  aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다. 물은 첫 값이 물가까지의 거리
   aMat: Uint8Array; // 바닥 종류, 층(클수록 위), 표시(Mark), 차로 수
   index: Uint32Array;
   bounds: { min: [number, number, number]; max: [number, number, number] };
@@ -65,6 +65,30 @@ const AREA_SURFACE: Partial<Record<number, number>> = {
   [AreaKind.river]: Surface.water,
   [AreaKind.pool]: Surface.water,
 };
+
+const SHALLOW = 60; // m, 이보다 먼 물가는 재지 않는다
+
+// 물가까지의 거리(m). 타일 테두리에서 잘린 변은 물가가 아니다
+export function shoreDistance(rings: readonly (readonly number[])[]): RoadFrame {
+  const edges: [number, number, number, number][] = [];
+  const cut = (a: number, b: number): boolean => a === b && (a <= 0 || a >= TILE_SIZE);
+  for (const r of rings) {
+    for (let i = 0; i < r.length; i += 2) {
+      const j = (i + 2) % r.length;
+      const [ax = 0, az = 0, bx = 0, bz = 0] = [r[i], r[i + 1], r[j], r[j + 1]];
+      if (!cut(ax, bx) && !cut(az, bz)) edges.push([ax, az, bx - ax, bz - az]);
+    }
+  }
+  return (x, z) => {
+    let best = SHALLOW;
+    for (const [ax, az, dx, dz] of edges) {
+      const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      const k = Math.max(0, Math.min(1, t));
+      best = Math.min(best, Math.hypot(x - ax - dx * k, z - az - dz * k));
+    }
+    return [best, 0, 0];
+  };
+}
 
 export const isWalkway = (kind: number): boolean => kind >= RoadKind.pedestrian;
 
@@ -248,6 +272,7 @@ export function buildGround(
     if (rings.length === 0) continue;
     const { pts, index } = triangulate(rings);
     const s: Style = { surface, layer: kind, marks: 0, lanes: 0, half: 0 };
+    const shore = surface === Surface.water ? shoreDistance(rings) : null;
     const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
     for (let t = 0; t < index.length; t += 3) {
       const tri: number[] = [];
@@ -255,7 +280,7 @@ export function buildGround(
         const v = (index[t + k] ?? 0) * 2;
         tri.push(pts[v] ?? 0, pts[v + 1] ?? 0);
       }
-      drape(tri, s, null, minY);
+      drape(tri, s, shore, minY);
     }
   }
 
