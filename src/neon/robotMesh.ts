@@ -282,19 +282,22 @@ function thinEdge(seed: number): number {
   return THIN_FROM + 580 * (1 - seed) * (1 - seed);
 }
 
+type RobotSets = Record<'street' | 'yard' | 'big' | 'sky', readonly Robot[]>;
+
 export interface Robots {
   mesh: THREE.Mesh;
-  update(camera: THREE.Camera, env: Env): boolean; // 이번 프레임에 다시 골랐는지
+  load(life: RobotSets): void; // 배치를 통째로 바꾼다
+  update(camera: THREE.Camera, env: Env, floor?: number): boolean; // 이번 프레임에 다시 골랐는지. floor는 카메라 밑 땅의 높이(m)
   dispose(): void;
 }
 
 const dir = new THREE.Vector3();
 // 화면 가운데가 닿는 지면. 수평선을 보면 LOOK_MAX 앞
-export function lookPoint(camera: THREE.Camera, out: THREE.Vector3): THREE.Vector3 {
+export function lookPoint(camera: THREE.Camera, out: THREE.Vector3, floor = 0): THREE.Vector3 {
   camera.getWorldDirection(dir);
   const flat = Math.hypot(dir.x, dir.z);
   const down = Math.max(-dir.y, 1e-3);
-  const reach = Math.min((camera.position.y / down) * flat, LOOK_MAX);
+  const reach = Math.min(((camera.position.y - floor) / down) * flat, LOOK_MAX);
   const k = flat > 1e-6 ? reach / flat : 0;
   return out.set(camera.position.x + dir.x * k, 0, camera.position.z + dir.z * k);
 }
@@ -305,28 +308,25 @@ const FREE: CrossingWindow = { period: 0, open: [0, 0] }; // 도로가 아닌 �
 // 종류마다 필요한 정점만 넣으므로 종류를 늘려도 삼각형이 접혀 낭비되지 않는다
 export function buildRobots(
   shared: NeonUniforms,
-  life: {
-    street: readonly Robot[];
-    yard: readonly Robot[];
-    big: readonly Robot[];
-    sky: readonly Robot[];
-  },
+  life: RobotSets,
   windowAt: (roadId: number, s: number) => CrossingWindow,
   tpl: Templates,
 ): Robots {
-  const kinds = [
-    { robots: life.big, low: BIG_PICK, high: FAR_BIG },
-    { robots: life.sky, low: SKY_PICK, high: SKY_PICK },
-    { robots: life.yard, low: YARD_PICK, high: FAR_PICK },
-    { robots: life.street, low: STREET_PICK, high: FAR_STREET },
+  const kinds = ({ big, sky, yard, street }: RobotSets) => [
+    { robots: big, low: BIG_PICK, high: FAR_BIG },
+    { robots: sky, low: SKY_PICK, high: SKY_PICK },
+    { robots: yard, low: YARD_PICK, high: FAR_PICK },
+    { robots: street, low: STREET_PICK, high: FAR_STREET },
   ];
-  const sets = kinds.map(({ robots, low, high }) => ({
-    low,
-    high,
-    robots,
-    index: new WalkerIndex(robots),
-    plans: new Map<Robot, CrossPlan>(),
-  }));
+  const arrange = (from: RobotSets) =>
+    kinds(from).map(({ robots, low, high }) => ({
+      low,
+      high,
+      robots,
+      index: new WalkerIndex(robots),
+      plans: new Map<Robot, CrossPlan>(),
+    }));
+  let sets = arrange(life);
 
   // 신호 창을 찾는 일이 무거워 화면에 처음 고를 때 구한다
   const planOf = (plans: Map<Robot, CrossPlan>, r: Robot): CrossPlan | undefined => {
@@ -491,20 +491,25 @@ export function buildRobots(
 
   return {
     mesh,
-    update(camera, env) {
+    load(next) {
+      sets = arrange(next);
+      key = '';
+    },
+    update(camera, env, floor = 0) {
       const eye = camera.position;
-      if (eye.y >= MAX_CAM_Y) {
+      const up = eye.y - floor;
+      if (up >= MAX_CAM_Y) {
         mesh.visible = false;
         key = '';
         return false;
       }
-      const high = eye.y >= FAR_VIEW_Y;
-      if (high) lookPoint(camera, focus);
+      const high = up >= FAR_VIEW_Y;
+      if (high) lookPoint(camera, focus, floor);
       else focus.copy(eye);
       camera.getWorldDirection(dir);
       const heading = Math.round(Math.atan2(dir.x, dir.z) / TURN);
       const low = env.quality === 'low';
-      const cell = eye.y > LOFT ? CELL * 3 : CELL;
+      const cell = up > LOFT ? CELL * 3 : CELL;
       const now = `${high}${low}${heading}:${cell}:${Math.floor(focus.x / cell)},${Math.floor(focus.z / cell)}`;
       const jump = key.slice(0, 4) !== now.slice(0, 4); // 높은 화면과 낮은 화면을 오갈 때
       const fresh = now !== key;
