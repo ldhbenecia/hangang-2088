@@ -7,7 +7,7 @@ const HEADER_BYTES = 16;
 const GROUND_COUNT = GROUND_SAMPLES * GROUND_SAMPLES;
 const TABLE_NAMES = Object.keys(TABLES) as TableName[];
 
-type Column = Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array;
+export type Column = Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array;
 type AnyTable = { count: number } & Record<string, Column | number>;
 
 const COLUMN_BYTES: Record<ColumnType, number> = {
@@ -39,7 +39,7 @@ const columnLength = (type: ColumnType, count: number): number =>
   type === 'offsets' ? count + 1 : count;
 
 // 앞 값과의 차를 바이트 자리별로 모아 적는다: deflate가 훨씬 잘 줄인다.
-function writeColumn(out: Uint8Array, at: number, column: Column, bytes: number): number {
+export function writeColumn(out: Uint8Array, at: number, column: Column, bytes: number): number {
   const n = column.length;
   let prev = 0;
   for (let i = 0; i < n; i++) {
@@ -51,7 +51,7 @@ function writeColumn(out: Uint8Array, at: number, column: Column, bytes: number)
   return at + n * bytes;
 }
 
-function readColumn(src: Uint8Array, at: number, column: Column, bytes: number): number {
+export function readColumn(src: Uint8Array, at: number, column: Column, bytes: number): number {
   const n = column.length;
   if (at + n * bytes > src.length) throw new Error('world tile: truncated');
   let prev = 0;
@@ -130,7 +130,7 @@ export function unpackTile(bytes: Uint8Array): WorldTile {
   return { ...header, ...tables } as unknown as WorldTile;
 }
 
-async function pipe(
+export async function pipe(
   bytes: Uint8Array<ArrayBuffer>,
   stream: CompressionStream | DecompressionStream,
 ): Promise<Uint8Array<ArrayBuffer>> {

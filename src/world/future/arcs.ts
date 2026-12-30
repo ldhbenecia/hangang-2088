@@ -20,6 +20,7 @@ interface Kit {
   shape: Shape;
   hue: Hue;
   shell: Skin;
+  pale: Skin; // 밝은 판은 몇 군데에만
   glass: Skin;
   hive: Skin;
   under: Skin;
@@ -41,9 +42,10 @@ export function arcShape(a: PlanArc): Shape {
     hue,
     rng: createRng(seed),
     shape: { volumes: [], beams: [] },
-    shell: skin(SKIN.ceramic, 0xaaa89e, hue, seed & 255),
+    shell: skin(SKIN.panel, 0x2f383c, hue, seed & 255),
     glass: skin(SKIN.glass, 0x141a1e, hue, (seed >> 3) & 255, 0.8),
-    hive: skin(SKIN.hive, 0x4b5558, hue, (seed >> 5) & 255),
+    pale: skin(SKIN.ceramic, 0x74736c, hue, seed & 255),
+    hive: skin(SKIN.hive, 0x333c40, hue, (seed >> 5) & 255),
     under: skin(SKIN.under, 0x20272a, hue, (seed >> 7) & 255, 0.8),
     garden: skin(SKIN.garden, 0x39444a, hue, (seed >> 9) & 255),
   };
@@ -175,7 +177,7 @@ const BUILD: Record<PlanArc['form'], (k: Kit) => void> = {
       const y = yAt(t);
       const seg = (2 * Math.PI * (R + 14)) / n + 1.5;
       const at = { u: Math.cos(t) * R, v: -Math.sin(t) * R, turn: t + Math.PI / 2, r: 3 };
-      const s = i % 6 < 2 ? k.shell : i % 6 < 5 ? k.glass : k.hive;
+      const s = i % 24 < 2 ? k.pale : i % 12 < 4 ? k.shell : i % 12 < 9 ? k.glass : k.hive;
       add(k, box(y - 15, y + 13, seg, 30, at), s, {
         round: 1,
         top: i % 4 === 0 ? { ...k.garden, type: SKIN.farm } : k.garden,

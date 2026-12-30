@@ -1,10 +1,14 @@
 import * as THREE from 'three';
-import type { Ctx } from '../../core/types';
-import type { Detail } from './emit';
+import type { Ctx, Quality } from '../../core/types';
+import type { MaterialUniforms } from '../../materials/uniforms';
+import type { FutureAnchors } from './anchors';
+import type { FutureBeacon } from './beacons';
+import type { Level } from './build';
 import type { FutureReply, FutureRequest } from './future.worker';
 import { createFutureMaterial } from './material';
 import { PLAN_FILE } from './plan';
 import type { FutureSolid } from './solids';
+import type { WaistLight } from './waistLight';
 
 export interface Future {
   ready(): Promise<void>;
@@ -16,28 +20,43 @@ export interface Future {
 interface Cell {
   x: number;
   z: number;
-  far: THREE.Mesh | null;
-  near: THREE.Mesh | null;
-  asked: boolean; // 가까운 것을 워커에 부탁해 두었다
+  box: THREE.Box3 | null;
+  mesh: Record<Level, THREE.Mesh | null>;
+  asked: Record<Level, boolean>; // 워커에 부탁했고 아직 버리지 않았다
 }
 
-const nearReach = (quality: string): number =>
-  quality === 'high' ? 620 : quality === 'medium' ? 380 : 0; // m, 칸의 상자까지
+// m, 칸의 상자까지. 이 안에서는 더 자세한 단계를 쓴다
+const REACH: Record<Quality, Record<'near' | 'far', number>> = {
+  high: { near: 360, far: 1000 },
+  medium: { near: 240, far: 700 },
+  low: { near: 0, far: 500 },
+  ci: { near: 0, far: 0 },
+};
 const SLACK = 90; // m
+const SKY = { up: 330, down: 290 }; // m, 해발. 도심의 땅은 30~40 m다
 
-// 타워, 아크, 스카이브리지. 먼 모습은 부팅 때 모두 만들어 두고, 가까운 칸만 자세한 것으로 바꾼다
+// 타워, 아크, 스카이브리지. 가장 먼 모습은 부팅 때 모두 만들어 두고, 가까운 칸만 자세한 것으로 바꾼다
 export function createFuture(
   ctx: Ctx,
-  opts: { base: string | null; onSolids(list: FutureSolid[]): void },
+  opts: {
+    base: string | null;
+    light: WaistLight;
+    walls: MaterialUniforms;
+    onSolids(list: FutureSolid[]): void;
+    onAnchors?(a: FutureAnchors): void; // 간판과 홀로그램의 자리. 한 번 부른다
+    onTowers?(list: FutureBeacon[]): void; // 물에 비칠 불빛. 한 번 부른다
+  },
 ): Future {
   const group = new THREE.Group();
   group.name = 'world.future';
   group.matrixAutoUpdate = false;
   ctx.scene.add(group);
-  const skin = createFutureMaterial();
+  const { light } = opts;
+  const skin = createFutureMaterial(opts.walls);
   const cells = new Map<string, Cell>();
   const boxes: THREE.Box3[] = [];
   let left = Infinity; // 아직 오지 않은 먼 칸
+  let high = false;
   let disposed = false;
   let settle = (): void => undefined;
   const settled = new Promise<void>((done) => (settle = done));
@@ -55,7 +74,12 @@ export function createFuture(
     m?.removeFromParent();
     m?.geometry.dispose();
   };
-  const place = (key: string, detail: Detail, r: Extract<FutureReply, { key: string }>): void => {
+  // 가진 것 가운데 가장 자세한 단계만 보인다
+  const show = ({ mesh }: Cell): void => {
+    const best = mesh.near ?? mesh.far ?? mesh.sky ?? mesh.dist;
+    for (const m of Object.values(mesh)) if (m) m.visible = m === best;
+  };
+  const place = (key: string, detail: Level, r: Extract<FutureReply, { key: string }>): void => {
     const c = cells.get(key);
     if (!c) return;
     let mesh: THREE.Mesh | null = null;
@@ -70,12 +94,16 @@ export function createFuture(
       group.add(mesh);
       mesh.updateMatrixWorld(true);
     }
-    if (detail === 'far') {
-      c.far = mesh;
+    if (c.asked[detail]) {
+      drop(c.mesh[detail]); // 취소했다 다시 부탁하면 답이 두 번 온다
+      c.mesh[detail] = mesh;
+    }
+    if (!c.asked[detail]) drop(mesh); // 기다리는 사이에 멀어졌다
+    if (detail === 'dist') {
+      c.box = mesh?.geometry.boundingBox?.clone().translate(mesh.position) ?? null;
       if (--left === 0) settle();
-    } else if (c.asked) c.near = mesh;
-    else drop(mesh); // 기다리는 사이에 멀어졌다
-    if (c.far) c.far.visible = !c.near;
+    }
+    show(c);
     ctx.requestShadowUpdate();
   };
 
@@ -86,7 +114,7 @@ export function createFuture(
       if ('failed' in m) return giveUp(m.failed);
       if ('key' in m) return place(m.key, m.detail, m);
       left = m.cells.length;
-      for (const { rings, y0, y1 } of m.solids) {
+      for (const { rings, y0, y1 } of [...m.solids, ...m.spires]) {
         const b = new THREE.Box3();
         const r = rings[0] ?? [];
         for (let i = 0; i + 1 < r.length; i += 2)
@@ -94,9 +122,18 @@ export function createFuture(
         boxes.push(b);
       }
       opts.onSolids(m.solids);
+      opts.onTowers?.(m.beacons);
+      opts.onAnchors?.(m.anchors);
+      light.set(m.glow);
       for (const { key, x, z } of m.cells) {
-        cells.set(key, { x, z, far: null, near: null, asked: false });
-        send({ key, detail: 'far' });
+        cells.set(key, {
+          x,
+          z,
+          box: null,
+          mesh: { near: null, far: null, sky: null, dist: null },
+          asked: { near: false, far: false, sky: false, dist: true },
+        });
+        send({ key, detail: 'dist' });
       }
       if (left === 0) settle();
     };
@@ -104,25 +141,37 @@ export function createFuture(
     send({ open: `${opts.base}${PLAN_FILE}` });
   } else settle();
 
-  const box = new THREE.Box3();
   return {
     ready: () => settled,
     update(_dt, elapsed) {
       skin.update(ctx.env, elapsed);
-      const reach = nearReach(ctx.env.quality);
+      light.update(ctx.env);
+      const reach = REACH[ctx.env.quality];
+      const { y } = ctx.camera.position;
+      if (y > SKY.up) high = true;
+      else if (y < SKY.down) high = false;
+      const [mid, old] = high ? (['sky', 'far'] as const) : (['far', 'sky'] as const);
       for (const [key, c] of cells) {
-        if (!c.far?.geometry.boundingBox) continue;
-        box.copy(c.far.geometry.boundingBox).translate(c.far.position);
-        const d = box.distanceToPoint(ctx.camera.position);
-        if (!c.asked && d < reach) {
-          c.asked = true;
-          send({ key, detail: 'near' });
-        } else if (c.asked && d > reach + SLACK) {
-          c.asked = false;
-          drop(c.near);
-          c.near = null;
-          c.far.visible = true;
-        }
+        if (!c.box) continue;
+        const d = c.box.distanceToPoint(ctx.camera.position);
+        const want = (level: Level): void => {
+          if (c.asked[level]) return;
+          c.asked[level] = true;
+          send({ key, detail: level });
+        };
+        const leave = (level: Level): void => {
+          if (!c.asked[level]) return;
+          c.asked[level] = false;
+          drop(c.mesh[level]);
+          c.mesh[level] = null;
+          show(c);
+        };
+        const away = d > reach.far + SLACK;
+        if (d < reach.far) want(mid);
+        else if (away) leave(mid);
+        if (!high && d < reach.near) want('near');
+        else if (high ? c.mesh.sky || away : d > reach.near + SLACK) leave('near');
+        if (c.mesh[mid] || away) leave(old); // 새 단계가 온 뒤에 버려 빈 순간이 없다
       }
     },
     clearance: (p) => boxes.reduce((d, b) => Math.min(d, b.distanceToPoint(p)), Infinity),
@@ -131,8 +180,7 @@ export function createFuture(
       settle();
       worker?.terminate();
       for (const c of cells.values()) {
-        drop(c.far);
-        drop(c.near);
+        for (const m of Object.values(c.mesh)) drop(m);
       }
       cells.clear();
       group.removeFromParent();

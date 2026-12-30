@@ -44,14 +44,19 @@ export function inRing(r: readonly P2[], x: number, z: number): boolean {
 }
 
 // 차가 다니는 땅 위의 길만 블록을 가른다. 진입 골목(service)과 보행로로 가르면 블록이 건물 한 채까지 잘게 쪼개진다
-export function streetsOf(tiles: readonly WorldTile[]): Street[] {
+export function streetsOf(
+  tiles: readonly WorldTile[],
+  bridges: ReadonlySet<string> = new Set(), // 다리 위의 구간도 넣을 길 이름
+): Street[] {
   const out: Street[] = [];
   for (const t of tiles) {
     const R = t.roads;
     for (let i = 0; i < R.count; i++) {
       const kind = R.kind[i] as number;
       const flags = R.flags[i] as number;
-      if (kind > RoadKind.livingStreet || flags & (RoadFlag.tunnel | RoadFlag.bridge)) continue;
+      const name = t.strings[R.name[i] as number] ?? '';
+      if (kind > RoadKind.livingStreet || flags & RoadFlag.tunnel) continue;
+      if (flags & RoadFlag.bridge && !bridges.has(name)) continue;
       const pts: P2[] = [];
       for (let v = R.vertices[i] as number; v < (R.vertices[i + 1] as number); v++) {
         pts.push({
@@ -60,7 +65,6 @@ export function streetsOf(tiles: readonly WorldTile[]): Street[] {
         });
       }
       if (pts.length > 1) {
-        const name = t.strings[R.name[i] as number] ?? '';
         out.push({ pts, half: (R.width[i] as number) / 8, kind, name });
       }
     }
