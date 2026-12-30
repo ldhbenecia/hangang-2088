@@ -423,7 +423,7 @@ if (cloth > 0.0) {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 float edge = 1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
-totalEmissiveRadiance += vGlow + (vPed * 0.5 + vec3(0.03, 0.06, 0.07)) * pow(edge, 3.0) * uRim * vKind.w * (0.35 + 0.9 * vKind.y);`,
+totalEmissiveRadiance += vGlow + (vPed * 0.5 + vec3(0.03, 0.06, 0.07)) * pow(max(edge, 0.0), 3.0) * uRim * vKind.w * (0.35 + 0.9 * vKind.y);`,
       );
   };
   mat.customProgramCacheKey = () => 'neon-pedestrian';
