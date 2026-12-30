@@ -22,6 +22,7 @@ const street = (
   pts: pts.map(([x, z]) => ({ x, z })),
   half,
   kind,
+  name: '',
 });
 
 // 100 m 칸 2 × 2의 격자. 교차점마다 정점이 있다
@@ -39,6 +40,7 @@ const facts = (o: Partial<Facts> = {}): Facts => ({
   built: 0.5,
   mean: 14,
   top: 20,
+  plot: 300,
   kept: 0,
   heritage: 0,
   green: 0,
@@ -100,6 +102,12 @@ describe('종류 고르기', () => {
     expect(of(facts({ green: 0.8 }))).toBe('green');
     expect(of(facts({ mean: 7 }))).toBe('old');
     expect(of(facts({ mean: 50, road: RoadKind.primary, station: 60 }), 0.3)).toBe('tower');
+  });
+
+  it('궁 가까이의 낮고 작은 집들은 덱 없이 옛 서울로 남는다', () => {
+    const f = facts({ mean: 7, plot: 110, heritageAt: 300, road: RoadKind.primary, station: 50 });
+    expect(kindOf(f, 0.6, 6000)).toBe('old');
+    expect(kindOf({ ...f, heritageAt: 3000 }, 0.6, 6000)).toBe('deck');
   });
 
   it('궁에 가까울수록 낮다', () => {

@@ -6,6 +6,7 @@ import type { Ctx, Env } from '../../core/types';
 import { materialGlsl } from '../../materials/glsl';
 import { WALL } from '../../materials/layers';
 import { createMaterialLibrary, type MaterialLibrary } from '../../materials/library';
+import { bindMaterial } from '../../materials/uniforms';
 import type { TileBuildingsMesh } from './types';
 
 export interface WorldFacade {
@@ -57,7 +58,7 @@ function addWalls(m: THREE.MeshStandardMaterial, lib: MaterialLibrary): void {
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
-    Object.assign(shader.uniforms, lib.uniforms);
+    bindMaterial('wall', lib.uniforms, shader.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', `${WALL_VERT}\nvoid main() {`)
       .replace('vInfo = aInfo;', 'vInfo = aInfo;\nvHeight = aWall.x * 0.25;\nvLayer = aWall.z;');

@@ -160,7 +160,7 @@ export function coprimeStride(n: number): number {
   return [7, 5, 3, 2].find((k) => k < n && gcd(k, n) === 1) ?? 1;
 }
 
-export function shopFaces(c: Ctx, b: BuildingSpec): number[] {
+export function shopFaces(c: Pick<Ctx, 'faces' | 'roadGap'>, b: BuildingSpec): number[] {
   const faces = c.faces[b.id] ?? [];
   const front = faces.findIndex((f) => f.street && f.tier === 0 && f.stack === 0);
   const fr = faces[front];

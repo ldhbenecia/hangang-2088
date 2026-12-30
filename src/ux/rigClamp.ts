@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAYOUT, buildingTop } from '../city/layout';
+import { clamp } from '../city/math';
 import { SITE } from '../core/site';
 import { WALL_MARGIN, cameraFloor, resolveCollision } from './collision';
 
@@ -26,6 +27,18 @@ export function createCameraClamp(
       if (moveTarget) {
         target.x -= dx;
         target.z -= dz;
+      }
+    }
+    if (SITE) {
+      const { minX, maxX, minZ, maxZ } = SITE.bounds;
+      const pad = SITE.maxDistance * 0.6; // 가장자리를 멀리 물러나 볼 여유
+      const dx = clamp(p.x, minX - pad, maxX + pad) - p.x;
+      const dz = clamp(p.z, minZ - pad, maxZ + pad) - p.z;
+      p.x += dx;
+      p.z += dz;
+      if (moveTarget) {
+        target.x += dx;
+        target.z += dz;
       }
     }
     if (p.y <= (SITE?.maxHeight ?? cityTop) + WALL_MARGIN) {

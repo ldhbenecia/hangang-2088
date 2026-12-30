@@ -12,8 +12,8 @@ export function dampFactor(dt: number, tau: number): number {
   return tau <= 0 ? 1 : 1 - Math.exp(-dt / tau);
 }
 
-export function moveSpeed(heightAboveSurface: number, boost: boolean): number {
-  return clamp(heightAboveSurface * 0.9, 4, 420) * (boost ? 3 : 1);
+export function moveSpeed(heightAboveSurface: number, boost: boolean, top = 420): number {
+  return clamp(heightAboveSurface * 0.9, 4, top) * (boost ? 3 : 1);
 }
 
 const LOOK_UP = 55 * DEG; // 거리에서 수평 위로 올려다볼 수 있는 각
@@ -49,6 +49,20 @@ export interface Flight {
 
 export function flightDuration(distance: number): number {
   return clamp(0.9 + distance / 1500, 0.9, 2.2);
+}
+
+// 먼 비행은 더 높이 올라가고 더 오래 걸린다. roof는 지나는 길의 지붕 높이, top은 두 끝 가운데 높은 쪽(m)
+export function farFlight(
+  hop: number,
+  top: number,
+  roof: number,
+): { lift: number; minDuration: number } {
+  const over = Math.max(0, roof + 60 - top) * clamp((hop - 300) / 1500, 0, 1);
+  const far = Math.max(0, hop - 5000);
+  return {
+    lift: Math.max(over, Math.min(6000, far * 0.35)),
+    minDuration: far > 0 ? 2.2 + Math.min(2.8, far / 6000) : 0,
+  };
 }
 
 export function planFlight(from: Pose, to: Pose, lift = 60, minDuration = 0): Flight {

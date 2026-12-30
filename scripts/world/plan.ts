@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { LANDMARK_IDS } from '../../src/world/buildings/landmarks';
 import { decodeTile, tilePath, type WorldIndex } from '../../src/world/format';
 import { packPlan, PLAN_FILE } from '../../src/world/future/plan';
 import { makePlan } from '../../src/world/future/zoning';
@@ -10,7 +11,7 @@ export async function bakePlan(dir: string, out = dir): Promise<void> {
   const tiles = await Promise.all(
     index.tiles.map((t) => decodeTile(new Uint8Array(readFileSync(join(dir, tilePath(t)))))),
   );
-  const plan = makePlan(tiles);
+  const plan = makePlan(tiles, new Set(LANDMARK_IDS.keys()));
   plan.hashes = Object.fromEntries(index.tiles.map((t) => [`${t.tx}_${t.tz}`, t.hash]));
   const json = packPlan(plan);
   writeFileSync(join(out, PLAN_FILE), json);
