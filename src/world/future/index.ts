@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Ctx, Quality } from '../../core/types';
+import { ringKnobs } from '../rings';
 import type { MaterialUniforms } from '../../materials/uniforms';
 import type { FutureAnchors } from './anchors';
 import type { FutureBeacon } from './beacons';
@@ -8,7 +9,7 @@ import { mergeCells, runsOf, type Range } from './cluster';
 import type { FutureReply, FutureRequest } from './future.worker';
 import { createFutureMaterial } from './material';
 import type { FutureMesh } from './mesh';
-import { PLAN_FILE } from './plan';
+import { PLAN_URL } from './plan';
 import type { FutureSolid } from './solids';
 import type { WaistLight } from './waistLight';
 
@@ -51,6 +52,12 @@ const REACH: Record<Quality, Record<'near' | 'far', number>> = {
 const SLACK = 90; // m
 const GROUP = CELL * 3; // m
 const SKY = { up: 330, down: 290 }; // m, 해발. 도심의 땅은 30~40 m다
+
+// 땅과 옛 건물의 고리가 닿는 수평 거리. 먼 땅이 따로 그려지면 이 값을 늘린다
+export function groundEdge(quality: Quality, y: number): number {
+  const { far } = ringKnobs(quality);
+  return Math.sqrt(Math.max(far * far - y * y, (far * 0.3) ** 2));
+}
 
 // 타워, 아크, 스카이브리지. 가장 먼 모습은 부팅 때 모두 만들어 두고, 가까운 칸만 자세한 것으로 바꾼다
 export function createFuture(
@@ -194,13 +201,13 @@ export function createFuture(
       if (left === 0) settle();
     };
     worker.onerror = (e) => giveUp(e.message);
-    send({ open: `${opts.base}${PLAN_FILE}` });
+    send({ open: `${opts.base}${PLAN_URL}` });
   } else settle();
 
   return {
     ready: () => settled,
     update(_dt, elapsed) {
-      skin.update(ctx.env, elapsed);
+      skin.update(ctx.env, elapsed, groundEdge(ctx.env.quality, ctx.camera.position.y));
       light.update(ctx.env);
       const reach = REACH[ctx.env.quality];
       const { y } = ctx.camera.position;

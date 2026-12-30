@@ -1,3 +1,4 @@
+import { toWorld } from './siting';
 import { hueHex, type Hue } from './skin';
 import type { FutureModel } from './build';
 import type { PlanBlock } from './plan';
@@ -69,6 +70,15 @@ export function buildGlow(model: FutureModel, size = GLOW_SIZE): GlowMap {
   for (const s of plan.stations)
     for (const k of [-36, -12, 12, 36])
       splat(s.x + Math.cos(s.rot) * k, s.z - Math.sin(s.rot) * k, s.y - 6, 2, 0.4, 20);
+  plan.arcs.forEach((a, i) => {
+    if (a.form !== 'spine') return;
+    const hue = model.arcs[i]?.volumes[0]?.skin.hue ?? 4;
+    for (let u = -a.w / 2 + 10; u < a.w / 2; u += 20) {
+      const p = toWorld(a, u, 0);
+      splat(p.x, p.z, a.ground + 22, hue, 0.22, 20);
+      splat(p.x, p.z, a.ground + 22, 4, 0.12, 14);
+    }
+  });
   plan.towers.forEach((t, i) => {
     const hue = model.towers[i]?.volumes[0]?.skin.hue ?? 4;
     splat(t.x, t.z, t.ground + 25, hue, 0.45, 0.45 * (t.w + t.d) * 0.7);
