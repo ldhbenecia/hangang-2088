@@ -86,19 +86,17 @@ function emitVolume(m: FutureWriter, v: Volume, at: At, detail: Detail): void {
       i === 0 ? 0.4 : -0.6,
     );
   }
-  if (v.ribs && detail === 'near') {
+  if (v.ribs && detail !== 'dist') {
     const total = (v.round + 1) * 4;
     for (let k = 0; k < total; k += v.ribs.step) {
       for (let i = 1; i < v.secs.length; i++) {
         const a = v.secs[i - 1] as Section;
         const b = v.secs[i] as Section;
         const turn = i % 2 === 0 ? v.ribs.step : 0;
-        m.beam(
-          edgeAt(a, v.round, k + turn, at, v.ribs.out),
-          edgeAt(b, v.round, k + v.ribs.step - turn, at, v.ribs.out),
-          v.ribs.size,
-          v.ribs.skin,
-        );
+        const from = edgeAt(a, v.round, k + turn, at, v.ribs.out);
+        const to = edgeAt(b, v.round, k + v.ribs.step - turn, at, v.ribs.out);
+        if (detail === 'near') m.beam(from, to, v.ribs.size, v.ribs.skin);
+        else m.wire(from, to, v.ribs.size, v.ribs.skin);
       }
     }
   }
