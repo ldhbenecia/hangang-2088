@@ -98,9 +98,11 @@ const VERTEX = /* glsl */ `
       float ang = uTime * iParam.x + iParam.z * 6.28;
       float c = cos(ang); float s = sin(ang);
       vec3 p = position * iPos.w;
+      if (iSize.x > 0.0) p.x *= iSize.x; // 가로세로 비율. iSize.y = 1이면 벽에 비친 간판 빛(주사선 없이 iColor 색)
+      vCol = iColor.rgb; vFade = iSize.y;
       float period = mix(3.0, 7.0, iParam.z);
       float jt = mod(uTime + iParam.z * 20.0, period);
-      float jitter = (jt < 0.12 && uMotion > 0.5) ? (nHash(floor(uTime * 20.0) + iParam.z) - 0.5) * 0.04 : 0.0;
+      float jitter = (jt < 0.12 && uMotion > 0.5 && iSize.y < 0.5) ? (nHash(floor(uTime * 20.0) + iParam.z) - 0.5) * 0.04 : 0.0;
       vec3 world = iPos.xyz + vec3(c * p.x + s * p.z, p.y + jitter * iPos.w, -s * p.x + c * p.z);
       mvPosition = viewMatrix * vec4(world, 1.0);
       vUv = uv; vRect = iRect; vParam = iParam; vWorldY = world.y;
@@ -109,7 +111,7 @@ const VERTEX = /* glsl */ `
       vec3 n0 = abs(position.x) < 1e-3 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
       vec3 n = vec3(c * n0.x + s * n0.z, 0.0, -s * n0.x + c * n0.z);
       float facing = dot(safeNormalize(cameraPosition - world, vec3(0.0, 1.0, 0.0)), n);
-      vFace = smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
+      vFace = iSize.y > 0.5 ? 1.0 : smoothstep(0.35, 0.85, abs(facing)) * sign(facing);
     } else if (uMode > 8.5) {
       // iPos = 신호등 자리와 반지름, iColor.xz = 바라보는 쪽, iParam = (초록이 켜지는 때, 초록 길이, 노랑 길이, 주기)
       float t = mod(uTime - iParam.x, iParam.w);
@@ -287,6 +289,10 @@ const FRAGMENT = /* glsl */ `
       float scan = 0.55 + 0.45 * step(0.5, fract(vWorldY / 0.4));
       vec3 col = mix(tex, uTint * lum, 0.35) * 3.0;
       float a = vParam.y * scan * smoothstep(0.03, 0.25, lum) * vPower * uGain * abs(vFace);
+      if (vFade > 0.5) {
+        a = lum * vParam.y * vPower * uGain * uNight;
+        col = vCol;
+      }
       gl_FragColor = vec4(col * a, 1.0);
     } else if (uMode > 8.5) {
       float d = dot(vUv, vUv);

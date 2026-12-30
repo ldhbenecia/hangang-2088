@@ -10,8 +10,8 @@ const FONT_WAIT_MS = 4000;
 
 const face = { text: FONT, sub: FONT }; // 지금 굽는 셀의 본문과 부제 글꼴
 
-const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
-function mixCss(hex: number, toward: number, t: number): string {
+export const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
+export function mixCss(hex: number, toward: number, t: number): string {
   const m = mixHex(hex, toward, t);
   return `rgb(${(m >> 16) & 255},${(m >> 8) & 255},${m & 255})`;
 }
@@ -21,12 +21,12 @@ const BLACK = 0x000000;
 
 type G = CanvasRenderingContext2D;
 
-function roundRect(g: G, x: number, y: number, w: number, h: number, r: number): void {
+export function roundRect(g: G, x: number, y: number, w: number, h: number, r: number): void {
   g.beginPath();
   g.roundRect(x, y, w, h, r);
 }
 
-function tube(g: G, color: number, lw: number): void {
+export function tube(g: G, color: number, lw: number): void {
   g.lineJoin = 'round';
   g.lineCap = 'round';
   g.shadowColor = css(color);
@@ -40,7 +40,7 @@ function tube(g: G, color: number, lw: number): void {
   g.stroke();
 }
 
-function glowText(
+export function glowText(
   g: G,
   text: string,
   x: number,
@@ -159,7 +159,7 @@ function drawVerticalGlyphs(
       ch,
       c.pw / 2,
       y,
-      cellPx * 0.74,
+      Math.min(cellPx * 0.86, c.pw * 1.02),
       col,
       c.pw * 0.9,
       lightbox ? 'dark' : rng.chance(0.3) ? 'tube' : 'neon',
@@ -169,9 +169,9 @@ function drawVerticalGlyphs(
 }
 
 function drawBlade(g: G, c: Cell, rng: Rng): void {
-  const glyphs = verticalGlyphs(c.text.split(' ')[0] ?? c.text).slice(0, 5);
-  const step = c.ph / Math.max(glyphs.length, 3);
-  drawVerticalGlyphs(g, { ...c }, glyphs, Math.min(step, c.pw * 1.1), rng, rng.chance(0.6));
+  const word = verticalGlyphs(c.text.split(' ')[0] ?? c.text).slice(0, 5);
+  const glyphs = word.length < 3 ? [...word, ...word] : word; // 두 글자는 두 번 써서 판을 채운다
+  drawVerticalGlyphs(g, c, glyphs, c.ph / glyphs.length, rng, rng.chance(0.6));
 }
 
 function drawVText(g: G, c: Cell, rng: Rng): void {
