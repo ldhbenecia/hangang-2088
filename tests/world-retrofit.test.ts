@@ -5,6 +5,7 @@ import {
   type TileBuildingsMesh,
 } from '../src/world/buildings';
 import { inputFromTile, roadsFromTile } from '../src/world/buildings/fromTile';
+import { BuildingFlag } from '../src/world/format/kinds';
 import { sampleTile } from '../src/world/format/sample';
 
 const box = (id: number, o: Partial<BuildingInput> = {}): BuildingInput => ({
@@ -114,6 +115,13 @@ describe('타일 자료', () => {
     const t = inputFromTile(tile, plan);
     expect(t.buildings.map((b) => b.role)).toEqual(['deck', 'gone', 'gone', 'gone']);
     expect(buildTileBuildings(t, 'mid')?.ids).toHaveLength(1);
+  });
+
+  it('계획이 없으면 문화재만 그대로 둔다', () => {
+    const t = sampleTile();
+    t.buildings.flags.fill(0);
+    t.buildings.flags[1] = BuildingFlag.heritage;
+    expect(inputFromTile(t).buildings.map((b) => b.role)).toEqual(['old', 'keep', 'old', 'old']);
   });
 
   it('모든 건물이 메시가 된다', () => {

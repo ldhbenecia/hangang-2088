@@ -118,7 +118,11 @@ export function inputFromTile(
       use: USE.get(b.kind[i] as number) ?? 'unknown',
       roofHeight: (b.roofHeight[i] as number) / 10,
       baseY: (b.base[i] as number) * UNIT,
-      role: plan ? (ROLES[plan.roles[i] as number] ?? 'old') : 'old',
+      role: plan
+        ? (ROLES[plan.roles[i] as number] ?? 'old')
+        : flags & BuildingFlag.heritage
+          ? 'keep'
+          : 'old',
     };
     const name = t.strings[b.name[i] as number];
     const material = MATERIAL.get(b.material[i] as number);

@@ -85,13 +85,22 @@ export function planBays(use: Use, edge: Edge, main: boolean, rng: Rng): Bay[] {
     if (use === 'religious') return main ? single('door', 2.6, 0.5, { awning: 'canopy' }) : [];
     const n = Math.max(1, Math.round(w / LOBBY_BAY));
     const mid = Math.floor(n / 2);
-    return Array.from({ length: n }, (_, i) =>
-      bay(SHOP.lobby, (w * i) / n, (w * (i + 1)) / n, {
-        door: main && i === mid,
-        awning: main && i === mid ? 'canopy' : 'none',
+    const lets = street && (use === 'office' || use === 'hotel'); // 로비 양옆은 가게로 세를 준다
+    return Array.from({ length: n }, (_, i) => {
+      const entry = main && i === mid;
+      if (lets && !entry)
+        return bay(
+          rng.pick([SHOP.glass, SHOP.glass, SHOP.kiosk, SHOP.sash]),
+          (w * i) / n,
+          (w * (i + 1)) / n,
+          { awning: rng.chance(0.3) ? 'flat' : 'none' },
+        );
+      return bay(SHOP.lobby, (w * i) / n, (w * (i + 1)) / n, {
+        door: entry,
+        awning: entry ? 'canopy' : 'none',
         depth: 2.2,
-      }),
-    );
+      });
+    });
   }
   if (use === 'warehouse' && (main || street)) {
     const n = Math.max(1, Math.floor(w / 7));
