@@ -1,12 +1,15 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createSpill } from '../lighting/spill';
 import { createFuture } from './future';
 import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
+import { Surface } from './ground/surfaces';
 import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
+import { shopSpill } from './spill';
 import type { WorldLife } from './life';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
@@ -30,6 +33,10 @@ export function init(ctx: Ctx): CityModuleInstance {
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
   for (const m of [ground.material, facade.near, facade.mid]) light.shine(m);
+  const spill = createSpill();
+  spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
+  spill.light(facade.near, 'wall');
+  spill.light(facade.mid, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
@@ -41,6 +48,10 @@ export function init(ctx: Ctx): CityModuleInstance {
     ground,
     facade,
     knobs: ringKnobs(env.quality),
+    onWalls(id, x, z, walls) {
+      if (walls.length) spill.set(`shops ${id}`, shopSpill(walls, x, z));
+      else spill.remove(`shops ${id}`);
+    },
   });
   scene.add(tiles.group, landmarks.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
@@ -109,6 +120,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       step();
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
+      spill.update(camera.position, env);
       if (!asked) wake();
       life?.update(elapsed);
       future.update(dt, elapsed);
@@ -125,6 +137,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       pool.dispose();
       ground.dispose();
       facade.dispose();
+      spill.dispose();
       scene.remove(tiles.group);
       delete ctx.world;
       camera.near = previous.near;
