@@ -16,7 +16,8 @@
     "shots": "tsx scripts/screenshot.ts",
     "perf": "tsx scripts/perf.ts",
     "size": "tsx scripts/bundle-size.ts",
-    "fonts": "tsx scripts/fonts.ts"
+    "fonts": "tsx scripts/fonts.ts",
+    "assets": "tsx scripts/assets/materials.ts"
   },
   "keywords": [],
   "author": "",
