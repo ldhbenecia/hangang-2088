@@ -1,12 +1,12 @@
 import type { SiteView } from '../core/site';
 
-// 첫 화면은 맨 앞 것이다. 지도에서 잰 실제 자리(m, 시청 기준)에 맞췄다
+// 첫 화면은 맨 앞 것이다(앞에 옛 골목, 가운데 덱, 뒤에 타워). 지도에서 잰 실제 자리(m, 시청 기준)에 맞췄다
 export const VIEWS: readonly SiteView[] = [
   {
     id: 'overview',
-    name: '도심 상공',
-    position: { x: 420, y: 620, z: 1150 },
-    target: { x: 0, y: 40, z: -150 },
+    name: '익선동 위',
+    position: { x: 1080, y: 120, z: -960 },
+    target: { x: 700, y: 115, z: -300 },
   },
   {
     id: 'gwanghwamun',
