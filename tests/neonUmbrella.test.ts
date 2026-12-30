@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WEATHER } from '../src/core/weather';
-import { Part, nearPedestrianGeometry, pedestrianGeometry } from '../src/neon/pedestrianBody';
+import { LODS, sewOutfit } from '../src/neon/peopleBodies';
+import { OUTFITS } from '../src/neon/peopleOutfits';
+import { Part, plainKit } from '../src/neon/peopleSewing';
 import { umbrellaShare } from '../src/neon/walkerMotion';
 
 describe('우산', () => {
@@ -13,15 +15,17 @@ describe('우산', () => {
   });
 
   it('펼친 지름은 1.1 m를 넘지 않고 머리 위에 있다', () => {
-    for (const g of [pedestrianGeometry(), nearPedestrianGeometry()]) {
-      const [pos, part] = [g.getAttribute('position'), g.getAttribute('aPart')];
+    const o = OUTFITS[0];
+    if (!o) throw new Error('옷 없음');
+    for (let lod = 0; lod < LODS; lod++) {
+      const B = sewOutfit(o, plainKit(), lod);
       let seen = 0;
-      for (let i = 0; i < pos.count; i++) {
-        if (part.getX(i) !== Part.umbrella) continue;
+      B.part.forEach((part, i) => {
+        if (part !== Part.umbrella) return;
         seen++;
-        expect(Math.hypot(pos.getX(i), pos.getZ(i))).toBeLessThanOrEqual(0.55);
-        expect(pos.getY(i)).toBeGreaterThan(1.8);
-      }
+        expect(Math.hypot(B.pos[i * 3] ?? 0, B.pos[i * 3 + 2] ?? 0)).toBeLessThanOrEqual(0.55);
+        expect(B.pos[i * 3 + 1]).toBeGreaterThan(1.8);
+      });
       expect(seen).toBeGreaterThan(0);
     }
   });

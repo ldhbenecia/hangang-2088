@@ -25,6 +25,7 @@ const STAGE_TEXT: Record<string, [running: string, done: string]> = {
   lighting: ['하늘 보정 중…', '하늘 보정 완료'],
   terrain: ['한강 수위 측정 중…', '한강 수위 안정'],
   buildings: ['건물 조립 중…', '건물 조립 완료'],
+  world: ['서울 지도 펼치는 중…', '서울 지도 준비 완료'],
   infra: ['고가도로 연결 중…', '고가도로 연결 완료'],
   neon: ['네온 배선 중…', '네온 점등 대기'],
   atmosphere: ['대기 생성 중…', '대기 생성 완료'],

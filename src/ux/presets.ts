@@ -20,6 +20,7 @@ import {
   targetFloor,
 } from './collision';
 import { DEG, clamp } from '../city/math';
+import { SITE } from '../core/site';
 import { fitPolar, type Pose } from './motion';
 import { poseInLimits, type UxQuery } from './query';
 
@@ -83,6 +84,9 @@ function lazyPose<T extends object>(info: T, make: () => Pose): T & Pose {
 }
 
 function build(L: Layout): RigPreset[] {
+  if (SITE) {
+    return SITE.views.map((s, i) => ({ ...s, key: i + 1, cam: 'overview' }));
+  }
   return SEOUL_PRESETS.map(([name, cam], i) => ({
     key: i + 1,
     name,
@@ -421,6 +425,6 @@ export function startPose(
   const deterministic =
     custom !== undefined || district !== undefined || cam !== undefined || q.preset !== undefined;
   const initial =
-    custom ?? district ?? (cam ? camPose(cam) : rigPreset(q.preset ?? DEFAULT_PRESET));
+    custom ?? district ?? (cam && !SITE ? camPose(cam) : rigPreset(q.preset ?? DEFAULT_PRESET));
   return { initial, deterministic };
 }
