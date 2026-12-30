@@ -15,6 +15,7 @@ import {
   type RobotPick,
 } from '../src/neon/robotMesh';
 import {
+  AirKind,
   BigKind,
   ROBOT_KINDS,
   RideKind,
@@ -100,6 +101,7 @@ describe('인도 로봇', () => {
         ...Object.values(BigKind),
         ...Object.values(ShopKind),
         ...Object.values(RideKind),
+        ...Object.values(AirKind),
       ]),
     );
     expect(T.rows).toBeLessThanOrEqual(2048); // 기기가 보장하는 텍스처 한 변
@@ -128,6 +130,7 @@ describe('인도 로봇', () => {
       YardKind.mower,
       BigKind.spider,
       BigKind.cargoDrone,
+      ...Object.values(AirKind),
     ];
     for (const k of BODY_KINDS) {
       const B = robotBody(k, true);
