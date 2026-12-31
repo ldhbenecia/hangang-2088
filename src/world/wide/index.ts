@@ -12,6 +12,7 @@ export interface WideLand {
 }
 
 const SINK = 2; // m, 자세한 타일과 만나는 자리에서 위로 솟지 않게
+const TUCK = 24; // m, 타일 자리에 든 정점을 더 내려 경계에서 먼 땅이 타일 밑으로 들어가게 한다
 
 const PARS = /* glsl */ `
 varying vec2 vPlace;
@@ -89,8 +90,16 @@ export function createWideLand(ctx: Ctx, url: string): WideLand {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vPlace;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position.xz;');
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vPlace;\nuniform sampler2D uDrawn;\nuniform vec4 uBox;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vPlace = position.xz;
+        transformed.y -= ${TUCK.toFixed(1)} * step( 0.5, textureLod( uDrawn, ( vPlace - uBox.xy ) / uBox.zw, 0.0 ).r );`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', PAINT)
