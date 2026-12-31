@@ -5,7 +5,7 @@ import type { Rng } from '../../core/random';
 import { WALL } from '../../materials/layers';
 import { at, hang, panel, slab, strip } from './edge';
 import type { Look, Use } from './looks';
-import { insetRing, orientedBox, type Box, type Shape } from './outline';
+import { inShape, insetRing, orientedBox, toWorld, type Box, type Shape } from './outline';
 import { ACCENTS, ringWalls, spot } from './roof';
 import type { Edge } from './street';
 import type { BuildLevel, WallRect } from './types';
@@ -197,6 +197,82 @@ export function stackModules(
   }
 }
 
+const PITCH = 19; // m, 넓은 옥상의 줄 간격
+const CELLS = 80;
+
+// 역, 시장, 공장의 넓은 옥상: 줄마다 천창, 태양광판, 설비, 가건물이 늘어선다
+export function broadRoof(
+  w: MeshWriter,
+  r: Pick<Extension, 'shape' | 'box' | 'y'>,
+  room: number,
+  seed: number,
+  level: BuildLevel,
+  rng: Rng,
+): void {
+  const { box, shape, y } = r;
+  const pitch = Math.max(PITCH, Math.sqrt((box.w * box.d) / CELLS));
+  const [cols, rows] = [Math.floor((box.w - 4) / pitch), Math.floor((box.d - 4) / pitch)];
+  const rot = box.rotY;
+  for (let j = 0; j < rows; j++) {
+    const row = rng.next();
+    const hex = rng.pick(MODULE);
+    for (let i = 0; i < cols; i++) {
+      const [pick, size, slip, tone] = [rng.next(), rng.next(), rng.next(), rng.next()];
+      const long = pitch * (0.6 + size * 0.25);
+      const u = (i - (cols - 1) / 2) * pitch;
+      const v = (j - (rows - 1) / 2) * pitch;
+      const fits = [-1, 1].every((a) =>
+        [-1, 1].every((b) => {
+          const p = toWorld(box, u + (a * long) / 2, v + b * 4.5);
+          return inShape(shape, p.x, p.z);
+        }),
+      );
+      if (!fits || pick < 0.12) continue;
+      const p = toWorld(box, u, v);
+      if (row < 0.4 && room > 3) {
+        const glass = makeStyle(FACADE.curtain, 0x2c3a40, {
+          cellW: long / Math.round(long / 2),
+          cellH: 2.2,
+          winW: 1.6,
+          winH: 1.7,
+          windowY: y,
+          seed: (seed + i * 0.13 + j * 0.31) % 1,
+          lit: 1.4,
+        });
+        w.box(p.x, y, p.z, long, 2.2, 4.6, rot, glass);
+        const cover = { ...plain(0x2a3032, y, 0.6), layer: WALL.metalPanel };
+        w.box(p.x, y + 2.2, p.z, long + 0.8, 0.3, 5.6, rot, cover);
+      } else if (row < 0.6 && room > 2.5) {
+        const cell = plain(0x141c2a, y, 0.25);
+        for (const k of level === 'near' ? [-1, 0, 1] : [0]) {
+          const q = toWorld(box, u, v + k * 3);
+          lid(w, q.x, y + 0.4, q.z, long, level === 'near' ? 2.2 : 7.5, rot, cell, 1.1);
+        }
+      } else if (row < 0.82 || room < 6) {
+        const body = {
+          ...plain(scaleHex(0x8a8e8e, 0.4 + 0.3 * tone), y, 0.7),
+          layer: tone < 0.4 ? WALL.rust : WALL.metalPanel,
+        };
+        const h = Math.min(room, 1.8 + size * 1.6);
+        if (h < 1) continue;
+        w.box(p.x, y, p.z, long * 0.45, h, 3.4, rot, body);
+        const q = toWorld(box, u + long * 0.36, v);
+        w.drum(q.x, y, q.z, 1.5, h * 0.8, { ...body, layer: WALL.paintedRust });
+        if (level !== 'near') continue;
+        w.box(p.x, y + 0.3, p.z, long, 0.7, 0.8, rot, { ...body, layer: WALL.corrugated });
+      } else {
+        const tall = Math.min(1 + Math.floor(tone * 3), Math.floor(room / FLOOR));
+        for (let k = 0; k < tall; k++) {
+          const q = toWorld(box, u + (k % 2 ? slip - 0.5 : 0) * 2, v);
+          const skin = scaleHex(hex, 1 - k * 0.12);
+          const s = windows(skin, y + k * FLOOR, (seed + k * 0.11 + i * 0.07) % 1, long / 5, 1.5);
+          w.box(q.x, y + k * FLOOR, q.z, long * 0.8, FLOOR - 0.1, 5, rot, s, k > 0);
+        }
+      }
+    }
+  }
+}
+
 export interface OldWall {
   edge: Edge;
   look: Look;
@@ -247,7 +323,10 @@ function exoFrame(
 ): WallRect[] {
   const out: WallRect[] = [];
   const { edge: e, y1, y2, floorH } = o;
-  const steel = plain(rng.pick([0x24292c, 0x2e3032, 0x382c26]), y1, 0.5);
+  const steel = {
+    ...plain(rng.pick([0x24292c, 0x2e3032, 0x382c26]), y1, 0.5),
+    layer: WALL.paintedRust,
+  };
   const seam = glow(rng.pick(ACCENTS), 1.3);
   const n = Math.max(1, Math.round(e.len / 9));
   const bays = Math.max(1, Math.round(floors / 4));
@@ -383,7 +462,7 @@ function bulges(
     const u0 = c * bay + 0.15;
     const u1 = Math.min(e.len - 0.1, (c + wide) * bay - 0.15);
     const y = y1 + f * floorH + 0.15;
-    const metal = plain(rng.pick(RUST), y1, 0.6);
+    const metal = { ...plain(rng.pick(RUST), y1, 0.6), layer: WALL.rust };
     if (u1 - u0 < 1) continue;
     rects.push({
       u0: u0 - e.len / 2,
@@ -453,7 +532,7 @@ function services(w: MeshWriter, o: OldWall, street: boolean, rng: Rng): void {
     const low = street ? y1 + 0.1 : y0 + 0.4;
     if (rng.chance(0.4)) {
       const wide = 0.45 + rng.next() * 0.35;
-      const s = plain(rng.pick(PIPE), y1, 0.5);
+      const s = { ...plain(rng.pick(PIPE), y1, 0.5), layer: WALL.metalPanel };
       const k = wide / 0.6; // 모델 덕트의 폭이 0.6 m다
       const off = wide * 0.22; // 꺾임의 위 구멍은 벽에서 조금 떨어져 있다
       hang(w, e, 'ductBend', u, low + 0.32 * k, k, 0.6);
@@ -539,7 +618,7 @@ function canopy(w: MeshWriter, o: OldWall, rng: Rng): void {
 // 뒷벽의 철제 계단
 function stairs(w: MeshWriter, o: OldWall, floors: number, rng: Rng): void {
   const { edge: e, y0, y1, floorH } = o;
-  const steel = plain(rng.pick(RUST), y1, 0.6);
+  const steel = { ...plain(rng.pick(RUST), y1, 0.6), layer: WALL.rust };
   const u0 = 1 + rng.next() * Math.max(0, e.len - 6);
   const u1 = Math.min(e.len - 0.3, u0 + 3.4);
   let y = y0 + 0.1;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BuildingSpec, Tier } from '../../city/types';
 import { GeoBuilder } from '../../buildings/builder';
 import { emitPalaceCustom, isCustomForm, palaceBody, palaceForm } from '../../buildings/gyeongbok';
@@ -11,6 +12,7 @@ import { FACADE } from '../../buildings/facadeTypes';
 import { glow, plain, style } from '../../buildings/shapes';
 import { SEOUL_COLORS } from '../../buildings/seoul';
 import type { Seat } from './fit';
+import { emitHeritage, LAYER_OF } from './heritage';
 import type { LandmarkSeat } from './table';
 
 const NO_LAYER = 255; // aWall.z. 벽 질감을 입히지 않는다
@@ -150,6 +152,8 @@ function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | nul
       entrance(g);
       native = OLD_HALL;
       break;
+    default:
+      emitHeritage(l.form.kind, g, spec.w, spec.d, spec.h);
   }
   const geo = g.build();
   geo?.computeBoundingBox();
@@ -166,6 +170,20 @@ function soften(g: THREE.BufferGeometry): void {
     const k = BRIGHT / Math.max(r, gr, b, BRIGHT);
     if (k < 1) color.setXYZ(i, r * k, gr * k, b * k);
   }
+}
+
+// 색으로 벽 질감을 고른다. 옛 형태의 색은 표에 없어 질감 없이 남는다
+function layersOf(g: THREE.BufferGeometry): Uint8Array {
+  const [color, info] = [g.getAttribute('color'), g.getAttribute('aInfo')];
+  const byte = (v: number): number => Math.round(v * 255);
+  const out = new Uint8Array(color.count).fill(NO_LAYER);
+  for (let i = 0; i < out.length; i++) {
+    // 조명을 받는 면은 면 좌표가 높이라 질감이 가로로 늘어진다
+    if (Math.floor(info.getX(i) / 2) === FACADE.emissive) continue;
+    const hex = (byte(color.getX(i)) << 16) | (byte(color.getY(i)) << 8) | byte(color.getZ(i));
+    out[i] = LAYER_OF.get(hex) ?? NO_LAYER;
+  }
+  return out;
 }
 
 const topOf = (g: THREE.BufferGeometry): number => g.boundingBox?.max.y ?? 1;
@@ -188,12 +206,13 @@ export function landmarkMesh(
     [geo, native] = shape(l, { ...spec, h });
     if (!geo) return null;
   }
+  const layers = layersOf(geo);
   soften(geo);
   const position = geo.getAttribute('position');
   const wall = new Uint8Array(position.count * 4);
   for (let i = 0; i < position.count; i++) {
     wall[i * 4] = Math.min(255, Math.max(0, Math.round(position.getY(i) * 4))); // 땅에서 잰 높이, 0.25 m 단위
-    wall[i * 4 + 2] = NO_LAYER;
+    wall[i * 4 + 2] = layers[i] as number;
   }
   geo.setAttribute('aWall', new THREE.BufferAttribute(wall, 4));
   const mesh = new THREE.Mesh(geo, material);
@@ -208,4 +227,24 @@ export function landmarkMesh(
   mesh.position.set(seat.x, y, seat.z);
   mesh.rotation.y = seat.rotY;
   return mesh;
+}
+
+// 타일의 랜드마크를 드로콜 하나로 묶는다. 원래 지오메트리는 해제한다
+export function mergeLandmarks(
+  meshes: readonly THREE.Mesh[],
+  material: THREE.Material,
+): THREE.Mesh {
+  const parts = meshes.map((m) => {
+    m.updateMatrix();
+    return m.geometry.applyMatrix4(m.matrix);
+  });
+  const geo = mergeGeometries(parts);
+  // mergeGeometries는 반정밀도 속성을 정수 속성으로 바꿔 창과 조명 값이 깨진다
+  for (const name of ['aWin', 'aInfo']) {
+    const { array, itemSize } = geo.getAttribute(name);
+    geo.setAttribute(name, new THREE.Float16BufferAttribute(array as Uint16Array, itemSize));
+  }
+  for (const g of parts) g.dispose();
+  geo.computeBoundingSphere();
+  return new THREE.Mesh(geo, material);
 }
