@@ -232,6 +232,7 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
   const shell = skin(SKIN.tube, 0x20282c, tube.hue, (tube.name.charCodeAt(0) * 37) & 127, 0.8);
   const steel = skin(SKIN.panel, STEEL, tube.hue, 9);
   const n = { near: SIDES, far: 6, dist: 3 }[detail];
+  const last = tube.pts.length / 3 - 1;
   let at = run.at;
   let prev: number[] = [];
   for (let i = from; i <= to; i++) {
@@ -239,18 +240,13 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
     const [sx, sz] = side(i);
     if (i > from) at += Math.hypot(c[0] - p(i - 1)[0], c[2] - p(i - 1)[2]);
     const ids: number[] = [];
+    const ring: V3[] = [];
     for (let k = 0; k <= n; k++) {
       const t = (k / n) * Math.PI * 2;
       const [e, h] = [Math.sin(t), Math.cos(t)];
-      ids.push(
-        m.vertex(
-          [c[0] + sx * e * RADIUS, c[1] + h * RADIUS * 0.82, c[2] + sz * e * RADIUS],
-          [sx * e, h, sz * e],
-          at,
-          (k / n) * 20,
-          shell,
-        ),
-      );
+      const q: V3 = [c[0] + sx * e * RADIUS, c[1] + h * RADIUS * 0.82, c[2] + sz * e * RADIUS];
+      ids.push(m.vertex(q, [sx * e, h, sz * e], at, (k / n) * 20, shell));
+      if (k < n) ring.push(q);
     }
     for (let k = 0; k < n && prev.length > 0; k++) {
       const [a, b, q, r] = [prev[k], prev[k + 1], ids[k + 1], ids[k]] as [
@@ -263,6 +259,14 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
       m.tri(a, q, r);
     }
     prev = ids;
+    if (i === 0 || i === last) {
+      const out = i === 0 ? -1 : 1; // 관의 안쪽 면은 그리지 않아서, 막지 않으면 반쪽 관으로 보인다
+      const lid = ring.map((q) => m.vertex(q, [sz * out, 0, -sx * out], q[0], q[1], steel));
+      for (let k = 1; k + 1 < n; k++) {
+        const [a, b] = [lid[k] as number, lid[k + 1] as number];
+        m.tri(lid[0] as number, out > 0 ? a : b, out > 0 ? b : a);
+      }
+    }
     if (detail === 'dist') continue;
     if (i > from) {
       const o = p(i - 1);
@@ -276,7 +280,6 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
     }
   }
   if (detail === 'dist') return;
-  const last = tube.pts.length / 3 - 1;
   for (let k = 0; k + 2 < tube.posts.length; k += 3) {
     const [t, x, z] = tube.posts.slice(k, k + 3) as [number, number, number];
     if (t < from || (t >= to && !(to === last && t === last))) continue;
