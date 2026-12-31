@@ -11,6 +11,7 @@ import {
   canvasStats,
   collectErrors,
   scrubTo,
+  stream,
   waitForCity,
   waitFrames,
   waitText,
@@ -775,17 +776,18 @@ test.describe('camera rig', () => {
     expect(at, 'no building under the central viewport').not.toBeNull();
     await page.evaluate(() => window.__hangang!.resetInside());
     // Zoom toward the cursor on a building as far as the rig lets it.
+    const vp = page.viewportSize()!;
     await page.mouse.move(at!.x, at!.y);
     for (let i = 0; i < 6; i++) {
-      await page.mouse.wheel(0, -1200);
-      await waitFrames(page, 1);
+      await stream(page, -1200, 1, false, { fx: at!.x / vp.width, fy: at!.y / vp.height });
+      await waitFrames(page, 2);
     }
     await page.keyboard.down('w');
     await waitFrames(page, 20);
     await page.keyboard.up('w');
     await page.mouse.move(600, 350);
     await page.mouse.down();
-    await page.mouse.move(900, 380, { steps: 12 });
+    await page.mouse.move(900, 380, { steps: 6 });
     await page.mouse.up();
     await page.keyboard.press('f');
     await waitMode(page, 'fly');
