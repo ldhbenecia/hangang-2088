@@ -239,16 +239,19 @@ for (const g of GROUPS) {
       isMobile: g.touch,
     });
 
-    test(`full flows at ${g.full.width}x${g.full.height}, layout at the other sizes`, async ({
-      page,
-    }) => {
+    test(`full flows at ${g.full.width}x${g.full.height}`, async ({ page }) => {
       test.setTimeout(480_000);
       await page.goto(app('nogui&stats&cam=overview&time=0'));
       await waitForCity(page);
-      await test.step(`button flow at ${g.full.width}x${g.full.height}`, () => buttonFlow(page));
+      await test.step('button flow', () => buttonFlow(page));
       await reset(page);
-      await test.step(`keyboard flow at ${g.full.width}x${g.full.height}`, () =>
-        keyboardFlow(page));
+      await test.step('keyboard flow', () => keyboardFlow(page));
+    });
+
+    test('layout at the other sizes', async ({ page }) => {
+      test.setTimeout(480_000);
+      await page.goto(app('nogui&stats&cam=overview&time=0'));
+      await waitForCity(page);
       for (const vp of g.rest) {
         await test.step(`states at ${vp.width}x${vp.height}`, () => statesAt(page, vp));
       }
