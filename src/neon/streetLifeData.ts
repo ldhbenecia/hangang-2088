@@ -64,7 +64,6 @@ export function* packPeopleSteps(
     if (w.kind === WALK) {
       data[o + At.x] = w.side;
       data[o + At.x + 1] = w.shift;
-      data[o + At.x + 2] = w.stairs ?? 0;
       data[o + At.x + 3] = w.bow ?? 0;
     } else if (w.kind === STAND) {
       data[o + At.x] = w.yaw;

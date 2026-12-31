@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { decodeTile, PointKind, RoadFlag, RoadKind, TILE_SIZE, UNIT } from '../src/world/format';
 import { parsePlan } from '../src/world/future/plan';
+import { OPEN_VIEWS } from '../src/world/future/places';
 import { pillarsOf } from '../src/world/future/posts';
 import { segmentDistance } from '../src/world/future/siting';
 
@@ -64,4 +65,10 @@ it('역마다 승강기가 있고 튜브의 기둥은 너무 뜸하지 않다', 
   const bare = plan.stations.filter((s) => s.lifts.length === 0).map((s) => s.name);
   expect(bare).toEqual([]);
   for (const t of plan.tubes) expect(t.posts.length / 3).toBeGreaterThan(t.pts.length / 3 / 5);
+});
+
+it('광화문 앞은 기둥 없이 비워 둔다', () => {
+  for (const v of OPEN_VIEWS)
+    for (const p of pillars.filter((q) => q.kind === 'tube'))
+      expect(Math.hypot(p.x - v.x, p.z - v.z)).toBeGreaterThan(v.r - 1);
 });

@@ -35,7 +35,7 @@ import { STAND, WAIT, WALK, kerbCode, type Walker } from './walkerMotion';
 import { planParkLife } from './parkLife';
 import { planPortLife } from './vertiport';
 import { yardSteps } from './robotsDistrict';
-import { lobbyCargo, stairLoops, stallLife, vendorSteps, type Ground } from './shopLife';
+import { lobbyCargo, stallLife, vendorSteps, type Ground } from './shopLife';
 import { planAirLife } from './robotsAir';
 import { bigSteps, serviceSpans, type Corner } from './robotsBig';
 
@@ -485,30 +485,6 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     const district = districtAt(p.x, p.z);
     const guide = p.kind === 'subway';
     if (guide) {
-      const flow = Math.round(2 + 3 * (WEIGHT[district] ?? 0.15));
-      for (const { a, b, side, shift, stairs } of stairLoops(p, ground)) {
-        const speed = shop.range(0.95, 1.15);
-        const p0 = shop.next();
-        for (let i = 0; i < flow; i++)
-          walkers.push({
-            kind: WALK,
-            a,
-            b,
-            side,
-            shift,
-            stairs,
-            speed,
-            phase: (p0 + (i + shop.range(-0.25, 0.25)) / flow + 1) % 1,
-            delay: 0,
-            road: -1,
-            s: 0,
-            yaw: 0,
-            sit: 0,
-            act: shop.next(),
-            color: shop.pick(CLOTHES),
-            umbrella: shop.pick(UMBRELLAS),
-          });
-      }
       const [sw, sd] = SIZE[p.kind];
       const n = Math.round(folk.range(3, 7) * (WEIGHT[district] ?? 0.15));
       for (let i = 0; i < n; i++) {
@@ -864,17 +840,6 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     if (r.mode !== RobotMode.stay && r.mode !== RobotMode.cross) continue;
     claimBody(r.a, ROBOT_R);
     if (r.mode === RobotMode.cross) claimBody(r.b, ROBOT_R);
-  }
-  for (const w of walkers) {
-    if (!w.stairs) continue; // 지하철 입구 앞에서 도는 줄. 걷는 쪽은 비킬 수 없다
-    const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);
-    const [ux, uz] = [(w.b[0] - w.a[0]) / len, (w.b[2] - w.a[2]) / len];
-    for (const o of [0, w.shift / 2, w.shift])
-      for (const back of [0, 0.5, 1]) {
-        const x = w.b[0] - ux * back - uz * w.side * o;
-        const z = w.b[2] - uz * back + ux * w.side * o;
-        claimBody([x, w.b[1], z], ROBOT_R);
-      }
   }
   const kept = walkers.filter((w) => {
     if (w.kind === WALK || (w.kind === STAND && w.sit !== 0)) return true;

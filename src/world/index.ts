@@ -15,6 +15,7 @@ import type { WorldLife } from './life';
 import { WIDE_FILE } from './format';
 import type { WideLand } from './wide';
 import { world } from './state';
+import { createWorldSigns } from './signs';
 import { createTileLayer, type TileView } from './tiles';
 
 const FAR = 40000; // m
@@ -42,7 +43,12 @@ export function init(ctx: Ctx): CityModuleInstance {
   spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
   spill.light(facade.near, 'wall');
   spill.light(facade.mid, 'wall');
-  const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const pool = createPool(env.quality === 'ci' ? 1 : 2, {
+    base,
+    tiles: index.tiles,
+    bundles: index.bundles,
+  });
+  const signs = env.quality === 'ci' ? null : createWorldSigns(ctx);
   const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
     tiles: index.tiles,
@@ -54,6 +60,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     water,
     facade,
     knobs: ringKnobs(env.quality),
+    signs,
     onWalls(id, x, z, walls) {
       if (walls.length) spill.set(`shops ${id}`, shopSpill(walls, x, z));
       else spill.remove(`shops ${id}`);
@@ -159,6 +166,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       life?.update(elapsed);
       wide?.update(env);
       future.update(dt, elapsed);
+      signs?.update(elapsed);
     },
     dispose() {
       disposed = true;
@@ -167,6 +175,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       offQuality();
       hideCredit();
       tiles.dispose();
+      signs?.dispose();
       landmarks.dispose();
       future.dispose();
       light.dispose();

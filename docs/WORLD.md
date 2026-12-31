@@ -2,6 +2,10 @@
 
 실제 지도의 서울을 1:1 크기로 그리는 런타임이다. 코드는 `src/world/`에 있고 `?world=real`일 때만 받는다. 타일의 형식과 좌표식은 `src/world/format/`이 정한다.
 
+## 여는 법
+
+`?world=real`은 새 세계, `?world=old`는 옛 도시를 연다. 없으면 `src/core/worldFlag.ts`의 `DEFAULT_WORLD`다. 기본 화면은 이 한 줄로 바뀌고 HUD의 스위치도 따라간다. 테스트와 스크립트는 어느 도시를 볼지 주소에 적는다(`tests/e2e/helpers.ts`의 `app()`은 적지 않으면 옛 도시를 연다).
+
 ## 부팅
 
 1. `src/boot.ts`가 `isRealWorld()`를 보고 옛 도시 워커 대신 `world/prepare.ts`를 부른다. 색인(`world/v0/index.json`)과 계획(`plan.json`)을 받고, 빈 `Layout`을 싣고, `setSite()`로 `SITE`를 채운다. 색인이 없으면 콘솔에 경고를 남기고 예시 타일(`format/sample.ts`)로 뜬다.
@@ -48,6 +52,14 @@
 - 메시는 정점을 함께 쓰는 25조각이라 보이는 것만 그린다.
 - 자세한 땅이 그려진 타일의 자리는 `setDrawn()`의 마스크로 비운다. 만나는 자리에서 솟지 않게 2 m 낮춘다.
 - `wide.bin`이 없거나 받지 못하면 먼 땅 없이 그대로 돈다.
+
+## 간판 (`signs/`)
+
+- 건물의 `signWalls`와 타일의 가게 점을 따로 둔 워커(`signs.worker.ts`)가 간판으로 바꾼다. 건물과 같은 256 m 조각마다 가까운 것부터 만들고 조각과 함께 버린다. 통째로 그리는 먼 타일에는 간판이 없다. 상호는 제 건물이 든 조각이 단다(`names.ts`의 `shopsIn`). `ci` 단계에서는 만들지 않는다. 워커와 글꼴은 `env.powerOn`이 1이 된 뒤에 받는다.
+- 벽을 채우는 것은 기본 화면과 같은 `src/neon/signWallPlan.ts`의 `coverWall`이다. 둘레 45 m의 가게가 많을수록 더 덮는다(`plan.ts`의 `coverOf`).
+- 실제 상호(`names.ts`)는 제 건물의 가까운 벽, 제 층에 단다. 글자는 110 m 안에서만 128 m 덩어리마다 한 장씩 굽고(`nameAtlas.ts`), 그전에는 뒤에 받친 보통 간판이 보인다.
+- 상호 글꼴 `place.woff2`는 구운 타일에 든 글자만 남긴 것이다. 타일을 다시 구우면 `npm run fonts`도 다시 돌린다(테스트가 빠진 글자를 잡는다).
+- 간판은 넓은 것부터 늘어놓아, 멀면 인스턴스 수만 줄여 작은 간판을 뺀다.
 
 ## 거리의 사람과 로봇 (`life/`)
 
