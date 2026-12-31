@@ -1,4 +1,5 @@
 import { BuildingFlag } from '../format/kinds';
+import { groundAt } from '../format/ground';
 import { UNIT } from '../format/projection';
 import type { WorldTile } from '../format/tile';
 import { orientedBox, toShape, type Shape } from '../buildings/outline';
@@ -51,7 +52,11 @@ export function landmarksIn(t: WorldTile): SeatedLandmark[] {
     if (!shape) continue;
     const box = seatOf(orientedBox(shape.outer), landmark.face, !landmark.end);
     const seat = landmark.anchor ? anchored(t, landmark.anchor, box) : box;
-    out.push({ id, landmark, shape, seat, y: (b.base[i] as number) * UNIT });
+    const base = (b.base[i] as number) * UNIT;
+    const y = landmark.terrace
+      ? Math.max(base, ...shape.outer.map((p) => groundAt(t.ground, p.x, p.z)))
+      : base;
+    out.push({ id, landmark, shape, seat, y });
   }
   return out;
 }

@@ -144,6 +144,7 @@ function shrine(g: GeoBuilder, w: number, d: number, h: number): void {
   const [plinth, eave] = [1.3, 1.3 + h * 0.42];
   const porch = Math.min(3.6, d * 0.26);
   g.box(0, 0, 0, w, plinth, d, 0, wash(GRANITE, 0, 2.2, plinth));
+  g.box(0, -4, 0, w, 4, d, 0, plain(GRANITE, 0.9)); // 비탈 아래쪽의 기단
   const depth = d - porch - 2;
   const zc = -d / 2 + 1 + depth / 2;
   g.box(0, plinth, zc, w - 2.4, eave - plinth, depth, 0, plain(DARK_BRICK, 0.9));
@@ -226,6 +227,10 @@ function gothic(g: GeoBuilder, w: number, d: number, h: number): void {
     const lean = [P(x0, aisle + 2, back), P(x0, aisle + 2, front)];
     lean.push(P(x1, aisle - 0.1, front), P(x1, aisle - 0.1, back));
     face(g, lean, roof, P(0, 0, zc));
+    for (const z of [front, back]) {
+      const end = [P(x0, aisle, z), P(x0, aisle + 2, z), P(x1, aisle - 0.1, z)];
+      face(g, end, brick, P(0, aisle, zc));
+    }
     const n = Math.round(len / 4.4);
     for (let i = 0; i <= n; i++)
       g.box(k * w * 0.47, 0, back + (len * i) / n, 0.9, aisle * 0.94, 0.7, 0, pier); // 버팀벽

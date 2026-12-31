@@ -73,6 +73,20 @@ it('광화문 타일에서 형태로 대신할 윤곽과 그 부분을 비운다
   expect(landmarksIn(tile)).toEqual([]);
 });
 
+it('석조전의 계단 조각은 이웃 타일에서도 빼고, 종묘의 월랑은 덧대지 않는다', async () => {
+  const at = async (key: string) =>
+    decodeTile(new Uint8Array(readFileSync(`public/world/v0/tiles/${key}.bin`)));
+  const steps = await at('-1_0');
+  expect(steps.buildings.id).toContain(19360995);
+  expect(inputFromTile(steps).buildings.some((b) => b.id === 19360995)).toBe(false);
+  const shrine = await at('2_-2');
+  const wing = inputFromTile(shrine).buildings.find((b) => b.id === 382428476);
+  expect([wing?.use, wing?.role]).toEqual(['heritage', 'keep']);
+  const hall = landmarksIn(shrine).find((s) => s.landmark.name === '종묘 정전')!;
+  const i = shrine.buildings.id.indexOf(hall.id);
+  expect(hall.y).toBeGreaterThan(shrine.buildings.base[i]! / 32);
+});
+
 it('명동대성당의 짧은 정면은 종탑이 있는 북북서쪽을 본다', async () => {
   const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
   const { seat } = landmarksIn(tile).find((s) => s.landmark.name === '명동대성당')!;
