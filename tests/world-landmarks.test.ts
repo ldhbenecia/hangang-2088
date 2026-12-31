@@ -129,31 +129,41 @@ it('이웃 타일에 담긴 종로타워의 기둥도 뺀다', async () => {
   expect(ids).not.toContain(1203371173);
 });
 
-it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고, 내리면 해제한다', async () => {
+it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고 메시 하나로 묶으며, 내리면 해제한다', async () => {
   const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
   const material = new MeshBasicMaterial();
   const layer = createLandmarkLayer(material);
+  const seated = landmarksIn(tile);
   layer.add(tile);
   layer.add(tile);
-  await vi.waitUntil(() => layer.update(), { timeout: 20000 });
-  while (layer.update());
-  const built = layer.group.children[0]!.children.filter((m): m is Mesh => m instanceof Mesh);
-  expect(built.map((m) => m.name).sort()).toEqual(
-    landmarksIn(tile)
-      .map((s) => s.landmark.name)
-      .sort(),
+  expect(layer.pending()).toBe(seated.length);
+  await vi.waitUntil(() => layer.update() || layer.pending() === 0, { timeout: 20000 });
+  const meshes = layer.group.children[0]!.children.filter((m): m is Mesh => m instanceof Mesh);
+  expect(meshes).toHaveLength(1);
+  const whole = meshes[0]!;
+  expect([...(whole.userData['landmarks'] as string[])].sort()).toEqual(
+    seated.map((s) => s.landmark.name).sort(),
   );
-  for (const m of built) {
-    const box = new Box3().setFromObject(m);
-    const top = LANDMARK_SEATS.get((m.userData['landmark'] as { id: number }).id)!.h;
-    expect(box.max.y - m.position.y).toBeCloseTo(top, 1);
-    expect(m.geometry.getAttribute('aWall').count).toBe(m.geometry.getAttribute('position').count);
-  }
+  const box = new Box3().setFromObject(whole);
+  expect(box.max.y).toBeCloseTo(Math.max(...seated.map((s) => s.y + s.landmark.h)), 1);
+  const count = whole.geometry.getAttribute('position').count;
+  expect(whole.geometry.getAttribute('aWall').count).toBe(count);
   let freed = 0;
-  for (const m of built) m.geometry.addEventListener('dispose', () => freed++);
-  const n = built.length;
+  whole.geometry.addEventListener('dispose', () => freed++);
   layer.remove(tileKey(tile.tx, tile.tz));
-  expect(freed).toBe(n);
+  expect(freed).toBe(1);
   expect(layer.group.children).toHaveLength(0);
   layer.dispose();
+});
+
+it('형태의 꼭대기는 표의 높이와 같다', () => {
+  const material = new MeshBasicMaterial();
+  for (const l of LANDMARK_SEATS.values()) {
+    const mesh = landmarkMesh(l, { x: 0, z: 0, rotY: 0, w: 40, d: 30 }, 0, material)!;
+    expect(new Box3().setFromObject(mesh).max.y, l.name).toBeCloseTo(l.h, 1);
+    expect(mesh.geometry.getAttribute('aWall').count).toBe(
+      mesh.geometry.getAttribute('position').count,
+    );
+    mesh.geometry.dispose();
+  }
 });
