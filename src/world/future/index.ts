@@ -99,12 +99,12 @@ export function createFuture(
     m?.removeFromParent();
     m?.geometry.dispose();
   };
-  const add = (m: FutureMesh, name: string, x: number, z: number): THREE.Mesh => {
-    const mesh = new THREE.Mesh(skin.geometry(m), skin.material);
+  const add = (m: FutureMesh, name: string, x: number, z: number, far = false): THREE.Mesh => {
+    const mesh = new THREE.Mesh(skin.geometry(m), far ? skin.far : skin.material);
     mesh.name = `world.future.${name}`;
     mesh.position.set(x, 0, z);
     mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = !far;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     group.add(mesh);
@@ -138,8 +138,8 @@ export function createFuture(
       q.cells = q.parts.map((p) => p.cell);
       q.ranges = merged.ranges;
       q.parts = [];
-      q.mesh = add(merged.mesh, `${key}.dist`, q.x, q.z);
-      q.mesh.material = [skin.material]; // 그룹은 재질이 배열일 때만 쓰인다
+      q.mesh = add(merged.mesh, `${key}.dist`, q.x, q.z, true);
+      q.mesh.material = [skin.far]; // 그룹은 재질이 배열일 때만 쓰인다
       redraw(q);
       ctx.requestShadowUpdate();
     }

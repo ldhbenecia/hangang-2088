@@ -9,6 +9,7 @@ export type Detail = 'near' | 'far' | 'dist';
 const FAR_SEAM = 1.5; // m, 멀리서도 한 픽셀은 남는 발광선 폭
 const DIST_SEAM = 2.6;
 const NEAR_SEAM = 0.5;
+const LEGS = 40; // m, 타워를 받치는 기운 다리가 닿는 높이
 
 // 자료로 된 형태를 삼각형으로 바꾼다. 가까운 것과 먼 것은 같은 윤곽을 쓰므로 바뀔 때 실루엣이 움직이지 않는다
 export function emitShape(
@@ -16,7 +17,7 @@ export function emitShape(
   shape: Shape,
   frame: Rect & { ground: number },
   detail: Detail,
-  above = false, // 높은 곳에서 내려다볼 때. 밑면을 빼고 부재를 가늘게 그린다
+  above = false, // 멀거나 높은 곳에서 볼 때. 밑면과 땅에 닿는 다리를 빼고 부재를 가늘게 그린다
 ): void {
   const at = (u: number, y: number, v: number): V3 => {
     const p = toWorld(frame, u, v);
@@ -26,6 +27,7 @@ export function emitShape(
   for (const b of shape.beams) {
     if (b.near && detail !== 'near') continue;
     if (detail === 'dist' || above) {
+      if (above && b.a[1] < 0 && b.b[1] < LEGS) continue;
       const lit = b.skin.type === SKIN.glow;
       const long = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1], b.b[2] - b.a[2]) > 9; // 안테나를 빼면 경고등만 떠 보인다
       if (lit || long) m.wire(at(...b.a), at(...b.b), Math.max(lit ? 1.6 : 1.2, b.size), b.skin);
