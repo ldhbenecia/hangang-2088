@@ -11,6 +11,7 @@ import {
   canvasStats,
   collectErrors,
   scrubTo,
+  stream,
   waitForCity,
   waitFrames,
   waitText,
@@ -664,7 +665,8 @@ test.describe('camera rig', () => {
   test('wheel zooms smoothly toward the cursor', async ({ page }) => {
     const a = await cam(page);
     // Off-center cursor: the camera must drift toward that side, not only along the view axis.
-    await page.mouse.move(900, 300);
+    const vp = page.viewportSize()!;
+    await page.mouse.move(vp.width * 0.7, vp.height * 0.42);
     await page.mouse.wheel(0, -600);
     await waitFrames(page, 3);
     const mid = await cam(page);
@@ -678,9 +680,9 @@ test.describe('camera rig', () => {
 
   test('left drag orbits around the target', async ({ page }) => {
     const a = await cam(page);
-    await page.mouse.move(800, 450);
+    await page.mouse.move(600, 350);
     await page.mouse.down();
-    await page.mouse.move(1000, 450, { steps: 8 });
+    await page.mouse.move(800, 350, { steps: 8 });
     await page.mouse.up();
     await waitMoved(page, a, 'distance', 50);
     await waitFrames(page, 10);
@@ -738,7 +740,7 @@ test.describe('camera rig', () => {
   });
 
   test('wheel zoom left over when entering fly mode is dropped', async ({ page }) => {
-    await page.mouse.move(800, 450);
+    await page.mouse.move(600, 350);
     await page.mouse.wheel(0, -1200);
     await page.keyboard.press('f');
     await waitMode(page, 'fly');
@@ -774,17 +776,18 @@ test.describe('camera rig', () => {
     expect(at, 'no building under the central viewport').not.toBeNull();
     await page.evaluate(() => window.__hangang!.resetInside());
     // Zoom toward the cursor on a building as far as the rig lets it.
+    const vp = page.viewportSize()!;
     await page.mouse.move(at!.x, at!.y);
     for (let i = 0; i < 6; i++) {
-      await page.mouse.wheel(0, -1200);
-      await waitFrames(page, 1);
+      await stream(page, -1200, 1, false, { fx: at!.x / vp.width, fy: at!.y / vp.height });
+      await waitFrames(page, 2);
     }
     await page.keyboard.down('w');
     await waitFrames(page, 20);
     await page.keyboard.up('w');
-    await page.mouse.move(800, 450);
+    await page.mouse.move(600, 350);
     await page.mouse.down();
-    await page.mouse.move(1100, 480, { steps: 12 });
+    await page.mouse.move(900, 380, { steps: 6 });
     await page.mouse.up();
     await page.keyboard.press('f');
     await waitMode(page, 'fly');
