@@ -3,7 +3,7 @@ import { SCREEN_MIN_GAIN } from '../../core/palette';
 import { reducedMotion } from '../../core/reducedMotion';
 import type { Ctx } from '../../core/types';
 import { loadSignFonts, WORLD_FONT_ROLES } from '../../neon/fonts';
-import { createNeonUniforms } from '../../neon/glsl';
+import { createNeonUniforms, type NeonUniforms } from '../../neon/glsl';
 import { buildFlatSigns, flatSignMesh } from '../../neon/signs';
 import { buildWallAtlas } from '../../neon/signWallArt';
 import { wallCatalog } from '../../neon/signWallCatalog';
@@ -22,12 +22,21 @@ const KEEP = 1000; // m, 이보다 멀어지면 버린다
 const NEAR = 180; // m, 상자와 벽에 비친 빛
 const NAMES = 110; // m, 상호 글자를 굽는 거리
 const FULL = 160; // m, 여기까지는 모든 간판
+const HIGH = { up: 200, down: 170 }; // m, 땅 위. 이보다 높으면 읽을 수 없는 작은 간판을 그리지 않는다
+const BIG = 14; // m², 높은 곳에서도 남기는 옥상 광고와 큰 화면
 const SLOTS = ['whole', ...QUARTERS] as const;
 const FONT_WAIT = 8000; // ms
 
 // 멀수록 작은 간판부터 뺀다(목록은 넓은 것부터다)
 export const shareAt = (d: number): number =>
   d <= FULL ? 1 : Math.max(0.15, 1 - ((d - FULL) / (REACH - FULL)) * 1.3);
+
+// 넓은 것부터 늘어놓은 iSize(w, h, …)에서 BIG을 넘는 것의 수
+export function bigCount(iSize: Float32Array): number {
+  let n = 0;
+  while (n * 4 < iSize.length && (iSize[n * 4] ?? 0) * (iSize[n * 4 + 1] ?? 0) >= BIG) n++;
+  return n;
+}
 
 interface Chunk {
   at: THREE.Vector3;
@@ -36,6 +45,7 @@ interface Chunk {
   glow: THREE.Mesh;
   boxes: THREE.InstancedMesh;
   total: number;
+  big: number; // 넓은 것부터라 앞의 이만큼이 BIG을 넘는다
   boxTotal: number;
 }
 
@@ -63,11 +73,12 @@ interface Tile {
 }
 
 export interface WorldSigns extends TileSignHooks {
+  readonly shared: NeonUniforms;
   update(elapsed: number): void;
   dispose(): void;
 }
 
-export function createWorldSigns(ctx: Ctx): WorldSigns {
+export function createWorldSigns(ctx: Ctx, groundAt: (x: number, z: number) => number): WorldSigns {
   const { env, camera, renderer } = ctx;
   const shared = createNeonUniforms();
   const still = reducedMotion();
@@ -85,6 +96,7 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
   let flatMat: THREE.Material | null = null;
   let glowMat: THREE.Material | null = null;
   let disposed = false;
+  let high = false;
 
   const ready: { tile: Tile; signs: TileSigns }[] = [];
   let worker: Worker | null = null;
@@ -131,7 +143,16 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
       flat.name = 'world.signs.flat';
       glow.name = 'world.signs.glow';
       boxes.name = 'world.signs.boxes';
-      return { at, r: c.r, flat, glow, boxes, total: c.flat.count, boxTotal: c.boxes.count };
+      return {
+        at,
+        r: c.r,
+        flat,
+        glow,
+        boxes,
+        total: c.flat.count,
+        big: bigCount(c.flat.iSize),
+        boxTotal: c.boxes.count,
+      };
     });
     t.names = signs.names.map((plan) => ({
       at: sphere(t, plan).at,
@@ -200,6 +221,7 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
   };
 
   return {
+    shared,
     tile(key, tile) {
       shops.set(key, shopsOf(tile));
     },
@@ -243,6 +265,9 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
       if (env.powerOn >= 1) worker ??= begin();
       if (!worker || !atlas) return;
       const p = camera.position;
+      const above = p.y - groundAt(p.x, p.z);
+      if (above > HIGH.up) high = true;
+      else if (above < HIGH.down) high = false;
       const low = env.quality === 'low';
       const reach = low ? REACH / 2 : REACH;
       const got = ready.shift(); // 한 프레임에 타일 하나
@@ -252,20 +277,21 @@ export function createWorldSigns(ctx: Ctx): WorldSigns {
       let budget = got ? 0 : 1; // 상호는 한 프레임에 한 덩어리만 굽는다
       for (const t of tiles.values()) {
         const d = boxDistance(t, p.x, p.z, 0, t.part);
-        if (t.state === 'idle' && d < least && shops.has(t.key)) {
+        // 높이까지 친 거리로 골라, 높이 떠 있는 동안에는 새로 만들지 않는다
+        if (t.state === 'idle' && d < least && Math.hypot(d, above) < reach && shops.has(t.key)) {
           least = d;
           nearest = t;
         }
         if (t.state === 'shown' && d > KEEP) hide(t);
         for (const c of t.chunks) {
           const e = Math.max(0, c.at.distanceTo(p) - c.r);
-          c.flat.visible = e < reach;
+          c.flat.visible = e < reach && (!high || c.big > 0);
           const g = c.flat.geometry;
           if (g instanceof THREE.InstancedBufferGeometry)
-            g.instanceCount = Math.ceil(c.total * shareAt(e));
-          c.boxes.visible = e < NEAR;
+            g.instanceCount = high ? c.big : Math.ceil(c.total * shareAt(e));
+          c.boxes.visible = e < NEAR && !high;
           c.boxes.count = Math.ceil(c.boxTotal * (e < NEAR / 2 ? 1 : 0.6));
-          c.glow.visible = e < NEAR && !low;
+          c.glow.visible = e < NEAR && !low && !high;
         }
         for (const n of t.names) {
           const e = n.at.distanceTo(p) - n.plan.r;

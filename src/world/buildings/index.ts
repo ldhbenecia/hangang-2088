@@ -5,7 +5,7 @@ import { groundFloor, planBays } from './ground';
 import { lookOf, resolveUse, type Look, type Use } from './looks';
 import { mast } from './mast';
 import { orientedBox, toShape, type P2, type Shape } from './outline';
-import { dressWall, extend, roofLife, stackModules } from './retrofit';
+import { broadRoof, dressWall, extend, roofLife, stackModules } from './retrofit';
 import { crown, flatCap, flatRoof, pitchedRoof } from './roof';
 import {
   mainFront,
@@ -50,6 +50,7 @@ interface Context {
 
 const UNDER = 0.4; // m, 지면 격자와 어긋나도 밑이 뜨지 않게 묻는 깊이
 const CROWN_MIN = 45; // m
+const BROAD = 3000; // m², 이보다 넓은 옥상은 줄을 맞춰 채운다
 
 // near만 재질에서 벽 질감과 때를 곱해 어두워진다. 같은 자리에서 잰 평균 밝기가 맞도록 나머지의 색(sRGB)을 낮춘다
 const DIM: Record<BuildLevel, number> = { near: 1, mid: 0.94, far: 0.88 };
@@ -231,11 +232,23 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
       if (grown) flatCap(w, ext.shape.outer, [], ext.y, plain(look.roof, ext.y, 0.92));
       return;
     }
-    const props = { ...ext, parapet: grown ? 0 : parapet, look, use, height: b.height, seed };
+    const rest = room - (ext.y - eave);
+    const props = {
+      ...ext,
+      parapet: grown ? 0 : parapet,
+      look,
+      use,
+      height: b.height,
+      seed,
+      room: rest,
+    };
     if (grown) flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
     flatRoof(w, props, level, roofRng);
-    const rest = room - (ext.y - eave);
     const deckY = level === 'near' ? ext.y : ext.y + props.parapet; // mid는 난간 높이에 지붕을 덮는다
+    if (ext.shape.area > BROAD) {
+      broadRoof(w, { ...ext, y: deckY }, rest, seed, level, deck);
+      return;
+    }
     roofLife(w, { ...ext, y: deckY }, rest, level, deck);
     stackModules(w, ext, rest, seed, level, deck);
     return;

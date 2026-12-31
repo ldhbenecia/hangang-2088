@@ -11,6 +11,7 @@ import {
   project,
   type WorldTile,
 } from '../format';
+import type { WorldSubway } from '../format/subway';
 import {
   extractBlocks,
   inRing,
@@ -37,6 +38,7 @@ import { isFront, planPiers, RIVER_TOWER, shoreOf, thin } from './riverside';
 import {
   corners,
   nudgeFoot,
+  rectsOverlap,
   ringHitsRect,
   segmentDistance,
   siteTowers,
@@ -45,7 +47,8 @@ import {
   type Obstacle,
   type Rect,
 } from './siting';
-import { planDeckLinks, planDecks, planStations, planTubes } from './waist';
+import { planLines, planStations, type LineWorld } from './lines';
+import { planDeckLinks, planDecks } from './waist';
 
 export interface Lot {
   raw: RawBlock;
@@ -403,25 +406,48 @@ function nameTowers(towers: PlanTower[], streets: readonly Street[]): void {
   }
 }
 
-// 환승역은 점이 노선마다 있어 이름으로 묶는다
-function subwayOf(tiles: readonly WorldTile[]): { name: string; x: number; z: number }[] {
-  const by = new Map<string, P2[]>();
-  for (const t of tiles) {
-    for (let i = 0; i < t.points.count; i++) {
-      if (t.points.kind[i] !== PointKind.station) continue;
-      const name = t.strings[t.points.name[i] as number] ?? '';
-      const p = {
-        x: t.tx * TILE_SIZE + (t.points.x[i] as number) * UNIT,
-        z: t.tz * TILE_SIZE + (t.points.z[i] as number) * UNIT,
-      };
-      by.set(name, [...(by.get(name) ?? []), p]);
-    }
+const TUBE_BELLY = 7; // m, 튜브의 축에서 밑의 구조와 여유까지
+const OLD_AWAY = 16; // m, 보존 건물에서 튜브까지
+
+// 튜브가 지날 하늘: 타워와 높은 건물, 궁의 위를 막는다
+function skyOver(
+  tiles: ReadonlyMap<string, WorldTile>,
+  ground: LineWorld['ground'],
+  field: RoadField,
+  houses: readonly House[],
+  palace: readonly P2[][],
+  solid: readonly Rect[],
+): LineWorld {
+  const by = new Map<string, House[]>();
+  for (const h of houses) {
+    if (h.height < 24 && !h.keep) continue;
+    const key = `${cell(h.x)},${cell(h.z)}`;
+    by.set(key, [...(by.get(key) ?? []), h]);
   }
-  return [...by].map(([name, ps]) => ({
-    name,
-    x: ps.reduce((n, p) => n + p.x, 0) / ps.length,
-    z: ps.reduce((n, p) => n + p.z, 0) / ps.length,
-  }));
+  const yard = new RingIndex(palace);
+  return {
+    covers: (p) => tiles.has(`${Math.floor(p.x / TILE_SIZE)}_${Math.floor(p.z / TILE_SIZE)}`),
+    ground,
+    street: (p) => field.onStreet(p, 4),
+    blocked(r, y) {
+      if (yard.at(r.x, r.z).length > 0) return true;
+      const far = (r.w + r.d) / 2 + 160;
+      if (solid.some((q) => Math.hypot(q.x - r.x, q.z - r.z) < far && rectsOverlap(q, r)))
+        return true;
+      const span = r.w / 2 + 70; // m, 건물의 중심에서 벽까지는 70 m로 본다
+      for (let cx = cell(r.x - span); cx <= cell(r.x + span); cx++)
+        for (let cz = cell(r.z - span); cz <= cell(r.z + span); cz++)
+          for (const h of by.get(`${cx},${cz}`) ?? []) {
+            if (
+              h.keep &&
+              ringHitsRect(h.ring, { ...r, w: r.w + 2 * OLD_AWAY, d: r.d + 2 * OLD_AWAY })
+            )
+              return true;
+            if (h.top > y - TUBE_BELLY && ringHitsRect(h.ring, r)) return true;
+          }
+      return false;
+    },
+  };
 }
 
 const hash2 = (x: number, z: number): number =>
@@ -430,6 +456,7 @@ const hash2 = (x: number, z: number): number =>
 export function makePlan(
   tiles: readonly WorldTile[],
   landmarks: ReadonlySet<number> = new Set(),
+  subway: WorldSubway = { stations: [], lines: [] },
 ): Plan {
   const streets = streetsOf(tiles);
   const roads = streetsOf(tiles, CROSSINGS);
@@ -591,9 +618,20 @@ export function makePlan(
       ? { ...a, feet: planSpineFeet(a, field).map((f) => ({ ...f, ground: lowest(f) })) }
       : a,
   );
-  const bare = planTubes(roads, ground, towers, arcs);
-  const tubes = bare.map((t) => ({ ...t, posts: planPosts(t, field, obstacles) }));
-  const stations = planStations(tubes, subwayOf(tiles)).map((s) => ({
+  const sky = skyOver(
+    byKey,
+    ground,
+    field,
+    standing.flat(),
+    lots.filter((_, k) => kinds[k] === 'keep').map((l) => l.ring),
+    [
+      ...towers,
+      ...arcs.flatMap((a) => (a.form === 'terrace' ? [a] : a.form === 'spine' ? [] : a.feet)),
+    ],
+  );
+  const lines = planLines(subway, sky);
+  const tubes = lines.map(({ tube }) => ({ ...tube, posts: planPosts(tube, field, obstacles) }));
+  const stations = planStations(lines, sky).map((s) => ({
     ...s,
     lifts: planLifts(s, field, obstacles),
   }));

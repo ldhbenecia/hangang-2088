@@ -10,7 +10,7 @@ import {
 import { TILE_SIZE, UNIT } from '../format/projection';
 import type { WorldTile } from '../format/tile';
 import { landmarksIn, ringsOf } from '../landmarks/seats';
-import { STRAY_PARTS } from '../landmarks/table';
+import { PALACE_WINGS, STRAY_PARTS } from '../landmarks/table';
 import { inShape, orientedBox, toShape, type Box, type Shape } from './outline';
 import type {
   BuildingInput,
@@ -204,6 +204,12 @@ export function inputFromTile(
     if (flags & BuildingFlag.heritage && input.role === 'keep' && isHanok(input, name, outer)) {
       input.use = 'heritage';
       input.height = Math.min(input.height, 7);
+      input.levels = 1;
+    }
+    if (PALACE_WINGS.has(input.id)) {
+      input.use = 'heritage';
+      input.role = 'keep';
+      input.height = 5.5;
       input.levels = 1;
     }
     if (material && material !== 'unknown') input.material = material;

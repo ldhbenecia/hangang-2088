@@ -18,7 +18,8 @@
     "size": "tsx scripts/bundle-size.ts",
     "fonts": "tsx scripts/fonts.ts",
     "world": "tsx scripts/world/index.ts",
-    "assets": "tsx scripts/assets/materials.ts"
+    "assets": "tsx scripts/assets/materials.ts",
+    "assets:props": "tsx scripts/assets/props.ts"
   },
   "keywords": [],
   "author": "",

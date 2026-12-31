@@ -10,6 +10,7 @@ import { tileKey } from '../src/world/rings';
 import { landmarksIn } from '../src/world/landmarks/seats';
 import { LANDMARK_IDS } from '../src/world/buildings/landmarks';
 import { seatOf } from '../src/world/landmarks/fit';
+import { landmarkMesh, mergeLandmarks } from '../src/world/landmarks/forms';
 import { LANDMARK_SEATS } from '../src/world/landmarks/table';
 
 describe('궁궐의 행각', () => {
@@ -72,6 +73,42 @@ it('광화문 타일에서 형태로 대신할 윤곽과 그 부분을 비운다
   expect(landmarksIn(tile)).toEqual([]);
 });
 
+it('석조전의 계단 조각은 이웃 타일에서도 빼고, 종묘의 월랑은 덧대지 않는다', async () => {
+  const at = async (key: string) =>
+    decodeTile(new Uint8Array(readFileSync(`public/world/v0/tiles/${key}.bin`)));
+  const steps = await at('-1_0');
+  expect(steps.buildings.id).toContain(19360995);
+  expect(inputFromTile(steps).buildings.some((b) => b.id === 19360995)).toBe(false);
+  const shrine = await at('2_-2');
+  const wing = inputFromTile(shrine).buildings.find((b) => b.id === 382428476);
+  expect([wing?.use, wing?.role]).toEqual(['heritage', 'keep']);
+  const hall = landmarksIn(shrine).find((s) => s.landmark.name === '종묘 정전')!;
+  const i = shrine.buildings.id.indexOf(hall.id);
+  expect(hall.y).toBeGreaterThan(shrine.buildings.base[i]! / 32);
+});
+
+it('명동대성당의 짧은 정면은 종탑이 있는 북북서쪽을 본다', async () => {
+  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
+  const { seat } = landmarksIn(tile).find((s) => s.landmark.name === '명동대성당')!;
+  const [x, z] = front(seat.rotY);
+  expect(x).toBeLessThan(-0.4);
+  expect(z).toBeLessThan(-0.8);
+  expect(seat.w).toBeLessThan(seat.d);
+});
+
+it('석조전과 독립문의 돌에는 벽 질감이 있고 지붕 꼭대기가 표의 높이와 같다', () => {
+  const material = new MeshBasicMaterial();
+  for (const l of LANDMARK_SEATS.values()) {
+    if (!['석조전', '독립문', '종묘 정전', '세종문화회관'].includes(l.name)) continue;
+    const mesh = landmarkMesh(l, { x: 0, z: 0, rotY: 0, w: 60, d: 30 }, 0, material)!;
+    expect(new Box3().setFromObject(mesh).max.y).toBeCloseTo(l.h, 1);
+    const wall = mesh.geometry.getAttribute('aWall');
+    const layers = new Set(Array.from({ length: wall.count }, (_, i) => wall.getZ(i)));
+    expect(layers.size).toBeGreaterThan(1);
+    mesh.geometry.dispose();
+  }
+});
+
 it('남산서울타워는 탑 자리에 서고 낮은 기단 건물은 남긴다', async () => {
   const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_3.bin')));
   const seat = landmarksIn(tile).find((s) => s.landmark.name === '남산서울타워')!.seat;
@@ -92,31 +129,64 @@ it('이웃 타일에 담긴 종로타워의 기둥도 뺀다', async () => {
   expect(ids).not.toContain(1203371173);
 });
 
-it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고, 내리면 해제한다', async () => {
+it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고 메시 하나로 묶으며, 내리면 해제한다', async () => {
   const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
   const material = new MeshBasicMaterial();
   const layer = createLandmarkLayer(material);
+  const seated = landmarksIn(tile);
   layer.add(tile);
   layer.add(tile);
-  await vi.waitUntil(() => layer.update(), { timeout: 20000 });
-  while (layer.update());
-  const built = layer.group.children[0]!.children.filter((m): m is Mesh => m instanceof Mesh);
-  expect(built.map((m) => m.name).sort()).toEqual(
-    landmarksIn(tile)
-      .map((s) => s.landmark.name)
-      .sort(),
+  expect(layer.pending()).toBe(seated.length);
+  await vi.waitUntil(() => layer.update() || layer.pending() === 0, { timeout: 20000 });
+  const meshes = layer.group.children[0]!.children.filter((m): m is Mesh => m instanceof Mesh);
+  expect(meshes).toHaveLength(1);
+  const whole = meshes[0]!;
+  expect([...(whole.userData['landmarks'] as string[])].sort()).toEqual(
+    seated.map((s) => s.landmark.name).sort(),
   );
-  for (const m of built) {
-    const box = new Box3().setFromObject(m);
-    const top = LANDMARK_SEATS.get((m.userData['landmark'] as { id: number }).id)!.h;
-    expect(box.max.y - m.position.y).toBeCloseTo(top, 1);
-    expect(m.geometry.getAttribute('aWall').count).toBe(m.geometry.getAttribute('position').count);
-  }
+  const box = new Box3().setFromObject(whole);
+  expect(box.max.y).toBeCloseTo(Math.max(...seated.map((s) => s.y + s.landmark.h)), 1);
+  const count = whole.geometry.getAttribute('position').count;
+  expect(whole.geometry.getAttribute('aWall').count).toBe(count);
   let freed = 0;
-  for (const m of built) m.geometry.addEventListener('dispose', () => freed++);
-  const n = built.length;
+  whole.geometry.addEventListener('dispose', () => freed++);
   layer.remove(tileKey(tile.tx, tile.tz));
-  expect(freed).toBe(n);
+  expect(freed).toBe(1);
   expect(layer.group.children).toHaveLength(0);
   layer.dispose();
+});
+
+it('형태의 꼭대기는 표의 높이와 같다', () => {
+  const material = new MeshBasicMaterial();
+  for (const l of LANDMARK_SEATS.values()) {
+    const mesh = landmarkMesh(l, { x: 0, z: 0, rotY: 0, w: 40, d: 30 }, 0, material)!;
+    expect(new Box3().setFromObject(mesh).max.y, l.name).toBeCloseTo(l.h, 1);
+    expect(mesh.geometry.getAttribute('aWall').count).toBe(
+      mesh.geometry.getAttribute('position').count,
+    );
+    mesh.geometry.dispose();
+  }
+});
+
+it('하나로 묶어도 정점마다의 창과 조명 값이 그대로다', () => {
+  const material = new MeshBasicMaterial();
+  const names = ['근정문', '종묘 정전', '명동대성당'];
+  const meshes = [...LANDMARK_SEATS.values()]
+    .filter((l) => names.includes(l.name))
+    .map((l) => landmarkMesh(l, { x: 0, z: 0, rotY: 0, w: 40, d: 30 }, 0, material)!);
+  expect(meshes).toHaveLength(names.length);
+  const valuesOf = (geo: Mesh['geometry'], name: string): number[] => {
+    const a = geo.getAttribute(name);
+    return Array.from({ length: a.count }, (_, i) => [
+      a.getX(i),
+      a.getY(i),
+      a.getZ(i),
+      a.getW(i),
+    ]).flat();
+  };
+  const attributes = ['aWin', 'aInfo', 'aWall'];
+  const before = attributes.map((n) => meshes.flatMap((m) => valuesOf(m.geometry, n)));
+  const whole = mergeLandmarks(meshes, material);
+  attributes.forEach((n, k) => expect(valuesOf(whole.geometry, n), n).toEqual(before[k]));
+  whole.geometry.dispose();
 });
