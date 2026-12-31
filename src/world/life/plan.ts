@@ -45,7 +45,7 @@ const STANDING = 1.5; // m, 이보다 짧은 토막은 비워 둔다
 const OPEN_SPAN = 30; // m, 이보다 길면 문이 없는 끝에서 옅어지며 지나간다
 const GROUP = 0.5; // m, 마주 선 무리의 반지름
 const DOOR_GAP = 1.1; // m, 옆줄의 문까지
-const CROWD = 0.38; // 명/m, 가장 붐비는 곳의 한 줄
+const CROWD = 0.42; // 명/m, 가장 붐비는 곳의 한 줄
 const LINGER = 0.1; // 명/m, 가장 붐비는 곳의 한 줄
 const SAG = 0.1; // m, 트랙의 직선과 땅의 차이
 const WALKERS_MAX = 2100; // 타일 하나
@@ -211,7 +211,7 @@ class Planner {
     const o1 = lanes[lanes.length - 1] ?? 0;
     if (s1 - s0 >= SHORTEST)
       for (const o of [o0, o1])
-        for (const f of [0.25, 0.5, 0.75]) {
+        for (const f of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
           const line = y(s0, o0) + (y(s1, o0) - y(s0, o0)) * f;
           if (Math.abs(y(s0 + (s1 - s0) * f, o) - line) <= SAG) continue;
           this.flow(w, s0, mid - 0.4);
@@ -231,7 +231,10 @@ class Planner {
         if (Math.abs(s - from) > reach) break;
         const last = out[out.length - 1];
         if (s < s0 || s > s1 || (last && Math.abs(s - last.s) < DOOR_GAP)) continue;
-        const depth = w.doors.get(i) ?? streets.door(...p(s, o1), ...w.n, w.own);
+        const at = p(s, o1);
+        let depth = w.doors.get(i) ?? streets.door(...at, ...w.n, w.own);
+        const sill = streets.ground(at[0] + w.n[0] * depth, at[1] + w.n[1] * depth);
+        if (Math.abs(sill - y(s, o1)) > SAG) depth = 0; // 문까지는 높이를 바꾸지 않고 걷는다
         w.doors.set(i, depth);
         if (depth > 0) out.push({ s, depth });
       }
