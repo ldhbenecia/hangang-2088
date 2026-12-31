@@ -1,7 +1,7 @@
 import type { FutureModel } from './build';
 import type { Rect } from './siting';
 import { corners, toWorld } from './siting';
-import { sectionRing, type Section, type Shape } from './shape';
+import { riseOf, sectionRing, type Section, type Shape } from './shape';
 
 export interface FutureSolid {
   id: number;
@@ -39,8 +39,8 @@ function solidsOf(
         });
         out.push({
           rings: [Float32Array.from(ring)],
-          y0: frame.ground + a.y,
-          y1: frame.ground + b.y,
+          y0: frame.ground + a.y + riseOf(a, a.u, a.v),
+          y1: frame.ground + b.y + riseOf(b, b.u, b.v),
         });
       }
       return out;
