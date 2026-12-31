@@ -770,6 +770,7 @@ test.describe('camera rig', () => {
 
   test.describe('the camera never renders from inside a building', () => {
     // 한 테스트로 두면 느린 러너에서 프레임을 기다리는 시간만 4분에 가까워 둘로 나눈다
+    test.describe.configure({ timeout: 240_000 });
     test.beforeEach(async ({ page }) => {
       const at = await page.evaluate(() => window.__hangang?.buildingPoint() ?? null);
       expect(at, 'no building under the central viewport').not.toBeNull();
