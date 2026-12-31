@@ -91,6 +91,7 @@ export interface Robot {
   phase: number; // track: 0..1, cross: 연석 자리(walkerMotion.ts kerbCode)
   side: number;
   shift: number;
+  door?: number; // track: 한 방향 트랙의 끝(sidewalks.ts Loop)
   bow?: number; // track: 트랙의 휨(sidewalks.ts Loop)
   yaw: number; // stay: 바라보는 방향(rotation.y)
   road: number; // cross: 건너는 도로 id

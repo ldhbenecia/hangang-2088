@@ -28,6 +28,7 @@ interface Lane {
 interface Mass {
   rings: ArrayLike<number>[];
   wet: boolean; // 물
+  open?: boolean; // 1층에 사람이 드나드는 건물
 }
 
 export type P2 = readonly [x: number, z: number];
@@ -62,7 +63,17 @@ export function areaRings(tile: WorldTile, i: number): number[][] {
   return out;
 }
 
+const NO_DOOR: ReadonlySet<number> = new Set([
+  BuildingKind.traditional,
+  BuildingKind.parking,
+  BuildingKind.shed,
+]);
+const DOOR_REACH = 9; // m, 길에서 문까지
+const STEP = 0.25; // m
+
 const WET: ReadonlySet<number> = new Set([AreaKind.water, AreaKind.river, AreaKind.pool]);
+
+export type Gone = (tile: WorldTile, building: number) => boolean; // 헐려서 그리지 않는 건물
 
 // 타일 안에서 사람이 설 수 있는 자리를 가린다. 좌표는 모두 타일 기준 m
 export class Streets {
@@ -75,6 +86,7 @@ export class Streets {
     readonly tile: WorldTile,
     around: readonly WorldTile[] = [],
     solids: readonly Solid[] = [],
+    private readonly gone: Gone = () => false,
   ) {
     this.around = around;
     this.solids = solids;
@@ -110,6 +122,19 @@ export class Streets {
     for (const l of this.lanes.get(key) ?? [])
       if (l.road !== own && segmentDistance(x, z, l) < l.half + r) return false;
     return this.open(x, z, r);
+  }
+
+  // (x, z)에서 (nx, nz)로 곧게 걸어 드나드는 건물의 문 앞까지의 거리. 막혔거나 멀면 0
+  door(x: number, z: number, nx: number, nz: number, own = -2): number {
+    for (let d = STEP; d < DOOR_REACH; d += STEP) {
+      const [px, pz] = [x + nx * d, z + nz * d];
+      const m = this.masses.get(this.key(px, pz))?.find((q) => pointInRings(q.rings, px, pz));
+      if (m) return m.open ? d - STEP : 0;
+      if (px < 0 || pz < 0 || px > TILE_SIZE || pz > TILE_SIZE) return 0;
+      for (const l of this.lanes.get(this.key(px, pz)) ?? [])
+        if (l.road !== own && segmentDistance(px, pz, l) < l.half + 0.3) return 0;
+    }
+    return 0;
   }
 
   // 건물과 물만 본다
@@ -173,9 +198,9 @@ export class Streets {
     for (let i = 0; i < B.count; i++) {
       if (i % 40 === 39) yield;
       if ((B.flags[i] ?? 0) & BuildingFlag.part || B.kind[i] === BuildingKind.canopy) continue;
-      if ((B.minHeight[i] ?? 0) / 10 > OVERHEAD) continue;
+      if ((B.minHeight[i] ?? 0) / 10 > OVERHEAD || this.gone(t, i)) continue;
       const rings = ringsOf(t, i, ox, oz);
-      if (rings.length > 0) this.addMass({ rings, wet: false });
+      if (rings.length > 0) this.addMass({ rings, wet: false, open: !NO_DOOR.has(B.kind[i] ?? 0) });
     }
   }
 
