@@ -138,6 +138,9 @@ describe('buildings of the real map', () => {
     expect(siteCard({ site: { ...b, name: '서울시청' }, zone: '' }).name).toBe('서울시청');
     for (const kind of ['deck', 'tube', 'skybridge'])
       expect(siteCard({ site: { ...b, kind }, zone: '' }).floors).toBe('없음');
+    const station = { ...b, kind: 'station' };
+    expect(siteCard({ site: { ...station, id: -900 }, zone: '' }).floors).toBe('없음');
+    expect(siteCard({ site: station, zone: '' }).floors).toBe('약 20층');
     expect(siteCard({ site: { ...b, kind: 'deck' }, zone: '' }).archetype).toBe('보행 덱');
     expect(siteCard({ site: { ...b, kind: 'mast' }, zone: '' })).toMatchObject({
       name: '철탑',
