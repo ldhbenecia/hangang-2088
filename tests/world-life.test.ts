@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FLOATS, mergePeople, packPeople } from '../src/neon/streetLifeData';
 import { loopAt } from '../src/neon/sidewalks';
+import { RobotMode } from '../src/neon/robots';
 import { STAND, WAIT, WALK } from '../src/neon/walkerMotion';
 import {
   BuildingFlag,
@@ -64,6 +65,25 @@ describe('planTile', () => {
     expect(life.big.length).toBeGreaterThan(4);
     expect(life.walkers.length).toBeLessThan(2600);
     expect(life.kinds).toHaveLength(life.walkers.length);
+  });
+
+  it('sends everyone one way, from one door to another, instead of back and forth', () => {
+    const tracks = [
+      ...life.walkers.filter((w) => w.kind === WALK),
+      ...life.street.filter((q) => q.mode === RobotMode.track),
+    ];
+    for (const w of tracks) {
+      expect(w.door ?? 0).toBeGreaterThan(0);
+      expect(Math.hypot(w.a[0] - w.b[0], w.a[2] - w.b[2])).toBeGreaterThan(14.9);
+      let last = loopAt(w, 0, 0, 0);
+      const ahead = [w.b[0] - w.a[0], w.b[2] - w.a[2]] as const;
+      for (let f = 0.02; f < 1; f += 0.02) {
+        const p = loopAt(w, f, 0, 0);
+        const on = (p.x - last.x) * ahead[0] + (p.z - last.z) * ahead[1];
+        expect(on).toBeGreaterThan(-1e-6 * (ahead[0] ** 2 + ahead[1] ** 2));
+        last = p;
+      }
+    }
   });
 
   it('keeps feet on the ground and inside the tile', () => {
