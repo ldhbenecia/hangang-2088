@@ -373,13 +373,18 @@ export function buildGround(
     }
   }
 
-  const drape = (poly: readonly number[], s: Style, frame: RoadFrame | null, minY = -Infinity) => {
+  const drape = (
+    poly: readonly number[],
+    s: Style,
+    frame: RoadFrame | null,
+    heightOf: (x: number, z: number) => number = (x, z) => groundAt(g, x, z),
+  ) => {
     splitOnGrid(poly, E, TILE_SIZE, (piece) => {
       const ids: number[] = [];
       for (let i = 0; i < piece.length; i += 2) {
         const x = piece[i] ?? 0;
         const z = piece[i + 1] ?? 0;
-        ids.push(w.vertex(x, Math.max(minY, groundAt(g, x, z)), z, s, frame));
+        ids.push(w.vertex(x, heightOf(x, z), z, s, frame));
       }
       w.fan(ids);
     });
@@ -407,7 +412,11 @@ export function buildGround(
       kind === AreaKind.river && !(tile.strings[A.name[i] ?? 0] ?? '').includes('한강');
     const shore = surface === Surface.water && !stream ? shoreDistance(rings) : null;
     w.detail = kind !== AreaKind.river && ringArea(rings[0] ?? []) < SMALL_AREA; // 강은 타일 끝에서 잘린 조각이 작다
-    const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
+    const level = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
+    // 한강은 평평하게 두고 솟은 기슭에 가리게 한다. 땅을 따라가면 물이 비탈을 타고 오른다
+    const flat = kind === AreaKind.river && !stream;
+    const heightOf = (x: number, z: number): number =>
+      flat ? level : Math.max(level, groundAt(g, x, z));
     for (let t = 0; t < index.length; t += 3) {
       const tri: number[] = [];
       for (let k = 0; k < 3; k++) {
@@ -415,7 +424,7 @@ export function buildGround(
         tri.push(pts[v] ?? 0, pts[v + 1] ?? 0);
       }
       w.wet = shore !== null;
-      drape(tri, s, shore, minY);
+      drape(tri, s, shore, heightOf);
       w.wet = false;
     }
   }
