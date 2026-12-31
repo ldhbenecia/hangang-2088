@@ -22,7 +22,7 @@ const KINDS = Object.keys(PROPS).length;
 const RECENTER = 4000; // m, 상자 묶음의 원점에서 이보다 멀어지면 옮긴다(float32의 정밀도)
 const SLACK = 6; // m, 카메라가 이만큼 움직일 때마다 가까운 것을 다시 고른다
 
-// 모델이 오기 전에도 쓰는 먼 상자. 크기(m), 원점에서 바닥까지, 색(sRGB)
+// 모델이 오기 전에도 쓰는 먼 상자. 크기(m), 원점에서 바닥까지, 모델 앞면의 평균색(sRGB)
 interface Proxy {
   size: readonly [number, number, number];
   base: number;
@@ -30,12 +30,12 @@ interface Proxy {
   layer: number;
 }
 const PROXIES: Record<keyof typeof PROPS, Proxy> = {
-  aircon: { size: [0.76, 0.48, 0.32], base: -0.1, hex: 0x8c8a84, layer: WALL.metalPanel },
-  airconRusted: { size: [0.76, 0.48, 0.32], base: -0.1, hex: 0x7c6458, layer: WALL.paintedRust },
-  meterBox: { size: [0.9, 1.1, 0.4], base: -0.55, hex: 0x6c7058, layer: WALL.paintedRust },
-  ductBend: { size: [0.6, 0.5, 0.6], base: -0.18, hex: 0x8e8880, layer: WALL.metalPanel },
-  ductCap: { size: [0.56, 0.06, 0.42], base: -0.03, hex: 0x8a8078, layer: WALL.metalPanel },
-  camera: { size: [0.11, 0.09, 0.36], base: -0.01, hex: 0x9a9c98, layer: 255 },
+  aircon: { size: [0.76, 0.48, 0.32], base: -0.1, hex: 0x656361, layer: WALL.metalPanel },
+  airconRusted: { size: [0.76, 0.48, 0.32], base: -0.1, hex: 0x635d59, layer: WALL.paintedRust },
+  meterBox: { size: [0.9, 1.1, 0.4], base: -0.55, hex: 0x70735e, layer: WALL.paintedRust },
+  ductBend: { size: [0.6, 0.5, 0.6], base: -0.18, hex: 0x95918b, layer: WALL.metalPanel },
+  ductCap: { size: [0.56, 0.06, 0.42], base: -0.03, hex: 0xa69e99, layer: WALL.metalPanel },
+  camera: { size: [0.11, 0.09, 0.36], base: -0.01, hex: 0x91908b, layer: 255 },
 };
 
 const VERT_PARS = /* glsl */ `
