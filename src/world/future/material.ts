@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { fillColorOrNight, linearRgb } from '../../core/color';
-import { NEON } from '../../core/palette';
 import { applyEmissiveFog, FAR_EMISSIVE_GLSL } from '../../core/shaders/emissiveFog';
 import { HASH12_GLSL } from '../../core/shaders/glsl';
 import type { Env } from '../../core/types';
+import { materialGlsl } from '../../materials/glsl';
+import { WALL } from '../../materials/layers';
+import { bindMaterial, type MaterialUniforms } from '../../materials/uniforms';
 import type { FutureMesh } from './mesh';
-
-const VIOLET = 0x9a5cff;
+import { HUE, hueHex, NIGHT_ONLY, SKIN } from './skin';
 
 const VERT = /* glsl */ `
 attribute vec2 aFace;
 attribute vec4 aSkin;
+uniform float uNight;
 varying vec2 vFace;
 flat varying vec4 vSkin;
 varying float vUp;
@@ -37,6 +39,13 @@ float pulseI(float x, float a, float b) { return floor(x) * (b - a) + clamp(frac
 float fpulse(float x, float a, float b, float w) {
   w = clamp(w, 1e-4, 64.0);
   return (pulseI(x + 0.5 * w, a, b) - pulseI(x - 0.5 * w, a, b)) / w;
+}
+// 네모 칸이 보이지 않는 얼룩. 0..1
+float blotch(vec2 p) {
+  vec2 i = floor(p);
+  vec2 t = fract(p);
+  t *= t * (3.0 - 2.0 * t);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), t.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + 1.0), t.x), t.y);
 }
 vec3 roomTint(float h, vec3 hue) {
   return h < 0.52 ? vec3(0.95, 0.59, 0.29) : h < 0.8 ? vec3(0.4, 0.56, 0.66) : hue * 0.75;
@@ -74,15 +83,22 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     return;
   }
   if (kind == 8 && flatFace) {
+    // 어두운 세라믹 판 위에 화단, 보행 유도선, 조명 점을 얹는다
     vec2 q = f / 5.0;
-    float bed = hash12(floor(q) + seed * 91.0);
-    float leaf = hash12(floor(f * 1.7) + 5.0);
-    vec3 green = mix(vec3(0.016, 0.05, 0.02), vec3(0.06, 0.1, 0.03), leaf * 0.6 + bed * 0.4);
-    float path = 1.0 - fpulse(q.x, 0.08, 0.92, w.x / 5.0) * fpulse(q.y, 0.08, 0.92, w.y / 5.0);
-    col = mix(bed < 0.72 ? green : vec3(0.07, 0.075, 0.075), vec3(0.13, 0.12, 0.11), path);
+    float bed = hash12(floor(q / vec2(2.0, 1.0)) + seed * 91.0);
+    float fine = smoothstep(0.35, 0.08, max(w.x, w.y));
+    float leaf = 0.6 * blotch(f * 0.55 + seed * 17.0) + 0.4 * mix(0.5, blotch(f * 5.0), fine);
+    vec3 green = mix(vec3(0.006, 0.02, 0.008), vec3(0.018, 0.042, 0.014), leaf);
+    float planted = fpulse(q.x * 0.5, 0.06, 0.94, w.x / 10.0) * fpulse(q.y, 0.1, 0.9, w.y / 5.0) * step(bed, 0.42);
+    float joint = fpulse(f.x / 2.5, 0.015, 0.985, w.x / 2.5) * fpulse(f.y / 2.5, 0.015, 0.985, w.y / 2.5);
+    vec3 plate = vec3(0.024, 0.028, 0.03) * (0.8 + 0.4 * hash12(floor(f / 2.5) + seed)) * mix(0.45, 1.0, joint);
+    col = mix(plate, green, planted);
+    float guide = fpulse(f.y / 20.0, 0.496, 0.504, w.y / 20.0) * fpulse(f.x / 3.0, 0.1, 0.8, w.x / 3.0) * (1.0 - planted);
+    col += vec3(0.16, 0.13, 0.05) * guide;
     vec2 lampAt = abs(fract(f / 10.0) - 0.5) * 10.0;
     float lamp = smoothstep(0.7, 0.2, length(lampAt)) * smoothstep(3.0, 0.4, max(w.x, w.y));
     emit = (hue * 0.5 + vec3(0.5, 0.32, 0.14)) * lamp * 1.4 * dim * step(0.4, hash12(floor(f / 10.0) + seed));
+    emit += hue * guide * 0.5 * uNeon;
     rough = 0.95;
     return;
   }
@@ -121,7 +137,7 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
     float cut = fpulse(f.x / 1.4, 0.05, 0.95, w.x / 1.4);
     float edge = fpulse(fy, 0.0, 0.07, wy);
     col = mix(col, vec3(0.012, 0.018, 0.022), 0.6) + edge * 0.05;
-    col = mix(col, vec3(0.1, 0.11, 0.11) * (0.5 + 0.5 * fpulse(fy * 5.0, 0.0, 0.5, wy * 5.0)), tech);
+    col = mix(col, vec3(0.045, 0.05, 0.052) * (0.5 + 0.5 * fpulse(fy * 5.0, 0.0, 0.5, wy * 5.0)), tech);
     vec3 tint = roomTint(hash12(vec2(seg, row * 3.0) + seed), hue);
     // 가까이서는 방마다 밝기가 다르고 천장 쪽이 밝다
     float room = 0.3 + 0.95 * hash12(vec2(floor(f.x / 2.8), row) + seed * 11.0);
@@ -162,9 +178,9 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
   }
   if (kind == 4) {
     float shelf = fpulse(f.y / 2.6, 0.55, 0.8, w.y / 2.6);
-    float leaf = hash12(floor(vec2(f.x * 1.6, f.y / 2.6)) + seed);
+    float leaf = 0.55 * blotch(f * vec2(1.1, 1.7) + seed * 31.0) + 0.45 * blotch(f * 4.3) * smoothstep(0.7, 0.15, w.x);
     float frame = fpulse(f.x / 3.2, 0.05, 0.95, w.x / 3.2);
-    col = mix(vec3(0.1), vec3(0.03, 0.09, 0.03) * (0.6 + leaf), frame);
+    col = mix(vec3(0.1), vec3(0.012, 0.036, 0.013) * (0.35 + 1.3 * leaf), frame);
     emit = mix(vec3(1.0, 0.16, 0.62), vec3(0.55, 0.2, 1.0), step(0.5, seed)) * (shelf * 1.1 + 0.16) * frame * (0.7 + 0.3 * leaf) * dim;
     rough = 0.3;
     return;
@@ -193,37 +209,74 @@ void futureSkin(inout vec3 col, inout float rough, inout float metal, inout vec3
 }
 `;
 
+// 사진 질감. 바탕색에 곱하므로 받기 전이나 low에서는 바탕색 그대로다
+const PHOTO = /* glsl */ `
+vec2 wallP = vec2(vFace.x, -vFace.y);
+vec2 wallDx = dFdx(wallP);
+vec2 wallDy = dFdy(wallP);
+WallSurface wallS = WallSurface(vec3(1.0), vec2(0.0), 0.0);
+int wallKind = int(vSkin.x + 0.5);
+int wallLayer = -1;
+if (wallKind == ${SKIN.panel}) wallLayer = vColor.r > vColor.g * 1.7 ? ${WALL.rust} : ${WALL.metalPanel};
+else if (wallKind == ${SKIN.ceramic} || wallKind == ${SKIN.hive}) wallLayer = ${WALL.composite};
+else if (wallKind == ${SKIN.glass} || wallKind == ${SKIN.lift} || wallKind == ${SKIN.tube}) wallLayer = ${WALL.blackGlass};
+else if (wallKind == ${SKIN.under}) wallLayer = ${WALL.machinery};
+if (wallLayer >= 0) {
+  wallS = wallSurface(wallLayer, wallP, wallDx, wallDy);
+  if (wallLayer == ${WALL.rust}) wallS.tint = mix(vec3(dot(wallS.tint, vec3(0.3, 0.6, 0.1))), wallS.tint, 0.35); // 바탕색이 이미 녹빛이다
+  float bay = hash12(floor(vFace / vec2(16.0, 12.6)) + vSkin.y); // 4 m 반복을 깬다
+  fCol *= wallS.tint * mix(1.0, 0.8 + 0.4 * bay, uWallMix);
+  fRough = clamp(fRough + wallS.rough, 0.05, 1.0);
+}
+`;
+
+const PHOTO_NORMAL = /* glsl */ `
+if (wallLayer >= 0) {
+  vec3 wallUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  vec3 wallAlong = cross(wallUp, normal);
+  if (dot(wallAlong, wallAlong) > 0.05)
+    normal = normalize(normal + normalize(wallAlong) * wallS.slope.x - wallUp * wallS.slope.y);
+}
+`;
+
+// 땅이 그려지지 않는 먼 곳에서 안개색으로 녹아 허공에 떠 보이지 않게 한다
+const DISSOLVE = /* glsl */ `
+#include <fog_fragment>
+#ifdef USE_FOG
+{
+  float away = length((vec4(-vViewPosition, 0.0) * viewMatrix).xz);
+  float gone = smoothstep(uEdge * 0.92, uEdge * 1.05, away);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, gone);
+}
+#endif
+`;
+
 export interface FutureMaterial {
   material: THREE.MeshStandardMaterial;
   geometry(m: FutureMesh): THREE.BufferGeometry;
-  update(env: Env, elapsed: number): void;
+  update(env: Env, elapsed: number, edge: number): void;
   dispose(): void;
 }
 
-export function createFutureMaterial(): FutureMaterial {
-  const hues = [
-    NEON.neonCyan.hex,
-    NEON.neonMagenta.hex,
-    NEON.neonAmber.hex,
-    NEON.neonTeal.hex,
-    NEON.neonWhite.hex,
-    NEON.neonRed.hex,
-    VIOLET,
-  ];
+export function createFutureMaterial(walls: MaterialUniforms): FutureMaterial {
   const uniforms = {
     uLit: { value: 0.3 },
     uNight: { value: 1 },
     uNeon: { value: 1 },
     uPower: { value: 1 },
     uTime: { value: 0 },
+    uEdge: { value: 1e6 }, // m, 땅이 그려지는 수평 거리
     uFill: { value: new THREE.Color(0, 0, 0) },
     uSky: { value: new THREE.Color(0, 0, 0) },
-    uHue: { value: hues.map((h) => new THREE.Color().fromArray(linearRgb(h))) },
+    uHue: {
+      value: Object.values(HUE).map((h) => new THREE.Color().fromArray(linearRgb(hueHex(h)))),
+    },
   };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true });
   material.name = 'world.future';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    bindMaterial('wall', walls, shader.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT}`)
       .replace(
@@ -231,11 +284,16 @@ export function createFutureMaterial(): FutureMaterial {
         '#include <begin_vertex>\nvFace = aFace;\nvSkin = aSkin;\nvUp = normal.y;',
       )
       .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+if (aSkin.x == ${SKIN.glow}.0 && aSkin.y == ${NIGHT_ONLY}.0 && uNight < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
+      )
+      .replace(
         '#include <color_vertex>',
         '#include <color_vertex>\nvColor.rgb = futureLinear(vColor.rgb);',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG}`)
+      .replace('#include <common>', `#include <common>\n${FRAG}\n${materialGlsl('wall')}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -244,6 +302,7 @@ float fRough = 0.6;
 float fMetal = 0.1;
 vec3 fEmit = vec3(0.0);
 futureSkin(fCol, fRough, fMetal, fEmit);
+${PHOTO}
 diffuseColor.rgb = fCol;`,
       )
       .replace(
@@ -255,13 +314,20 @@ diffuseColor.rgb = fCol;`,
         '#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;',
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>\n${PHOTO_NORMAL}`,
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fCol * uSky + uFill * 0.6;`,
       );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform float uEdge;\nvoid main() {')
+      .replace('#include <fog_fragment>', DISSOLVE);
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v4';
+  material.customProgramCacheKey = () => 'hangang-world-future-v8';
   return {
     material,
     geometry(m) {
@@ -277,7 +343,8 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       return g;
     },
-    update(env, elapsed) {
+    update(env, elapsed, edge) {
+      uniforms.uEdge.value = edge;
       uniforms.uLit.value = env.windowLitRatio;
       uniforms.uNight.value = env.nightFactor;
       uniforms.uNeon.value = env.neonGain;

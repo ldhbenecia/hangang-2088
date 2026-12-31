@@ -12,6 +12,7 @@ export type BuildingUse =
   | 'parking'
   | 'shed'
   | 'canopy' // 벽 없는 지붕
+  | 'mast' // 격자 철탑
   | 'unknown';
 
 // 블록이 2088년에 무엇이 됐는가(src/world/future가 고른다)

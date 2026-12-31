@@ -9,7 +9,7 @@ import type {
   PlanTower,
   PlanTube,
 } from './plan';
-import { rectsOverlap, ringHitsRect, segmentDistance, type Rect } from './siting';
+import { rectsOverlap, ringHitsRect, segmentDistance, toLocal, type Rect } from './siting';
 
 // 허리: 옛 지붕 위의 보행 덱, 길을 건너는 다리, 큰길을 따라 달리는 자기부상 튜브의 자리
 export interface WaistHouse extends P2 {
@@ -78,12 +78,19 @@ export function planDecks(
         const v = d / 2 + 0.5;
         const r = { x: e.a.x + ux * s + uz * v, z: e.a.z + uz * s - ux * v, w: w + 0.3, d, rot };
         if (!free(r)) continue;
-        out.push({ ...r, y: b.deckY, block: b.id, plaza: bay > 1.5, seed: rng.int(1, 1e6) });
+        out.push({ ...r, y: b.deckY, block: b.id, plaza: bay > 1.5, seed: rng.int(1, 9999) });
         covered += w * d;
       }
     }
     return out;
   });
+}
+
+// 덱의 중심에서 to로 갈 때 덱을 벗어나는 자리(0..1). 1 m는 물려 둔다
+function exitOf(d: PlanDeck, to: P2): number {
+  const [u, v] = toLocal(d, to.x, to.z);
+  const t = Math.min((d.w / 2 - 1) / (Math.abs(u) || 1e-6), (d.d / 2 - 1) / (Math.abs(v) || 1e-6));
+  return Math.max(0, Math.min(1, t));
 }
 
 // 길 건너 이웃 블록의 덱을 잇는 다리. 블록 한 쌍에 하나
@@ -117,7 +124,14 @@ export function planDeckLinks(decks: readonly PlanDeck[], solid: readonly Rect[]
     seen.add(key);
     used.set(a.block, (used.get(a.block) ?? 0) + 1);
     used.set(b.block, (used.get(b.block) ?? 0) + 1);
-    out.push({ a: [a.x, a.y, a.z], b: [b.x, b.y, b.z], w, seed: a.seed });
+    // 난간이 덱을 가로지르지 않게 덱의 가장자리에서 끊는다
+    const [s, e] = [exitOf(a, b), 1 - exitOf(b, a)];
+    const at = (t: number, y: number): [number, number, number] => [
+      a.x + (b.x - a.x) * t,
+      y,
+      a.z + (b.z - a.z) * t,
+    ];
+    if (e - s > 0.05) out.push({ a: at(s, a.y), b: at(e, b.y), w, seed: a.seed });
   }
   return out;
 }
@@ -211,7 +225,7 @@ export function planTubes(
     // 타워에 막히는 곳에서 끊는다
     let run: number[] = [];
     const flush = (): void => {
-      if (run.length / 3 > 8) out.push({ name: s.name, half: s.half, pts: run });
+      if (run.length / 3 > 8) out.push({ name: s.name, half: s.half, pts: run, posts: [] });
       run = [];
     };
     pts.forEach((p, i) => {
@@ -244,7 +258,7 @@ export function planStations(
         ];
         const d = segmentDistance(s, { x, z }, { x: nx, z: nz });
         if (d < 90 && (!best || d < best.d))
-          best = { d, q: { name: s.name, x, y, z, rot: Math.atan2(-(nz - z), nx - x) } };
+          best = { d, q: { name: s.name, x, y, z, rot: Math.atan2(-(nz - z), nx - x), lifts: [] } };
       }
     }
     if (best) out.push(best.q);

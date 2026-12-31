@@ -177,7 +177,8 @@ export function stackModules(
       const dx = Math.cos(rot) * (slip[k] as number);
       const dz = -Math.sin(rot) * (slip[k] as number);
       const s = windows(hexes[k] as number, y, (seed + k * 0.11 + i * 0.07) % 1, long / 2, 1.6);
-      w.box(p.x + dx, y, p.z + dz, long, FLOOR - 0.2, deep, rot, s, k > 0);
+      const foot = k ? 0 : 0.17; // 맨 아래 칸은 옥상 바닥에 붙인다. 뜨면 그림자가 떨어져 보인다
+      w.box(p.x + dx, y - foot, p.z + dz, long, FLOOR - 0.2 + foot, deep, rot, s, k > 0);
       if (neon && k === tall - 1 && level === 'near') {
         const lid = y + FLOOR - 0.2;
         w.box(p.x + dx, lid, p.z + dz, long + 0.1, 0.08, deep + 0.1, rot, glow(neon, 1.6));
@@ -482,7 +483,10 @@ function units(w: MeshWriter, o: OldWall, floors: number, density: number, rng: 
       const u = (c + 1) * bay - 0.1;
       if (u > e.len - 0.6) continue;
       const y = y1 + f * floorH + 0.12;
-      const body = plain(scaleHex(0x8a8e8a, 0.6 + rng.next() * 0.4), y1, 0.6);
+      const body = {
+        ...plain(scaleHex(0x8a8e8a, 0.5 + rng.next() * 0.35), y1, 0.7),
+        layer: WALL.metalPanel,
+      };
       slab(w, e, u - 0.42, u + 0.42, y, y + 0.62, 0.42, body);
       panel(w, e, u - 0.3, u + 0.14, y + 0.08, y + 0.54, plain(0x1a1d1f, y1, 0.7), 0.43);
     }

@@ -68,19 +68,33 @@ const WET: ReadonlySet<number> = new Set([AreaKind.water, AreaKind.river, AreaKi
 export class Streets {
   private readonly masses = new Map<number, Mass[]>();
   private readonly lanes = new Map<number, Lane[]>();
+  private readonly around: readonly WorldTile[];
+  private readonly solids: readonly Solid[];
 
   constructor(
     readonly tile: WorldTile,
     around: readonly WorldTile[] = [],
     solids: readonly Solid[] = [],
   ) {
-    for (const t of [tile, ...around]) {
+    this.around = around;
+    this.solids = solids;
+  }
+
+  // 자리를 묻기 전에 끝까지 돌린다
+  *fill(): Generator<void> {
+    const { tile } = this;
+    for (const t of [tile, ...this.around]) {
       const ox = (t.tx - tile.tx) * TILE_SIZE;
       const oz = (t.tz - tile.tz) * TILE_SIZE;
-      this.addBuildings(t, ox, oz);
+      yield* this.addBuildings(t, ox, oz);
+      yield;
       this.addRoads(t, ox, oz, t === tile);
+      yield;
     }
-    for (const s of solids) this.addSolid(s);
+    for (const [i, s] of this.solids.entries()) {
+      this.addSolid(s);
+      if (i % 200 === 199) yield;
+    }
     for (let i = 0; i < tile.areas.count; i++)
       if (WET.has(tile.areas.kind[i] ?? 0)) this.addMass({ rings: areaRings(tile, i), wet: true });
   }
@@ -154,9 +168,10 @@ export class Streets {
     );
   }
 
-  private addBuildings(t: WorldTile, ox: number, oz: number): void {
+  private *addBuildings(t: WorldTile, ox: number, oz: number): Generator<void> {
     const B = t.buildings;
     for (let i = 0; i < B.count; i++) {
+      if (i % 40 === 39) yield;
       if ((B.flags[i] ?? 0) & BuildingFlag.part || B.kind[i] === BuildingKind.canopy) continue;
       if ((B.minHeight[i] ?? 0) / 10 > OVERHEAD) continue;
       const rings = ringsOf(t, i, ox, oz);
