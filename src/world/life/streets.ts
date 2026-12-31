@@ -73,6 +73,8 @@ const STEP = 0.25; // m
 
 const WET: ReadonlySet<number> = new Set([AreaKind.water, AreaKind.river, AreaKind.pool]);
 
+export type Gone = (tile: WorldTile, building: number) => boolean; // 헐려서 그리지 않는 건물
+
 // 타일 안에서 사람이 설 수 있는 자리를 가린다. 좌표는 모두 타일 기준 m
 export class Streets {
   private readonly masses = new Map<number, Mass[]>();
@@ -84,6 +86,7 @@ export class Streets {
     readonly tile: WorldTile,
     around: readonly WorldTile[] = [],
     solids: readonly Solid[] = [],
+    private readonly gone: Gone = () => false,
   ) {
     this.around = around;
     this.solids = solids;
@@ -195,7 +198,7 @@ export class Streets {
     for (let i = 0; i < B.count; i++) {
       if (i % 40 === 39) yield;
       if ((B.flags[i] ?? 0) & BuildingFlag.part || B.kind[i] === BuildingKind.canopy) continue;
-      if ((B.minHeight[i] ?? 0) / 10 > OVERHEAD) continue;
+      if ((B.minHeight[i] ?? 0) / 10 > OVERHEAD || this.gone(t, i)) continue;
       const rings = ringsOf(t, i, ox, oz);
       if (rings.length > 0) this.addMass({ rings, wet: false, open: !NO_DOOR.has(B.kind[i] ?? 0) });
     }

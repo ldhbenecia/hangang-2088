@@ -27,7 +27,7 @@ import { WALK_LIFT, isWalkway, roadLift, walkWidth } from '../ground/build';
 import { pointInRings } from '../polygon';
 import type { Solid } from '../store';
 import { moodMap, type Mood } from './mood';
-import { Streets, areaRings, chords, roadLine, type Chord, type P2 } from './streets';
+import { Streets, areaRings, chords, roadLine, type Chord, type Gone, type P2 } from './streets';
 
 export interface TileLife {
   walkers: Walker[]; // 절대 좌표
@@ -81,8 +81,9 @@ class Planner {
     readonly tile: WorldTile,
     around: readonly WorldTile[],
     solids: readonly Solid[],
+    gone?: Gone,
   ) {
-    this.streets = new Streets(tile, around, solids);
+    this.streets = new Streets(tile, around, solids, gone);
     this.rng = createRng(
       (Math.imul(tile.tx + 512, 73856093) ^ Math.imul(tile.tz + 512, 19349663)) >>> 0,
     );
@@ -575,8 +576,9 @@ export function* planTile(
   tile: WorldTile,
   around: readonly WorldTile[],
   solids: readonly Solid[] = [],
+  gone?: Gone,
 ): Generator<void, TileLife> {
-  const P = new Planner(tile, around, solids);
+  const P = new Planner(tile, around, solids, gone);
   yield* P.streets.fill();
   const roads = roadsOf(tile);
   yield;
