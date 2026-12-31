@@ -224,29 +224,54 @@ const BUILD: Record<PlanArc['form'], (k: Kit) => void> = {
   ring(k) {
     const { a } = k;
     const R = a.w / 2 - 18;
-    const n = 48;
-    const tilt = 26;
-    const yAt = (t: number): number => a.height - 40 + tilt * Math.cos(t + 0.7);
+    const n = 72;
+    const wide = 15;
+    const step = (Math.PI * 2) / n;
+    const rise = 26; // m, 고리의 기울기. cos의 합이라 고리 전체가 평면 하나에 놓인다
+    const tilt = [(rise * Math.cos(0.7)) / R, (rise * Math.sin(0.7)) / R] as const;
+    const mid = a.height - 40;
+    const yAt = (t: number): number => mid + rise * Math.cos(t + 0.7);
+    const on = (t: number, r: number): [number, number] => [Math.cos(t) * r, -Math.sin(t) * r];
     for (let i = 0; i < n; i++) {
-      const t = ((i + 0.5) / n) * Math.PI * 2;
-      const y = yAt(t);
-      const seg = (2 * Math.PI * (R + 14)) / n + 1.5;
-      const at = { u: Math.cos(t) * R, v: -Math.sin(t) * R, turn: t + Math.PI / 2, r: 3 };
-      const s = i % 24 < 2 ? k.pale : i % 12 < 4 ? k.shell : i % 12 < 9 ? k.glass : k.hive;
-      add(k, box(y - 15, y + 13, seg, 30, at), s, {
-        round: 1,
-        top: i % 4 === 0 ? { ...k.garden, type: SKIN.farm } : k.garden,
+      const t = (i + 0.5) * step;
+      const bay = Math.floor(i / 3);
+      const [u, v] = on(t, R);
+      const wedge = {
+        u,
+        v,
+        turn: t + Math.PI / 2,
+        tilt,
+        pts: [
+          on(i * step, R + wide),
+          on((i + 1) * step, R + wide),
+          on((i + 1) * step, R - wide),
+          on(i * step, R - wide),
+        ],
+      };
+      const s = bay % 12 === 0 ? k.pale : bay % 6 < 2 ? k.shell : bay % 6 < 4 ? k.glass : k.hive;
+      add(k, box(mid - 15, mid + 13, (R + wide) * step, wide * 2, wedge), s, {
+        round: 0,
+        from: i * (R + wide) * step,
+        top: bay % 4 === 0 ? { ...k.garden, type: SKIN.farm } : k.garden,
         belts: { hue: k.hue, at: [0, 1], power: 0.6 },
       });
-      if (i % 8 === 3)
-        add(k, box(y + 12, y + 44 + (i % 3) * 16, 17, 17, { ...at, r: 6 }), k.glass, {
-          belts: { hue: k.hue, at: [1], power: 0.6 },
-        });
+      if (i % 12 === 5)
+        add(
+          k,
+          box(yAt(t) + 10, yAt(t) + 44 + (bay % 3) * 16, 17, 17, {
+            u,
+            v,
+            turn: t + Math.PI / 2,
+            r: 6,
+          }),
+          k.glass,
+          { round: 3, belts: { hue: k.hue, at: [1], power: 0.6 } },
+        );
     }
     for (const f of a.feet) {
       const [u, v] = toLocal(a, f.x, f.z);
       const t = Math.atan2(-v, u);
-      const y = yAt(t) - 14;
+      const y = yAt(t) - 11;
       const [ru, rv] = [Math.cos(t) * R, -Math.sin(t) * R];
       add(
         k,

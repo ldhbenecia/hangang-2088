@@ -70,6 +70,11 @@ export const ARC_SITES: readonly ArcSite[] = [
 // 강을 건너며 튜브를 함께 나르는 다리의 길 이름: 한강대교와 동작대교
 export const CROSSINGS: ReadonlySet<string> = new Set(['양녕로', '동작대로']);
 
+// 튜브의 기둥을 세우지 않는 둘레. 광화문의 문과 월대, 그 앞의 네거리
+export const OPEN_VIEWS: readonly { x: number; z: number; r: number }[] = [
+  { ...project(37.57515, 126.9769), r: 62 },
+];
+
 interface PierSite {
   name: string;
   at: [lat: number, lon: number];

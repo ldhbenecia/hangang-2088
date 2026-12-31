@@ -106,7 +106,7 @@ async function burst(
   const page = await browser.newPage({ viewport: VIEWPORT });
   try {
     const errors = collectErrors(page);
-    await page.goto(`${BASE}?nogui&${scene.query}`);
+    await page.goto(`${BASE}?world=old&nogui&${scene.query}`);
     await waitPowered(page);
     const log: string[] = [];
     const bad: string[] = [];
@@ -178,7 +178,7 @@ async function waitPowered(page: Page): Promise<void> {
 async function bootSkeleton(browser: Browser, file: string): Promise<void> {
   const page = await browser.newPage({ viewport: VIEWPORT });
   await page.route('**/*.js', (route) => route.abort());
-  await page.goto(BASE);
+  await page.goto(`${BASE}?world=old`);
   await page.waitForTimeout(3200);
   await page.screenshot({ path: file });
   await page.close();
@@ -188,7 +188,7 @@ async function bootProgress(browser: Browser, file: string): Promise<void> {
   const page = await browser.newPage({ viewport: VIEWPORT });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 });
-  await page.goto(`${BASE}?nogui&time=0.0`);
+  await page.goto(`${BASE}?world=old&nogui&time=0.0`);
   await page.waitForFunction(
     () => {
       const p = Number(document.getElementById('boot')?.dataset.progress ?? 0);
@@ -204,7 +204,7 @@ async function bootProgress(browser: Browser, file: string): Promise<void> {
 
 async function hudPanel(browser: Browser, file: string): Promise<void> {
   const page = await browser.newPage({ viewport: VIEWPORT });
-  await page.goto(`${BASE}?time=0.0`);
+  await page.goto(`${BASE}?world=old&time=0.0`);
   await waitPowered(page);
   await page.screenshot({ path: file.replace('.png', '-hint.png') });
   await page.click('#panel-toggle');
@@ -220,7 +220,7 @@ async function hudMobile(browser: Browser, file: string): Promise<void> {
     isMobile: true,
   });
   const page = await context.newPage();
-  await page.goto(`${BASE}?time=0.78&cam=overview`);
+  await page.goto(`${BASE}?world=old&time=0.78&cam=overview`);
   await waitPowered(page);
   await page.screenshot({ path: file.replace('.png', '-closed.png') });
   await page.click('#panel-toggle');
@@ -232,7 +232,7 @@ async function hudMobile(browser: Browser, file: string): Promise<void> {
 async function hudSelected(browser: Browser, file: string): Promise<void> {
   const page = await browser.newPage({ viewport: VIEWPORT });
   const errors = collectErrors(page);
-  await page.goto(`${BASE}?stats&time=0.0&cam=overview`);
+  await page.goto(`${BASE}?world=old&stats&time=0.0&cam=overview`);
   await waitPowered(page);
   await page.mouse.click(VIEWPORT.width / 2, VIEWPORT.height / 2);
   // 무거운 프레임에선 비행이 10초를 넘기도 하고, 카드는 도착한 뒤에야 열린다.
@@ -275,7 +275,7 @@ async function main(): Promise<void> {
       const page = await browser.newPage({ viewport: VIEWPORT });
       const errors = collectErrors(page);
       try {
-        await page.goto(`${BASE}?nogui&${shot.query}`);
+        await page.goto(`${BASE}?world=old&nogui&${shot.query}`);
         await waitPowered(page);
         await page.waitForTimeout(ANIMATION_MS);
         const file = resolve(outDir, `${shot.name}.png`);

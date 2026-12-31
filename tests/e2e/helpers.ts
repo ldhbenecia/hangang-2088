@@ -21,10 +21,12 @@ export const SWIFTSHADER_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swi
 
 /**
  * App URL in the software-GL test tier (`?quality=ci`): the tests check behavior, not pixels,
- * and SwiftShader renders the full-quality city at a few frames per second.
+ * and SwiftShader renders the full-quality city at a few frames per second. Names the world, so
+ * changing the default one does not move these tests to another city.
  */
 export function app(query = ''): string {
-  return `./?quality=ci${query ? `&${query}` : ''}`;
+  const world = /(^|&)world=/.test(query) ? '' : '&world=old';
+  return `./?quality=ci${world}${query ? `&${query}` : ''}`;
 }
 
 /** Frames to let the scene settle after boot or a time change (env-map switch, lazy PMREM bake). */
@@ -78,6 +80,38 @@ export async function waitFrames(page: Page, n: number): Promise<void> {
   await page.waitForFunction((target) => (window.__city?.frames ?? 0) >= target, start + n, {
     timeout: WAIT_MS,
   });
+}
+
+/**
+ * Trackpad-like stream: many small wheel deltas in one burst. Dispatched in the page because a
+ * page.mouse.wheel round trip costs seconds under software GL (CI).
+ */
+export async function stream(
+  page: Page,
+  deltaY: number,
+  count: number,
+  ctrlKey = false,
+  at = { fx: 0.5, fy: 0.5 },
+): Promise<void> {
+  await page.evaluate(
+    ({ deltaY, count, ctrlKey, at }) => {
+      const canvas = document.querySelector('#city-canvas')!;
+      const r = canvas.getBoundingClientRect();
+      for (let i = 0; i < count; i++) {
+        canvas.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY,
+            ctrlKey,
+            clientX: r.left + r.width * at.fx,
+            clientY: r.top + r.height * at.fy,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    },
+    { deltaY, count, ctrlKey, at },
+  );
 }
 
 export interface PixelStats {
