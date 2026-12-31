@@ -19,6 +19,7 @@ export interface PropLayer {
 }
 
 const KINDS = Object.keys(PROPS).length;
+const RECENTER = 4000; // m, 상자 묶음의 원점에서 이보다 멀어지면 옮긴다(float32의 정밀도)
 const SLACK = 6; // m, 카메라가 이만큼 움직일 때마다 가까운 것을 다시 고른다
 
 // 모델이 오기 전에도 쓰는 먼 상자. 크기(m), 원점에서 바닥까지, 색(sRGB)
@@ -42,8 +43,8 @@ attribute float aLayer;
 attribute vec4 iAt; // 묶음 원점 기준 자리, 밝기(선형)
 attribute vec4 iTurn; // 벽 바깥 x, z, 크기, 층(음수면 aLayer)
 attribute vec4 iBox; // 상자의 크기와 바닥. 모델은 1, 1, 1, 0
-attribute vec3 iTint;
-uniform vec4 uSwap; // 카메라(묶음 원점 기준), 바뀌는 거리
+attribute vec4 iTint; // 색, 무늬의 자리
+uniform float uReach; // m, 이 안은 모델
 flat varying float vLayer;
 varying vec2 vWallP;
 vec3 propTurn( vec3 p ) { return vec3( p.x * iTurn.y + p.z * iTurn.x, p.y, p.z * iTurn.y - p.x * iTurn.x ); }
@@ -55,12 +56,12 @@ objectNormal = propTurn( objectNormal );
 const VERT_MAIN = /* glsl */ `
 vec3 propP = position * iBox.xyz + vec3( 0.0, iBox.w, 0.0 );
 bool propModel = iTurn.w < 0.0;
-bool propIn = distance( iAt.xyz, uSwap.xyz ) < uSwap.w;
+bool propIn = distance( ( modelMatrix * vec4( iAt.xyz, 1.0 ) ).xyz, cameraPosition ) < uReach;
 float propOn = propIn == propModel ? 1.0 : 0.0;
 vec3 transformed = iAt.xyz + propTurn( propP ) * iTurn.z * propOn;
 vLayer = propModel ? aLayer : iTurn.w;
-vWallP = uv * ( propModel ? vec2( 1.0 ) : iBox.xy ) * iTurn.z + iAt.xz;
-vColor.rgb *= iTint * iAt.w;
+vWallP = uv * ( propModel ? vec2( 1.0 ) : iBox.xy ) * iTurn.z + iTint.w * vec2( 1.0, 0.618 );
+vColor.rgb *= iTint.rgb * iAt.w;
 `;
 const FRAG_PARS = /* glsl */ `
 flat varying float vLayer;
@@ -84,8 +85,21 @@ const FRAG_EMIT = /* glsl */ `
 totalEmissiveRadiance += ( uFillColor * 0.8 + diffuseColor.rgb * uSkyFill ) * uPower;
 `;
 
-type Attr = 'iAt' | 'iTurn' | 'iBox' | 'iTint';
-const SIZES: Record<Attr, number> = { iAt: 4, iTurn: 4, iBox: 4, iTint: 3 };
+const ATTRS = ['iAt', 'iTurn', 'iBox', 'iTint'] as const;
+type Attr = (typeof ATTRS)[number];
+
+interface Chunk {
+  x: number; // 타일 원점
+  z: number;
+  props: Float32Array;
+  boxes: Record<Attr, Float32Array> | null; // 상자의 속성. 상자 묶음의 원점이 옮겨지면 다시 만든다
+}
+
+// 무늬의 자리(m). 버퍼의 원점은 카메라를 따라 옮겨지므로 세계 좌표에서만 뽑는다
+export const propSeat = (x: number, z: number): number => {
+  const v = (x + z * 1.7) % 64;
+  return v < 0 ? v + 64 : v;
+};
 
 interface Batch {
   mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
@@ -135,7 +149,7 @@ export function createPropLayer(walls: MaterialUniforms): PropLayer {
     uFillColor: { value: new THREE.Color() },
     uSkyFill: { value: new THREE.Color() },
     uPower: { value: 1 },
-    uSwap: { value: new THREE.Vector4() },
+    uReach: { value: 0 },
   };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
   material.onBeforeCompile = (shader) => {
@@ -167,11 +181,8 @@ export function createPropLayer(walls: MaterialUniforms): PropLayer {
     b.room = Math.ceil(n * 1.4) + 32;
     const g = b.mesh.geometry;
     g.dispose(); // 옛 인스턴스 버퍼를 놓는다. 나머지는 다음에 그릴 때 다시 올라간다
-    for (const k of Object.keys(SIZES) as Attr[])
-      g.setAttribute(
-        k,
-        new THREE.InstancedBufferAttribute(new Float32Array(b.room * SIZES[k]), SIZES[k]),
-      );
+    for (const k of ATTRS)
+      g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(b.room * 4), 4));
   };
   const color = new THREE.Color();
   const tints = Object.values(PROXIES).map((p) => color.setHex(p.hex).toArray());
@@ -179,66 +190,110 @@ export function createPropLayer(walls: MaterialUniforms): PropLayer {
 
   const boxes = batch(boxGeometry(), 'world.props.far');
   let models: Batch[] = [];
-  const chunks = new Map<string, { x: number; z: number; props: Float32Array }>();
-  const origin = new THREE.Vector3(NaN, 0, NaN);
+  const chunks = new Map<string, Chunk>();
+  const chosen = new THREE.Vector3(); // 모델을 마지막으로 고른 자리
   let reach = 45;
-  let dirty = true;
+  let stale = true; // 상자를 다시 쓴다
+  let choose = true; // 모델을 다시 고른다
 
   const write = (
-    b: Batch,
+    into: Record<Attr, Float32Array>,
+    o: THREE.Vector3,
     i: number,
-    c: { x: number; z: number; props: Float32Array },
+    c: Chunk,
     k: number,
     far: boolean,
   ): void => {
     const at = (n: number): number => c.props[k + n] as number;
     const kind = at(0);
     const p = proxies[kind] as Proxy;
-    const put = (name: Attr, v: readonly number[]): void => {
-      (b.mesh.geometry.getAttribute(name).array as Float32Array).set(v, i * SIZES[name]);
+    const [x, z] = [c.x + at(1), c.z + at(3)];
+    const put = (name: Attr, a: number, b2: number, c2: number, d: number): void => {
+      const to = into[name];
+      to[i * 4] = a;
+      to[i * 4 + 1] = b2;
+      to[i * 4 + 2] = c2;
+      to[i * 4 + 3] = d;
     };
-    put('iAt', [c.x + at(1) - origin.x, at(2) - origin.y, c.z + at(3) - origin.z, at(7) ** 2.2]);
-    put('iTurn', [at(4), at(5), at(6), far ? p.layer : -1]);
-    put('iBox', far ? [...p.size, p.base] : [1, 1, 1, 0]);
-    put('iTint', far ? (tints[kind] as number[]) : [1, 1, 1]);
+    const t = tints[kind] as number[];
+    const seat = propSeat(x, z);
+    put('iAt', x - o.x, at(2) - o.y, z - o.z, at(7) ** 2.2);
+    put('iTurn', at(4), at(5), at(6), far ? p.layer : -1);
+    if (far) {
+      put('iBox', p.size[0], p.size[1], p.size[2], p.base);
+      put('iTint', t[0] as number, t[1] as number, t[2] as number, seat);
+    } else {
+      put('iBox', 1, 1, 1, 0);
+      put('iTint', 1, 1, 1, seat);
+    }
   };
   const show = (b: Batch, n: number): void => {
     b.mesh.visible = n > 0;
     b.mesh.geometry.instanceCount = n;
-    for (const k of Object.keys(SIZES) as Attr[]) {
-      const a = b.mesh.geometry.getAttribute(k) as THREE.InstancedBufferAttribute | undefined;
-      if (!a) continue;
+    if (n === 0) return;
+    for (const k of ATTRS) {
+      const a = b.mesh.geometry.getAttribute(k) as THREE.InstancedBufferAttribute;
       a.clearUpdateRanges();
-      a.addUpdateRange(0, n * SIZES[k]);
+      a.addUpdateRange(0, n * 4);
       a.needsUpdate = true;
     }
   };
-  const fill = (camera: THREE.Vector3): void => {
-    origin.copy(camera).round();
-    group.position.copy(origin);
-    group.updateMatrixWorld(true);
-    const far = [...chunks.values()].reduce((n, c) => n + c.props.length / PROP_STRIDE, 0);
-    reserve(boxes, far);
-    const near: { c: { x: number; z: number; props: Float32Array }; k: number }[][] = Array.from(
-      { length: KINDS },
-      () => [],
-    );
+  const place = (b: Batch, camera: THREE.Vector3): void => {
+    b.mesh.position.copy(camera).round();
+    b.mesh.updateMatrixWorld(true);
+  };
+  const arrays = (b: Batch): Record<Attr, Float32Array> => {
+    const of = (k: Attr): Float32Array => b.mesh.geometry.getAttribute(k).array as Float32Array;
+    return { iAt: of('iAt'), iTurn: of('iTurn'), iBox: of('iBox'), iTint: of('iTint') };
+  };
+  const boxesOf = (c: Chunk): Record<Attr, Float32Array> => {
+    if (c.boxes) return c.boxes;
+    const n = c.props.length / PROP_STRIDE;
+    const make = (): Float32Array => new Float32Array(n * 4);
+    c.boxes = { iAt: make(), iTurn: make(), iBox: make(), iTint: make() };
+    for (let i = 0; i < n; i++) write(c.boxes, boxes.mesh.position, i, c, i * PROP_STRIDE, true);
+    return c.boxes;
+  };
+  let placed = false;
+  const fillBoxes = (camera: THREE.Vector3): void => {
+    if (!placed || boxes.mesh.position.distanceTo(camera) > RECENTER) {
+      placed = true;
+      place(boxes, camera);
+      for (const c of chunks.values()) c.boxes = null;
+    }
+    let total = 0;
+    for (const c of chunks.values()) total += c.props.length / PROP_STRIDE;
+    if (total > 0) {
+      reserve(boxes, total);
+      const to = arrays(boxes);
+      let i = 0;
+      for (const c of chunks.values()) {
+        const from = boxesOf(c);
+        for (const k of ATTRS) to[k].set(from[k], i * 4);
+        i += c.props.length / PROP_STRIDE;
+      }
+    }
+    show(boxes, total);
+  };
+  const chooseModels = (camera: THREE.Vector3): void => {
+    chosen.copy(camera);
+    const near = Array.from({ length: KINDS }, (): { c: Chunk; k: number }[] => []);
     const limit = (reach + SLACK) ** 2;
-    let i = 0;
     for (const c of chunks.values())
       for (let k = 0; k < c.props.length; k += PROP_STRIDE) {
-        write(boxes, i++, c, k, true);
-        if (models.length === 0) continue;
         const dx = c.x + (c.props[k + 1] as number) - camera.x;
         const dy = (c.props[k + 2] as number) - camera.y;
         const dz = c.z + (c.props[k + 3] as number) - camera.z;
         if (dx * dx + dy * dy + dz * dz < limit) near[c.props[k] as number]?.push({ c, k });
       }
-    show(boxes, i);
     models.forEach((b, kind) => {
       const list = near[kind] ?? [];
-      reserve(b, list.length);
-      list.forEach(({ c, k }, n) => write(b, n, c, k, false));
+      place(b, camera);
+      if (list.length > 0) {
+        reserve(b, list.length);
+        const to = arrays(b);
+        list.forEach(({ c, k }, n) => write(to, b.mesh.position, n, c, k, false));
+      }
       show(b, list.length);
     });
   };
@@ -247,33 +302,29 @@ export function createPropLayer(walls: MaterialUniforms): PropLayer {
     group,
     material,
     set(id, x, z, props) {
-      if (props?.length) chunks.set(id, { x, z, props });
+      if (props?.length) chunks.set(id, { x, z, props, boxes: null });
       else if (!chunks.delete(id)) return;
-      dirty = true;
+      stale = true;
     },
     load(file) {
       const list = unpackProps(file);
       if (!list || list.length !== KINDS) return false;
       models = list.map((m, i) => batch(modelGeometry(m), `world.props.${i}`));
-      dirty = true;
+      choose = true;
       return true;
     },
     setReach(m) {
       reach = m;
-      dirty = true;
+      choose = true;
     },
     update(camera, env) {
-      if (dirty || !(origin.distanceTo(camera) < SLACK - 1)) {
-        dirty = false;
-        fill(camera);
+      if (stale) fillBoxes(camera);
+      if (models.length > 0 && (stale || choose || chosen.distanceTo(camera) > SLACK - 1)) {
+        chooseModels(camera);
+        choose = false;
       }
-      const s = shared.uSwap.value;
-      s.set(
-        camera.x - origin.x,
-        camera.y - origin.y,
-        camera.z - origin.z,
-        models.length > 0 ? reach : 0,
-      );
+      stale = false;
+      shared.uReach.value = models.length > 0 ? reach : 0;
       fillColorOrNight(env, shared.uFillColor.value);
       if (env.surfaceFill) shared.uSkyFill.value.copy(env.surfaceFill);
       else shared.uSkyFill.value.setRGB(0, 0, 0);

@@ -5,7 +5,7 @@ import { PROPS, unpackProps } from '../src/materials/props';
 import { createMaterialUniforms } from '../src/materials/uniforms';
 import { buildTileBuildings, type BuildLevel } from '../src/world/buildings';
 import { inputFromTile } from '../src/world/buildings/fromTile';
-import { createPropLayer } from '../src/world/buildings/props';
+import { createPropLayer, propSeat } from '../src/world/buildings/props';
 import { PROP_STRIDE } from '../src/world/buildings/types';
 import type { Env } from '../src/core/types';
 import { sampleTile } from '../src/world/format/sample';
@@ -67,6 +67,37 @@ describe('wall prop layer', () => {
     layer.set('a', 0, 0, null);
     layer.update(eye, env);
     expect(counts(layer.group).every((n) => n === 0)).toBe(true);
+    layer.dispose();
+  });
+
+  it('keeps the pattern and the place of a prop while the camera moves', () => {
+    const layer = createPropLayer(createMaterialUniforms());
+    layer.load(file);
+    layer.set('a', 512, -1024, Float32Array.from(seat(7.3)));
+    const eye = new THREE.Vector3(515, 5, -1020);
+    const read = (): { at: number[]; pattern: number }[] =>
+      layer.group.children.flatMap((m) => {
+        if (!(m instanceof THREE.Mesh) || !(m.geometry instanceof THREE.InstancedBufferGeometry))
+          return [];
+        if (m.geometry.instanceCount === 0) return [];
+        const p = new THREE.Vector3().fromBufferAttribute(m.geometry.getAttribute('iAt'), 0);
+        const tint = m.geometry.getAttribute('iTint');
+        return [{ at: p.applyMatrix4(m.matrixWorld).toArray(), pattern: tint.getW(0) }];
+      });
+    const origins = new Set<number>();
+    for (let i = 0; i < 6; i++) {
+      layer.update(eye, env);
+      const seen = read();
+      expect(seen).toHaveLength(2);
+      for (const s of seen) {
+        expect(s.pattern).toBeCloseTo(propSeat(519.3, -1024), 3);
+        expect(s.at[0]).toBeCloseTo(519.3, 3);
+        expect(s.at[2]).toBeCloseTo(-1024, 3);
+      }
+      origins.add(layer.group.children[6]?.position.x ?? NaN);
+      eye.x += 7.7;
+    }
+    expect(origins.size).toBeGreaterThan(3);
     layer.dispose();
   });
 
