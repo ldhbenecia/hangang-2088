@@ -43,7 +43,7 @@ const BODY = 0.3; // m, 걷는 사람의 반지름
 const SHORTEST = 15; // m, 걸어서 지나가는 길 하나
 const OPEN_SPAN = 30; // m, 이보다 길면 문이 없는 끝에서 옅어지며 지나간다
 const DOOR_GAP = 1.1; // m, 옆줄의 문까지
-const CROWD = 0.42; // 명/m, 가장 붐비는 곳의 한 줄
+const CROWD = 0.3; // 명/m, 가장 붐비는 곳의 한 줄
 const SAG = 0.1; // m, 트랙의 직선과 땅의 차이
 const WALKERS_MAX = 2100; // 타일 하나
 const APART = 7; // m, 서 있는 무리 사이
@@ -270,7 +270,7 @@ class Planner {
           door: to.turn,
         },
         m,
-        w.busy,
+        a && b ? w.busy : w.busy * 0.8, // 문이 없는 끝에서 옅어지는 사람을 줄인다
       );
     });
     const [a, b] = [head[0]?.s ?? s0, tail[0]?.s ?? s1];
@@ -446,7 +446,7 @@ function crossings(P: Planner): void {
       let road = false;
       for (let s = 0; s < CROSS_REACH; s += 0.25) {
         const q: P2 = [mid[0] - uz * o + dx * s, mid[1] + ux * o + dz * s];
-        const free = P.streets.clear(...q, 0.35);
+        const free = P.streets.clear(...q, 0.75);
         if (free && s >= 1 && !P.streets.between(...q, dx, dz, MEDIAN))
           return road || s > 2 ? q : null;
         road ||= !free;

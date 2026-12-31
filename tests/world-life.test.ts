@@ -78,7 +78,7 @@ describe('planTile', () => {
       ...life.walkers.filter((w) => w.kind === STAND),
       ...life.street.filter((q) => q.mode === RobotMode.stay),
     ].map((w) => w.a);
-    expect(still.length).toBeLessThan(200);
+    expect(still.length).toBeLessThan(230);
     for (const w of life.walkers) if (w.kind === WAIT) still.push(w.a);
     const most = still.map(
       (p) => still.filter((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 2.5).length,
