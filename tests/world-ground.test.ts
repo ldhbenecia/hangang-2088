@@ -17,6 +17,7 @@ describe('buildGround', () => {
       const [x, y, z] = [0, 1, 2].map((k) => mesh.position[i * 3 + k]!) as [number, number, number];
       if ([Surface.water, Surface.metal, Surface.lamp].includes(mesh.aMat[i * 4] as 12)) continue;
       const lift = y - groundAt(tile.ground, x, z);
+      if (lift < -30 && [x, z].some((v) => v === 0 || v === TILE_SIZE)) continue; // 타일 둘레의 치마
       expect(lift).toBeGreaterThan(-0.01);
       expect(lift).toBeLessThan(0.5);
     }

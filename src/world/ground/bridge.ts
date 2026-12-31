@@ -11,6 +11,7 @@ export interface Pier {
   top: number; // m, 상판 윗면
   dx: number; // 다리의 방향
   dz: number;
+  feet: readonly number[]; // m, 기둥이 상판 중심에서 옆으로 벗어난 거리
 }
 
 const SPAN = 46; // m, 교각 사이
@@ -35,10 +36,10 @@ function blocks(lanes: readonly Lane[], x: number, z: number, top: number, reach
   });
 }
 
-// 다리 한 도막에 세울 교각. feet는 기둥이 상판 중심에서 옆으로 벗어난 거리다
+// 다리 한 도막에 세울 교각. stances는 기둥을 놓아 보는 방법이고, 막히면 다음 것을 쓴다
 export function piersOf(
   deck: Lane,
-  feet: readonly number[],
+  stances: readonly (readonly number[])[],
   lanes: readonly Lane[],
   groundY: (x: number, z: number) => number,
 ): Pier[] {
@@ -51,7 +52,7 @@ export function piersOf(
     at.push((at[k - 1] ?? 0) + step);
   }
   const length = at[at.length - 1] ?? 0;
-  const place = (s: number): Pier => {
+  const place = (s: number): Omit<Pier, 'feet'> => {
     let k = 0;
     while (k < at.length - 2 && (at[k + 1] ?? 0) < s) k++;
     const len = (at[k + 1] ?? 0) - (at[k] ?? 0) || 1;
@@ -68,13 +69,17 @@ export function piersOf(
   const out: Pier[] = [];
   const count = Math.round(length / SPAN);
   for (let i = 0; i < count; i++) {
-    for (const shift of SHIFTS) {
-      const s = ((i + 0.5) * length) / count + shift;
-      if (s < 2 || s > length - 2) continue;
-      const p = place(s);
-      if (p.top - groundY(p.x, p.z) < MIN_RISE) break;
-      if (feet.some((f) => blocks(lanes, p.x - p.dz * f, p.z + p.dx * f, p.top, 1))) continue;
-      out.push(p);
+    const spots = SHIFTS.map((shift) => ((i + 0.5) * length) / count + shift)
+      .filter((s) => s >= 2 && s <= length - 2)
+      .map(place);
+    const [mid] = spots;
+    if (!mid || mid.top - groundY(mid.x, mid.z) < MIN_RISE) continue;
+    for (const feet of stances) {
+      const p = spots.find(
+        (q) => !feet.some((f) => blocks(lanes, q.x - q.dz * f, q.z + q.dx * f, q.top, 1)),
+      );
+      if (!p) continue;
+      out.push({ ...p, feet });
       break;
     }
   }

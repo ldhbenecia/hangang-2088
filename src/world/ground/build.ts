@@ -50,6 +50,7 @@ const PARAPET = 0.9; // m
 const GLOW_LINE = 0.4; // m, 상판 옆면을 따라가는 빛 줄의 폭. 강 건너에서도 보이게 굵다
 const PIER = 0.9; // m, 교각 기둥 폭의 절반
 const FOOTING = 3; // m, 교각이 땅과 강바닥 밑으로 들어가는 깊이
+const SKIRT = 40; // m, 먼 땅의 성긴 격자가 타일 가장자리보다 낮을 때 벌어지는 틈을 가린다
 const SMALL_AREA = 900; // m², 이보다 작은 면은 멀리서 그리지 않는다
 const STUB = 12; // m, 큰길끼리의 두 마디 사이가 이보다 짧으면 교차로의 속이다
 const CLEAR = 3; // m, 교차로에서 이만큼 떨어져 가드와 폴을 세운다
@@ -231,7 +232,7 @@ class GroundWriter {
   far = false; // 켜진 동안의 사각형은 먼 타일에서도 그린다
 
   // 법선이 n인 사각형. 재질이 양면이라 감는 방향이 법선과 맞아야 빛을 바로 받는다
-  quad(c: readonly (readonly number[])[], n: readonly number[], surface: number): void {
+  quad(c: readonly (readonly number[])[], n: readonly number[], surface: number, layer = 0): void {
     const [a = [], b = [], , d = []] = c;
     const at = (p: readonly number[], k: number): number => (p[k] ?? 0) - (a[k] ?? 0);
     const cross =
@@ -242,7 +243,7 @@ class GroundWriter {
     for (const p of c) {
       this.position.push(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0);
       this.normal.push((n[0] ?? 0) * 127, (n[1] ?? 0) * 127, (n[2] ?? 0) * 127, 0);
-      this.aMat.push(surface, 0, 0, 0);
+      this.aMat.push(surface, layer, 0, 0);
       this.aRoad.push(0, 0, 0, 0);
     }
     const out = this.far ? this.index : this.fine;
@@ -378,6 +379,21 @@ export function buildGround(
       const a = iz * GROUND_SAMPLES + ix;
       const c = a + GROUND_SAMPLES + 1;
       w.index.push(a, c, a + 1, a, a + GROUND_SAMPLES, c); // groundAt과 같은 북서-남동 대각선
+    }
+  }
+
+  for (let k = 0; k < last; k++) {
+    for (const [a, b] of [
+      [k, k + 1],
+      [last * GROUND_SAMPLES + k, last * GROUND_SAMPLES + k + 1],
+      [k * GROUND_SAMPLES, (k + 1) * GROUND_SAMPLES],
+      [k * GROUND_SAMPLES + last, (k + 1) * GROUND_SAMPLES + last],
+    ] as const) {
+      const [c, d] = [a, b].map((v) => {
+        const [ix, iz] = [v % GROUND_SAMPLES, Math.floor(v / GROUND_SAMPLES)];
+        return w.vertex(ix * E, (g[v] ?? 0) * UNIT - SKIRT, iz * E, land, null);
+      }) as [number, number];
+      w.index.push(a, c, b, b, c, d);
     }
   }
 
@@ -692,6 +708,7 @@ export function buildGround(
               ],
               [ox, 0, oz],
               surface,
+              L_BRIDGE + 1, // 옆면과 같은 층이면 멀리서 옆면에 가린다
             );
           wall(0, PARAPET, 0, Surface.metal);
           if (walkway || kind > RoadKind.secondary) continue;
@@ -700,14 +717,17 @@ export function buildGround(
           w.far = false;
         }
       }
-      const feet = half > 4 ? [-half * 0.6, half * 0.6] : [0];
+      // 겹친 다리(반포대교와 잠수교)는 밑의 상판을 피해 바깥쪽 가장자리에 선다
+      const edge = half * 0.9;
+      const stances = [half > 4 ? [-half * 0.6, half * 0.6] : [0], [edge], [-edge]];
       w.far = true;
-      for (const p of piersOf({ ...line, half }, feet, lanesBelow(), (x, z) => groundAt(g, x, z))) {
+      const deck = { ...line, half };
+      for (const p of piersOf(deck, stances, lanesBelow(), (x, z) => groundAt(g, x, z))) {
         const cap = p.top - DECK - 1.2;
         const span = half * 0.85;
         const across = (f: number, y: number): number[] => [p.x - p.dz * f, y, p.z + p.dx * f];
         w.bar(across(-span, cap), across(span, cap), PIER, 1.2, Surface.concrete);
-        for (const f of feet) {
+        for (const f of p.feet) {
           const [x = 0, , z = 0] = across(f, 0);
           const foot = groundAt(g, x, z) - FOOTING;
           const end = (e: number): number[] => [x + p.dx * PIER * e, foot, z + p.dz * PIER * e];
