@@ -16,6 +16,7 @@ import {
   classifyBuilding,
   classifyPoint,
   classifyRoad,
+  buildingNames,
   cleanName,
   colourOf,
   isOwnGround,
@@ -39,6 +40,18 @@ describe('names', () => {
     expect(cleanName('スシ', '스시')).toBe('스시');
     expect(cleanName('서울역 (공항철도)')).toBe('서울역 (공항철도)');
     expect(cleanName(undefined)).toBe('');
+  });
+
+  it('puts the Korean name of a building first', () => {
+    const names = (name: string, ko?: string) =>
+      buildingNames({ name, ...(ko && { 'name:ko': ko }) });
+    expect(names('Conrad Seoul', '콘래드 서울')).toEqual({
+      name: '콘래드 서울',
+      en: 'Conrad Seoul',
+    });
+    expect(names('Lotte World Tower').name).toBe('롯데월드타워');
+    expect(names('GS25', 'GS25')).toEqual({ name: 'GS25', en: '' });
+    expect(names('63빌딩', '육삼빌딩').name).toBe('63빌딩');
   });
 });
 
