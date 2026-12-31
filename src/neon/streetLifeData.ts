@@ -64,6 +64,7 @@ export function* packPeopleSteps(
     if (w.kind === WALK) {
       data[o + At.x] = w.side;
       data[o + At.x + 1] = w.shift;
+      data[o + At.x + 2] = w.door ?? 0;
       data[o + At.x + 3] = w.bow ?? 0;
     } else if (w.kind === STAND) {
       data[o + At.x] = w.yaw;
@@ -80,7 +81,7 @@ export function* packPeopleSteps(
     spot[id * 4] = (a[0] + b[0]) / 2;
     spot[id * 4 + 1] = (a[1] + b[1]) / 2;
     spot[id * 4 + 2] = (a[2] + b[2]) / 2;
-    spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + w.shift;
+    spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + Math.max(w.shift, w.door ?? 0);
   }
   return { data, spot, waits: new Float32Array(waits) };
 }
@@ -129,14 +130,14 @@ export function mergePeople(parts: readonly People[]): People {
   return { data, spot, waits };
 }
 
-const ROBOT_FLOATS = 20;
+const ROBOT_FLOATS = 21;
 
 export function packRobots(robots: readonly Robot[]): Float64Array<ArrayBuffer> {
   const out = new Float64Array(robots.length * ROBOT_FLOATS);
   robots.forEach((r, i) => {
     const rest = [r.kind, r.mode, r.speed, r.phase, r.side, r.shift, r.yaw, r.road, r.s, r.seed];
     out.set(
-      [...r.a, ...r.b, ...rest, r.shell, r.accent, r.size ?? 1, r.bow ?? 0],
+      [...r.a, ...r.b, ...rest, r.shell, r.accent, r.size ?? 1, r.bow ?? 0, r.door ?? 0],
       i * ROBOT_FLOATS,
     );
   });
@@ -164,6 +165,7 @@ export function unpackRobots(rows: Float64Array): Robot[] {
       accent: v(17),
       size: v(18),
       ...(v(19) === 0 ? {} : { bow: v(19) }),
+      ...(v(20) === 0 ? {} : { door: v(20) }),
     });
   }
   return out;

@@ -141,6 +141,16 @@ export function mapWindow(places: PlaceIndex, covered: Rect): Rect {
   return { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
 }
 
+// 이름을 쓸 자리. 가운데가 지도 밖이면 가장자리로 당기고, 그 자리가 다른 동네면 쓰지 않는다
+export function labelSpot(a: Area, r: Rect): { x: number; z: number } | null {
+  if (inRect(r, a.x, a.z)) return { x: a.x, z: a.z };
+  const padX = (r.maxX - r.minX) * 0.08;
+  const padZ = (r.maxZ - r.minZ) * 0.05;
+  const x = clamp(a.x, r.minX + padX, r.maxX - padX);
+  const z = clamp(a.z, r.minZ + padZ, r.maxZ - padZ);
+  return inRings(a.border, x, z) ? { x, z } : null;
+}
+
 const ramp = (a: number, b: number, v: number): number =>
   Math.min(1, Math.max(0, (v - a) / (b - a)));
 // 높이(m)에 따라 동 이름에서 구 이름으로 넘어간다
