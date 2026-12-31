@@ -5,7 +5,7 @@ import { wallCatalog } from '../src/neon/signWallCatalog';
 import type { SignWall } from '../src/world/buildings/types';
 import { decodeTile } from '../src/world/format';
 import { QUARTERS, partOf } from '../src/world/rings';
-import { shareAt } from '../src/world/signs';
+import { bigCount, shareAt } from '../src/world/signs';
 import { placeNames, shopsIn, shopsOf, signText, type Shop } from '../src/world/signs/names';
 import { coverOf, planTileSigns, type TileSigns } from '../src/world/signs/plan';
 import { buildTile } from '../src/world/work';
@@ -139,6 +139,13 @@ describe('tile signs', () => {
     const near = Array.from({ length: 6 }, () => shop({}));
     expect(coverOf(WALL, near)).toBeGreaterThan(coverOf(WALL, []) * 2);
     expect(coverOf({ ...WALL, mood: 'quiet' }, near)).toBeLessThan(0.2);
+  });
+
+  it('keeps only the wide signs for a high camera', () => {
+    const all = signs.chunks.reduce((n, c) => n + c.flat.count, 0);
+    const big = signs.chunks.reduce((n, c) => n + bigCount(c.flat.iSize), 0);
+    expect(big).toBeGreaterThan(0);
+    expect(big).toBeLessThan(all * 0.15);
   });
 
   it('draws fewer signs with distance, never none', () => {
