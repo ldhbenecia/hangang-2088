@@ -85,7 +85,7 @@ const FOLK: Partial<Record<DistrictKind, number>> = {
 
 // 인도를 걷는 사람 한 명에 로봇이 적어도 이만큼
 const ROBOT_PER: Partial<Record<DistrictKind, number>> = {
-  nightlife: 0.55,
+  nightlife: 0.45,
   megacore: 0.55,
   corridor: 0.55,
   core: 0.45,
@@ -857,7 +857,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
           });
         }
         for (const ds of ROBOT_CROSS_S) {
-          if (!bot.chance(Math.min(0.85, (mix.delivery + mix.biped) * 4))) continue;
+          if (!bot.chance(Math.min(0.4, (mix.delivery + mix.biped) * 2))) continue;
           const s = edge + dir * ds;
           const start = bot.chance(0.5) ? -1 : 1;
           const a = P(s, start * (hw + 0.7));
@@ -876,6 +876,7 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
             road: r.id,
             s,
           });
+          break; // 횡단보도 하나에 한 대
         }
       }
     }
