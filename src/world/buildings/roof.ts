@@ -146,6 +146,7 @@ export interface FlatRoof {
   use: Use;
   height: number; // m, 땅에서 잰 건물 높이
   seed: number;
+  room?: number; // m, 옥상 위로 쓸 수 있는 높이
 }
 
 const COPING = 0.22; // m
@@ -220,16 +221,17 @@ const TANKS = [0x2c6f7a, 0x2a5a8c, 0x8a8f8c, 0xb0a070];
 function roofProps(w: MeshWriter, r: FlatRoof, rng: Rng): void {
   const { shape, box, y, look } = r;
   if (r.use === 'shed' || shape.area < 40) return;
+  const room = r.room ?? Infinity;
   const big = shape.area > 500;
   const hw = big ? Math.min(12, box.w * 0.3) : 3.2;
   const hd = big ? Math.min(8, box.d * 0.35) : 2.8;
   const house = spot(r, hw, hd, rng); // 계단실이나 기계실
   if (house) {
-    const h = big ? 4 : 2.5;
+    const h = Math.max(1, Math.min(big ? 4 : 2.5, room));
     const wall = { ...plain(scaleHex(look.wall, 0.85), y), layer: look.layer };
     w.box(house.x, y, house.z, hw, h, hd, box.rotY, wall);
     w.box(house.x, y + h, house.z, hw + 0.3, 0.15, hd + 0.3, box.rotY, plain(look.roof, y));
-    if (r.height < 26 && rng.chance(0.55))
+    if (r.height < 26 && rng.chance(0.55) && h + 1.65 < room)
       w.drum(house.x, y + h + 0.15, house.z, 0.8, 1.5, {
         ...plain(scaleHex(rng.pick(TANKS), 0.75), y, 0.6),
         layer: WALL.paintedRust,
@@ -249,7 +251,8 @@ function roofProps(w: MeshWriter, r: FlatRoof, rng: Rng): void {
   }
   if (r.height > 25 && rng.chance(0.5)) {
     const p = spot(r, 1, 1, rng);
-    if (p) w.box(p.x, y, p.z, 0.18, rng.range(4, 9), 0.18, 0, plain(0x4a4e50, y, 0.5));
+    if (p)
+      w.box(p.x, y, p.z, 0.18, Math.min(room, rng.range(4, 9)), 0.18, 0, plain(0x4a4e50, y, 0.5));
   }
 }
 

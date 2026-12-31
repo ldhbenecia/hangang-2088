@@ -232,10 +232,18 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
       if (grown) flatCap(w, ext.shape.outer, [], ext.y, plain(look.roof, ext.y, 0.92));
       return;
     }
-    const props = { ...ext, parapet: grown ? 0 : parapet, look, use, height: b.height, seed };
+    const rest = room - (ext.y - eave);
+    const props = {
+      ...ext,
+      parapet: grown ? 0 : parapet,
+      look,
+      use,
+      height: b.height,
+      seed,
+      room: rest,
+    };
     if (grown) flatCap(w, shape.outer, shape.holes, eave, plain(look.roof, eave, 0.92));
     flatRoof(w, props, level, roofRng);
-    const rest = room - (ext.y - eave);
     const deckY = level === 'near' ? ext.y : ext.y + props.parapet; // mid는 난간 높이에 지붕을 덮는다
     if (ext.shape.area > BROAD) {
       broadRoof(w, { ...ext, y: deckY }, rest, seed, level, deck);
