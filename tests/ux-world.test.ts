@@ -231,10 +231,11 @@ describe('credits, views and the world switch', () => {
 });
 
 describe('limits of the pilot area', () => {
-  const site = { bounds: pilot, maxDistance: 6000 };
+  const site = { bounds: pilot, maxDistance: 6000, farLand: () => false };
   const seoul = {
     bounds: { minX: -18000, maxX: 18000, minZ: -15000, maxZ: 15000 },
     maxDistance: 6000,
+    farLand: () => false,
   };
 
   it('cannot back away far enough to see the cut edge, but can over all of Seoul', () => {
@@ -243,14 +244,14 @@ describe('limits of the pilot area', () => {
   });
 
   it('pulls the view to the middle the farther out it is', () => {
-    const at = { x: 1700, z: 0 };
+    const at = { x: 1700, y: 300, z: 0 };
     expect(siteShift(site, at, at, 100)).toEqual({ dx: 0, dz: 0 });
     expect(siteShift(site, at, at, 1500).dx).toBeCloseTo(2048 - 1500 * 1.06 - 1700);
     expect(siteShift(seoul, at, at, 6000)).toEqual({ dx: 0, dz: 0 });
   });
 
   it('keeps a free flight inside the tiles', () => {
-    expect(siteShift(site, { x: 5000, z: -5000 }, null, 0)).toEqual({
+    expect(siteShift(site, { x: 5000, y: 300, z: -5000 }, null, 0)).toEqual({
       dx: 1798 - 5000,
       dz: 5000 - 1798,
     });
@@ -263,5 +264,36 @@ describe('limits of the pilot area', () => {
       expect(d, v.id).toBeLessThan(siteReach(site));
       expect(siteShift(site, p, t, d), v.id).toEqual({ dx: 0, dz: 0 });
     }
+  });
+
+  describe('once the far land is up', () => {
+    const wide = { ...site, farLand: () => true };
+
+    it('backs away as far as over all of Seoul', () => {
+      expect(siteReach(wide)).toBe(6000);
+      const target = { x: 1700, z: 0 };
+      expect(siteShift(wide, { x: 1700, y: 4000, z: 4400 }, target, 6000)).toEqual({
+        dx: 0,
+        dz: 0,
+      });
+    });
+
+    it('lets the camera out of the tiles only as high as it flies', () => {
+      const edge = (y: number): number => 5000 + siteShift(wide, { x: 5000, y, z: 0 }, null, 0).dx;
+      expect(edge(2)).toBeCloseTo(2048 - 250 + 6);
+      expect(edge(500)).toBeCloseTo(2048 - 250 + 1500);
+      expect(edge(3000)).toBe(5000);
+    });
+
+    it('keeps what it looks at on the tiles', () => {
+      expect(siteShift(wide, { x: 2500, y: 2000, z: 0 }, { x: 2500, z: 0 }, 2000).dx).toBe(-702);
+    });
+
+    it('leaves every view where it is', () => {
+      for (const v of VIEWS) {
+        const { position: p, target: t } = v;
+        expect(siteShift(wide, p, t, 1000), v.id).toEqual({ dx: 0, dz: 0 });
+      }
+    });
   });
 });

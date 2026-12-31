@@ -6,25 +6,34 @@ type Bounds = Site['bounds'];
 const PILOT_HALF = 8000; // m, 타일이 이보다 좁게 있으면 시범 영역이다
 const VIEW_HALF = 1.06; // 바로 내려다볼 때 거리 1 m마다 화면 모서리까지 보이는 폭(m), 16:9
 const INSET = 250; // m
+const RISE = 3; // 먼 땅 위에서 높이 1 m마다 타일 밖으로 나갈 수 있는 거리(m)
 
 const halfOf = (b: Bounds): number => Math.min(b.maxX - b.minX, b.maxZ - b.minZ) / 2;
 const isPilot = (b: Bounds): boolean => halfOf(b) < PILOT_HALF;
 
-// 시범 영역에서는 타일이 끊긴 가장자리가 보일 만큼 물러나지 못한다
-export const siteReach = (site: Pick<Site, 'bounds' | 'maxDistance'>): number =>
-  isPilot(site.bounds) ? Math.min(site.maxDistance, halfOf(site.bounds) * 0.85) : site.maxDistance;
+type Limits = Pick<Site, 'bounds' | 'maxDistance' | 'farLand'>;
+
+// 시범 영역에서는 타일이 끊긴 가장자리가 보일 만큼 물러나지 못한다. 먼 땅이 올라오면 끊긴 곳이 없다
+export const siteReach = (site: Limits): number =>
+  isPilot(site.bounds) && !site.farLand()
+    ? Math.min(site.maxDistance, halfOf(site.bounds) * 0.85)
+    : site.maxDistance;
 
 // 자리를 영역 안으로 되돌리는 이동량(m). 멀리서 볼수록 타깃을 가운데로 붙든다
 export function siteShift(
-  site: Pick<Site, 'bounds' | 'maxDistance'>,
-  camera: { x: number; z: number },
+  site: Limits,
+  camera: { x: number; y: number; z: number },
   target: { x: number; z: number } | null,
   distance: number,
 ): { dx: number; dz: number } {
   const b = site.bounds;
   const pilot = isPilot(b);
-  const pad = pilot ? -INSET : site.maxDistance * 0.6;
-  const near = target && pilot ? -Math.min(distance * VIEW_HALF, halfOf(b)) : Infinity;
+  const land = site.farLand();
+  const out = site.maxDistance * 0.6;
+  // 먼 땅은 성겨서 낮게 볼 수 없다. 높이 뜬 만큼만 타일 밖으로 나간다
+  const pad = !pilot ? out : land ? clamp(camera.y * RISE - INSET, -INSET, out) : -INSET;
+  const near =
+    !target || !pilot ? Infinity : land ? -INSET : -Math.min(distance * VIEW_HALF, halfOf(b));
   const shift = (c: number, t: number | undefined, min: number, max: number): number => {
     const pulled = t === undefined ? 0 : clamp(t, min - near, max + near) - t;
     return clamp(c + pulled, min - pad, max + pad) - c;

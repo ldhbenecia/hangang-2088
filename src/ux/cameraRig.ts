@@ -618,6 +618,7 @@ export function createCameraRig(ctx: Ctx, opts: RigOptions): CameraRig {
     const roof = SITE && reach < 40 ? roofUnder(SITE, camera.position) : -Infinity;
     const tf = targetFloor(controls.target.x, controls.target.z);
     if (controls.target.y < tf) controls.target.y = tf;
+    controls.maxDistance = maxDistance(); // 먼 땅이 올라오면 늘어난다
     controls.maxPolarAngle = streetPolar(
       CAMERA_LIMITS.maxPolarAngle,
       Math.min(height, camera.position.y - roof),
