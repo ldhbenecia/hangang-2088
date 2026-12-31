@@ -49,7 +49,7 @@ export function landmarksIn(t: WorldTile): SeatedLandmark[] {
     if (!landmark) continue;
     const shape = toShape(ringsOf(t, i));
     if (!shape) continue;
-    const box = seatOf(orientedBox(shape.outer), landmark.face);
+    const box = seatOf(orientedBox(shape.outer), landmark.face, !landmark.end);
     const seat = landmark.anchor ? anchored(t, landmark.anchor, box) : box;
     out.push({ id, landmark, shape, seat, y: (b.base[i] as number) * UNIT });
   }

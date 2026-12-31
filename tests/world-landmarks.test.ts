@@ -10,6 +10,7 @@ import { tileKey } from '../src/world/rings';
 import { landmarksIn } from '../src/world/landmarks/seats';
 import { LANDMARK_IDS } from '../src/world/buildings/landmarks';
 import { seatOf } from '../src/world/landmarks/fit';
+import { landmarkMesh } from '../src/world/landmarks/forms';
 import { LANDMARK_SEATS } from '../src/world/landmarks/table';
 
 describe('궁궐의 행각', () => {
@@ -70,6 +71,28 @@ it('광화문 타일에서 형태로 대신할 윤곽과 그 부분을 비운다
   }
   tile.buildings.flags.fill(16);
   expect(landmarksIn(tile)).toEqual([]);
+});
+
+it('명동대성당의 짧은 정면은 종탑이 있는 북북서쪽을 본다', async () => {
+  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
+  const { seat } = landmarksIn(tile).find((s) => s.landmark.name === '명동대성당')!;
+  const [x, z] = front(seat.rotY);
+  expect(x).toBeLessThan(-0.4);
+  expect(z).toBeLessThan(-0.8);
+  expect(seat.w).toBeLessThan(seat.d);
+});
+
+it('석조전과 독립문의 돌에는 벽 질감이 있고 지붕 꼭대기가 표의 높이와 같다', () => {
+  const material = new MeshBasicMaterial();
+  for (const l of LANDMARK_SEATS.values()) {
+    if (!['석조전', '독립문', '종묘 정전', '세종문화회관'].includes(l.name)) continue;
+    const mesh = landmarkMesh(l, { x: 0, z: 0, rotY: 0, w: 60, d: 30 }, 0, material)!;
+    expect(new Box3().setFromObject(mesh).max.y).toBeCloseTo(l.h, 1);
+    const wall = mesh.geometry.getAttribute('aWall');
+    const layers = new Set(Array.from({ length: wall.count }, (_, i) => wall.getZ(i)));
+    expect(layers.size).toBeGreaterThan(1);
+    mesh.geometry.dispose();
+  }
 });
 
 it('남산서울타워는 탑 자리에 서고 낮은 기단 건물은 남긴다', async () => {
