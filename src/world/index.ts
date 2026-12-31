@@ -41,7 +41,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
   spill.light(facade.near, 'wall');
   spill.light(facade.mid, 'wall');
-  const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const pool = createPool(env.quality === 'ci' ? 1 : 2, {
+    base,
+    tiles: index.tiles,
+    bundles: index.bundles,
+  });
   const signs = env.quality === 'ci' ? null : createWorldSigns(ctx);
   const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
