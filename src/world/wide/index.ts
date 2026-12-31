@@ -64,7 +64,7 @@ totalEmissiveRadiance += ( 1.0 - wWater ) * uLamps * (
 const WATER = /* glsl */ `
 #include <lights_fragment_end>
 float wUp = clamp( transformDirectionByInverseViewMatrix( geometryViewDir, viewMatrix ).y, 0.0, 1.0 );
-float wFr = 0.02 + 0.6 * pow( 1.0 - wUp, 4.0 );
+float wFr = 0.02 + 0.6 * pow( max( 1.0 - wUp, 0.0 ), 4.0 );
 reflectedLight.indirectSpecular *= 1.0 - wWater;
 reflectedLight.directSpecular *= 1.0 - wWater;
 reflectedLight.indirectDiffuse += wWater * ( mix( uLow, uHigh, 0.25 + 0.6 * wUp ) * wFr + mix( uLow, uHigh, 0.5 ) * vec3( 0.05, 0.094, 0.086 ) );
