@@ -10,8 +10,9 @@ const rows: [name: string, en: string, kind: string, x: number, size: number][] 
   ['종각역', 'Jonggak', 'station', 310, 0],
   ['한강대교', 'Hangang Bridge', 'bridge', 400, 1005],
   ['N서울타워', 'N Seoul Tower', 'building', 900, 236],
+  ['Lotte World Tower', '', 'landmark', 1000, 555],
 ];
-const kinds = ['station', 'district', 'building', 'bridge'];
+const kinds = ['station', 'district', 'building', 'bridge', 'landmark'];
 const data: SearchData = {
   kinds,
   names: rows.map((r) => r[0]),
@@ -46,7 +47,8 @@ describe('going to a place by name', () => {
 
   it('finds English names', () => {
     expect(names('jongno')).toEqual(['종로구', '종로타워']);
-    expect(names('tower')).toEqual(['종로타워', 'N서울타워']);
+    expect(names('tower')).toEqual(['Lotte World Tower', '종로타워', 'N서울타워']);
+    expect(names('LOTTE w')).toEqual(['Lotte World Tower']);
   });
 
   it('leaves out places without tiles and empty queries', () => {

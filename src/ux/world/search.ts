@@ -32,12 +32,19 @@ const KIND_TEXT: Readonly<Record<string, string>> = {
   station: '역',
   district: '구',
   dong: '동',
+  landmark: '명소',
   building: '건물',
+  complex: '아파트',
   bridge: '다리',
   mountain: '산',
+  river: '물길',
   park: '공원',
   palace: '궁',
+  campus: '학교',
+  road: '길',
+  junction: '교차로',
 };
+export const isTall = (kind: string): boolean => TALL.has(kind);
 export const kindText = (kind: string): string => KIND_TEXT[kind] ?? '';
 
 const HANGUL = 0xac00;
@@ -119,11 +126,12 @@ export function createSearch(
   };
 }
 
-const WIDE = new Set(['mountain', 'park', 'palace', 'district', 'dong']);
+const TALL = new Set(['building', 'landmark']);
+const WIDE = new Set(['mountain', 'park', 'palace', 'campus', 'complex', 'district', 'dong']);
 
 // 지금 보던 쪽에서 그 자리를 내려다본다
 export function placePose(p: Place, from: Pose): Pose {
-  const building = p.kind === 'building';
+  const building = TALL.has(p.kind);
   const dist = building
     ? clamp(p.size * 2.4, 160, 900)
     : WIDE.has(p.kind)

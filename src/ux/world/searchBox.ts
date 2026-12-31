@@ -5,6 +5,7 @@ import { isTyping } from '../rigKeys';
 import { inRect, type PlaceIndex, areaAt } from './places';
 import {
   createSearch,
+  isTall,
   kindText,
   normalize,
   placePose,
@@ -14,33 +15,34 @@ import {
 
 const SKY = 3000; // m, 이 높이에서 내려다보며 지붕을 찾는다
 
-async function loadSearch(): Promise<SearchData | null> {
+async function loadSearch(): Promise<SearchData> {
   const url = new URL(`${import.meta.env.BASE_URL}world/v0/search.json`, document.baseURI);
   const res = await fetch(url);
   // 정적 서버는 없는 파일에 index.html을 돌려주기도 한다
-  if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
+  if (!res.ok || res.headers.get('content-type')?.includes('text/html')) {
+    throw new Error(`search.json answered ${res.status}`);
+  }
   return (await res.json()) as SearchData;
 }
 
 // 타일이 와 있고 이름이 같으면 건물을 누른 것과 같이 카드까지 연다
 function buildingAt(site: Site, p: Place): number | null {
-  if (p.kind !== 'building' || !site.loaded(p.x, p.z)) return null;
+  if (!isTall(p.kind) || !site.loaded(p.x, p.z)) return null;
   const hit = site.raycast({ x: p.x, y: SKY, z: p.z }, { x: 0, y: -1, z: 0 }, SKY);
   if (hit?.kind !== 'building') return null;
   const b = site.building(hit.id);
   return b && normalize(b.name) === normalize(p.name) ? hit.id : null;
 }
 
-// 자료가 없으면 null이고 찾기 상자는 뜨지 않는다
-export async function createSearchBox(
+// 자료가 커서(gzip 약 280 KB) 상자를 처음 열 때 받는다
+export function createSearchBox(
   site: Site,
   places: PlaceIndex,
   rig: CameraRig,
-): Promise<{ dispose(): void } | null> {
-  const data = await loadSearch();
-  const hud = document.getElementById('hud');
-  if (!data || !hud) return null;
-  const search = createSearch(data, (x, z) => inRect(site.bounds, x, z));
+): { dispose(): void } {
+  let search: ReturnType<typeof createSearch> | null = null;
+  let disposed = false;
+  let state: 'idle' | 'loading' | 'failed' = 'idle';
   const cleanup: (() => void)[] = [];
   const on = listen(cleanup);
 
@@ -63,7 +65,7 @@ export async function createSearchBox(
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', '찾은 곳');
   root.append(input, list);
-  hud.append(root);
+  document.getElementById('hud')?.append(root);
 
   let found: Place[] = [];
   let active = 0;
@@ -73,7 +75,7 @@ export async function createSearchBox(
     else input.removeAttribute('aria-activedescendant');
   };
   const show = (open: boolean): void => {
-    found = open ? search(input.value) : [];
+    found = open && search ? search(input.value) : [];
     active = 0;
     list.replaceChildren(
       ...found.map((p, i) => {
@@ -94,7 +96,11 @@ export async function createSearchBox(
     if (empty) {
       const li = document.createElement('li');
       li.className = 'place-none';
-      li.textContent = '이 지도에 없는 이름입니다';
+      li.textContent = search
+        ? '이 지도에 없는 이름입니다'
+        : state === 'failed'
+          ? '이름을 받지 못했습니다. 다시 눌러 주세요'
+          : '이름을 받는 중입니다';
       list.append(li);
     }
     list.hidden = list.children.length === 0;
@@ -114,9 +120,27 @@ export async function createSearchBox(
     }
   };
 
+  const load = (): void => {
+    if (search || state === 'loading') return;
+    state = 'loading';
+    loadSearch()
+      .then((data) => {
+        search = createSearch(data, (x, z) => inRect(site.bounds, x, z));
+        state = 'idle';
+      })
+      .catch((err: unknown) => {
+        state = 'failed'; // 다음에 열 때 다시 받는다
+        console.warn('ux: place names for search failed to load', err);
+      })
+      .finally(() => {
+        if (!disposed) show(document.activeElement === input);
+      });
+  };
+
   show(false);
   on(input, 'input', () => show(true));
   on(input, 'focus', () => {
+    load();
     input.select();
     show(true);
   });
@@ -151,6 +175,7 @@ export async function createSearchBox(
 
   return {
     dispose() {
+      disposed = true;
       for (const fn of cleanup) fn();
       root.remove();
     },
