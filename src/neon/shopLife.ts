@@ -8,13 +8,12 @@ import {
   type Layout,
   type Road,
 } from '../city/layout';
-import { SIZE, type StreetProp } from '../buildings/streetProps';
 import { planRiverPark } from '../infra/riverPark';
 import type { DistrictKind } from '../city/types';
 import { RobotMode, ShopKind, YardKind, robotAccent, type Robot } from './robots';
 import type { V3 } from './sidewalks';
 
-// 가게 안팎: 포장마차 조리 로봇, 무인 매장 픽업 로봇, 지하철 입구를 드나드는 사람, 로비 앞 하역 로봇
+// 가게 안팎: 포장마차 조리 로봇, 무인 매장 픽업 로봇, 로비 앞 하역 로봇
 
 const SHELL: Partial<Record<Robot['kind'], number>> = {
   [ShopKind.chef]: mixHex(MATERIAL.dongNumber, MATERIAL.laneWhite, 0.5),
@@ -101,51 +100,6 @@ export interface Ground {
   paved(x: number, z: number, r: number): boolean;
   claim(x: number, z: number, r: number): void;
   near(x: number, z: number, r: number): boolean; // 거리 높이 카메라가 r 안에 있다
-}
-
-export interface StairLoop {
-  a: V3; // 계단 아래 끝
-  b: V3; // 입구 밖
-  side: number;
-  shift: number;
-  stairs: number; // m, a에서 이만큼이 내려가는 계단
-}
-
-export const STAIR_SHIFT = 0.75; // m, 내려가는 줄과 올라오는 줄 사이
-const STAIR_X = [-1.0, 0.25] as const; // m, 계단 폭 2.8 m 안의 두 줄
-const STAIR_TOP = -1.7; // m, 계단이 시작하는 로컬 z(streetFurniture.ts subway)
-const STAIR_END = 1.6;
-
-// 입구에서 나오고 들어가는 사람의 줄. 밖에서 도는 자리가 막혀 있으면 두지 않는다
-export function stairLoops(p: StreetProp, g: Ground): StairLoop[] {
-  const [c, n] = [Math.cos(p.yaw), Math.sin(p.yaw)];
-  const at = (lx: number, lz: number): V3 => [p.x + c * lx + n * lz, p.y, p.z - n * lx + c * lz];
-  const mouth = -SIZE.subway[1] / 2;
-  const reach = [1.2, 0.9, 0.7].find((d) =>
-    [-1, -0.5, 0, 0.5, 1].every((lx) => {
-      const [x, , z] = at(lx, mouth - d - 0.05);
-      return g.free(x, z, 0.4) && g.paved(x, z, 0.3) && !g.near(x, z, 3);
-    }),
-  );
-  if (reach === undefined) return [];
-  const level = [mouth - reach, STAIR_END].every((lz) =>
-    [-1, 1].every((lx) => {
-      const [x, , z] = at(lx, lz);
-      return Math.abs(terrainHeight(x, z) + SIDEWALK_H - p.y) < 0.15;
-    }),
-  );
-  if (!level) return []; // 비탈에 선 입구는 발이 뜨거나 묻힌다
-  for (const lx of [-0.75, 0, 0.75]) {
-    const [x, , z] = at(lx, mouth - reach - 0.15);
-    g.claim(x, z, 0.75); // 도는 몸과 그 앞에 선 사람이 닿지 않는 거리
-  }
-  return STAIR_X.map((lx) => ({
-    a: at(lx, STAIR_END),
-    b: at(lx, mouth - reach),
-    side: 1,
-    shift: STAIR_SHIFT,
-    stairs: STAIR_END - STAIR_TOP,
-  }));
 }
 
 const VENDOR: Partial<Record<DistrictKind, number>> = {

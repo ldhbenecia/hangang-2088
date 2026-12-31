@@ -57,6 +57,7 @@ export interface WorldStore {
   tile(key: string): WorldTile | null;
   solids(): readonly Solid[];
   setProgress(done: number, total: number): void;
+  setFarLand(ready: () => boolean): void;
 }
 
 const KIND_NAME = new Map<number, string>(Object.entries(BuildingKind).map(([k, v]) => [v, k]));
@@ -131,6 +132,7 @@ export function createStore(index: WorldIndex): WorldStore {
   const listed = new Set(index.tiles.map((t) => tileKey(t.tx, t.tz)));
   const progress = { done: 0, total: 0 };
   let solids: readonly Solid[] = [];
+  let farLand = (): boolean => false;
   let solidFeet: Footprint[] = [];
   let maxHeight = index.tiles.reduce((m, t) => Math.max(m, t.bounds[4]), 0);
   const xs = index.tiles.map((t) => t.tx * TILE_SIZE);
@@ -373,9 +375,15 @@ export function createStore(index: WorldIndex): WorldStore {
       if (!f) continue;
       const B = tile.buildings;
       const landmark = landmarkOf(tile, f.row);
+      // 이름 없는 전통 건물 가운데 마당을 두른 것
+      const galleried = (q: Footprint): boolean =>
+        B.kind[q.row] === BuildingKind.traditional && q.rings.length > 1;
       return {
         id,
-        name: landmark?.name ?? (tile.strings[B.name[f.row] ?? 0] || (LANDMARK_IDS.get(id) ?? '')),
+        name:
+          landmark?.name ??
+          (tile.strings[B.name[f.row] ?? 0] ||
+            (LANDMARK_IDS.get(id) ?? (galleried(f) ? '행각' : ''))),
         kind: KIND_NAME.get(B.kind[f.row] ?? 0) ?? 'unknown',
         height: landmark?.h ?? (B.height[f.row] ?? 0) / 10,
         baseY: (B.base[f.row] ?? 0) * UNIT,
@@ -434,6 +442,7 @@ export function createStore(index: WorldIndex): WorldStore {
     raycast,
     building,
     placeName,
+    farLand: () => farLand(),
     progress: () => ({ ...progress }),
   };
   return {
@@ -459,6 +468,9 @@ export function createStore(index: WorldIndex): WorldStore {
     setProgress(done, total) {
       progress.done = done;
       progress.total = total;
+    },
+    setFarLand(ready) {
+      farLand = ready;
     },
   };
 }

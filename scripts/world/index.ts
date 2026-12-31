@@ -1,16 +1,21 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { LANDMARK_IDS } from '../../src/world/buildings/landmarks';
+import type { WorldPlaces, WorldSubway } from '../../src/world/format';
 import { TILE_SIZE, project, unproject } from '../../src/world/format/projection';
 import { WIDE_FILE } from '../../src/world/format/tile';
 import { bake } from './bake';
 import type { TileRange } from './bake';
+import { bakeBundles, readTiles } from './bundle';
 import type { Point2 } from './clip';
 import { demSampler } from './dem';
 import { fetchDem, fetchDistricts, fetchPbf, fetchRiver } from './fetch';
 import type { Bounds } from './fetch';
-import { readPbfCached, readRoutes } from './pbf';
+import { readPbf, readPbfCached, readRoutes } from './pbf';
 import { bakePlaces } from './places';
 import { bakePlan } from './plan';
 import { contains, ringDistance } from './polygon';
+import { bakeSearch, bridgesOf, isBridge } from './search';
 import { bakeSubway, isSubway } from './subway';
 import { usefulTags } from './tags';
 
@@ -105,6 +110,27 @@ const stages: Record<string, () => Promise<void>> = {
   },
   plan: async () => {
     await bakePlan(OUT);
+  },
+  search: async () => {
+    const bridges = bridgesOf(readPbf(await fetchPbf(), boundsOf(SEOUL), isBridge));
+    const json = (file: string): unknown => JSON.parse(readFileSync(`${OUT}/${file}`, 'utf8'));
+    const search = bakeSearch(
+      await readTiles(FULL_OUT), // 커밋한 영역 밖의 이름도 넣는다. 런타임이 거른다
+      json('places.json') as WorldPlaces,
+      json('subway.json') as WorldSubway,
+      bridges,
+      new Set(LANDMARK_IDS.keys()),
+    );
+    const text = `${JSON.stringify(search)}\n`;
+    writeFileSync(`${OUT}/search.json`, text);
+    const count = search.kinds.map((k, i) => `${k} ${search.kind.filter((n) => n === i).length}`);
+    console.log(`${search.names.length}개, gzip ${Math.round(gzipSync(text).length / 1024)} KB`, count.join(', ')); // prettier-ignore
+  },
+  bundle: () => {
+    const [dir = OUT, out = dir] = process.argv.slice(3);
+    const sizes = (bakeBundles(dir, out).bundles ?? []).map((b) => b.bytes).sort((a, b) => a - b);
+    console.log({ bundles: sizes.length, median: sizes[sizes.length >> 1], largest: sizes.at(-1) });
+    return Promise.resolve();
   },
 };
 

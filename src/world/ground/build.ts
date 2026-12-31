@@ -16,6 +16,11 @@ import { splitOnGrid, triangulate } from '../polygon';
 import { POLE_GAP, boulevard, type Profile } from './profile';
 import { Mark, Surface } from './surfaces';
 
+interface Bounds {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
 export interface GroundMesh {
   position: Float32Array; // 타일 원점 기준 m
   normal: Int8Array; // 정규화, 4개씩(마지막은 비움)
@@ -23,8 +28,10 @@ export interface GroundMesh {
   aMat: Uint8Array; // 바닥 종류, 층(클수록 위), 표시(Mark), 차로 수
   index: Uint32Array;
   water: Uint32Array; // 물만 따로 그리는 index. 정점은 땅과 함께 쓴다
+  waterCoarse: number; // water의 앞 몇 개까지가 멀리서도 그리는 것인가. 나머지는 작은 못이다
+  waterBounds: Bounds; // 물이 없으면 비어 있다(min이 max보다 크다)
   coarse: number; // index의 앞 몇 개까지가 멀리서도 그리는 것인가(지형, 넓은 면, 차도)
-  bounds: { min: [number, number, number]; max: [number, number, number] };
+  bounds: Bounds;
 }
 
 export const groundBuffers = (m: GroundMesh): ArrayBuffer[] =>
@@ -161,6 +168,22 @@ interface Style {
   half: number; // m
 }
 
+// ids가 없으면 모든 정점
+function boundsOf(position: readonly number[], ids?: readonly number[]): Bounds {
+  const min: Bounds['min'] = [Infinity, Infinity, Infinity];
+  const max: Bounds['max'] = [-Infinity, -Infinity, -Infinity];
+  const count = ids ? ids.length : position.length / 3;
+  for (let i = 0; i < count; i++) {
+    const v = (ids?.[i] ?? i) * 3;
+    for (let k = 0; k < 3; k++) {
+      const p = position[v + k] ?? 0;
+      min[k] = Math.min(min[k] ?? 0, p);
+      max[k] = Math.max(max[k] ?? 0, p);
+    }
+  }
+  return { min, max };
+}
+
 class GroundWriter {
   readonly position: number[] = [];
   readonly normal: number[] = [];
@@ -170,6 +193,7 @@ class GroundWriter {
   readonly water: number[] = [];
   wet = false; // 지금 놓는 면이 물이다
   readonly fine: number[] = [];
+  readonly pond: number[] = [];
   detail = false; // 켜진 동안의 삼각형은 가까운 타일에서만 그린다
 
   constructor(private readonly normalAt: (x: number, z: number) => [number, number, number]) {}
@@ -189,7 +213,13 @@ class GroundWriter {
   // 볼록 다각형 부채꼴. 윗면이 위를 보게 감는 방향을 맞춘다
   fan(ids: readonly number[]): void {
     const [a = 0, b = 0] = ids;
-    const out = this.wet ? this.water : this.detail ? this.fine : this.index;
+    const out = this.wet
+      ? this.detail
+        ? this.pond
+        : this.water
+      : this.detail
+        ? this.fine
+        : this.index;
     for (let i = 2; i < ids.length; i++) {
       const p = ids[i - 1] ?? b;
       const q = ids[i] ?? b;
@@ -384,7 +414,7 @@ export function buildGround(
     const stream =
       kind === AreaKind.river && !(tile.strings[A.name[i] ?? 0] ?? '').includes('한강');
     const shore = surface === Surface.water && !stream ? shoreDistance(rings) : null;
-    w.detail = surface !== Surface.water && ringArea(rings[0] ?? []) < SMALL_AREA;
+    w.detail = kind !== AreaKind.river && ringArea(rings[0] ?? []) < SMALL_AREA; // 강은 타일 끝에서 잘린 조각이 작다
     const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
     for (let t = 0; t < index.length; t += 3) {
       const tri: number[] = [];
@@ -744,13 +774,7 @@ export function buildGround(
         });
   }
 
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  w.position.forEach((v, i) => {
-    const k = i % 3;
-    min[k] = Math.min(min[k] ?? 0, v);
-    max[k] = Math.max(max[k] ?? 0, v);
-  });
+  const water = w.water.concat(w.pond);
   return {
     position: new Float32Array(w.position),
     normal: new Int8Array(w.normal),
@@ -758,7 +782,9 @@ export function buildGround(
     aMat: new Uint8Array(w.aMat),
     index: Uint32Array.from(w.index.concat(w.fine)),
     coarse: w.index.length,
-    water: new Uint32Array(w.water),
-    bounds: { min, max },
+    water: Uint32Array.from(water),
+    waterCoarse: w.water.length,
+    waterBounds: boundsOf(w.position, water),
+    bounds: boundsOf(w.position),
   };
 }

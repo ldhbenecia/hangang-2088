@@ -1,3 +1,4 @@
+import type { PROPS } from '../../materials/props';
 import type { Edge } from './street';
 import type { MeshWriter, Style, V3 } from './writer';
 
@@ -86,4 +87,19 @@ export function strip(
     s,
     [0, out, out, 0],
   );
+}
+
+// 벽 설비를 (u, y)에 건다
+export function hang(
+  w: MeshWriter,
+  e: Edge,
+  kind: keyof typeof PROPS,
+  u: number,
+  y: number,
+  size: number,
+  shade = 1,
+  out = 0,
+): void {
+  const [x, , z] = at(e, u, y, out);
+  w.prop(kind, x, y, z, e.n.x, e.n.z, size, shade);
 }

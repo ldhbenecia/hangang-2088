@@ -54,6 +54,7 @@ export interface Site {
   raycast(origin: Vec3, dir: Vec3, maxT: number): SiteHit | null; // dir은 단위 벡터
   building(id: number): SiteBuilding | null;
   placeName(x: number, z: number): string; // 없으면 ''
+  farLand(): boolean; // 타일 밖의 먼 땅이 화면에 올라왔는가. 받기 전, 받지 못했을 때, ci에서는 false
   progress(): { done: number; total: number }; // 지금 카메라 둘레에 필요한 타일 가운데 온 것
 }
 

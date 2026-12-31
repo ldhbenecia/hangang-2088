@@ -15,6 +15,7 @@ import {
   placeTitle,
 } from '../src/ux/world/places';
 import { CREDITS } from '../src/ux/world/credits';
+import { worldOf } from '../src/core/worldFlag';
 import { otherWorld } from '../src/ux/query';
 import { VIEWS } from '../src/world/views';
 import { BuildingKind } from '../src/world/format/kinds';
@@ -194,6 +195,21 @@ describe('credits, views and the world switch', () => {
     expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
     expect(otherWorld('', 0.92)).toBe('world=real&time=0.9200');
     expect(otherWorld('?world=real&time=0.5', 0.25)).toBe('time=0.2500');
+  });
+
+  it('opens the world the address names, and the default one otherwise', () => {
+    for (const w of ['old', 'real'] as const) {
+      expect(worldOf('', w)).toBe(w);
+      expect(worldOf('?world=nope', w)).toBe(w);
+      expect(worldOf('?world=old', w)).toBe('old');
+      expect(worldOf('?world=real', w)).toBe('real');
+    }
+  });
+
+  it('switches both ways when the real map is the default', () => {
+    expect(otherWorld('', null, 'real')).toBe('world=old');
+    expect(otherWorld('?world=old&time=0.5&cam=street', null, 'real')).toBe('time=0.5');
+    expect(otherWorld('?world=real&time=0.5', null, 'real')).toBe('world=old&time=0.5');
   });
 });
 

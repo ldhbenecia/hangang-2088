@@ -8,7 +8,9 @@ import {
   NodeFlag,
   TILE_SIZE,
   UNIT,
+  bundlePath,
   tilePath,
+  unpackBundle,
   unpackTile,
   unpackWide,
   WIDE_FILE,
@@ -18,24 +20,39 @@ import type { WorldIndex, WorldTile } from '../src/world/format';
 const DIR = 'public/world/v0';
 const LIMIT_MB = 8; // docs/WORLD_DATA.md
 const index = JSON.parse(readFileSync(`${DIR}/index.json`, 'utf8')) as WorldIndex;
-const files = index.tiles.map((entry) => readFileSync(`${DIR}/${tilePath(entry)}`));
+const hashOf = (file: Uint8Array) => createHash('sha256').update(file).digest('hex');
+const bundles = (index.bundles ?? []).map((entry) => ({
+  entry,
+  file: new Uint8Array(readFileSync(`${DIR}/${bundlePath(entry)}`)),
+}));
+const packed = new Map(
+  bundles.flatMap(({ file }) => unpackBundle(file)).map((t) => [`${t.tx},${t.tz}`, t.file]),
+);
+const files = index.tiles.map(
+  (t) => packed.get(`${t.tx},${t.tz}`) ?? new Uint8Array(readFileSync(`${DIR}/${tilePath(t)}`)),
+);
 const tiles = files.map((file): WorldTile => unpackTile(new Uint8Array(inflateRawSync(file))));
 const decodedWide = (file: Buffer) => unpackWide(new Uint8Array(inflateRawSync(file)));
 const byKey = new Map(tiles.map((tile) => [`${tile.tx},${tile.tz}`, tile]));
 
 describe('committed world tiles', () => {
   it('match the index and stay inside the budget', () => {
-    expect(readdirSync(`${DIR}/tiles`)).toHaveLength(index.tiles.length);
+    const listed = index.bundles ? index.bundles.map(bundlePath) : index.tiles.map(tilePath);
+    const folder = index.bundles ? 'bundles' : 'tiles';
+    const found = readdirSync(`${DIR}/${folder}`).map((name) => `${folder}/${name}`);
+    expect(found.sort()).toEqual([...listed].sort());
+    for (const { entry, file } of bundles) {
+      expect(hashOf(file).startsWith(entry.hash)).toBe(true);
+      expect(file.length).toBe(entry.bytes);
+    }
     index.tiles.forEach((entry, i) => {
-      const hash = createHash('sha256').update(files[i]!).digest('hex');
-      expect(hash.startsWith(entry.hash)).toBe(true);
+      expect(hashOf(files[i]!).startsWith(entry.hash)).toBe(true);
       expect(files[i]!.length).toBe(entry.bytes);
       expect([tiles[i]!.tx, tiles[i]!.tz]).toEqual([entry.tx, entry.tz]);
     });
     if (index.wide) {
       const wide = readFileSync(`${DIR}/${WIDE_FILE}`);
-      const hash = createHash('sha256').update(wide).digest('hex');
-      expect(hash.startsWith(index.wide.hash)).toBe(true);
+      expect(hashOf(wide).startsWith(index.wide.hash)).toBe(true);
       expect(decodedWide(wide).cols).toBeGreaterThan(500);
     }
     const total = files.reduce((sum, file) => sum + file.length, 0);

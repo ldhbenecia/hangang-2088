@@ -35,6 +35,7 @@ flat varying vec4 vMat;
 uniform vec3 uSurface[ ${SURFACES.length} ];
 uniform vec3 uFill;
 uniform float uLamps;
+uniform float uDay; // 해가 지평선 아래면 0. 밤에는 가로등과 간판 빛이 노면을 밝힌다
 uniform float uWetness;
 uniform float uTime;
 uniform float uPower;
@@ -246,9 +247,8 @@ const REFLECT = /* glsl */ `
 if ( gHard ) {
   float l = dot( reflectedLight.indirectSpecular, vec3( 0.2126, 0.7152, 0.0722 ) );
   reflectedLight.indirectSpecular = mix( l * vec3( 0.14, 0.2, 0.24 ), reflectedLight.indirectSpecular, 0.5 * gPool );
-  float day = 1.0 - uLamps; // 밤에는 가로등과 간판 빛이 노면을 밝힌다
-  reflectedLight.indirectDiffuse *= mix( vec3( 0.6, 0.8, 0.95 ), vec3( 4.2, 4.6, 4.8 ), day );
-  reflectedLight.directDiffuse *= mix( vec3( 0.62, 0.8, 0.92 ), vec3( 1.6, 1.75, 1.85 ), day );
+  reflectedLight.indirectDiffuse *= mix( vec3( 0.6, 0.8, 0.95 ), vec3( 4.2, 4.6, 4.8 ) * ( 1.0 + 2.0 * uLamps ), uDay ); // 노을은 하늘빛이 약해 더 올린다
+  reflectedLight.directDiffuse *= mix( vec3( 0.62, 0.8, 0.92 ), vec3( 1.6, 1.75, 1.85 ), uDay );
   reflectedLight.directSpecular *= mix( vec3( 0.2, 0.27, 0.32 ), vec3( 0.8 ), gPool ); // 따뜻한 해가 비스듬히 비치면 노면이 갈색으로 뜬다
 }
 `;
@@ -277,6 +277,7 @@ export function createGroundMaterial(ctx: Ctx): GroundMaterial {
     uSurface: { value: SURFACES.map((k) => new THREE.Color(SURFACE_COLORS[k])) },
     uFill: { value: new THREE.Color() },
     uLamps: { value: 0 },
+    uDay: { value: 0 },
     uWetness: { value: 0 },
     uTime: { value: 0 },
     uPower: { value: 0 },
@@ -331,6 +332,7 @@ export function createGroundMaterial(ctx: Ctx): GroundMaterial {
       uniforms.uPower.value = env.powerOn;
       if (env.surfaceFill) uniforms.uFill.value.copy(env.surfaceFill);
       uniforms.uLamps.value = env.lampsOn * env.powerOn;
+      uniforms.uDay.value = env.dayFactor;
       uniforms.uWetness.value = env.wetness;
       uniforms.uTime.value = elapsed % 1000;
     },

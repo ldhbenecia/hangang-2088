@@ -42,6 +42,19 @@ describe('옛 서울 층의 덧댐', () => {
     }
   });
 
+  it('넓은 옥상은 줄을 맞춰 채우되 덱의 높이를 넘지 않는다', () => {
+    const rings = [[0, 0, 110, 0, 110, 80, 0, 80]];
+    for (const id of ids.slice(0, 12)) {
+      const free = build([box(id, { rings, use: 'station' })]);
+      const keep = build([box(id, { rings, use: 'station', role: 'keep' })]);
+      expect(free.index.length - keep.index.length, String(id)).toBeGreaterThan(3 * 200);
+      expect(free.index.length, String(id)).toBeLessThan(3 * 9000);
+      const maxTop = 10 + 15 + 4;
+      const low = build([box(id, { rings, use: 'station', role: 'deck', maxTop })]);
+      expect(topOf(low), String(id)).toBeLessThanOrEqual(maxTop);
+    }
+  });
+
   it('gone은 그리지 않고, 이웃 벽을 가리지도 않는다', () => {
     const next = box(2, { rings: [[18, 0, 30, 0, 30, 14, 18, 14]] });
     const alone = build([box(1)]);

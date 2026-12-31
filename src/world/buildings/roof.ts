@@ -146,6 +146,7 @@ export interface FlatRoof {
   use: Use;
   height: number; // m, 땅에서 잰 건물 높이
   seed: number;
+  room?: number; // m, 옥상 위로 쓸 수 있는 높이
 }
 
 const COPING = 0.22; // m
@@ -184,7 +185,7 @@ export function flatRoof(w: MeshWriter, r: FlatRoof, level: BuildLevel, rng: Rng
     w.quad([p.x, top, p.z], [q.x, top, q.z], [m.x, top, m.z], [n.x, top, n.z], cope);
   }
   for (const h of shape.holes) ringWalls(w, h, y, y + 0.02, wall);
-  roofProps(w, r, rng);
+  roofProps(w, r, level, rng);
 }
 
 // 상자 네 귀가 모두 옥상 안에 드는 자리
@@ -217,19 +218,20 @@ export function spot(
 
 const TANKS = [0x2c6f7a, 0x2a5a8c, 0x8a8f8c, 0xb0a070];
 
-function roofProps(w: MeshWriter, r: FlatRoof, rng: Rng): void {
+function roofProps(w: MeshWriter, r: FlatRoof, level: BuildLevel, rng: Rng): void {
   const { shape, box, y, look } = r;
   if (r.use === 'shed' || shape.area < 40) return;
+  const room = r.room ?? Infinity;
   const big = shape.area > 500;
   const hw = big ? Math.min(12, box.w * 0.3) : 3.2;
   const hd = big ? Math.min(8, box.d * 0.35) : 2.8;
   const house = spot(r, hw, hd, rng); // 계단실이나 기계실
   if (house) {
-    const h = big ? 4 : 2.5;
+    const h = Math.max(1, Math.min(big ? 4 : 2.5, room));
     const wall = { ...plain(scaleHex(look.wall, 0.85), y), layer: look.layer };
     w.box(house.x, y, house.z, hw, h, hd, box.rotY, wall);
     w.box(house.x, y + h, house.z, hw + 0.3, 0.15, hd + 0.3, box.rotY, plain(look.roof, y));
-    if (r.height < 26 && rng.chance(0.55))
+    if (r.height < 26 && rng.chance(0.55) && h + 1.65 < room)
       w.drum(house.x, y + h + 0.15, house.z, 0.8, 1.5, {
         ...plain(scaleHex(rng.pick(TANKS), 0.75), y, 0.6),
         layer: WALL.paintedRust,
@@ -240,16 +242,24 @@ function roofProps(w: MeshWriter, r: FlatRoof, rng: Rng): void {
     const p = spot(r, big ? 2.4 : 1, big ? 1.6 : 0.5, rng);
     if (!p || (house && Math.hypot(p.x - house.x, p.z - house.z) < hw * 0.7 + 1)) continue;
     // 60년 묵은 설비. 깨끗한 회색이면 낮에 흰 상자로 튄다
+    const shade = 0.45 + 0.3 * rng.next();
+    const rusty = rng.chance(0.4);
+    if (!big && level === 'near') {
+      const [nx, nz] = [Math.sin(box.rotY), Math.cos(box.rotY)];
+      w.prop(rusty ? 'airconRusted' : 'aircon', p.x, y + 0.42, p.z, nx, nz, 1.1, shade); // 받침으로 선다
+      continue;
+    }
     const unit = {
-      ...plain(scaleHex(0x8a8e8e, 0.45 + 0.3 * rng.next()), y, 0.7),
-      layer: rng.chance(0.4) ? WALL.rust : WALL.metalPanel,
+      ...plain(scaleHex(0x8a8e8e, shade), y, 0.7),
+      layer: rusty ? WALL.rust : WALL.metalPanel,
     };
     if (big) w.box(p.x, y, p.z, 2.4, 1.8, 1.6, box.rotY, unit);
     else w.box(p.x, y, p.z, 0.95, 0.9, 0.4, box.rotY, unit); // 실외기
   }
   if (r.height > 25 && rng.chance(0.5)) {
     const p = spot(r, 1, 1, rng);
-    if (p) w.box(p.x, y, p.z, 0.18, rng.range(4, 9), 0.18, 0, plain(0x4a4e50, y, 0.5));
+    if (p)
+      w.box(p.x, y, p.z, 0.18, Math.min(room, rng.range(4, 9)), 0.18, 0, plain(0x4a4e50, y, 0.5));
   }
 }
 

@@ -5,7 +5,6 @@ import type { FutureWriter, V3 } from './mesh';
 import type { PlanBlock, PlanDeck, PlanLink, PlanStation, PlanTube } from './plan';
 import { toWorld, type Rect } from './siting';
 import { glow, HUE, SKIN, type Hue, type Skin, type SkinType } from './skin';
-import { TUBE_LIFT } from './waist';
 
 const HUES: readonly Hue[] = [HUE.cyan, HUE.amber, HUE.amber, HUE.magenta, HUE.white, HUE.violet];
 const STEEL = 0x353d40;
@@ -230,8 +229,8 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
     const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
     return [-(b[2] - a[2]) / len, (b[0] - a[0]) / len];
   };
-  const shell = skin(SKIN.tube, 0x20282c, HUE.cyan, tube.name.length * 37, 0.8);
-  const steel = skin(SKIN.panel, STEEL, HUE.cyan, 9);
+  const shell = skin(SKIN.tube, 0x20282c, tube.hue, (tube.name.charCodeAt(0) * 37) & 127, 0.8);
+  const steel = skin(SKIN.panel, STEEL, tube.hue, 9);
   const n = { near: SIDES, far: 6, dist: 3 }[detail];
   let at = run.at;
   let prev: number[] = [];
@@ -272,7 +271,7 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
         [o[0], o[1] - 5, o[2]],
         [c[0], c[1] - 5, c[2]],
         detail === 'near' ? 0.4 : 0.9,
-        glow(HUE.cyan, 0.5),
+        glow(tube.hue, 0.5),
       );
     }
   }
@@ -285,14 +284,14 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
     const [a, b] = [p(i), p(i + 1)];
     const c = a.map((v, j) => v + ((b[j] as number) - v) * (t - i)) as [number, number, number];
     const knee: V3 = [x, c[1] - 14, z];
-    m.beam([x, c[1] - TUBE_LIFT - 2, z], knee, 1.8, steel, 1.8);
+    m.beam([x, c[1] - tube.lift - 10, z], knee, 1.8, steel, 1.8);
     m.beam(knee, [c[0], c[1] - 4.6, c[2]], 1.5, steel, 1.8);
   }
 }
 
 export function emitStation(m: FutureWriter, s: PlanStation, detail: Detail): void {
   const r: Rect = { x: s.x, z: s.z, w: 104, d: 30, rot: s.rot };
-  const hue = HUE.amber;
+  const { hue } = s;
   const steel = skin(SKIN.ceramic, 0x7a807f, hue, 40);
   const glass = skin(SKIN.glass, 0x1a2226, hue, 77, 1);
   const belly = skin(SKIN.under, 0x20272a, hue, 91, 1);
@@ -314,7 +313,7 @@ export function emitStation(m: FutureWriter, s: PlanStation, detail: Detail): vo
     slab(
       m,
       shaft,
-      s.y - TUBE_LIFT - 2,
+      s.y - s.lift - 10,
       floor + 9,
       skin(SKIN.lift, 0x1c2428, hue, 60, 1),
       steel,
@@ -324,7 +323,10 @@ export function emitStation(m: FutureWriter, s: PlanStation, detail: Detail): vo
     if (Math.abs(v) > 17)
       m.beam(at(u, floor - 0.6, e * 14), at(u, floor - 0.6, v), 3.4, steel, 0.8);
   }
-  const ribs = detail === 'near' ? 14 : 7;
+  const ribs = { near: 14, far: 7, dist: 3 }[detail];
+  const bar = (a: V3, b: V3, size: number, s: Skin): void =>
+    detail === 'dist' ? m.wire(a, b, size * 1.6, s) : m.beam(a, b, size, s);
+  const bend = detail === 'dist' ? 3 : 6;
   const arch = (u: number, k: number, n: number): V3 => {
     const t = Math.PI * (0.06 + (0.88 * k) / n);
     const swell = 1 + 0.16 * Math.cos((u / 52) * Math.PI * 0.5);
@@ -332,10 +334,11 @@ export function emitStation(m: FutureWriter, s: PlanStation, detail: Detail): vo
   };
   for (let i = 0; i <= ribs; i++) {
     const u = -52 + (104 * i) / ribs;
-    for (let k = 0; k < 6; k++) m.beam(arch(u, k, 6), arch(u, k + 1, 6), 0.9, steel);
+    for (let k = 0; k < bend; k++) bar(arch(u, k, bend), arch(u, k + 1, bend), 0.9, steel);
     if (i === 0 || i === ribs)
-      for (let k = 0; k < 6; k++)
-        m.beam(arch(u * 1.012, k, 6), arch(u * 1.012, k + 1, 6), 0.5, glow(hue, 0.75));
+      for (let k = 0; k < bend; k++)
+        bar(arch(u * 1.012, k, bend), arch(u * 1.012, k + 1, bend), 0.5, glow(hue, 0.75));
   }
+  if (detail === 'dist') return;
   for (const k of [2, 3, 4]) m.beam(arch(-52, k, 6), arch(52, k, 6), 0.5, steel);
 }
