@@ -115,6 +115,10 @@ const LANDMARK_TAGS: ReadonlyMap<string, Tags> = new Map<string, Tags>([
   ['w414267182', { name: '세빛섬', tourism: 'museum', 'building:levels': '3' }],
   ['w320797228', { building: 'no' }], // 세빛섬의 나머지 두 섬. 랜드마크 형태가 섬 셋을 한꺼번에 그린다
   ['w320797229', { building: 'no' }],
+  ['r2241252', { building: 'no' }], // 월드컵경기장 안쪽에 겹쳐 그린 윤곽
+  ['w229891120', { name: '전쟁기념관' }],
+  ['w229995726', { height: '8' }], // 전쟁기념관의 낮은 회랑 둘. 잰 값이 아니라 어림값이다
+  ['w229995728', { height: '8' }],
 ]);
 
 const units = (m: number): number => Math.round(m / UNIT);
