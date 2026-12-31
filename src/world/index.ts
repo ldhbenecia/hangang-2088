@@ -1,5 +1,6 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createPropLayer } from './buildings/props';
 import { createSpill } from '../lighting/spill';
 import { createFuture } from './future';
 import { createWaistLight } from './future/waistLight';
@@ -26,6 +27,8 @@ export function nearPlane(aboveRoofs: number): number {
   return Math.min(30, Math.max(NEAR, aboveRoofs * 0.25));
 }
 
+const propReach = (q: Ctx['env']['quality']): number => (q === 'high' ? 45 : 28); // m
+
 export function init(ctx: Ctx): CityModuleInstance {
   const state = world.state;
   if (!state) throw new Error('world: not prepared');
@@ -34,11 +37,13 @@ export function init(ctx: Ctx): CityModuleInstance {
   const light = createWaistLight();
   const ground = createGroundMaterial(ctx);
   const facade = createWorldFacade(ctx);
-  for (const m of [ground.material, facade.near, facade.mid]) light.shine(m);
+  const props = createPropLayer(facade.walls);
+  for (const m of [ground.material, facade.near, facade.mid, props.material]) light.shine(m);
   const spill = createSpill();
   spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
   spill.light(facade.near, 'wall');
   spill.light(facade.mid, 'wall');
+  spill.light(props.material, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, {
     base,
     tiles: index.tiles,
@@ -55,13 +60,14 @@ export function init(ctx: Ctx): CityModuleInstance {
     ground,
     facade,
     knobs: ringKnobs(env.quality),
+    onProps: (id, x, z, list) => props.set(id, x, z, list),
     signs,
     onWalls(id, x, z, walls) {
       if (walls.length) spill.set(`shops ${id}`, shopSpill(walls, x, z));
       else spill.remove(`shops ${id}`);
     },
   });
-  scene.add(tiles.group, landmarks.group);
+  scene.add(tiles.group, landmarks.group, props.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
   const future = createFuture(ctx, {
     base,
@@ -70,7 +76,11 @@ export function init(ctx: Ctx): CityModuleInstance {
     onSolids: (list) => store.setSolids(list),
   });
   const hideCredit = showCredit(index.attribution);
-  const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
+  const offQuality = ctx.onQuality((q) => {
+    tiles.setKnobs(ringKnobs(q));
+    props.setReach(propReach(q));
+  });
+  props.setReach(propReach(env.quality));
   let life: WorldLife | null = null;
   let lifeless = false; // 받지 못했다
   ctx.world = {
@@ -90,6 +100,18 @@ export function init(ctx: Ctx): CityModuleInstance {
         lifeless = true;
         console.warn('world: street life skipped', err);
       });
+  };
+  let propsAsked = false;
+  const askProps = (): void => {
+    if (propsAsked || env.powerOn < 1 || env.quality === 'low' || env.quality === 'ci') return;
+    propsAsked = true;
+    fetch(`${import.meta.env.BASE_URL}assets/models/walls.bin`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`walls.bin answered ${res.status}`);
+        const file = new Uint8Array(await res.arrayBuffer());
+        if (!disposed && !props.load(file)) throw new Error('walls.bin could not be read');
+      })
+      .catch((err: unknown) => console.warn('world: wall props drawn as boxes', err));
   };
   const previous = { near: camera.near, far: camera.far };
 
@@ -137,7 +159,9 @@ export function init(ctx: Ctx): CityModuleInstance {
       ground.update(env, dt, elapsed);
       facade.update(env, dt, elapsed);
       spill.update(camera.position, env);
+      props.update(camera.position, env);
       if (!asked) wake();
+      askProps();
       life?.update(elapsed);
       future.update(dt, elapsed);
       signs?.update(elapsed);
@@ -150,6 +174,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       tiles.dispose();
       signs?.dispose();
       landmarks.dispose();
+      props.dispose();
       future.dispose();
       light.dispose();
       pool.dispose();
