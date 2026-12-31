@@ -12,6 +12,7 @@ import {
   type WorldTile,
 } from '../format';
 import { splitOnGrid, triangulate } from '../polygon';
+import { POLE_GAP, boulevard, type Profile } from './profile';
 import { Mark, Surface } from './surfaces';
 
 export interface GroundMesh {
@@ -20,6 +21,7 @@ export interface GroundMesh {
   aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다
   aMat: Uint8Array; // 바닥 종류, 층(클수록 위), 표시(Mark), 차로 수
   index: Uint32Array;
+  coarse: number; // index의 앞 몇 개까지가 멀리서도 그리는 것인가(지형, 넓은 면, 차도)
   bounds: { min: [number, number, number]; max: [number, number, number] };
 }
 
@@ -27,19 +29,50 @@ export const groundBuffers = (m: GroundMesh): ArrayBuffer[] =>
   [m.position, m.normal, m.aRoad, m.aMat, m.index].map((a) => a.buffer as ArrayBuffer);
 
 export const ROAD_UNIT = 1 / 16; // m
-const LAYER_LIFT = 0.004; // m, 층마다 조금 띄운다. 나머지는 셰이더의 깊이 치우침이 맡는다
+const LAYER_LIFT = 0.0006; // m, 층마다 조금 띄운다. 나머지는 셰이더의 깊이 치우침이 맡는다
+const L_WALK_JOINT = 39; // 보도의 마디를 메우는 원. 띠와 같은 층이면 깊이가 다툰다
 const L_WALK = 40;
 const L_PATH = 50; // 종류 번호가 작은(큰) 길이 위로 온다
-const L_BRIDGE = 80;
-const L_CROSSING = 90;
-
-// 발이 닿는 윗면이 땅에서 뜬 높이(m)
-export const WALK_LIFT = L_WALK * LAYER_LIFT;
-export const roadLift = (kind: number, crossing: boolean): number =>
-  (crossing ? L_CROSSING : L_PATH + (RoadKind.steps - kind)) * LAYER_LIFT;
-
+const SUBLAYERS = 8; // 같은 종류끼리 겹친 길(나란한 두 차도)도 층이 갈리게
+const L_BRIDGE = 200;
+const L_CROSSING = 210;
 const DECK = 1.4; // m, 다리 상판 두께
+const SMALL_AREA = 900; // m², 이보다 작은 면은 멀리서 그리지 않는다
+const STUB = 12; // m, 큰길끼리의 두 마디 사이가 이보다 짧으면 교차로의 속이다
+const CLEAR = 3; // m, 교차로에서 이만큼 떨어져 가드와 폴을 세운다
+const GUARD = 8; // m, 가드 한 토막
+const POLE = 7.5; // m
 const DISC = 12; // 마디를 채우는 원의 변 수
+
+type Box = readonly [x0: number, z0: number, x1: number, z1: number];
+
+// 겹치는 상자끼리 다른 번호를 준다. 번호가 모자라면 가장 덜 겹치는 것을 쓴다
+export function spread(boxes: readonly (Box | null)[], count: number): number[] {
+  const out: number[] = [];
+  boxes.forEach((b, i) => {
+    const used = new Array<number>(count).fill(0);
+    for (let j = 0; b && j < i; j++) {
+      const o = boxes[j];
+      if (o && b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3]) {
+        const k = out[j] ?? 0;
+        used[k] = (used[k] ?? 0) + 1;
+      }
+    }
+    out.push(used.indexOf(Math.min(...used)));
+  });
+  return out;
+}
+
+// 바닥 윗면이 지형에서 뜬 높이(m). 그 위에 서는 것이 발을 맞춘다. kind는 RoadKind나 AreaKind
+export function surfaceLift(what: 'road' | 'sidewalk' | 'crossing' | 'area', kind = 0): number {
+  const layer = {
+    road: L_PATH + (RoadKind.steps - kind) * SUBLAYERS + SUBLAYERS - 1,
+    sidewalk: L_WALK + SUBLAYERS - 1,
+    crossing: L_CROSSING,
+    area: kind,
+  }[what];
+  return layer * LAYER_LIFT;
+}
 
 const WALK_WIDTH: Partial<Record<number, number>> = {
   [RoadKind.trunk]: 4,
@@ -80,6 +113,14 @@ export function walkWidth(kind: number, sidewalk: number): number {
   return w === 0 && sidewalk === Sidewalk.both ? 2 : w;
 }
 
+function ringArea(ring: readonly number[]): number {
+  let twice = 0;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    twice += (ring[j] ?? 0) * (ring[i + 1] ?? 0) - (ring[i] ?? 0) * (ring[j + 1] ?? 0);
+  }
+  return Math.abs(twice) / 2;
+}
+
 type RoadFrame = (x: number, z: number) => [side: number, fromA: number, fromB: number];
 
 interface Style {
@@ -96,6 +137,8 @@ class GroundWriter {
   readonly aRoad: number[] = [];
   readonly aMat: number[] = [];
   readonly index: number[] = [];
+  readonly fine: number[] = [];
+  detail = false; // 켜진 동안의 삼각형은 가까운 타일에서만 그린다
 
   constructor(private readonly normalAt: (x: number, z: number) => [number, number, number]) {}
 
@@ -117,9 +160,57 @@ class GroundWriter {
     for (let i = 2; i < ids.length; i++) {
       const p = ids[i - 1] ?? b;
       const q = ids[i] ?? b;
-      if (this.up(a, p, q)) this.index.push(a, p, q);
-      else this.index.push(a, q, p);
+      const out = this.detail ? this.fine : this.index;
+      if (this.up(a, p, q)) out.push(a, p, q);
+      else out.push(a, q, p);
     }
+  }
+
+  // 법선이 n인 사각형. 재질이 양면이라 감는 방향이 법선과 맞아야 빛을 바로 받는다
+  quad(c: readonly (readonly number[])[], n: readonly number[], surface: number): void {
+    const [a = [], b = [], , d = []] = c;
+    const at = (p: readonly number[], k: number): number => (p[k] ?? 0) - (a[k] ?? 0);
+    const cross =
+      (at(b, 1) * at(d, 2) - at(b, 2) * at(d, 1)) * (n[0] ?? 0) +
+      (at(b, 2) * at(d, 0) - at(b, 0) * at(d, 2)) * (n[1] ?? 0) +
+      (at(b, 0) * at(d, 1) - at(b, 1) * at(d, 0)) * (n[2] ?? 0);
+    const id = this.position.length / 3;
+    for (const p of c) {
+      this.position.push(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0);
+      this.normal.push((n[0] ?? 0) * 127, (n[1] ?? 0) * 127, (n[2] ?? 0) * 127, 0);
+      this.aMat.push(surface, 0, 0, 0);
+      this.aRoad.push(0, 0, 0, 0);
+    }
+    if (cross > 0) this.fine.push(id, id + 1, id + 2, id, id + 2, id + 3);
+    else this.fine.push(id, id + 2, id + 1, id, id + 3, id + 2);
+  }
+
+  // 두 점을 잇는 네모 막대. 밑면은 보이지 않아 만들지 않는다
+  bar(p: readonly number[], q: readonly number[], half: number, tall: number, surface: number) {
+    const [x0 = 0, y0 = 0, z0 = 0] = p;
+    const [x1 = 0, y1 = 0, z1 = 0] = q;
+    const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const dx = (x1 - x0) / len;
+    const dz = (z1 - z0) / len;
+    const [sx, sz] = [-dz * half, dx * half];
+    const ring = [
+      [x0 + sx, y0, z0 + sz],
+      [x1 + sx, y1, z1 + sz],
+      [x1 - sx, y1, z1 - sz],
+      [x0 - sx, y0, z0 - sz],
+    ];
+    const lift = (v: readonly number[]): number[] => [v[0] ?? 0, (v[1] ?? 0) + tall, v[2] ?? 0];
+    const out = [
+      [-dz, 0, dx],
+      [dx, 0, dz],
+      [dz, 0, -dx],
+      [-dx, 0, -dz],
+    ];
+    ring.forEach((a, k) => {
+      const b = ring[(k + 1) % 4] ?? a;
+      this.quad([a, b, lift(b), lift(a)], out[k] ?? [], surface);
+    });
+    this.quad(ring.map(lift), [0, 1, 0], surface);
   }
 
   private up(a: number, b: number, c: number): boolean {
@@ -254,6 +345,7 @@ export function buildGround(
     if (rings.length === 0) continue;
     const { pts, index } = triangulate(rings);
     const s: Style = { surface, layer: kind, marks: 0, lanes: 0, half: 0 };
+    w.detail = surface !== Surface.water && ringArea(rings[0] ?? []) < SMALL_AREA;
     const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
     for (let t = 0; t < index.length; t += 3) {
       const tri: number[] = [];
@@ -265,12 +357,92 @@ export function buildGround(
     }
   }
 
+  // 길 위에 서는 것: 레일 띠의 낮은 가드와 스마트 폴
+  const furnish = (
+    line: Line,
+    at: readonly number[],
+    inset: readonly [number, number],
+    half: number,
+    plan: Profile | null,
+    flags: number,
+  ): void => {
+    const oneway = (flags & RoadFlag.oneway) !== 0;
+    const length = at[at.length - 1] ?? 0;
+    const place = (s: number, side: number): [number, number, number] | null => {
+      let k = 0;
+      while (k < at.length - 2 && (at[k + 1] ?? 0) < s) k++;
+      const len = (at[k + 1] ?? 0) - (at[k] ?? 0) || 1;
+      const dx = ((line.x[k + 1] ?? 0) - (line.x[k] ?? 0)) / len;
+      const dz = ((line.z[k + 1] ?? 0) - (line.z[k] ?? 0)) / len;
+      const run = s - (at[k] ?? 0);
+      const x = (line.x[k] ?? 0) + dx * run - dz * side;
+      const z = (line.z[k] ?? 0) + dz * run + dx * side;
+      if (x < 0 || z < 0 || x > TILE_SIZE || z > TILE_SIZE) return null;
+      return [x, groundAt(g, x, z), z];
+    };
+    const from = Math.max(0, inset[0] + CLEAR);
+    const to = Math.min(length, length - inset[1] - CLEAR);
+    if (plan) {
+      const edges = oneway ? [plan.rail - half] : [-plan.rail, plan.rail];
+      for (const side of edges) {
+        for (let s = from; s < to - 0.5; s += GUARD) {
+          const a = place(s, side);
+          const b = place(Math.min(to, s + GUARD), side);
+          if (a && b) w.bar(a, b, 0.09, 0.45, Surface.metal);
+        }
+      }
+    }
+    // 셰이더의 빛 웅덩이와 같은 자리: 오른쪽은 16 m부터, 왼쪽은 0 m부터 32 m마다
+    const reach = plan ? half - 0.6 : half + 0.5;
+    for (const dir of oneway ? [1] : [1, -1]) {
+      const first = inset[0] + (dir > 0 ? POLE_GAP / 2 : 0);
+      for (let s = first; s < to; s += POLE_GAP) {
+        if (s < from) continue;
+        const foot = place(s, dir * reach);
+        const tip = place(s, dir * (reach - 2.4));
+        if (!foot || !tip) continue;
+        const [x, y, z] = foot;
+        const top = y + POLE;
+        w.bar([x - 0.09, y, z], [x + 0.09, y, z], 0.09, POLE, Surface.metal);
+        w.bar([x, top, z], [tip[0], top, tip[2]], 0.12, 0.1, Surface.metal);
+        w.bar([x, top - 0.07, z], [tip[0], top - 0.07, tip[2]], 0.14, 0.07, Surface.lamp);
+        w.bar([x - 0.11, y + 1, z], [x + 0.11, y + 1, z], 0.11, 1.4, Surface.lamp); // 눈높이의 안내 화면
+      }
+    }
+  };
+
   const R = tile.roads;
+  const nodeMain = new Uint8Array(tile.nodes.count); // 마디에 모인 큰길의 수. 골목은 세지 않는다
   const nodeHalf = new Float32Array(tile.nodes.count); // 마디에 모인 차도 중 가장 넓은 반폭
   for (let i = 0; i < R.count; i++) {
     if (isWalkway(R.kind[i] ?? 0)) continue;
     const half = (R.width[i] ?? 0) / 8;
-    for (const n of [R.from[i] ?? 0, R.to[i] ?? 0]) nodeHalf[n] = Math.max(nodeHalf[n] ?? 0, half);
+    for (const n of [R.from[i] ?? 0, R.to[i] ?? 0]) {
+      nodeHalf[n] = Math.max(nodeHalf[n] ?? 0, half);
+      if ((R.kind[i] ?? 0) <= RoadKind.tertiary) nodeMain[n] = (nodeMain[n] ?? 0) + 1;
+    }
+  }
+
+  const boxOf = (i: number, pad: number): Box => {
+    let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let v = R.vertices[i] ?? 0; v < (R.vertices[i + 1] ?? 0); v++) {
+      const x = (tile.roadVertices.x[v] ?? 0) * UNIT;
+      const z = (tile.roadVertices.z[v] ?? 0) * UNIT;
+      [x0, z0, x1, z1] = [Math.min(x0, x), Math.min(z0, z), Math.max(x1, x), Math.max(z1, z)];
+    }
+    return [x0 - pad, z0 - pad, x1 + pad, z1 + pad];
+  };
+  const each = Array.from({ length: R.count }, (_, i) => i);
+  const bandOf = (i: number): number =>
+    isWalkway(R.kind[i] ?? 0) ? 0 : walkWidth(R.kind[i] ?? 0, R.sidewalk[i] ?? 0);
+  const walkLayer = spread(
+    each.map((i) => (bandOf(i) > 0 ? boxOf(i, (R.width[i] ?? 0) / 8 + bandOf(i)) : null)),
+    SUBLAYERS,
+  );
+  const roadLayer = new Array<number>(R.count).fill(0);
+  for (const kind of new Set(R.kind)) {
+    const boxes = each.map((i) => (R.kind[i] === kind ? boxOf(i, (R.width[i] ?? 0) / 8) : null));
+    spread(boxes, SUBLAYERS - 2).forEach((k, i) => boxes[i] && (roadLayer[i] = k));
   }
 
   for (let i = 0; i < R.count; i++) {
@@ -300,6 +472,7 @@ export function buildGround(
     }
     const length = at[n - 1] ?? 0;
     const walkway = isWalkway(kind);
+    w.detail = crossing || walkway || kind > RoadKind.residential;
     const half = Math.max(crossing ? 2 : 0.75, (R.width[i] ?? 0) / 8);
     const ends = [R.from[i] ?? 0, R.to[i] ?? 0] as const;
     const inset = ends.map((node) => {
@@ -307,6 +480,27 @@ export function buildGround(
       if (f & NodeFlag.edge) return -8; // 이웃 타일로 이어지는 끝에는 교차로가 없다
       return (tile.nodes.degree[node] ?? 0) >= 3 && !walkway ? (nodeHalf[node] ?? 0) : -8;
     }) as [number, number];
+    if (!walkway && !crossing && !(flags & RoadFlag.bridge)) {
+      const inside =
+        kind <= RoadKind.tertiary &&
+        ends.every((node) => (nodeMain[node] ?? 0) >= 3) &&
+        length - ends.reduce((sum, node) => sum + (nodeHalf[node] ?? 0), 0) < STUB;
+      if (inside) {
+        // 보도와 차로 표시를 그리면 교차로 한가운데에 네모와 선이 남는다
+        const { l, r } = miter(line, half + bandOf(i));
+        const layer = L_PATH + (RoadKind.steps - kind) * SUBLAYERS;
+        for (let k = 0; k < n - 1; k++) {
+          const quad = [l[k * 2], l[k * 2 + 1], l[k * 2 + 2], l[k * 2 + 3]];
+          quad.push(r[k * 2 + 2], r[k * 2 + 3], r[k * 2], r[k * 2 + 1]);
+          drape(
+            quad.map((v) => v ?? 0),
+            { surface: Surface.asphalt, layer, marks: 0, lanes: 0, half: 4 },
+            null,
+          );
+        }
+        continue;
+      }
+    }
     const frameOf =
       (k: number): RoadFrame =>
       (x, z) => {
@@ -323,10 +517,19 @@ export function buildGround(
     if (flags & RoadFlag.oneway) marks |= Mark.oneway;
     if (crossing) marks |= Mark.zebra;
     else if (!walkway && kind <= RoadKind.tertiary && (R.lanes[i] ?? 0) >= 2) marks |= Mark.lanes;
+    if (!walkway && kind <= RoadKind.secondary) marks |= Mark.artery;
     ends.forEach((node, e) => {
       if ((tile.nodes.flags[node] ?? 0) & NodeFlag.signal)
         marks |= e === 0 ? Mark.stopA : Mark.stopB;
     });
+    const plan =
+      !walkway &&
+      !crossing &&
+      kind <= RoadKind.secondary &&
+      !(flags & (RoadFlag.link | RoadFlag.bridge))
+        ? boulevard(half, (flags & RoadFlag.oneway) !== 0)
+        : null;
+    if (plan) marks |= Mark.boulevard | Mark.lanes;
     const surface = crossing
       ? Surface.asphalt
       : !walkway
@@ -338,10 +541,15 @@ export function buildGround(
           : kind === RoadKind.path
             ? Surface.soil
             : Surface.paving;
-    const layer = crossing ? L_CROSSING : L_PATH + (RoadKind.steps - kind);
-    const style: Style = { surface, layer, marks, lanes: R.lanes[i] ?? 0, half };
+    const layer = crossing
+      ? L_CROSSING
+      : L_PATH +
+        (RoadKind.steps - kind) * SUBLAYERS +
+        (flags & RoadFlag.link ? 1 : 2 + (roadLayer[i] ?? 0)); // 램프는 본선 밑으로 든다
+    const style: Style = { surface, layer, marks, lanes: plan?.lanes ?? R.lanes[i] ?? 0, half };
 
     if (flags & RoadFlag.bridge) {
+      w.detail = false;
       const { l, r } = miter(line, half + (walkway ? 0 : 0.6));
       const top: Style = { ...style, layer: L_BRIDGE };
       const side: Style = { surface: Surface.concrete, layer: L_BRIDGE, marks: 0, lanes: 0, half };
@@ -378,8 +586,10 @@ export function buildGround(
       continue;
     }
 
-    const strip = (width: number, s: Style): void => {
+    // rightOnly: 진행 방향 오른쪽만. 나란한 일방통행 두 차도 사이에는 보도가 없다
+    const strip = (width: number, s: Style, rightOnly = false): void => {
       const { l, r } = miter(line, width);
+      if (rightOnly) l.splice(0, l.length, ...miter(line, 0).l);
       for (let k = 0; k < n - 1; k++) {
         const quad = [l[k * 2], l[k * 2 + 1], l[k * 2 + 2], l[k * 2 + 3]];
         quad.push(r[k * 2 + 2], r[k * 2 + 3], r[k * 2], r[k * 2 + 1]);
@@ -404,21 +614,35 @@ export function buildGround(
       (node) =>
         (tile.nodes.degree[node] ?? 0) >= 2 && !((tile.nodes.flags[node] ?? 0) & NodeFlag.edge),
     );
-    const band = walkway ? 0 : walkWidth(kind, R.sidewalk[i] ?? 0);
+    const band = bandOf(i);
     if (band > 0) {
       const walk: Style = {
         surface: Surface.paving,
-        layer: L_WALK,
+        layer: L_WALK + (walkLayer[i] ?? 0), // 이웃한 길의 보도끼리도 겹친다
         marks: Mark.walk,
         lanes: 0,
         half,
       };
-      strip(half + band, walk);
-      for (const node of joints) disc(node, half + band, { ...walk, marks: 0 });
+      const split = (flags & RoadFlag.oneway) !== 0 && kind <= RoadKind.secondary;
+      const fine = w.detail;
+      w.detail = true;
+      strip(half + band, walk, split);
+      if (!split)
+        for (const node of joints)
+          disc(node, half + band, { ...walk, layer: L_WALK_JOINT, marks: 0, half: 4 }); // half가 같아야 원끼리 겹쳐도 가로등 빛이 같다
+      w.detail = fine;
     }
     strip(half, style);
+    if (!walkway && !crossing && kind <= RoadKind.tertiary)
+      furnish(line, at, inset, half, plan, flags);
+    if (kind > RoadKind.secondary) w.detail = true;
     if (!crossing)
-      for (const node of joints) disc(node, half, { ...style, marks: 0, layer: layer - 1 });
+      for (const node of joints)
+        disc(node, half, {
+          ...style,
+          marks: 0,
+          layer: L_PATH + (RoadKind.steps - kind) * SUBLAYERS,
+        });
   }
 
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
@@ -433,7 +657,8 @@ export function buildGround(
     normal: new Int8Array(w.normal),
     aRoad: new Int16Array(w.aRoad),
     aMat: new Uint8Array(w.aMat),
-    index: new Uint32Array(w.index),
+    index: Uint32Array.from(w.index.concat(w.fine)),
+    coarse: w.index.length,
     bounds: { min, max },
   };
 }

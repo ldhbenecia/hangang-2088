@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { SITE } from '../core/site';
+import { DEFAULT_WORLD } from '../core/worldFlag';
 import type { Ctx } from '../core/types';
 import type { CameraRig } from './cameraRig';
 import type { Hud } from './hud';
@@ -153,6 +154,8 @@ export function createControls(ctx: Ctx, rig: CameraRig, hud: Hud, perf: Perf): 
   });
   const swWorld = document.getElementById('sw-world');
   swWorld?.setAttribute('aria-checked', String(SITE !== null));
+  const worldText = swWorld?.querySelector('.switch-text');
+  if (worldText && DEFAULT_WORLD === 'real') worldText.textContent = '실제 지도'; // 기본이 되면 시범이 아니다
   on(swWorld, 'click', () => {
     location.search = otherWorld(location.search, env.timeLocked ? env.timeOfDay : null);
   });

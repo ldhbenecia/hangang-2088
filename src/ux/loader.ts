@@ -93,7 +93,9 @@ export function createLoader(root: HTMLElement | null = document.getElementById(
       render();
     },
     detail(name, text) {
+      if (details.get(name) === text) return;
       details.set(name, text);
+      if (running && state.stages[state.current]?.name === name) setLine(running, '..', text);
     },
     async done() {
       if (failed) return;

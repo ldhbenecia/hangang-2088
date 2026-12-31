@@ -34,9 +34,7 @@ const roads = LAYOUT.roads.filter((r) => r.kind !== 'stair');
 
 type Agent = Loop & { speed: number; phase: number; r: number; tag: string };
 const agents: Agent[] = [
-  ...walkers
-    .filter((w) => w.kind === WALK)
-    .map((w) => ({ ...w, r: 0.22, tag: w.stairs ? 'stairs' : 'ped' })),
+  ...walkers.filter((w) => w.kind === WALK).map((w) => ({ ...w, r: 0.22, tag: 'ped' })),
   ...robots
     .filter((r) => r.mode === RobotMode.track)
     .map((r) => ({ ...r, r: r.kind === RobotKind.biped ? 0.22 : 0.28, tag: `robot${r.kind}` })),
@@ -185,7 +183,6 @@ describe('인도 로봇', () => {
             bad.push(`${s.kind} ${at}`);
         }
         for (const q of props) {
-          if (a.tag === 'stairs' && q.kind === 'subway') continue; // 입구 안 계단을 오르내린다
           const half = Math.max(...SIZE[q.kind]) / 2;
           if (Math.abs(q.x - p.x) < 4 && Math.hypot(q.x - p.x, q.z - p.z) < half * 0.7)
             bad.push(`${q.kind} ${at}`);
