@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { worldOf } from '../../src/core/worldFlag';
 import { VIEWS } from '../../src/world/views';
 import { WAIT_MS, app, collectErrors, waitForCity, waitFrames } from './helpers';
 
@@ -68,5 +69,5 @@ test('shows the map credit, its full list and the way back', async ({ page }) =>
   const toggle = page.locator('#sw-world');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await toggle.click();
-  await page.waitForURL((u) => !u.searchParams.has('world'));
+  await page.waitForURL((u) => worldOf(u.search) === 'old');
 });
