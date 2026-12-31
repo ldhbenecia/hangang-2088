@@ -194,3 +194,29 @@ describe('타일의 건물', () => {
     expect(buildTileBuildings({ buildings: [], roads: [] }, 'near')).toBeNull();
   });
 });
+
+it('격자 철탑은 부재만 세우고 면이 바깥을 본다', () => {
+  const ring = [0, 0, 20, 0, 20, 20, 0, 20];
+  const tower = { id: 7, rings: [ring], height: 60, use: 'mast' as const, baseY: 5 };
+  const [near, far] = (['near', 'far'] as const).map((l) =>
+    buildTileBuildings({ buildings: [tower], roads: [] }, l)!,
+  );
+  expect(near!.bounds.min[1]).toBeCloseTo(5, 0);
+  expect(near!.bounds.max[1]).toBeGreaterThan(64);
+  expect(far!.index.length).toBeLessThan(near!.index.length / 1.8);
+  expect(near!.index.length / 3).toBeLessThan(1500);
+  // 닫힌 부재의 부호 있는 부피가 양수면 면이 바깥을 본다
+  const p = near!.position;
+  let volume = 0;
+  for (let i = 0; i < near!.index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => {
+      const j = near!.index[i + k]! * 3;
+      return [p[j]! - 10, p[j + 1]! - 35, p[j + 2]! - 10];
+    }) as [number[], number[], number[]];
+    volume +=
+      a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) -
+      a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) +
+      a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!);
+  }
+  expect(volume).toBeGreaterThan(0);
+});

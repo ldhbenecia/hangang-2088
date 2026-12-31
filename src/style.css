@@ -1041,9 +1041,9 @@ body {
   pointer-events: none;
 }
 /*
- * Title row on narrow screens: while a mode label shows, the zone name steps aside (and on the
- * narrowest phones the "// HANGANG" half of the brand), so the label and its × never reach the
- * panel toggle.
+ * Title row on narrow screens: while a mode label shows, the zone name steps aside, so the
+ * label and its × never reach the panel toggle. The narrowest phones always drop the "// HANGANG"
+ * half of the brand to fit the dong and road names.
  */
 @media (max-width: 640px) {
   #hud[data-mode='fly'] .hud-district,
@@ -1052,9 +1052,11 @@ body {
   }
 }
 @media (max-width: 420px) {
-  #hud[data-mode='fly'] .brand-en,
-  #hud[data-mode='cinematic'] .brand-en {
+  .brand-en {
     display: none;
+  }
+  .hud-district {
+    max-width: none;
   }
 }
 

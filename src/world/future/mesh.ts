@@ -118,6 +118,20 @@ export class FutureWriter {
     this.quad(at(b, 0), at(b, 1), at(b, 2), at(b, 3), s);
   }
 
+  // 멀리서 쓰는 발광선. 세모 기둥이라 어느 쪽에서도 보이고 삼각형은 막대의 절반이다
+  wire(a: V3, b: V3, size: number, s: Skin): void {
+    const t = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    if (!t) return;
+    const x = unit(cross(Math.abs(t[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], t)) as V3;
+    const y = cross(t, x);
+    const at = (p: V3, i: number): V3 => {
+      const q = (i / 3) * Math.PI * 2;
+      const [u, v] = [Math.cos(q) * size * 0.6, Math.sin(q) * size * 0.6];
+      return [p[0] + x[0] * u + y[0] * v, p[1] + x[1] * u + y[1] * v, p[2] + x[2] * u + y[2] * v];
+    };
+    for (let i = 0; i < 3; i++) this.quad(at(a, i), at(a, i + 1), at(b, i + 1), at(b, i), s);
+  }
+
   finish(): FutureMesh | null {
     if (this.count === 0) return null;
     const index = this.idx.done();

@@ -4,6 +4,7 @@ import type { RoadInput } from './types';
 const CELL = 32; // m
 const REACH = 14; // m, 벽에서 차도 가장자리까지. 이보다 멀면 길에 면한 벽이 아니다
 const MIN_FRONT = 2; // m
+const TIGHT = 1.8; // m
 
 const key = (i: number, j: number): number => (i + 4096) * 8192 + (j + 4096);
 
@@ -96,6 +97,7 @@ export interface Edge {
   rank: number; // 길에 면하지 않으면 -1
   score: number;
   partyTop: number; // 맞붙은 이웃의 꼭대기. 없으면 -Infinity
+  tight: boolean; // 이웃과의 틈이 좁아 벽이 보이지 않는다
 }
 
 // 옆 건물과 맞붙은 벽에는 창과 가게를 내지 않는다
@@ -119,8 +121,13 @@ export function readEdges(
         return others.topAt(p.x, p.z, self);
       }),
     );
-    const out: Edge = { a, b, n, len, rank: -1, score: 0, partyTop: party };
-    if (len < MIN_FRONT || party > -Infinity) return out;
+    const out: Edge = { a, b, n, len, rank: -1, score: 0, partyTop: party, tight: false };
+    if (party > -Infinity) return out;
+    out.tight = [0.2, 0.5, 0.8].every((t) => {
+      const p = at(t, TIGHT);
+      return others.topAt(p.x, p.z, self) >= self.top - 3;
+    });
+    if (len < MIN_FRONT) return out;
     let hits = 0;
     let gap = 0;
     for (const t of [0.2, 0.5, 0.8]) {

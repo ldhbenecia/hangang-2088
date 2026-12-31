@@ -1,11 +1,17 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createSpill } from '../lighting/spill';
 import { createFuture } from './future';
+import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
+import { Surface } from './ground/surfaces';
+import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
 import { createWorldHolos } from './holo';
 import { ringKnobs } from './rings';
+import { shopSpill } from './spill';
+import type { WorldLife } from './life';
 import { world } from './state';
 import { createWorldSigns } from './signs';
 import { createTileLayer, type TileView } from './tiles';
@@ -25,29 +31,65 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (!state) throw new Error('world: not prepared');
   const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
+  const light = createWaistLight();
   const ground = createGroundMaterial();
   const facade = createWorldFacade(ctx);
+  for (const m of [ground.material, facade.near, facade.mid]) light.shine(m);
+  const spill = createSpill();
+  spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
+  spill.light(facade.near, 'wall');
+  spill.light(facade.mid, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
   const signs = env.quality === 'ci' ? null : createWorldSigns(ctx);
+  const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    landmarks,
     plan,
     pool,
     ground,
     facade,
     knobs: ringKnobs(env.quality),
     signs,
+    onWalls(id, x, z, walls) {
+      if (walls.length) spill.set(`shops ${id}`, shopSpill(walls, x, z));
+      else spill.remove(`shops ${id}`);
+    },
   });
-  scene.add(tiles.group);
+  scene.add(tiles.group, landmarks.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
-  const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
+  const future = createFuture(ctx, {
+    base,
+    light,
+    walls: facade.walls,
+    onSolids: (list) => store.setSolids(list),
+  });
   const holos = signs
     ? createWorldHolos(ctx, signs.shared, (x, z) => store.site.groundHeight(x, z))
     : null;
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
-  ctx.world = { pending: () => tiles.pending() };
+  let life: WorldLife | null = null;
+  let lifeless = false; // 받지 못했다
+  ctx.world = {
+    pending: () =>
+      tiles.pending() + landmarks.pending() + (life ? life.pending() : lifeless ? 0 : 1),
+  };
+  let disposed = false;
+  let asked = false;
+  // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
+  const wake = (): void => {
+    asked = true;
+    import('./life')
+      .then(({ createWorldLife }) => {
+        if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
+      })
+      .catch((err: unknown) => {
+        lifeless = true;
+        console.warn('world: street life skipped', err);
+      });
+  };
   const previous = { near: camera.near, far: camera.far };
 
   const view: TileView = { x: 0, z: 0, above: 0 };
@@ -56,7 +98,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     view.x = p.x;
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
-    if (tiles.update(view)) ctx.requestShadowUpdate();
+    const changed = tiles.update(view);
+    if (landmarks.update() || changed) ctx.requestShadowUpdate();
     const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
@@ -84,20 +127,28 @@ export function init(ctx: Ctx): CityModuleInstance {
       step();
       ground.update(env, elapsed);
       facade.update(env, dt, elapsed);
+      spill.update(camera.position, env);
+      if (!asked) wake();
+      life?.update(elapsed);
       future.update(dt, elapsed);
       signs?.update(elapsed);
       holos?.update(elapsed);
     },
     dispose() {
+      disposed = true;
+      life?.dispose();
       offQuality();
       hideCredit();
       tiles.dispose();
       signs?.dispose();
+      landmarks.dispose();
       future.dispose();
       holos?.dispose();
+      light.dispose();
       pool.dispose();
       ground.dispose();
       facade.dispose();
+      spill.dispose();
       scene.remove(tiles.group);
       delete ctx.world;
       camera.near = previous.near;
