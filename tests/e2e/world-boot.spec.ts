@@ -25,3 +25,14 @@ test('the old city does not download the new world', async ({ page }) => {
   await waitForCity(page);
   expect(requested.filter((u) => /\/world-|tile\.worker|\/world\/v/.test(u))).toEqual([]);
 });
+
+test('the plain address opens the real map and old shared places open the old city', async ({
+  page,
+}) => {
+  const real = page.waitForRequest(/\/world\/v0\/index\.json/);
+  await page.goto('./?quality=ci');
+  await real;
+  const old = page.waitForRequest(/layout\.worker/);
+  await page.goto('./?quality=ci&cam=street');
+  await old;
+});
