@@ -239,6 +239,11 @@ export function mergeLandmarks(
     return m.geometry.applyMatrix4(m.matrix);
   });
   const geo = mergeGeometries(parts);
+  // mergeGeometries는 반정밀도 속성을 정수 속성으로 바꿔 창과 조명 값이 깨진다
+  for (const name of ['aWin', 'aInfo']) {
+    const { array, itemSize } = geo.getAttribute(name);
+    geo.setAttribute(name, new THREE.Float16BufferAttribute(array as Uint16Array, itemSize));
+  }
   for (const g of parts) g.dispose();
   geo.computeBoundingSphere();
   return new THREE.Mesh(geo, material);

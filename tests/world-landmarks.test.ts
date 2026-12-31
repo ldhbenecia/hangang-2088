@@ -10,7 +10,7 @@ import { tileKey } from '../src/world/rings';
 import { landmarksIn } from '../src/world/landmarks/seats';
 import { LANDMARK_IDS } from '../src/world/buildings/landmarks';
 import { seatOf } from '../src/world/landmarks/fit';
-import { landmarkMesh } from '../src/world/landmarks/forms';
+import { landmarkMesh, mergeLandmarks } from '../src/world/landmarks/forms';
 import { LANDMARK_SEATS } from '../src/world/landmarks/table';
 
 describe('궁궐의 행각', () => {
@@ -166,4 +166,27 @@ it('형태의 꼭대기는 표의 높이와 같다', () => {
     );
     mesh.geometry.dispose();
   }
+});
+
+it('하나로 묶어도 정점마다의 창과 조명 값이 그대로다', () => {
+  const material = new MeshBasicMaterial();
+  const names = ['근정문', '종묘 정전', '명동대성당'];
+  const meshes = [...LANDMARK_SEATS.values()]
+    .filter((l) => names.includes(l.name))
+    .map((l) => landmarkMesh(l, { x: 0, z: 0, rotY: 0, w: 40, d: 30 }, 0, material)!);
+  expect(meshes).toHaveLength(names.length);
+  const valuesOf = (geo: Mesh['geometry'], name: string): number[] => {
+    const a = geo.getAttribute(name);
+    return Array.from({ length: a.count }, (_, i) => [
+      a.getX(i),
+      a.getY(i),
+      a.getZ(i),
+      a.getW(i),
+    ]).flat();
+  };
+  const attributes = ['aWin', 'aInfo', 'aWall'];
+  const before = attributes.map((n) => meshes.flatMap((m) => valuesOf(m.geometry, n)));
+  const whole = mergeLandmarks(meshes, material);
+  attributes.forEach((n, k) => expect(valuesOf(whole.geometry, n), n).toEqual(before[k]));
+  whole.geometry.dispose();
 });
