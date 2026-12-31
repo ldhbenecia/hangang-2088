@@ -18,7 +18,7 @@ interface Entry extends Place {
   words: string[]; // 영어 이름의 낱말. 'DDP'처럼 줄인 이름이 뒤에 붙어 있기도 하다
 }
 
-const KIND_TEXT: Readonly<Record<SearchKind, string>> = {
+const KIND_TEXT: Readonly<Record<string, string>> = {
   station: '역',
   district: '구',
   dong: '동',
@@ -33,9 +33,9 @@ const KIND_TEXT: Readonly<Record<SearchKind, string>> = {
   campus: '학교',
   road: '길',
   junction: '교차로',
-};
+} satisfies Record<SearchKind, string>;
 export const isTall = (kind: string): boolean => TALL.has(kind);
-export const kindText = (kind: string): string => KIND_TEXT[kind as SearchKind] ?? '';
+export const kindText = (kind: string): string => KIND_TEXT[kind] ?? '';
 
 const HANGUL = 0xac00;
 const HANGUL_END = 0xd7a3;
@@ -104,7 +104,7 @@ export function createSearch(
       key,
       bare: kind === 'station' ? key.replace(/역$/, '') : key,
       en: normalize(data.en[i] ?? ''),
-      words: (data.en[i] ?? '').toLowerCase().split(/\s+/),
+      words: (data.en[i] ?? '').toLowerCase().split(/[\s-]+/),
     });
   });
   return (query, limit = 8) => {
