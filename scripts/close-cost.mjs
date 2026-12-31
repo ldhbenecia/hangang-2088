@@ -51,14 +51,14 @@ async function run(sha, label, gesture) {
     });
     const p = await c.newPage();
     const t = Date.now();
-    await p.goto(`http://localhost:4999/?quality=ci&world=old&time=0.5&stats${q}`);
+    await p.goto(`http://localhost:4999/?quality=ci&world=old&nogui&time=0.0&stats${q}`);
     await p.waitForFunction(() => window.__city?.powered && window.__city.frames > 5, null, {
       timeout: 180000,
     });
     return [p, c, (Date.now() - t) / 1000];
   };
   for (const [name, pose] of Object.entries(poses)) {
-    const [p, c, boot] = await open(pose ? `&pose=${pose}` : '');
+    const [p, c, boot] = await open(pose ? `&pose=${pose}` : '&cam=overview');
     await p.waitForTimeout(4000);
     out.push(`${name} ${(await frames(p, 9000)).toFixed(0)}ms(boot ${boot.toFixed(0)}s)`);
     if (name === 'start' && gesture) {

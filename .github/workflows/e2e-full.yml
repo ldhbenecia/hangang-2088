@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [a, b]
+        shard: [4c0cbafc 7d335f74 d0c27ddc, eab5e9ef 62575d68 695d6af3]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,4 +38,6 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - run: node scripts/close-cost.mjs 1e51b796 bbc945a8 4c0cbafc 7d335f74 d0c27ddc eab5e9ef 62575d68 695d6af3
+      - run: node scripts/close-cost.mjs 1e51b796 bbc945a8 $SHARD
+        env:
+          SHARD: ${{ matrix.shard }}
