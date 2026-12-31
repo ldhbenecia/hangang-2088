@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { groundAt, TILE_SIZE } from '../src/world/format';
+import { RoadKind, groundAt, TILE_SIZE } from '../src/world/format';
 import { sampleTile } from '../src/world/format/sample';
-import { buildGround, miter } from '../src/world/ground/build';
+import { buildGround, miter, spread, surfaceLift } from '../src/world/ground/build';
+import { CHARGE, POD_LANE, boulevard } from '../src/world/ground/profile';
 import { Surface } from '../src/world/ground/surfaces';
 import { Role } from '../src/world/future/plan';
 import { QUARTERS, partOf } from '../src/world/rings';
@@ -14,7 +15,7 @@ describe('buildGround', () => {
   it('lays every layer on the terrain triangles', () => {
     for (let i = 0; i < mesh.position.length / 3; i++) {
       const [x, y, z] = [0, 1, 2].map((k) => mesh.position[i * 3 + k]!) as [number, number, number];
-      if (mesh.aMat[i * 4] === Surface.water) continue;
+      if ([Surface.water, Surface.metal, Surface.lamp].includes(mesh.aMat[i * 4] as 12)) continue;
       const lift = y - groundAt(tile.ground, x, z);
       expect(lift).toBeGreaterThan(-0.01);
       expect(lift).toBeLessThan(0.5);
@@ -49,6 +50,60 @@ describe('buildGround', () => {
     expect(land).toBeCloseTo(TILE_SIZE ** 2, 0);
     expect(road).toBeGreaterThan(20 * TILE_SIZE - 1);
     expect(road).toBeLessThan(20 * TILE_SIZE * 1.15);
+  });
+});
+
+describe('spread', () => {
+  it('gives overlapping boxes different numbers and reuses them elsewhere', () => {
+    const near = [0, 0, 10, 10] as const;
+    const far = [100, 0, 110, 10] as const;
+    expect(spread([near, near, null, far, near], 8)).toEqual([0, 1, 0, 0, 2]);
+    expect(spread([near, near, near], 2)).toEqual([0, 1, 0]);
+  });
+});
+
+describe('surfaceLift', () => {
+  it('stacks sidewalk, roads and crossings within a few centimetres', () => {
+    const order = [
+      surfaceLift('area', 1),
+      surfaceLift('sidewalk'),
+      surfaceLift('road', RoadKind.footway),
+      surfaceLift('road', RoadKind.primary),
+      surfaceLift('crossing'),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.at(-1)).toBeLessThan(0.15);
+  });
+});
+
+describe('boulevard', () => {
+  it('fills the carriageway exactly and leaves narrow roads alone', () => {
+    for (const [half, oneway] of [
+      [5, true],
+      [6.375, true],
+      [13, true],
+      [9.5, false],
+    ] as const) {
+      const p = boulevard(half, oneway)!;
+      expect(p.lanes).toBeGreaterThan(0);
+      expect(p.side).toBeGreaterThan(1.5);
+      const width = p.rail + p.lanes * POD_LANE + CHARGE + p.side;
+      expect(width).toBeCloseTo(oneway ? half * 2 : half);
+    }
+    expect(boulevard(3.25, true)).toBeNull();
+    expect(boulevard(5, false)).toBeNull();
+  });
+});
+
+describe('coarse range', () => {
+  it('keeps the whole terrain and the main road in front of the fine triangles', () => {
+    expect(mesh.coarse % 3).toBe(0);
+    expect(mesh.coarse).toBeGreaterThanOrEqual(32 * 32 * 6);
+    expect(mesh.coarse).toBeLessThan(mesh.index.length);
+    const fine = new Set<number>();
+    for (let i = mesh.coarse; i < mesh.index.length; i++) fine.add(mesh.aMat[mesh.index[i]! * 4]!);
+    expect(fine.has(Surface.land)).toBe(false);
+    expect(fine.has(Surface.water)).toBe(false);
   });
 });
 

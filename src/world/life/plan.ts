@@ -23,11 +23,13 @@ import {
   UNIT,
   type WorldTile,
 } from '../format';
-import { WALK_LIFT, isWalkway, roadLift, walkWidth } from '../ground/build';
+import { isWalkway, surfaceLift, walkWidth } from '../ground/build';
 import { pointInRings } from '../polygon';
 import type { Solid } from '../store';
 import { moodMap, type Mood } from './mood';
 import { Streets, areaRings, chords, roadLine, type Chord, type P2 } from './streets';
+
+const WALK_LIFT = surfaceLift('sidewalk');
 
 export interface TileLife {
   walkers: Walker[]; // 절대 좌표
@@ -263,7 +265,7 @@ function roadsOf(tile: WorldTile): Road[] {
       kind,
       half: Math.max(0.75, (R.width[i] ?? 0) / 8),
       walk: isWalkway(kind) ? 0 : walkWidth(kind, R.sidewalk[i] ?? 0),
-      lift: roadLift(kind, false),
+      lift: surfaceLift('road', kind),
       chords: chords(roadLine(tile, i)),
     });
   }
@@ -365,7 +367,7 @@ function crossings(P: Planner): void {
       const ends = [p(-back), p(len + back)] as const;
       if (!ends.every((q) => P.streets.open(...q, 0.3))) continue;
       const [from, to] = k % 2 ? ends : [ends[1], ends[0]];
-      const lift = roadLift(RoadKind.footway, false);
+      const lift = surfaceLift('road', RoadKind.footway);
       P.walker(
         {
           kind: WAIT,

@@ -140,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/4, 2/4, 3/4, 4/4] # 테스트 5개. 가장 긴 하나(정오와 자정 비교)가 전체 시간을 정한다
+        shard: [1/4, 2/4, 3/4, 4/4] # 가장 긴 하나(정오와 자정 비교)가 전체 시간을 정한다
     steps:
       - uses: actions/checkout@v7
         with:
@@ -163,7 +163,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         # --fully-parallel lets --shard split one spec file by test.
-        run: npm run test:e2e -- tests/e2e/smoke.spec.ts --fully-parallel --shard="$SHARD"
+        run: npm run test:e2e -- tests/e2e/smoke.spec.ts tests/e2e/world-boot.spec.ts --fully-parallel --shard="$SHARD"
 
       - name: Upload Playwright report
         if: failure()
