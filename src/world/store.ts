@@ -372,9 +372,15 @@ export function createStore(index: WorldIndex): WorldStore {
       if (!f) continue;
       const B = tile.buildings;
       const landmark = landmarkOf(tile, f.row);
+      // 이름 없는 전통 건물 가운데 마당을 두른 것
+      const galleried = (q: Footprint): boolean =>
+        B.kind[q.row] === BuildingKind.traditional && q.rings.length > 1;
       return {
         id,
-        name: landmark?.name ?? (tile.strings[B.name[f.row] ?? 0] || (LANDMARK_IDS.get(id) ?? '')),
+        name:
+          landmark?.name ??
+          (tile.strings[B.name[f.row] ?? 0] ||
+            (LANDMARK_IDS.get(id) ?? (galleried(f) ? '행각' : ''))),
         kind: KIND_NAME.get(B.kind[f.row] ?? 0) ?? 'unknown',
         height: landmark?.h ?? (B.height[f.row] ?? 0) / 10,
         baseY: (B.base[f.row] ?? 0) * UNIT,

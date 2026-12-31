@@ -67,7 +67,7 @@ export const ARC_SITES: readonly ArcSite[] = [
   { name: '노들 고리', form: 'ring', height: 190, at: [37.5176, 126.959], w: 330, d: 330 },
 ];
 
-// 강을 건너며 튜브를 함께 나르는 다리의 길 이름: 한강대교와 동작대교
+// 다리 위에서도 이어진 길로 보는 이름: 한강대교와 동작대교. 노들 고리가 이 길에 맞춰 선다
 export const CROSSINGS: ReadonlySet<string> = new Set(['양녕로', '동작대로']);
 
 // 튜브의 기둥을 세우지 않는 둘레. 광화문의 문과 월대, 그 앞의 네거리

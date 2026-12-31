@@ -1,8 +1,9 @@
 import type { P2 } from './blocks';
 import type { Rect } from './siting';
+import type { Hue } from './skin';
 
 // plan.json: scripts/world/plan.ts가 굽고 워커와 future 층이 읽는다. three와 DOM 없이 돈다
-export const PLAN_VERSION = 4;
+export const PLAN_VERSION = 5;
 export const PLAN_FILE = 'plan.json';
 export const PLAN_URL = `${PLAN_FILE}?v=${PLAN_VERSION}`; // 브라우저에 남은 옛 형식을 읽지 않게 한다
 
@@ -58,14 +59,18 @@ export interface PlanLink {
 }
 
 export interface PlanTube {
-  name: string; // 길 이름
-  half: number; // m, 길 폭의 절반
+  name: string; // 노선 이름
+  hue: Hue;
+  lift: number; // m, 길에서 튜브 축까지 가장 높은 곳
   pts: number[]; // [x, y, z, …] 튜브의 축, 해발 m
   posts: number[]; // [점 번호(소수), x, z, …] 기둥
 }
 
 export interface PlanStation {
   name: string;
+  line: string; // 노선 이름
+  hue: Hue;
+  lift: number; // m, 길에서 튜브 축까지 가장 높은 곳
   x: number;
   y: number;
   z: number;
@@ -100,7 +105,7 @@ export interface Plan {
 
 interface PlanJson extends Omit<Plan, 'blocks' | 'decks' | 'tubes'> {
   decks: number[]; // DECK_FIELDS개씩
-  tubes: { name: string; half: number; pts: number[]; posts: number[] }[]; // pts는 dm, 앞 점과의 차이
+  tubes: PlanTube[]; // pts는 dm, 앞 점과의 차이
   blocks: { k: number; s: number; r: number[]; v: number[] }[];
 }
 

@@ -23,6 +23,7 @@ export function createLandmarkLayer(
   group.name = 'world.landmarks';
   const queue: { key: string; tile: THREE.Group; seated: SeatedLandmark }[] = [];
   const tiles = new Map<string, THREE.Group>();
+  const built = new Map<string, THREE.Mesh[]>(); // 타일의 것이 다 지어지면 하나로 합친다
   let forms: Forms | null = null;
   let loading = false;
   let failed = false;
@@ -33,6 +34,8 @@ export function createLandmarkLayer(
     if (!tile) return;
     for (const m of tile.children)
       if (m instanceof THREE.Mesh) (m.geometry as THREE.BufferGeometry).dispose();
+    for (const m of built.get(key) ?? []) m.geometry.dispose();
+    built.delete(key);
     tile.removeFromParent();
     tiles.delete(key);
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i]?.key === key) queue.splice(i, 1);
@@ -76,11 +79,19 @@ export function createLandmarkLayer(
       if (!next) return false;
       const { landmark, seat, y, id } = next.seated;
       const mesh = forms.landmarkMesh(landmark, seat, y, material);
-      if (!mesh) return false;
-      mesh.userData['landmark'] = { id, name: landmark.name };
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      next.tile.add(mesh);
+      if (mesh) {
+        mesh.userData['landmark'] = { id, name: landmark.name };
+        built.set(next.key, [...(built.get(next.key) ?? []), mesh]);
+      }
+      if (queue.some((q) => q.key === next.key)) return false;
+      const parts = built.get(next.key);
+      built.delete(next.key);
+      if (!parts) return false;
+      const whole = forms.mergeLandmarks(parts, material);
+      whole.userData['landmarks'] = parts.map((m) => m.name);
+      whole.castShadow = true;
+      whole.receiveShadow = true;
+      next.tile.add(whole);
       return true;
     },
     dispose() {
