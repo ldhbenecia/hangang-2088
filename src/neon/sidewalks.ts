@@ -15,14 +15,27 @@ export interface Loop {
   b: V3;
   side: number; // ±1, (-dz, dx)에 곱하면 건물 쪽
   shift: number; // m
+  door?: number; // m, 있으면 한 방향이다: a에서 건물 쪽 shift 안의 문에서 나와 b에서 door 안의 문으로 들어간다
   bow?: number; // m, 트랙 가운데가 (-dz, dx) 쪽으로 휜 만큼(강변 길)
 }
 
 export const TURN_MS = 2; // m/s, 이보다 빠르면 트랙 끝에서 반원으로 돈다
 
 export function loopLength(l: Loop): number {
+  if (l.door) return l.shift + Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) + l.door;
   return 2 * Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) + 2 * l.shift;
 }
+
+const DOOR_FADE = 1.3; // m, 문 앞에서 이만큼 걷는 동안 옅어지고 짙어진다
+const OPEN_FADE = 7; // m, 문이 없는 길의 끝
+export const OPEN_END = 0.02; // m, 문이 없는 한 방향 트랙의 shift와 door
+
+const CORNER = 0.35; // m, 문과 길 사이의 모퉁이에서 앞뒤로 이만큼 걷는 동안 몸을 돌린다
+
+const smooth = (at: number, d: number): number => {
+  const q = Math.min(Math.max((d - at + CORNER) / (2 * CORNER), 0), 1);
+  return q * q * (3 - 2 * q);
+};
 
 // 셰이더 trackFrame과 같은 계산
 export function loopAt(
@@ -38,19 +51,26 @@ export function loopAt(
   const uz = dz / len;
   const nx = -uz * l.side;
   const nz = ux * l.side;
-  const L = 2 * len + 2 * l.shift;
+  const L = l.door ? l.shift + len + l.door : 2 * len + 2 * l.shift;
   const f = phase + (speed * t) / L;
   const d = (f - Math.floor(f)) * L;
   let s: number;
   let o: number;
   let fx: number;
   let fz: number;
-  if (d < len) [s, o, fx, fz] = [d, 0, ux, uz];
+  if (l.door) {
+    s = Math.min(Math.max(d - l.shift, 0), len);
+    o = Math.max(l.shift - d, 0) + Math.max(d - l.shift - len, 0);
+    const out = 1 - smooth(l.shift, d);
+    const into = smooth(l.shift + len, d);
+    fx = ux * (1 - out - into) + nx * (into - out);
+    fz = uz * (1 - out - into) + nz * (into - out);
+  } else if (d < len) [s, o, fx, fz] = [d, 0, ux, uz];
   else if (d < len + l.shift) [s, o, fx, fz] = [len, d - len, nx, nz];
   else if (d < 2 * len + l.shift) [s, o, fx, fz] = [2 * len + l.shift - d, l.shift, -ux, -uz];
   else [s, o, fx, fz] = [0, L - d, -nx, -nz];
   const back = d >= 2 * len + l.shift;
-  if (speed > TURN_MS && (back || (d >= len && d < len + l.shift))) {
+  if (!l.door && speed > TURN_MS && (back || (d >= len && d < len + l.shift))) {
     const q = ((back ? L - d : d - len) / l.shift) * Math.PI;
     const k = back ? -1 : 1;
     s += (k * Math.sin(q) * l.shift) / 2;
@@ -75,22 +95,34 @@ export function loopAt(
 }
 
 export const TRACK_GLSL = /* glsl */ `
-void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float bow, float t,
+float trackShow(vec3 a, vec3 b, float shift, float door, float phase, float speed, float t) {
+  if (door <= 0.0) return 1.0;
+  float L = shift + max(length(b.xz - a.xz), 0.01) + door;
+  float d = fract(phase + speed * t / L) * L;
+  return smoothstep(0.0, shift < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, d) * smoothstep(0.0, door < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, L - d);
+}
+void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float bow, float door, float t,
     out vec3 P, out vec2 F) {
   vec2 dv = b.xz - a.xz;
   float len = max(length(dv), 0.01);
   vec2 u = dv / len;
   vec2 n = vec2(-u.y, u.x) * side;
-  float L = 2.0 * len + 2.0 * shift;
+  float L = door > 0.0 ? shift + len + door : 2.0 * len + 2.0 * shift;
   float d = fract(phase + speed * t / L) * L;
   float s;
   float o;
-  if (d < len) { s = d; o = 0.0; F = u; }
+  if (door > 0.0) {
+    s = clamp(d - shift, 0.0, len);
+    o = max(shift - d, 0.0) + max(d - shift - len, 0.0);
+    float away = 1.0 - smoothstep(shift - ${CORNER}, shift + ${CORNER}, d);
+    float into = smoothstep(shift + len - ${CORNER}, shift + len + ${CORNER}, d);
+    F = u * (1.0 - away - into) + n * (into - away);
+  } else if (d < len) { s = d; o = 0.0; F = u; }
   else if (d < len + shift) { s = len; o = d - len; F = n; }
   else if (d < 2.0 * len + shift) { s = 2.0 * len + shift - d; o = shift; F = -u; }
   else { s = 0.0; o = L - d; F = -n; }
   bool back = d >= 2.0 * len + shift;
-  if (speed > ${TURN_MS.toFixed(1)} && (back || (d >= len && d < len + shift))) {
+  if (door <= 0.0 && speed > ${TURN_MS.toFixed(1)} && (back || (d >= len && d < len + shift))) {
     float q = (back ? L - d : d - len) / shift * 3.14159;
     float k = back ? -1.0 : 1.0;
     s += k * sin(q) * shift * 0.5;

@@ -6,6 +6,7 @@ import { buildPedestrians, type Pedestrians } from '../../neon/pedestrians';
 import type { CrossingWindow } from '../../neon/signals';
 import { mergePeople, packPeople, packPeopleSteps, type Life } from '../../neon/streetLifeData';
 import { type WorldIndexTile, type WorldTile } from '../format';
+import { Role, rolesOf, type Plan, type TileRoles } from '../future/plan';
 import { boxDistance, tileKey } from '../rings';
 import type { WorldStore } from '../store';
 import { planTile } from './plan';
@@ -31,7 +32,7 @@ const crossingWindow = (_road: number, s: number): CrossingWindow => ({
 // 카메라 둘레 타일의 사람과 로봇. 옛 도시와 같은 메시와 셰이더로 그린다
 export function createWorldLife(
   ctx: Ctx,
-  opts: { tiles: readonly WorldIndexTile[]; store: WorldStore },
+  opts: { tiles: readonly WorldIndexTile[]; store: WorldStore; plan: Plan | null },
 ): WorldLife {
   const { env, scene, camera, renderer } = ctx;
   const { tiles, store } = opts;
@@ -48,6 +49,13 @@ export function createWorldLife(
         .filter((k) => k !== c.key && listed.has(k)),
     ]),
   );
+  const roles = new Map<string, TileRoles | null>();
+  const gone = (t: WorldTile, building: number): boolean => {
+    const key = tileKey(t.tx, t.tz);
+    let r = roles.get(key);
+    if (r === undefined) roles.set(key, (r = opts.plan && rolesOf(opts.plan, t.tx, t.tz)));
+    return r?.roles[building] === Role.gone;
+  };
   const lives = new Map<string, Life>();
   const plain = env.quality === 'low' || env.quality === 'ci';
   const size = new THREE.Vector2();
@@ -80,7 +88,10 @@ export function createWorldLife(
 
   const plan = async (key: string, tile: WorldTile, around: WorldTile[]): Promise<void> => {
     const solids = known;
-    const { walkers, kinds, street, big, sky } = await later(planTile(tile, around, solids), SLICE);
+    const { walkers, kinds, street, big, sky } = await later(
+      planTile(tile, around, solids, gone),
+      SLICE,
+    );
     const kindOf = new Map(walkers.map((w, i) => [w, kinds[i] ?? 'midtown'] as const));
     const people = await later(
       packPeopleSteps(walkers, (w) => kindOf.get(w) ?? 'midtown'),

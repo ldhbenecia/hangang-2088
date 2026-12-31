@@ -11,6 +11,7 @@ import {
   districtAlpha,
   dongAlpha,
   indexPlaces,
+  labelSpot,
   mapWindow,
   placeTitle,
 } from '../src/ux/world/places';
@@ -64,6 +65,19 @@ describe('place names of the real map', () => {
     expect(all.maxX - all.minX).toBeGreaterThan(30000);
   });
 
+  it('keeps the name of a district whose middle is off the map', () => {
+    const map = mapWindow(places, { minX: -4608, maxX: 3072, minZ: -2048, maxZ: 7680 });
+    const of = (name: string) => {
+      const d = places.districts.find((v) => v.name === name)!;
+      return { d, at: labelSpot(d, map) };
+    };
+    const jongno = of('종로구');
+    expect(jongno.d.z).toBeLessThan(map.minZ);
+    expect(areaAt(places.districts, jongno.at!.x, jongno.at!.z)?.name).toBe('종로구');
+    expect(of('중구').at).toEqual({ x: of('중구').d.x, z: of('중구').d.z });
+    expect(of('도봉구').at).toBeNull();
+  });
+
   it('flies to an area keeping the bearing', () => {
     const from: Pose = { position: { x: 500, y: 100, z: 0 }, target: { x: 0, y: 0, z: 0 } };
     const p = areaPose({ x: 1000, z: 2000, radius: 600 }, 30, from);
@@ -104,6 +118,7 @@ describe('buildings of the real map', () => {
     baseY: 30,
     x: 0,
     z: 0,
+    synthetic: false,
     w: 40,
     d: 30,
   };

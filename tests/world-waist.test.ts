@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ringArea, type P2 } from '../src/world/future/blocks';
 import { anchorsOf } from '../src/world/future/anchors';
 import { beaconsOf } from '../src/world/future/beacons';
 import { buildCell, buildModel } from '../src/world/future/build';
-import { parsePlan, type PlanBlock, type PlanDeck } from '../src/world/future/plan';
+import { parsePlan, type PlanBlock, type PlanDeck, type PlanTube } from '../src/world/future/plan';
 import { rectsOverlap, ringHitsRect, toLocal } from '../src/world/future/siting';
 import { futureSolids } from '../src/world/future/solids';
+import { FutureWriter } from '../src/world/future/mesh';
 import { buildGlow } from '../src/world/future/waistGlow';
+import { emitTube } from '../src/world/future/waistEmit';
 import { planDeckLinks, planDecks, type WaistHouse } from '../src/world/future/waist';
 
 const square = (x: number, z: number, s: number): P2[] => [
@@ -157,4 +160,26 @@ describe('구워 둔 계획', () => {
     expect(top).toBeGreaterThan(20);
     expect(Math.max(...at(-88, -1450).slice(0, 3))).toBeLessThan(10);
   });
+});
+
+it('튜브의 양 끝은 바깥을 보는 마개로 막히고 이어지는 토막에는 없다', () => {
+  const pts = [0, 60, 0, 40, 60, 0, 80, 60, 0];
+  const tube: PlanTube = { name: '3호선', hue: 0, lift: 50, pts, posts: [] };
+  const lids = (from: number, to: number): number[] => {
+    const m = new FutureWriter(0, 0);
+    emitTube(m, { tube, from, to, at: 0 }, 'dist');
+    const { position, index } = m.finish()!;
+    const out: number[] = [];
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) =>
+        new Vector3().fromArray(position, index[i + k]! * 3),
+      ) as [Vector3, Vector3, Vector3];
+      const n = b.sub(a).cross(c.sub(a)).normalize();
+      if (Math.abs(n.x) > 0.99) out.push(Math.round(n.x));
+    }
+    return out;
+  };
+  expect(lids(0, 2)).toEqual([-1, 1]);
+  expect(lids(0, 1)).toEqual([-1]);
+  expect(lids(1, 2)).toEqual([1]);
 });
