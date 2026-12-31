@@ -51,10 +51,12 @@ const REACH: Record<Quality, Record<Near, number>> = {
 };
 const SLACK = 90; // m
 const GROUP = CELL * 3; // m
+const NO_EDGE = 1e6; // m
 const SKY = { up: 330, down: 290 }; // m, 해발. 도심의 땅은 30~40 m다
 
-// 땅과 옛 건물의 고리가 닿는 수평 거리. 먼 땅이 따로 그려지면 이 값을 늘린다
-export function groundEdge(quality: Quality, y: number): number {
+// 타워 밑에 땅이 그려지는 수평 거리. 먼 땅이 없으면 땅과 옛 건물의 고리까지다
+export function groundEdge(quality: Quality, y: number, farLand: boolean): number {
+  if (farLand) return NO_EDGE;
   const { far } = ringKnobs(quality);
   return Math.sqrt(Math.max(far * far - y * y, (far * 0.3) ** 2));
 }
@@ -66,6 +68,7 @@ export function createFuture(
     base: string | null;
     light: WaistLight;
     walls: MaterialUniforms;
+    farLand(): boolean; // 먼 땅이 화면에 올라왔는가
     onSolids(list: FutureSolid[]): void;
     onAnchors?(a: FutureAnchors): void; // 간판과 홀로그램의 자리. 한 번 부른다
     onTowers?(list: FutureBeacon[]): void; // 물에 비칠 불빛. 한 번 부른다
@@ -207,10 +210,10 @@ export function createFuture(
   return {
     ready: () => settled,
     update(_dt, elapsed) {
-      skin.update(ctx.env, elapsed, groundEdge(ctx.env.quality, ctx.camera.position.y));
+      const { y } = ctx.camera.position;
+      skin.update(ctx.env, elapsed, groundEdge(ctx.env.quality, y, opts.farLand()));
       light.update(ctx.env);
       const reach = REACH[ctx.env.quality];
-      const { y } = ctx.camera.position;
       if (y > SKY.up) high = true;
       else if (y < SKY.down) high = false;
       const [mid, old] = high ? (['sky', 'far'] as const) : (['far', 'sky'] as const);

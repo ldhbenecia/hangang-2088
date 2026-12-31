@@ -7,6 +7,7 @@ import { FAR_PICK, FAR_VIEW_Y, lookPoint } from '../src/neon/robotMesh';
 import { districtViewById } from '../src/ux/presets';
 import { RobotKind, RobotMode, YardKind } from '../src/neon/robots';
 import { loopAt } from '../src/neon/sidewalks';
+import { WAIT, crossingPlan } from '../src/neon/walkerMotion';
 import { planStreetLife } from '../src/neon/walkers';
 
 const { robots, yard } = planStreetLife(LAYOUT);
@@ -106,5 +107,19 @@ describe('구역 로봇', () => {
       const n = yard.filter((r) => Math.hypot(r.a[0] - p.x, r.a[2] - p.z) < FAR_PICK.radius).length;
       expect(n).toBeGreaterThan(80);
     }
+  });
+});
+
+describe('일하는 로봇의 왕복', () => {
+  it('10 m가 안 되는 왕복은 없고, 신호가 없는 왕복은 양 끝에서 30초 넘게 머문다', () => {
+    const shuttles = [...robots, ...yard].filter((r) => r.mode === RobotMode.cross && r.road < 0);
+    expect(shuttles.length).toBeGreaterThan(100);
+    for (const r of shuttles) {
+      const len = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]);
+      expect(len).toBeGreaterThan(9.9);
+      const plan = crossingPlan({ ...r, kind: WAIT }, { period: 0, open: [0, 0] }, r.seed);
+      expect(plan.period - len / plan.speed).toBeGreaterThanOrEqual(30 - 1e-6);
+    }
+    expect(yard.some((r) => r.mode === RobotMode.track)).toBe(false);
   });
 });

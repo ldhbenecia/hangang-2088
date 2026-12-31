@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Site, SiteBuilding } from '../src/core/site';
 import { SITE_KIND_KO, siteCard } from '../src/ux/cardInfo';
 import { farFlight, planFlight, type Pose } from '../src/ux/motion';
-import { siteReach, siteShift } from '../src/ux/siteLimits';
+import { landFloor, siteReach, siteShift } from '../src/ux/siteLimits';
 import { frameSiteBuilding, roofUnder } from '../src/ux/siteView';
 import {
   areaAt,
@@ -139,6 +139,9 @@ describe('buildings of the real map', () => {
     expect(siteCard({ site: { ...b, name: '서울시청' }, zone: '' }).name).toBe('서울시청');
     for (const kind of ['deck', 'tube', 'skybridge'])
       expect(siteCard({ site: { ...b, kind }, zone: '' }).floors).toBe('없음');
+    const station = { ...b, kind: 'station' };
+    expect(siteCard({ site: { ...station, id: -900 }, zone: '' }).floors).toBe('없음');
+    expect(siteCard({ site: station, zone: '' }).floors).toBe('약 20층');
     expect(siteCard({ site: { ...b, kind: 'deck' }, zone: '' }).archetype).toBe('보행 덱');
     expect(siteCard({ site: { ...b, kind: 'mast' }, zone: '' })).toMatchObject({
       name: '철탑',
@@ -233,10 +236,11 @@ describe('credits, views and the world switch', () => {
 });
 
 describe('limits of the pilot area', () => {
-  const site = { bounds: pilot, maxDistance: 6000 };
+  const site = { bounds: pilot, maxDistance: 6000, farLand: () => false };
   const seoul = {
     bounds: { minX: -18000, maxX: 18000, minZ: -15000, maxZ: 15000 },
     maxDistance: 6000,
+    farLand: () => false,
   };
 
   it('cannot back away far enough to see the cut edge, but can over all of Seoul', () => {
@@ -265,5 +269,33 @@ describe('limits of the pilot area', () => {
       expect(d, v.id).toBeLessThan(siteReach(site));
       expect(siteShift(site, p, t, d), v.id).toEqual({ dx: 0, dz: 0 });
     }
+  });
+
+  describe('once the far land is up', () => {
+    const wide = { ...site, farLand: () => true };
+
+    it('backs away as far as over all of Seoul', () => {
+      expect(siteReach(wide)).toBe(6000);
+      const at = { x: 1700, z: 3500 };
+      expect(siteShift(wide, at, { x: 1700, z: 1000 }, 3000)).toEqual({ dx: 0, dz: 0 });
+    });
+
+    it('rises over the coarse land outside the tiles', () => {
+      const ground = { groundHeight: () => 30 };
+      expect(landFloor({ ...wide, ...ground }, 0, 0)).toBe(-Infinity);
+      expect(landFloor({ ...wide, ...ground }, 2048 + 650, 0)).toBeCloseTo(30 + 900 / 1.5);
+      expect(landFloor({ ...site, ...ground }, 5000, 0)).toBe(-Infinity);
+    });
+
+    it('keeps what it looks at on the tiles', () => {
+      expect(siteShift(wide, { x: 2500, z: 0 }, { x: 2500, z: 0 }, 2000).dx).toBe(-702);
+    });
+
+    it('leaves every view where it is', () => {
+      for (const v of VIEWS) {
+        const { position: p, target: t } = v;
+        expect(siteShift(wide, p, t, 1000), v.id).toEqual({ dx: 0, dz: 0 });
+      }
+    });
   });
 });

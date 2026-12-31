@@ -5,10 +5,11 @@ import { later } from '../../neon/lanes';
 import { buildPedestrians, type Pedestrians } from '../../neon/pedestrians';
 import type { CrossingWindow } from '../../neon/signals';
 import { mergePeople, packPeople, packPeopleSteps, type Life } from '../../neon/streetLifeData';
-import { type WorldIndexTile, type WorldTile } from '../format';
+import { TILE_SIZE, type WorldIndexTile, type WorldTile } from '../format';
 import { Role, rolesOf, type Plan, type TileRoles } from '../future/plan';
 import { boxDistance, tileKey } from '../rings';
 import type { WorldStore } from '../store';
+import { feetOf } from '../future/feet';
 import { planTile } from './plan';
 
 const REACH = 720; // m, 사람이 보이는 끝보다 조금 멀리
@@ -56,6 +57,7 @@ export function createWorldLife(
     if (r === undefined) roles.set(key, (r = opts.plan && rolesOf(opts.plan, t.tx, t.tz)));
     return r?.roles[building] === Role.gone;
   };
+  const feet = opts.plan ? feetOf(opts.plan) : [];
   const lives = new Map<string, Life>();
   const plain = env.quality === 'low' || env.quality === 'ci';
   const size = new THREE.Vector2();
@@ -88,8 +90,13 @@ export function createWorldLife(
 
   const plan = async (key: string, tile: WorldTile, around: WorldTile[]): Promise<void> => {
     const solids = known;
+    const [ox, oz] = [tile.tx * TILE_SIZE, tile.tz * TILE_SIZE];
+    const own = feet.filter(([x = 0, z = 0]) => {
+      const [u, v] = [x - ox, z - oz];
+      return Math.min(u, v) > -12 && Math.max(u, v) < TILE_SIZE + 12;
+    });
     const { walkers, kinds, street, big, sky } = await later(
-      planTile(tile, around, solids, gone),
+      planTile(tile, around, solids, gone, own),
       SLICE,
     );
     const kindOf = new Map(walkers.map((w, i) => [w, kinds[i] ?? 'midtown'] as const));

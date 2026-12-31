@@ -80,6 +80,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     base,
     light,
     walls: facade.walls,
+    farLand: () => store.site.farLand(),
     onSolids: (list) => store.setSolids(list),
     onTowers: (list) => water.setTowers(list),
   });

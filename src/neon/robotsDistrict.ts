@@ -150,23 +150,21 @@ export function* yardSteps(
   const at = (x: number, z: number): V3 => [x, ground(x, z), z];
   const yawOut = (s: Spot, k: number): number => Math.atan2(s.nx * k, s.nz * k);
 
-  // 면을 따라 len m 왕복 트랙. 돌아오는 차선은 바깥쪽
-  const track = (s: Spot, len: number, shift: number, r: number, d: DistrictKind): boolean => {
+  // 면을 따라 len m. 양 끝에서 멈춰 일한다(RobotMode.cross)
+  const lane = (s: Spot, len: number, r: number, d: DistrictKind): boolean => {
     const pts: [number, number][] = [];
     for (let k = 0; k <= Math.ceil(len / 2); k++) {
       const u = Math.min(len, k * 2);
-      for (const o of [0, shift]) pts.push([s.x + s.tx * u + s.nx * o, s.z + s.tz * u + s.nz * o]);
+      pts.push([s.x + s.tx * u, s.z + s.tz * u]);
     }
     if (!pts.every(([x, z]) => ok(x, z, r, d))) return false;
     for (const [x, z] of pts) claim(x, z, r);
     return true;
   };
-  const loop = (s: Spot, len: number, shift: number): Pick<Robot, 'a' | 'b' | 'side' | 'shift'> => {
-    const bx = s.x + s.tx * len;
-    const bz = s.z + s.tz * len;
-    const side = -s.tz * s.nx + s.tx * s.nz >= 0 ? 1 : -1;
-    return { a: at(s.x, s.z), b: at(bx, bz), side, shift };
-  };
+  const ends = (s: Spot, len: number): Pick<Robot, 'a' | 'b'> => ({
+    a: at(s.x, s.z),
+    b: at(s.x + s.tx * len, s.z + s.tz * len),
+  });
 
   let n = 0;
   for (const b of L.buildings) {
@@ -186,12 +184,8 @@ export function* yardSteps(
       }
       if (rng.chance(0.45)) {
         for (const s of shuffle(rng, aroundRect(rect, 2.2, 6))) {
-          if (!track(s, 10, 1.6, 0.9, d)) continue;
-          add(yard, YardKind.cargo, RobotMode.track, d, {
-            ...loop(s, 10, 1.6),
-            speed: 0.7,
-            phase: rng.next(),
-          });
+          if (!lane(s, 12, 0.9, d)) continue;
+          add(yard, YardKind.cargo, RobotMode.cross, d, { ...ends(s, 12), speed: 0.7 });
           break;
         }
       }
@@ -199,12 +193,8 @@ export function* yardSteps(
     }
     if (rng.chance(0.55)) {
       for (const s of shuffle(rng, aroundRect(rect, 1.8, 6))) {
-        if (!track(s, 14, 1.5, 0.8, d)) continue;
-        const l = loop(s, 14, 1.5);
-        const two = rng.chance(0.5) ? 2 : 1;
-        const p0 = rng.next();
-        for (let k = 0; k < two; k++)
-          add(yard, YardKind.agv, RobotMode.track, d, { ...l, speed: 1.0, phase: p0 + k / two });
+        if (!lane(s, 14, 0.8, d)) continue;
+        add(yard, YardKind.agv, RobotMode.cross, d, { ...ends(s, 14), speed: 1 });
         break;
       }
     }
@@ -235,15 +225,11 @@ export function* yardSteps(
     let k = 0;
     for (const s of shuffle(rng, aroundRect(rect, 2.4, 7))) {
       if (k >= 10) break;
-      const len = 8;
-      const pts = [0, len / 2, len].map((u) => [s.x + s.tx * u, s.z + s.tz * u] as const);
-      if (!pts.every(([x, z]) => ok(x, z, 1.1, d))) continue;
-      for (const [x, z] of pts) claim(x, z, 1.2);
-      const [x1, z1] = pts[2] as readonly [number, number];
-      add(yard, k % 2 === 0 ? YardKind.loader : YardKind.tank, RobotMode.cross, d, {
+      if (!ok(s.x, s.z, 1.1, d)) continue;
+      claim(s.x, s.z, 1.2);
+      add(yard, k % 2 === 0 ? YardKind.loader : YardKind.tank, RobotMode.stay, d, {
         a: at(s.x, s.z),
-        b: at(x1, z1),
-        speed: k % 2 === 0 ? 0.9 : 0.7,
+        yaw: yawOut(s, -1), // 시장 벽 쪽에 짐을 댄다
       });
       k++;
     }
@@ -283,13 +269,10 @@ export function* yardSteps(
           [0, 1.2].map((w) => [s.x + tx * u + s.nx * w, s.z + tz * u + s.nz * w] as const),
         );
         if (!cells.every(([x, z]) => clearOfItems(x, z, 0.6))) continue;
-        add(yard, YardKind.mower, RobotMode.track, 'riverside', {
+        add(yard, YardKind.mower, RobotMode.cross, 'riverside', {
           a: [s.x, p[1], s.z],
           b: [s.x + tx * 12, p[1], s.z + tz * 12],
-          side: -tz * s.nx + tx * s.nz >= 0 ? 1 : -1,
-          shift: 1.2,
           speed: 0.45,
-          phase: rng.next(),
         });
       } else if (roll < 0.75) {
         const e = path.pts[Math.min(path.pts.length - 1, i + 4)] as V3;

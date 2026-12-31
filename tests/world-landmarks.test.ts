@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { Box3, Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { readTile } from '../scripts/world/bundle';
 import type { Box } from '../src/world/buildings/outline';
 import { inputFromTile } from '../src/world/buildings/fromTile';
 import { orientedBox, toShape } from '../src/world/buildings/outline';
-import { decodeTile } from '../src/world/format/codec';
 import { createLandmarkLayer } from '../src/world/landmarks';
 import { tileKey } from '../src/world/rings';
 import { landmarksIn } from '../src/world/landmarks/seats';
@@ -15,7 +14,7 @@ import { LANDMARK_SEATS } from '../src/world/landmarks/table';
 
 describe('궁궐의 행각', () => {
   it('겹친 부분은 빼고 윤곽을 부분의 꼭대기 높이로 짓는다', async () => {
-    const t = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
+    const t = await readTile('public/world/v0', -1, -3);
     const { buildings } = inputFromTile(t);
     const hall = buildings.find((b) => b.id === 279961010);
     expect([hall?.use, hall?.height]).toEqual(['heritage', 8]);
@@ -55,7 +54,7 @@ it('형태를 앉히는 건물은 모두 헐지 않는 목록에 있다', () => 
 });
 
 it('광화문 타일에서 형태로 대신할 윤곽과 그 부분을 비운다', async () => {
-  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
+  const tile = await readTile('public/world/v0', -1, -3);
   const seats = landmarksIn(tile);
   expect(seats.map((s) => s.landmark.name)).toEqual(
     expect.arrayContaining(['광화문', '흥례문', '근정전', '경회루']),
@@ -74,12 +73,11 @@ it('광화문 타일에서 형태로 대신할 윤곽과 그 부분을 비운다
 });
 
 it('석조전의 계단 조각은 이웃 타일에서도 빼고, 종묘의 월랑은 덧대지 않는다', async () => {
-  const at = async (key: string) =>
-    decodeTile(new Uint8Array(readFileSync(`public/world/v0/tiles/${key}.bin`)));
-  const steps = await at('-1_0');
+  const at = (tx: number, tz: number) => readTile('public/world/v0', tx, tz);
+  const steps = await at(-1, 0);
   expect(steps.buildings.id).toContain(19360995);
   expect(inputFromTile(steps).buildings.some((b) => b.id === 19360995)).toBe(false);
-  const shrine = await at('2_-2');
+  const shrine = await at(2, -2);
   const wing = inputFromTile(shrine).buildings.find((b) => b.id === 382428476);
   expect([wing?.use, wing?.role]).toEqual(['heritage', 'keep']);
   const hall = landmarksIn(shrine).find((s) => s.landmark.name === '종묘 정전')!;
@@ -88,7 +86,7 @@ it('석조전의 계단 조각은 이웃 타일에서도 빼고, 종묘의 월�
 });
 
 it('명동대성당의 짧은 정면은 종탑이 있는 북북서쪽을 본다', async () => {
-  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
+  const tile = await readTile('public/world/v0', 1, 0);
   const { seat } = landmarksIn(tile).find((s) => s.landmark.name === '명동대성당')!;
   const [x, z] = front(seat.rotY);
   expect(x).toBeLessThan(-0.4);
@@ -110,7 +108,7 @@ it('석조전과 독립문의 돌에는 벽 질감이 있고 지붕 꼭대기가
 });
 
 it('남산서울타워는 탑 자리에 서고 낮은 기단 건물은 남긴다', async () => {
-  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_3.bin')));
+  const tile = await readTile('public/world/v0', 1, 3);
   const seat = landmarksIn(tile).find((s) => s.landmark.name === '남산서울타워')!.seat;
   expect(seat.x + 512).toBeCloseTo(911.9, 0);
   expect(seat.z + 1536).toBeCloseTo(1676.1, 0);
@@ -122,7 +120,7 @@ it('남산서울타워는 탑 자리에 서고 낮은 기단 건물은 남긴다
 });
 
 it('이웃 타일에 담긴 종로타워의 기둥도 뺀다', async () => {
-  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_-1.bin')));
+  const tile = await readTile('public/world/v0', 1, -1);
   const ids = inputFromTile(tile).buildings.map((b) => b.id);
   expect(tile.buildings.id).toContain(1203368744);
   expect(ids).not.toContain(1203368744);
@@ -130,7 +128,7 @@ it('이웃 타일에 담긴 종로타워의 기둥도 뺀다', async () => {
 });
 
 it('타일이 오면 랜드마크를 한 프레임에 하나씩 짓고 메시 하나로 묶으며, 내리면 해제한다', async () => {
-  const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/-1_-3.bin')));
+  const tile = await readTile('public/world/v0', -1, -3);
   const material = new MeshBasicMaterial();
   const layer = createLandmarkLayer(material);
   const seated = landmarksIn(tile);
