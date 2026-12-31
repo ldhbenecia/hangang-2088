@@ -19,6 +19,8 @@ import { wallCatalog } from '../src/neon/signWallCatalog';
 import { KIOSK_NAMES } from '../src/neon/stationSigns';
 import { SKY_HOLO_ZONES } from '../src/neon/skyHolo';
 import { DRONE_FORMATIONS } from '../src/neon/droneSwarm';
+import { shopsOf } from '../src/world/signs/names';
+import { readTiles } from './world/bundle';
 
 const BASIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&'()+,-./:?@"; // 숫자, 영문 대소문자, 간판에 쓸 만한 문장부호(원본 글꼴 일부에 없는 ` ~ ^ 같은 것은 뺀다)
 
@@ -71,6 +73,14 @@ export function layoutText(L: Layout): Record<FontRole, string> {
     FontRole,
     string
   >;
+}
+
+// 구운 타일에 든 실제 상호의 글자. 타일을 다시 구우면 npm run fonts도 다시 돌린다
+export async function placeText(): Promise<string> {
+  let text = BASIC;
+  for (const tile of await readTiles('public/world/v0'))
+    for (const s of shopsOf(tile)) text += s.text;
+  return uniqueChars(text);
 }
 
 function uniqueChars(s: string): string {

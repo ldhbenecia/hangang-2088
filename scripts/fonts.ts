@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import subsetFont from 'subset-font';
-import { FONT_FILES, FONT_ROLES, type FontRole } from '../src/neon/fonts';
-import { fontText } from './fontText';
+import { FONT_FILES, WORLD_FONT_ROLES, type FontRole } from '../src/neon/fonts';
+import { fontText, placeText } from './fontText';
 
 const SOURCE = 'https://raw.githubusercontent.com/google/fonts/main/ofl/';
 const FONT_SOURCES: Readonly<Record<FontRole, string>> = {
@@ -15,6 +15,7 @@ const FONT_SOURCES: Readonly<Record<FontRole, string>> = {
   hand: 'gaegu/Gaegu-Bold.ttf',
   gothic: 'gothica1/GothicA1-Bold.ttf',
   display: 'bebasneue/BebasNeue-Regular.ttf',
+  place: 'dohyeon/DoHyeon-Regular.ttf',
   tech: 'chakrapetch/ChakraPetch-Bold.ttf',
 };
 const OUT = 'public/assets/fonts';
@@ -32,10 +33,10 @@ async function source(path: string): Promise<Buffer> {
 }
 
 async function main(): Promise<void> {
-  const text = fontText();
+  const text = { ...fontText(), place: await placeText() };
   mkdirSync(OUT, { recursive: true });
   let total = 0;
-  for (const role of FONT_ROLES) {
+  for (const role of WORLD_FONT_ROLES) {
     const out = join(OUT, FONT_FILES[role].file);
     const buf = await subsetFont(await source(FONT_SOURCES[role]), text[role], {
       targetFormat: 'woff2',
