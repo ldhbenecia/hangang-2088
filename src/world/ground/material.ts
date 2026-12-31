@@ -247,7 +247,7 @@ const REFLECT = /* glsl */ `
 if ( gHard ) {
   float l = dot( reflectedLight.indirectSpecular, vec3( 0.2126, 0.7152, 0.0722 ) );
   reflectedLight.indirectSpecular = mix( l * vec3( 0.14, 0.2, 0.24 ), reflectedLight.indirectSpecular, 0.5 * gPool );
-  reflectedLight.indirectDiffuse *= mix( vec3( 0.6, 0.8, 0.95 ), vec3( 4.2, 4.6, 4.8 ), uDay );
+  reflectedLight.indirectDiffuse *= mix( vec3( 0.6, 0.8, 0.95 ), vec3( 4.2, 4.6, 4.8 ) * ( 1.0 + 2.0 * uLamps ), uDay ); // 노을은 하늘빛이 약해 더 올린다
   reflectedLight.directDiffuse *= mix( vec3( 0.62, 0.8, 0.92 ), vec3( 1.6, 1.75, 1.85 ), uDay );
   reflectedLight.directSpecular *= mix( vec3( 0.2, 0.27, 0.32 ), vec3( 0.8 ), gPool ); // 따뜻한 해가 비스듬히 비치면 노면이 갈색으로 뜬다
 }
