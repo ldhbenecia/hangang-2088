@@ -39,7 +39,7 @@ const PROXIES: Record<keyof typeof PROPS, Proxy> = {
 
 const VERT_PARS = /* glsl */ `
 attribute float aLayer;
-attribute vec4 iAt; // 묶음 원점 기준 자리, 밝기
+attribute vec4 iAt; // 묶음 원점 기준 자리, 밝기(선형)
 attribute vec4 iTurn; // 벽 바깥 x, z, 크기, 층(음수면 aLayer)
 attribute vec4 iBox; // 상자의 크기와 바닥. 모델은 1, 1, 1, 0
 attribute vec3 iTint;
@@ -197,7 +197,7 @@ export function createPropLayer(walls: MaterialUniforms): PropLayer {
     const put = (name: Attr, v: readonly number[]): void => {
       (b.mesh.geometry.getAttribute(name).array as Float32Array).set(v, i * SIZES[name]);
     };
-    put('iAt', [c.x + at(1) - origin.x, at(2) - origin.y, c.z + at(3) - origin.z, at(7)]);
+    put('iAt', [c.x + at(1) - origin.x, at(2) - origin.y, c.z + at(3) - origin.z, at(7) ** 2.2]);
     put('iTurn', [at(4), at(5), at(6), far ? p.layer : -1]);
     put('iBox', far ? [...p.size, p.base] : [1, 1, 1, 0]);
     put('iTint', far ? (tints[kind] as number[]) : [1, 1, 1]);
