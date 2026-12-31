@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { Site, SiteBuilding } from '../src/core/site';
 import { SITE_KIND_KO, siteCard } from '../src/ux/cardInfo';
 import { farFlight, planFlight, type Pose } from '../src/ux/motion';
-import { frameSiteBuilding } from '../src/ux/siteView';
+import { siteReach, siteShift } from '../src/ux/siteLimits';
+import { frameSiteBuilding, roofUnder } from '../src/ux/siteView';
 import {
   areaAt,
   areaPose,
@@ -103,6 +104,8 @@ describe('buildings of the real map', () => {
     x: 0,
     z: 0,
     synthetic: false,
+    w: 40,
+    d: 30,
   };
 
   it('has a Korean label for every kind in the tiles', () => {
@@ -119,6 +122,28 @@ describe('buildings of the real map', () => {
       floors: '약 20층',
     });
     expect(siteCard({ site: { ...b, name: '서울시청' }, zone: '' }).name).toBe('서울시청');
+    for (const kind of ['deck', 'tube', 'skybridge'])
+      expect(siteCard({ site: { ...b, kind }, zone: '' }).floors).toBe('없음');
+    expect(siteCard({ site: { ...b, kind: 'deck' }, zone: '' }).archetype).toBe('보행 덱');
+    expect(siteCard({ site: { ...b, kind: 'mast' }, zone: '' })).toMatchObject({
+      name: '철탑',
+      floors: '없음',
+    });
+  });
+
+  it('backs away from a wide building and knows the roof under the camera', () => {
+    const open = { groundHeight: () => 30, resolve: () => null, raycast: () => null } as unknown;
+    const dist = (w: number): number => {
+      const p = frameSiteBuilding(open as Site, { ...b, w }, { x: 0, y: 200, z: 400 });
+      return Math.hypot(p.position.x, p.position.z);
+    };
+    expect(dist(200)).toBeGreaterThan(300);
+    expect(dist(200)).toBeGreaterThan(dist(40) * 2);
+    const roof = {
+      raycast: () => ({ kind: 'building', id: 1, point: { x: 0, y: 47, z: 0 }, t: 2 }),
+    };
+    expect(roofUnder(roof as unknown as Site, { x: 0, y: 49, z: 0 })).toBe(47);
+    expect(roofUnder(open as Site, { x: 0, y: 49, z: 0 })).toBe(-Infinity);
   });
 
   it('frames from a side where nothing stands in between', () => {
@@ -167,5 +192,43 @@ describe('credits, views and the world switch', () => {
   it('switches worlds and drops places that mean nothing in the other one', () => {
     expect(otherWorld('?quality=high&pose=1,2,3,4,5,6')).toBe('quality=high&world=real');
     expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
+    expect(otherWorld('', 0.92)).toBe('world=real&time=0.9200');
+    expect(otherWorld('?world=real&time=0.5', 0.25)).toBe('time=0.2500');
+  });
+});
+
+describe('limits of the pilot area', () => {
+  const site = { bounds: pilot, maxDistance: 6000 };
+  const seoul = {
+    bounds: { minX: -18000, maxX: 18000, minZ: -15000, maxZ: 15000 },
+    maxDistance: 6000,
+  };
+
+  it('cannot back away far enough to see the cut edge, but can over all of Seoul', () => {
+    expect(siteReach(site)).toBeLessThan(2048);
+    expect(siteReach(seoul)).toBe(6000);
+  });
+
+  it('pulls the view to the middle the farther out it is', () => {
+    const at = { x: 1700, z: 0 };
+    expect(siteShift(site, at, at, 100)).toEqual({ dx: 0, dz: 0 });
+    expect(siteShift(site, at, at, 1500).dx).toBeCloseTo(2048 - 1500 * 1.06 - 1700);
+    expect(siteShift(seoul, at, at, 6000)).toEqual({ dx: 0, dz: 0 });
+  });
+
+  it('keeps a free flight inside the tiles', () => {
+    expect(siteShift(site, { x: 5000, z: -5000 }, null, 0)).toEqual({
+      dx: 1798 - 5000,
+      dz: 5000 - 1798,
+    });
+  });
+
+  it('leaves every view where it is', () => {
+    for (const v of VIEWS) {
+      const { position: p, target: t } = v;
+      const d = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
+      expect(d, v.id).toBeLessThan(siteReach(site));
+      expect(siteShift(site, p, t, d), v.id).toEqual({ dx: 0, dz: 0 });
+    }
   });
 });

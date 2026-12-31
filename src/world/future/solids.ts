@@ -1,6 +1,6 @@
 import type { FutureModel } from './build';
 import type { Rect } from './siting';
-import { toWorld } from './siting';
+import { corners, toWorld } from './siting';
 import { sectionRing, type Section, type Shape } from './shape';
 
 export interface FutureSolid {
@@ -49,7 +49,8 @@ function solidsOf(
 
 // id는 OSM 번호와 겹치지 않게 음수다. 한 타워의 덩어리는 같은 id를 쓴다
 export function futureSolids(m: FutureModel): FutureSolid[] {
-  const { towers, arcs } = m.plan;
+  const { towers, arcs, decks, tubes, stations, blocks } = m.plan;
+  const waist = -1 - towers.length - arcs.length;
   return [
     ...towers.flatMap((t, i) =>
       solidsOf(m.towers[i] as Shape, t).map((s) => ({
@@ -69,5 +70,68 @@ export function futureSolids(m: FutureModel): FutureSolid[] {
             kind: 'arc',
           })),
     ),
+    ...decks.map((d) => ({
+      id: waist - 1 - d.block,
+      name: '공중 덱',
+      kind: 'deck',
+      rings: [ringOf(d)],
+      y0: d.y - 4,
+      y1: d.y,
+    })),
+    ...tubes.flatMap((t, i) =>
+      Array.from({ length: t.pts.length / 3 - 1 }, (_, k) => {
+        const [x, y, z, nx, ny, nz] = t.pts.slice(k * 3, k * 3 + 6) as Six;
+        const rot = Math.atan2(-(nz - z), nx - x);
+        const box: Rect = {
+          x: (x + nx) / 2,
+          z: (z + nz) / 2,
+          w: Math.hypot(nx - x, nz - z),
+          d: 9,
+          rot,
+        };
+        return {
+          id: waist - 1 - blocks.length - i,
+          name: `${t.name} 자기부상선`,
+          kind: 'tube',
+          rings: [ringOf(box)],
+          y0: Math.min(y, ny) - 5,
+          y1: Math.max(y, ny) + 4,
+        };
+      }),
+    ),
+    ...m.links.map((l, i) => {
+      const [dx, dz] = [l.to[0] - l.from[0], l.to[2] - l.from[2]];
+      const box: Rect = {
+        x: (l.from[0] + l.to[0]) / 2,
+        z: (l.from[2] + l.to[2]) / 2,
+        w: Math.hypot(dx, dz),
+        d: l.width + 1,
+        rot: Math.atan2(-dz, dx),
+      };
+      return {
+        id: waist - 1 - blocks.length - tubes.length - stations.length - i,
+        name: '스카이브리지',
+        kind: 'skybridge',
+        rings: [ringOf(box)],
+        y0: l.from[1] - l.height / 2 - 1,
+        y1: l.from[1] + l.height / 2 + 2,
+      };
+    }),
+    ...stations.map((s, i) => ({
+      id: waist - 1 - blocks.length - tubes.length - i,
+      name: `${s.name}역 (자기부상)`,
+      kind: 'station',
+      rings: [ringOf({ x: s.x, z: s.z, w: 104, d: 30, rot: s.rot })],
+      y0: s.y - 6,
+      y1: s.y + 10,
+    })),
   ];
 }
+
+// 고르거나 부딪히지 않지만 카메라의 near는 알아야 하는 것. 남산 스파이어의 상자는 안의 N서울타워를 가린다
+export const spireSolids = (m: FutureModel): Omit<FutureSolid, 'id' | 'name' | 'kind'>[] =>
+  m.plan.arcs.flatMap((a, i) => (a.form === 'spire' ? solidsOf(m.arcs[i] as Shape, a) : []));
+
+type Six = [number, number, number, number, number, number];
+
+const ringOf = (r: Rect): Float32Array => Float32Array.from(corners(r).flatMap((p) => [p.x, p.z]));

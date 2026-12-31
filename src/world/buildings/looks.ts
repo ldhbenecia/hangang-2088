@@ -5,13 +5,13 @@ import { WALL } from '../../materials/layers';
 import type { BuildingInput, BuildingUse } from './types';
 import { NO_LAYER } from './writer';
 
-export type Use = Exclude<BuildingUse, 'unknown'>;
+export type Use = Exclude<BuildingUse, 'unknown' | 'mast'>;
 
 export function resolveUse(b: BuildingInput, area: number, rank: number, rng: Rng): Use {
   const r = rng.next(); // 갈래와 상관없이 난수를 하나 쓴다
   if (b.use === 'canopy') return 'canopy';
   if (area < 22 && b.height < 6) return 'shed';
-  if (b.use !== 'unknown') return b.use;
+  if (b.use !== 'unknown' && b.use !== 'mast') return b.use;
   if (b.height > 34 || area > 1400) return 'office';
   if (rank >= 2) return b.height > 20 && r < 0.6 ? 'office' : 'shop';
   if (rank === 1) return r < 0.75 ? 'shop' : 'house';
@@ -25,6 +25,7 @@ const PLASTER = [0xa09a8c, 0x8c8878, 0x9a9e9c, 0x86807a, 0xa89a84];
 const CONCRETE = [0x74746f, 0x666a6a, 0x82807a];
 const PANEL = [0x4a5054, 0x5c6266, 0x3a4248, 0x747a7c, 0x54504a];
 const GLASS = [0x2c3a40, 0x34424a, 0x283238, 0x3c4444];
+const LIME = [0x8f887a, 0x989080, 0x868072]; // 전각과 회랑의 회벽. 지도의 색은 단청을 뭉뚱그린 분홍이라 쓰지 않는다
 const STONE = [0x8a8478, 0x9a948a, 0x76726a];
 const ROOFS = [0x34363a, 0x3c3c38, 0x2a3630, 0x333d36, 0x403c36, 0x2a2e30]; // 콘크리트와 바랜 녹색 방수
 
@@ -157,7 +158,10 @@ const FLOOR: Record<Use, readonly [number, number]> = {
 export function lookOf(b: BuildingInput, use: Use, rng: Rng): Look {
   const skin = rng.pick(SKINS[use]);
   const tagged = b.material ? MATERIALS[b.material.toLowerCase()] : undefined;
-  const clean = tagColour(b.colour) ?? rng.pick(tagged ?? SKIN_HEX[skin]);
+  const clean =
+    use === 'heritage'
+      ? rng.pick(LIME)
+      : (tagColour(b.colour) ?? rng.pick(tagged ?? SKIN_HEX[skin]));
   const wall =
     b.role === 'keep' || use === 'heritage' ? clean : scaleHex(clean, 0.62 + 0.24 * rng.next()); // 60년 묵은 때
   const glassy = tagged ? tagged === GLASS : skin === 'glass';
@@ -204,14 +208,13 @@ export function lookOf(b: BuildingInput, use: Use, rng: Rng): Look {
       return bricky
         ? { ...base, type: FACADE.brick, bay: 3.6, winW: 1.2, winH: 2.6, present: 0.8 }
         : punched(3.6, 1, 2.4, 0.8);
-    case 'heritage':
-      return punched(2.6, 1.8, 1.5);
     case 'parking':
       return punched(4, 3.6, 1.4);
     case 'warehouse':
       return { ...base, type: FACADE.corrugated, bay: 4, winW: 2.6, winH: 0.8 };
     case 'shed':
     case 'canopy':
+    case 'heritage':
       return { ...base, type: FACADE.plain, bay: 3, winW: 0, winH: 0 };
   }
 }

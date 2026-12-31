@@ -110,9 +110,14 @@ export function createFacadeMaterial(
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmit * uPower;',
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        // 가까운 가로등이 매끈한 유리에 맺힌 점은 수십 배로 밝아 블룸이 창보다 큰 흰 덩어리로 번진다
+        '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(mix(50.0, 0.6, uNight)));',
       );
   };
   material.customProgramCacheKey = () =>
-    interior ? 'hangang-facade-near-v14' : 'hangang-facade-v13';
+    interior ? 'hangang-facade-near-v15' : 'hangang-facade-v14';
   return material;
 }

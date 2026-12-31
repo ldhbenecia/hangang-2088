@@ -1,9 +1,15 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { decodePng } from '../scripts/world/dem';
-import { buildingHeight } from '../scripts/world/heights';
+import { Grid, decodePng, fillVoids } from '../scripts/world/dem';
+import { buildingHeight, likeness } from '../scripts/world/heights';
 import { solveHeights } from '../scripts/world/network';
-import { assembleRings, cleanRing, inPolygon, simplifyLine } from '../scripts/world/polygon';
+import {
+  assembleRings,
+  cleanRing,
+  inPolygon,
+  scanPolygon,
+  simplifyLine,
+} from '../scripts/world/polygon';
 import type { Point2 } from '../scripts/world/clip';
 import {
   classifyArea,
@@ -12,6 +18,7 @@ import {
   classifyRoad,
   cleanName,
   colourOf,
+  isOwnGround,
   levelOf,
   meters,
 } from '../scripts/world/tags';
@@ -32,6 +39,15 @@ describe('names', () => {
     expect(cleanName('スシ', '스시')).toBe('스시');
     expect(cleanName('서울역 (공항철도)')).toBe('서울역 (공항철도)');
     expect(cleanName(undefined)).toBe('');
+  });
+});
+
+describe('ground that is empty on purpose', () => {
+  it('covers islands and venues but not buildings or plain housing land', () => {
+    expect(isOwnGround({ place: 'islet', amenity: 'theatre' })).toBe(true);
+    expect(isOwnGround({ tourism: 'attraction' })).toBe(true);
+    expect(isOwnGround({ building: 'yes', amenity: 'theatre' })).toBe(false);
+    expect(isOwnGround({ landuse: 'residential' })).toBe(false);
   });
 });
 
@@ -64,6 +80,10 @@ describe('building, area and point tags', () => {
     expect(classifyBuilding({ building: 'yes', name: '남산아파트' })).toBe(BuildingKind.apartments);
     expect(classifyBuilding({ building: 'commercial' })).toBe(BuildingKind.commercial);
     expect(classifyBuilding({ building: 'yes' })).toBe(BuildingKind.unknown);
+    const tower = { building: 'yes', man_made: 'tower', 'tower:type': 'communication' };
+    expect(classifyBuilding(tower)).toBe(BuildingKind.mast);
+    expect(classifyBuilding({ ...tower, tourism: 'attraction' })).not.toBe(BuildingKind.mast);
+    expect(classifyBuilding({ ...tower, 'tower:type': 'bell_tower' })).not.toBe(BuildingKind.mast);
   });
 
   it('separates palaces, rivers and covered areas', () => {
@@ -105,6 +125,17 @@ describe('building heights', () => {
     expect(levels.height).toBeCloseTo(40.2);
     const typo = buildingHeight({ ...input, tags: { height: '0' } });
     expect(typo.source).toBe(HeightSource.estimated);
+  });
+
+  it('lets shops follow measured buildings that are near and of a like size', () => {
+    expect(likeness(20, 300, 300)).toBeGreaterThan(likeness(80, 300, 300));
+    expect(likeness(20, 300, 300)).toBeGreaterThan(likeness(20, 300, 3000));
+    const shop = { ...input, kind: BuildingKind.commercial, area: 600 };
+    const beside = (height: number) =>
+      buildingHeight({ ...shop, alike: { height, weight: 2 } }).height;
+    expect(beside(60)).toBeGreaterThan(beside(12) * 2);
+    const far = buildingHeight({ ...shop, alike: { height: 200, weight: 0.01 } });
+    expect(far).toEqual(buildingHeight(shop));
   });
 
   it('estimates the same value for the same building and never zero', () => {
@@ -221,5 +252,46 @@ describe('elevation tiles', () => {
       5, 5, 5, 8, 8, 8,
       6, 6, 6, 9, 9, 9,
     ]);
+  });
+});
+
+describe('polygon scan', () => {
+  it('visits the same grid points as the point test, holes left out', () => {
+    const outer: Point2[] = [
+      [-31, -22],
+      [-40, 55],
+      [3, 20],
+      [47, 61],
+      [38, -35],
+    ];
+    const hole: Point2[] = [
+      [0, -10],
+      [12, -9],
+      [10, 5],
+    ];
+    const seen = new Set<string>();
+    scanPolygon([outer, hole], 4, [1.5, 0.5], (i, j) => seen.add(`${i},${j}`));
+    let expected = 0;
+    for (let i = -20; i < 20; i++) {
+      for (let j = -20; j < 20; j++) {
+        const inside = inPolygon([outer, hole], i * 4 + 1.5, j * 4 + 0.5);
+        expect(seen.has(`${i},${j}`)).toBe(inside);
+        if (inside) expected++;
+      }
+    }
+    expect(seen.size).toBe(expected);
+  });
+});
+
+describe('elevation voids', () => {
+  it('fills the dropouts and their smeared rim from the ground around them', () => {
+    const like = new Grid(0, 0, 20, 20);
+    const raw = Grid.from(like, (c, r) =>
+      c === 9 && r > 4 ? -5800 : c === 10 && r > 4 ? -15 : 40,
+    );
+    const filled = fillVoids(raw);
+    expect(Math.min(...filled.data)).toBeCloseTo(40);
+    expect(Math.max(...filled.data)).toBeCloseTo(40);
+    expect(() => fillVoids(Grid.from(like, () => -999))).toThrow();
   });
 });
