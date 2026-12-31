@@ -79,12 +79,34 @@ export class RoadField {
       }
   }
 
+  // 튜브 밑을 지나는 길의 이름. 그 길의 가운데 띠를 먼저 찾는다
+  nameAt(p: P2): string {
+    let best = 18; // m
+    let name = '';
+    for (const l of this.near(p)) {
+      const d = segmentDistance(p, l.a, l.b);
+      if (l.zebra || !l.name || d >= best) continue;
+      [best, name] = [d, l.name];
+    }
+    return name;
+  }
+
+  onStreet(p: P2, wide: number): boolean {
+    return this.near(p).some(
+      (l) => !l.zebra && l.half >= wide && segmentDistance(p, l.a, l.b) < l.half + 4,
+    );
+  }
+
+  private near(p: P2): readonly Lane[] {
+    return this.cells.get(`${Math.floor(p.x / CELL)}_${Math.floor(p.z / CELL)}`) ?? [];
+  }
+
   // 'median'은 같은 길의 두 찻길 사이나 넓은 왕복 길의 중심선, 'side'는 찻길 밖, null은 설 수 없는 곳
   standAt(p: P2, name: string, r: number): Stand | null {
     const own: { x: number; z: number; free: number }[] = [];
     let centre = false;
     let corner = Infinity; // 다른 길과 횡단보도까지
-    for (const l of this.cells.get(`${Math.floor(p.x / CELL)}_${Math.floor(p.z / CELL)}`) ?? []) {
+    for (const l of this.near(p)) {
       const d = segmentDistance(p, l.a, l.b);
       if (l.zebra || l.name !== name || !name) {
         corner = Math.min(corner, d - l.half - r);
@@ -139,13 +161,14 @@ export function planPosts(tube: PlanTube, roads: RoadField, o: Obstacles): numbe
       const [x = 0, , z = 0, nx = 0, , nz = 0] = pts.slice(k * 3, k * 3 + 6);
       const len = Math.hypot(nx - x, nz - z) || 1;
       const [cx, cz] = [x + (nx - x) * (t - k), z + (nz - z) * (t - k)];
+      const name = roads.nameAt({ x: cx, z: cz });
       for (let e = -REACH; e <= REACH; e += 0.5) {
         const p = { x: cx - ((nz - z) / len) * e, z: cz + ((nx - x) / len) * e };
         const cost =
           Math.abs(e) * 0.3 + Math.abs(shift) * 0.15 + (out.length ? Math.abs(e - last) * 0.15 : 0);
         if (best && cost - 6 >= best.cost) continue;
         if (OPEN_VIEWS.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < v.r)) continue;
-        const stand = roads.standAt(p, tube.name, POST);
+        const stand = roads.standAt(p, name, POST);
         if (!stand) continue;
         const total = cost + { median: -6, side: 0, kerb: 5 }[stand];
         if (best && total >= best.cost) continue;
