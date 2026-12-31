@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIDES, apronGeometry, createApronMaterial } from './apron';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import { TILE_SIZE, type WorldIndexTile } from './format';
 import type { GroundMaterial } from './ground/material';
@@ -24,8 +25,10 @@ import type { TileResult } from './work';
 interface Shown {
   group: THREE.Group;
   ground: THREE.Mesh | null;
+  apron: THREE.Mesh | null; // 지도 끝에서 바깥으로 사라지는 땅
   units: Map<Slot, { mesh: THREE.Mesh | null; level: Level }>; // 건물이 없는 조각은 mesh가 null
   bytes: number;
+  coarse: number; // 멀리서 그리는 땅의 index 수
 }
 
 export interface TileView {
@@ -65,6 +68,7 @@ export function createTileLayer(opts: {
 }): TileLayer {
   const { tiles, store, landmarks, plan, pool, ground, facade } = opts;
   let knobs = opts.knobs;
+  const apronMaterial = createApronMaterial();
   const group = new THREE.Group();
   group.name = 'world.tiles';
   group.matrixAutoUpdate = false;
@@ -107,6 +111,10 @@ export function createTileLayer(opts: {
     m.geometry.dispose();
     return n;
   };
+  // 보도와 골목, 작은 면은 조각으로 나눈 가까운 타일에서만 그린다
+  const trimGround = (key: string, s: Shown): void => {
+    s.ground?.geometry.setDrawRange(0, wanted.has(slotId(key, 0)) ? Infinity : s.coarse);
+  };
   const rolesAt = (t: WorldIndexTile): TileRoles | null => {
     const key = tileKey(t.tx, t.tz);
     let r = roles.get(key);
@@ -139,6 +147,7 @@ export function createTileLayer(opts: {
     const s = shown.get(key);
     if (!s) return;
     drop(s.ground);
+    drop(s.apron);
     for (const slot of [...s.units.keys()]) dropUnit(key, s, slot);
     bytes -= s.bytes;
     group.remove(s.group);
@@ -157,7 +166,7 @@ export function createTileLayer(opts: {
       g.position.set(t.tx * TILE_SIZE, 0, t.tz * TILE_SIZE);
       g.matrixAutoUpdate = false;
       g.updateMatrix();
-      s = { group: g, ground: null, units: new Map(), bytes: 0 };
+      s = { group: g, ground: null, units: new Map(), apron: null, bytes: 0, coarse: 0 };
       shown.set(w.key, s);
       group.add(g);
     }
@@ -165,12 +174,24 @@ export function createTileLayer(opts: {
     if (r.tile) {
       store.add(r.tile, rolesAt(t));
       landmarks.add(r.tile);
+      const open = SIDES.map(([dx, dz]) => !byKey.has(tileKey(t.tx + dx, t.tz + dz)));
+      const geometry = apronGeometry(r.tile.ground, open);
+      delta -= drop(s.apron);
+      s.apron = geometry && new THREE.Mesh(geometry, apronMaterial);
+      if (s.apron) {
+        s.apron.name = 'world.apron';
+        s.apron.matrixAutoUpdate = false;
+        delta += geometryBytes(s.apron.geometry);
+        s.group.add(s.apron);
+      }
     }
     if (r.ground) {
       delta -= drop(s.ground);
       s.ground = mesh(ground.geometry(r.ground), ground.material, r.ground.bounds, 'world.ground');
       delta += geometryBytes(s.ground.geometry);
       s.group.add(s.ground);
+      s.coarse = r.ground.coarse;
+      trimGround(w.key, s);
     }
     // 오는 사이에 통째와 조각이 바뀌었으면 건물은 버린다
     if (wanted.has(w.id)) {
@@ -257,8 +278,10 @@ export function createTileLayer(opts: {
         wanted = new Map(wants.map((w) => [w.id, w]));
         const keep = new Set(wants.map((w) => w.key));
         for (const [key, s] of [...shown]) {
-          if (keep.has(key)) settle(key, s);
-          else if (!busy(key)) {
+          if (keep.has(key)) {
+            settle(key, s);
+            trimGround(key, s);
+          } else if (!busy(key)) {
             remove(key);
             changed = true;
           }
@@ -309,6 +332,7 @@ export function createTileLayer(opts: {
       disposed = true;
       for (const key of [...shown.keys()]) remove(key);
       ready.length = 0;
+      apronMaterial.dispose();
     },
   };
 }

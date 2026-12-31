@@ -1,5 +1,6 @@
 import { CAMERA_LIMITS } from '../core/query';
 import { SITE } from '../core/site';
+import { DEFAULT_WORLD, worldOf, type WorldName } from '../core/worldFlag';
 import type { Pose } from './motion';
 import { siteReach } from './siteLimits';
 
@@ -60,10 +61,15 @@ export function parseUxQuery(search: string, presetCount = 8): UxQuery {
 }
 
 // 두 세계는 좌표가 달라 자리를 가리키는 값은 넘기지 않는다
-export function otherWorld(search: string, pausedAt: number | null = null): string {
+export function otherWorld(
+  search: string,
+  pausedAt: number | null = null,
+  fallback: WorldName = DEFAULT_WORLD,
+): string {
   const q = new URLSearchParams(search);
-  if (q.get('world') === 'real') q.delete('world');
-  else q.set('world', 'real');
+  const next = worldOf(search, fallback) === 'real' ? 'old' : 'real';
+  if (next === fallback) q.delete('world');
+  else q.set('world', next);
   for (const k of ['pose', 'preset', 'district', 'cam']) q.delete(k);
   if (pausedAt !== null) q.set('time', pausedAt.toFixed(4)); // 맞춰 둔 시각을 이어 간다
   return q.toString();
