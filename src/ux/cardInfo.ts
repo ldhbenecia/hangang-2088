@@ -165,12 +165,16 @@ const FLOOR_M = 3.6; // m, 층수 자료가 없을 때의 층 높이
 
 export function siteCard({ site: b, zone }: SiteSubject): CardInfo {
   const kind = own(SITE_KIND_KO, b.kind) ?? ARCHETYPE_FALLBACK;
+  const aloft = b.kind === 'station' && b.id < 0; // 공중의 자기부상 역. 땅의 역 건물은 OSM 번호라 양수다
   return {
     zone,
     name: b.name || kind,
     sub: '',
     height: `${Math.round(b.height)} m`,
-    floors: NO_FLOORS.has(b.kind) ? '없음' : `약 ${Math.max(1, Math.round(b.height / FLOOR_M))}층`,
+    floors:
+      aloft || NO_FLOORS.has(b.kind)
+        ? '없음'
+        : `약 ${Math.max(1, Math.round(b.height / FLOOR_M))}층`,
     archetype: kind,
   };
 }
