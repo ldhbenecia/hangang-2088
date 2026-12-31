@@ -87,7 +87,7 @@ const FOLK: Partial<Record<DistrictKind, number>> = {
 const ROBOT_PER: Partial<Record<DistrictKind, number>> = {
   nightlife: 0.45,
   megacore: 0.55,
-  corridor: 0.55,
+  corridor: 0.45,
   core: 0.45,
   midtown: 0.4,
   sangga: 0.4,

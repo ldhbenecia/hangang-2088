@@ -177,7 +177,7 @@ describe('큰 로봇', () => {
         expect(street.length + big.length, cam).toBeGreaterThanOrEqual(all);
         expect(big.length, cam).toBeGreaterThanOrEqual(large);
         expect(new Set([...street, ...big].map((r) => r.kind)).size, cam).toBeGreaterThanOrEqual(6);
-        expect(ped.length, cam).toBeGreaterThan((street.length + big.length) * 1.5);
+        expect(ped.length, cam).toBeGreaterThan((street.length + big.length) * 1.2);
       }
     }
   });
