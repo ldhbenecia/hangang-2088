@@ -23,7 +23,7 @@ interface Bounds {
 export interface GroundMesh {
   position: Float32Array; // 타일 원점 기준 m
   normal: Int8Array; // 정규화, 4개씩(마지막은 비움)
-  aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다. 물은 첫 값이 물가까지의 거리
+  aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다. 물은 물가까지의 거리, 한강이 기슭을 타고 솟은 높이
   aMat: Uint8Array; // 바닥 종류, 층(클수록 위), 표시(Mark), 차로 수
   index: Uint32Array;
   water: Uint32Array; // 물만 따로 그리는 index. 정점은 땅과 함께 쓴다
@@ -373,18 +373,13 @@ export function buildGround(
     }
   }
 
-  const drape = (
-    poly: readonly number[],
-    s: Style,
-    frame: RoadFrame | null,
-    heightOf: (x: number, z: number) => number = (x, z) => groundAt(g, x, z),
-  ) => {
+  const drape = (poly: readonly number[], s: Style, frame: RoadFrame | null, minY = -Infinity) => {
     splitOnGrid(poly, E, TILE_SIZE, (piece) => {
       const ids: number[] = [];
       for (let i = 0; i < piece.length; i += 2) {
         const x = piece[i] ?? 0;
         const z = piece[i + 1] ?? 0;
-        ids.push(w.vertex(x, heightOf(x, z), z, s, frame));
+        ids.push(w.vertex(x, Math.max(minY, groundAt(g, x, z)), z, s, frame));
       }
       w.fan(ids);
     });
@@ -412,11 +407,10 @@ export function buildGround(
       kind === AreaKind.river && !(tile.strings[A.name[i] ?? 0] ?? '').includes('한강');
     const shore = surface === Surface.water && !stream ? shoreDistance(rings) : null;
     w.detail = kind !== AreaKind.river && ringArea(rings[0] ?? []) < SMALL_AREA; // 강은 타일 끝에서 잘린 조각이 작다
-    const level = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
-    // 한강은 평평하게 두고 솟은 기슭에 가리게 한다. 땅을 따라가면 물이 비탈을 타고 오른다
-    const flat = kind === AreaKind.river && !stream;
-    const heightOf = (x: number, z: number): number =>
-      flat ? level : Math.max(level, groundAt(g, x, z));
+    const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
+    const rises = kind === AreaKind.river; // 못의 수면은 둘레 땅보다 낮게 적힌 것이 많다
+    const wetFrame: RoadFrame | null =
+      shore && ((x, z) => [shore(x, z)[0], rises ? Math.max(0, groundAt(g, x, z) - minY) : 0, 0]);
     for (let t = 0; t < index.length; t += 3) {
       const tri: number[] = [];
       for (let k = 0; k < 3; k++) {
@@ -424,7 +418,7 @@ export function buildGround(
         tri.push(pts[v] ?? 0, pts[v + 1] ?? 0);
       }
       w.wet = shore !== null;
-      drape(tri, s, shore, heightOf);
+      drape(tri, s, wetFrame, minY);
       w.wet = false;
     }
   }

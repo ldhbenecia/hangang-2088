@@ -55,6 +55,7 @@ export function waveSlopes(): Uint8Array<ArrayBuffer> {
 
 const WATER_PARS = /* glsl */ `
 varying float vShore; // m, 물가까지의 거리
+varying float vRise; // m, 면이 지형을 따라 수면에서 솟은 높이
 varying vec2 vTile;
 uniform float uTime;
 uniform float uLamps;
@@ -142,6 +143,11 @@ const WATER_LIGHT = /* glsl */ `
   vec3 ds = reflectedLight.directSpecular;
   float peak = max( max( ds.r, ds.g ), max( ds.b, 1e-4 ) );
   reflectedLight.directSpecular = ds * mix( 0.6 / ( 0.6 + peak ), 0.07 / ( 0.25 + peak ), uLamps ); // 해와 달이 한 덩어리로 날아가지 않게 누른다
+  // 수면보다 솟은 자리는 물이 아니라 젖은 돌 기슭이다
+  float bank = smoothstep( 0.1, 1.6, vRise );
+  reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, mix( low, uWaterHigh, 0.6 ) * vec3( 0.13, 0.135, 0.12 ), bank );
+  reflectedLight.indirectSpecular *= 1.0 - bank;
+  reflectedLight.directSpecular *= 1.0 - bank;
 }
 `;
 
@@ -193,12 +199,14 @@ export function createRiverWater(): RiverWater {
         attribute vec4 aRoad;
         attribute vec4 aMat;
         varying float vShore;
+        varying float vRise;
         varying vec2 vTile;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vShore = aRoad.x * ${ROAD_UNIT};
+        vRise = aRoad.y * ${ROAD_UNIT};
         vTile = position.xz;`,
       )
       .replace(
