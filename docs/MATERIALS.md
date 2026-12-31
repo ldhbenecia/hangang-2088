@@ -73,6 +73,14 @@ normal = normalize(normal + (viewMatrix * vec4(s.slope.x, 0.0, s.slope.y, 0.0)).
 
 `layers.ts`의 목록 끝과 `scripts/assets/materials.ts`의 `SOURCES`에 넣고 `npm run assets`를 돌린 뒤 `LICENSES.md`에 적는다. CC0 원본만 쓰고, 원본에 없는 표면은 `scripts/assets/procedural.ts`에서 높이맵으로 그린다.
 
+## 벽 설비 모델
+
+실외기, 분전함, 덕트 부속, 카메라는 `public/assets/models/walls.bin` 한 파일이고 형식은 `src/materials/props.ts`다. `npm run assets:props`로 굽는다. 새 세계의 `near` 조각에만 쓴다.
+
+- 전원이 켜진 뒤 `high`와 `medium`에서만 받는다. 타일 워커는 자리만 `TileBuildingsMesh.props`에 적고, `src/world/buildings/props.ts`가 인스턴스로 그린다. 45 m(`medium`은 28 m) 안은 모델, 그 밖과 받기 전은 상자다. 벽 메시에 합치면 삼각형과 메모리가 다섯 배가 된다.
+- 벽에 거는 함수는 `src/world/buildings/edge.ts`의 `hang()`이다.
+- 모델을 더할 때는 `PROPS`의 끝에 넣고 `scripts/assets/props.ts`의 `SPECS`에, 먼 상자는 `props.ts`의 `PROXIES`에 적는다.
+
 ## 가까운 발광면의 빛 받기
 
 새 세계의 간판, 가게, 화면은 실제 광원이 아니다. `src/lighting/spill.ts`가 이들이 둘레에 뿌리는 빛을 카메라 둘레 512 m의 격자(2 m 칸)에 모으고, 벽과 땅 재질이 읽는다. `src/world/index.ts`가 하나를 만들어 나눠 쓴다.

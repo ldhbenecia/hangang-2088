@@ -30,6 +30,7 @@ interface Shown {
   units: Map<Slot, { mesh: THREE.Mesh | null; level: Level }>; // 건물이 없는 조각은 mesh가 null
   bytes: number;
   coarse: number; // 멀리서 그리는 땅의 index 수
+  waterCoarse: number;
 }
 
 export interface TileView {
@@ -74,6 +75,7 @@ export function createTileLayer(opts: {
   water: RiverWater;
   facade: WorldFacade;
   knobs: RingKnobs;
+  onProps?(id: string, x: number, z: number, props: Float32Array | null): void; // 내려간 조각은 null
   signs: TileSignHooks | null;
   onWalls?(id: string, x: number, z: number, walls: readonly SignWall[]): void; // 조각의 id. 내려간 조각은 빈 목록
 }): TileLayer {
@@ -121,9 +123,12 @@ export function createTileLayer(opts: {
     m.geometry.dispose();
     return n;
   };
-  // 보도와 골목, 작은 면은 조각으로 나눈 가까운 타일에서만 그린다
+  // 보도와 골목, 작은 면과 못은 조각으로 나눈 가까운 타일에서만 그린다
   const trimGround = (key: string, s: Shown): void => {
-    s.ground?.geometry.setDrawRange(0, wanted.has(slotId(key, 0)) ? Infinity : s.coarse);
+    const close = wanted.has(slotId(key, 0));
+    s.ground?.geometry.setDrawRange(0, close ? Infinity : s.coarse);
+    s.water?.geometry.setDrawRange(0, close ? Infinity : s.waterCoarse);
+    if (s.water) s.water.visible = close || s.waterCoarse > 0;
   };
   const rolesAt = (t: WorldIndexTile): TileRoles | null => {
     const key = tileKey(t.tx, t.tz);
@@ -142,6 +147,7 @@ export function createTileLayer(opts: {
     bytes -= n;
     s.units.delete(slot);
     opts.onWalls?.(slotId(key, slot), 0, 0, []);
+    opts.onProps?.(slotId(key, slot), 0, 0, null);
   };
   // 통째와 조각이 겹쳐 보이지 않게, 바라는 쪽이 다 온 다음에 다른 쪽을 내린다
   const settle = (key: string, s: Shown): void => {
@@ -189,6 +195,7 @@ export function createTileLayer(opts: {
         units: new Map(),
         bytes: 0,
         coarse: 0,
+        waterCoarse: 0,
       };
       shown.set(w.key, s);
       group.add(g);
@@ -211,10 +218,11 @@ export function createTileLayer(opts: {
         for (const [name, a] of Object.entries(s.ground.geometry.attributes))
           wet.setAttribute(name, a);
         wet.setIndex(new THREE.BufferAttribute(r.ground.water, 1));
-        s.water = mesh(wet, water.material, r.ground.bounds, 'world.water');
+        s.water = mesh(wet, water.material, r.ground.waterBounds, 'world.water');
         s.group.add(s.water);
       }
       s.coarse = r.ground.coarse;
+      s.waterCoarse = r.ground.waterCoarse;
       trimGround(w.key, s);
     }
     // 오는 사이에 통째와 조각이 바뀌었으면 건물은 버린다
@@ -234,6 +242,7 @@ export function createTileLayer(opts: {
         signs?.add(w.key, w.slot, s.group, r.buildings);
       }
       s.units.set(w.slot, { mesh: m, level: w.level });
+      opts.onProps?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.props ?? null);
       opts.onWalls?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.signWalls ?? []);
     }
     s.bytes += delta;

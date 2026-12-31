@@ -1,28 +1,13 @@
 import { createRng } from '../../core/random';
-import { ringArea, type P2, type Street } from './blocks';
-import type {
-  PlanArc,
-  PlanBlock,
-  PlanDeck,
-  PlanLink,
-  PlanStation,
-  PlanTower,
-  PlanTube,
-} from './plan';
-import { rectsOverlap, ringHitsRect, segmentDistance, toLocal, type Rect } from './siting';
+import { ringArea, type P2 } from './blocks';
+import type { PlanBlock, PlanDeck, PlanLink } from './plan';
+import { rectsOverlap, ringHitsRect, toLocal, type Rect } from './siting';
 
-// 허리: 옛 지붕 위의 보행 덱, 길을 건너는 다리, 큰길을 따라 달리는 자기부상 튜브의 자리
+// 허리: 옛 지붕 위의 보행 덱, 길을 건너는 다리의 자리
 export interface WaistHouse extends P2 {
   ring: P2[];
   top: number; // m, 해발
   keep: boolean;
-}
-
-export interface Waist {
-  decks: PlanDeck[];
-  links: PlanLink[];
-  tubes: PlanTube[];
-  stations: PlanStation[];
 }
 
 const COVER = 0.3; // 덱이 덮는 블록 넓이의 몫. 나머지 틈으로 옛 지붕이 보여야 한다
@@ -30,9 +15,6 @@ const TILE = 22; // m, 덱 조각의 길이
 const BELLY = 5; // m, 덱 밑 구조의 두께
 const KEEP_AWAY = 26; // m, 보존 건물에서
 const LINK_REACH = 62; // m
-export const TUBE_LIFT = 50; // m, 길에서 튜브 축까지. 덱과 다리 위를 지난다
-const TUBE_MIN = 420; // m
-const TUBE_KIND = 3; // RoadKind.primary 이하
 
 const lenOf = (a: P2, b: P2): number => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -132,136 +114,6 @@ export function planDeckLinks(decks: readonly PlanDeck[], solid: readonly Rect[]
       a.z + (b.z - a.z) * t,
     ];
     if (e - s > 0.05) out.push({ a: at(s, a.y), b: at(e, b.y), w, seed: a.seed });
-  }
-  return out;
-}
-
-// 이름이 같은 길 조각을 끝과 끝으로 이어 튜브가 달릴 긴 선을 만든다
-export function chainStreets(streets: readonly Street[]): Street[] {
-  const left = streets.filter((s) => s.kind <= TUBE_KIND && s.name && s.pts.length > 1);
-  const out: Street[] = [];
-  const turn = (a: P2, b: P2, c: P2): number => {
-    const [ux, uz, vx, vz] = [b.x - a.x, b.z - a.z, c.x - b.x, c.z - b.z];
-    return (ux * vx + uz * vz) / (Math.hypot(ux, uz) * Math.hypot(vx, vz) || 1);
-  };
-  for (let s = left.shift(); s; s = left.shift()) {
-    const line = { ...s, pts: [...s.pts] };
-    const grow = (): boolean => {
-      const [p, q] = line.pts.slice(-2) as [P2, P2];
-      const k = left.findIndex(
-        (o) =>
-          o.name === line.name &&
-          lenOf(o.pts[0] as P2, q) < 0.5 &&
-          turn(p, q, o.pts[1] as P2) > 0.8,
-      );
-      if (k >= 0) line.pts.push(...(left.splice(k, 1)[0] as Street).pts.slice(1));
-      return k >= 0;
-    };
-    const back = (): boolean => {
-      const [q, p] = line.pts as [P2, P2];
-      const k = left.findIndex(
-        (o) =>
-          o.name === line.name &&
-          lenOf(o.pts[o.pts.length - 1] as P2, q) < 0.5 &&
-          turn(o.pts[o.pts.length - 2] as P2, q, p) > 0.8,
-      );
-      if (k >= 0) line.pts.unshift(...(left.splice(k, 1)[0] as Street).pts.slice(0, -1));
-      return k >= 0;
-    };
-    while (grow());
-    while (back());
-    out.push(line);
-  }
-  return out;
-}
-
-const lengthOf = (pts: readonly P2[]): number =>
-  pts.slice(1).reduce((n, p, i) => n + lenOf(pts[i] as P2, p), 0);
-
-function resample(pts: readonly P2[], step: number): P2[] {
-  const total = lengthOf(pts);
-  const n = Math.max(1, Math.round(total / step));
-  const out: P2[] = [];
-  let i = 0;
-  let done = 0;
-  for (let k = 0; k <= n; k++) {
-    const at = (total * k) / n;
-    while (i < pts.length - 2 && done + lenOf(pts[i] as P2, pts[i + 1] as P2) < at)
-      done += lenOf(pts[i] as P2, pts[++i] as P2);
-    const [a, b] = [pts[i] as P2, pts[i + 1] as P2];
-    const t = Math.min(1, (at - done) / (lenOf(a, b) || 1));
-    out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
-  }
-  return out;
-}
-
-export function planTubes(
-  streets: readonly Street[],
-  ground: (x: number, z: number) => number,
-  towers: readonly PlanTower[],
-  arcs: readonly PlanArc[],
-): PlanTube[] {
-  const lines = chainStreets(streets)
-    .map((s) => ({ s, len: lengthOf(s.pts) }))
-    .filter((q) => q.len > TUBE_MIN)
-    .sort((p, q) => q.len - p.len);
-  const done: { name: string; pts: P2[] }[] = [];
-  const out: PlanTube[] = [];
-  const blocks = [...towers, ...arcs.filter((a) => a.form === 'terrace')];
-  for (const { s } of lines) {
-    const pts = resample(s.pts, 24);
-    // 왕복이 따로 그려진 길은 튜브 하나면 된다
-    const twin = done.some((o) => {
-      const close = pts.filter((p) => o.pts.some((q) => lenOf(p, q) < 34)).length;
-      return close > pts.length * 0.4;
-    });
-    if (twin) continue;
-    done.push({ name: s.name, pts });
-    const levels = pts.map((p) => ground(p.x, p.z));
-    const smooth = levels.map((_, i) => {
-      const part = levels.slice(Math.max(0, i - 4), i + 5);
-      return part.reduce((n, y) => n + y, 0) / part.length;
-    });
-    // 타워에 막히는 곳에서 끊는다
-    let run: number[] = [];
-    const flush = (): void => {
-      if (run.length / 3 > 8) out.push({ name: s.name, half: s.half, pts: run, posts: [] });
-      run = [];
-    };
-    pts.forEach((p, i) => {
-      const probe: Rect = { x: p.x, z: p.z, w: 12, d: 12, rot: 0 };
-      if (blocks.some((t) => rectsOverlap(t, probe))) return flush();
-      run.push(p.x, (smooth[i] as number) + TUBE_LIFT, p.z);
-    });
-    flush();
-  }
-  return out;
-}
-
-export function planStations(
-  tubes: readonly PlanTube[],
-  subway: readonly { name: string; x: number; z: number }[],
-): PlanStation[] {
-  const out: PlanStation[] = [];
-  for (const s of subway) {
-    if (out.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 240)) continue;
-    let best: { d: number; q: PlanStation } | null = null;
-    for (const t of tubes) {
-      for (let i = 6; i + 5 < t.pts.length - 3; i += 3) {
-        const [x, y, z, nx, , nz] = t.pts.slice(i, i + 6) as [
-          number,
-          number,
-          number,
-          number,
-          number,
-          number,
-        ];
-        const d = segmentDistance(s, { x, z }, { x: nx, z: nz });
-        if (d < 90 && (!best || d < best.d))
-          best = { d, q: { name: s.name, x, y, z, rot: Math.atan2(-(nz - z), nx - x), lifts: [] } };
-      }
-    }
-    if (best) out.push(best.q);
   }
   return out;
 }

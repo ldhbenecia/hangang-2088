@@ -9,6 +9,7 @@ import {
   simplifyBlock,
   type Street,
 } from '../src/world/future/blocks';
+import { HUE } from '../src/world/future/skin';
 import { packPlan, parsePlan, Role, rolesOf } from '../src/world/future/plan';
 import { rectsOverlap, siteTowers, toLocal, toWorld, corners } from '../src/world/future/siting';
 import { heightCap, kindOf, makePlan, scoreOf, type Facts } from '../src/world/future/zoning';
@@ -196,8 +197,9 @@ describe('계획', () => {
     ];
     const tubes = [
       {
-        name: '한강대로',
-        half: 3,
+        name: '4호선',
+        hue: HUE.cyan,
+        lift: 50,
         pts: [-5.5, 50, 9, 14.2, 51.3, -20, 30, 49, -41],
         posts: [0.5, 3, 4.1],
       },
