@@ -12,6 +12,7 @@ import { CAMERA_PRESETS, type CameraPose } from '../core/cameraPoses';
 import { SIZE, planStreetProps } from '../buildings/streetProps';
 import {
   LoopSet,
+  OPEN_END,
   Obstacles,
   Pavement,
   freeSpans,
@@ -177,6 +178,29 @@ const CORNER_S = 5.6; // m, 큰 안내·경비 로봇 자리: 횡단 대기 칸 
 const TRACK_FROM = 5.1; // m, 트랙은 대기 자리와 정지 로봇 바깥에서 시작한다
 const AGENT_GAP = 0.55; // m, 트랙 위 앞뒤 몸 사이 최소 틈
 const CONVOY_GAP = 0.3; // m
+
+const SHORTEST = 15; // m, 걸어서 지나가는 길 하나
+const DOOR_REACH = 22; // m, 줄에서 문까지
+const DOOR_SEEK = 1; // 줄의 양 끝에서 문을 찾는 몫. 가운데의 문까지 줄이지 않는다
+const OPEN_SPAN = 30; // m, 문이 없는 끝은 이보다 긴 길에만 둔다. 끝에서 옅어진다
+const DOOR_GAP = 0.9; // m, 옆줄의 문까지
+const FLOW = 0.75; // 한 줄에 놓는 몸의 수. 1이면 되돌아오던 두 줄에 놓던 만큼이다
+const BUSY_FLOW: Partial<Record<DistrictKind, number>> = { nightlife: 1.4, corridor: 1.2 };
+const ALLEY_SPAN = 24; // m
+
+// from에서 to 쪽으로 가며 처음 만나는 문의 [s, 깊이]. 없으면 깊이 0
+function firstDoor(
+  door: (s: number) => number,
+  from: number,
+  to: number,
+  step: 1 | -1,
+): readonly [number, number] {
+  for (let s = from; (to - s) * step >= 0; s += step * 0.75) {
+    const depth = door(s);
+    if (depth > 0) return [s, depth];
+  }
+  return [to, 0];
+}
 
 const PED_LEN = 0.45;
 const GROUP_GAP = 0.2; // m, 둘셋이 같이 걷는 무리
@@ -757,44 +781,91 @@ function* streetLifeSteps(L: Layout, seed: number): Generator<void, StreetLife> 
     const hw = r.width / 2;
     const mix = robotMix(district);
     const tracks = tracksFor(walk);
+    const alley = district === 'nightlife';
     for (const [f0, f1] of free) {
       for (const side of [-1, 1]) {
-        tracks.forEach(({ x0, shift }, k) => {
-          const inner = side * (hw + x0);
-          const l0 = Math.min(side * (hw + x0 - BODY_HALF), side * (hw + x0 + shift + BODY_HALF));
-          const l1 = Math.max(side * (hw + x0 - BODY_HALF), side * (hw + x0 + shift + BODY_HALF));
+        const wall = obstacles.walls(r, f0, f1, side, hw + walk + DOOR_REACH);
+        // 문은 건물 쪽 줄부터 정한다. 바깥 줄은 안쪽 줄이 비운 자리로만 드나든다(loops가 막는다)
+        const lanes = tracks
+          .flatMap(({ x0, shift }, k) => [
+            { o: x0, k },
+            { o: x0 + shift, k },
+          ])
+          .reverse();
+        lanes.forEach(({ o, k }, i) => {
+          const l = side * (hw + o);
+          const [l0, l1] = [l - BODY_HALF, l + BODY_HALF];
           const sA = f0 + TRACK_FROM; // 도로 끝(꺾인 길의 이음매)에서도 띄워 이웃 도로 트랙과 겹치지 않게
           const sB = f1 - TRACK_FROM;
-          if (sB - sA < 6) return;
+          if (sB - sA < SHORTEST) return;
           const cuts = obstacles
             .blocked(r, sA, sB, l0, l1)
             .map(([p, q]) => [p - BODY_HALF, q + BODY_HALF] as const); // 몸 길이만큼 앞뒤로도 비운다
-          const spans = freeSpans(sA, sB, cuts, 6);
-          const outerL = inner + side * shift;
-          const onPave = (q: number): boolean => paved(Q(q, inner)) && paved(Q(q, outerL));
           const pavedSpans = ([p, q]: [number, number]): [number, number][] => {
+            const onPave = (s: number): boolean => paved(Q(s, l));
             if (onPave(p) && onPave(q) && onPave((p + q) / 2)) return [[p, q]];
             const gaps: [number, number][] = [];
             for (let x = p; x <= q; x += 1.5) if (!onPave(x)) gaps.push([x - 0.9, x + 0.9]); // 판이 끊긴 교차로 모서리
-            return freeSpans(p, q, gaps, 6);
+            return freeSpans(p, q, gaps, SHORTEST);
           };
-          const even = spans.flatMap(([p, q]) => evenSlope(P, p, q, inner));
-          for (const [s0, s1] of even.flatMap(pavedSpans)) {
-            const loop: Loop = { a: P(s0, inner), b: P(s1, inner), side, shift };
-            if (!loops.add(loop)) continue;
-            const span = s1 - s0;
-            if (k === 0 && tracks.length >= 2 && bot.chance(mix.cleaner)) {
-              const n = span > 40 ? 2 : 1;
-              for (let i = 0; i < n; i++) {
+          const door = (s: number): number => {
+            const depth = wall(s) - hw - o - PED_R;
+            if (!(depth > 0.2 && depth < DOOR_REACH)) return 0;
+            if (Math.abs(P(s, side * (hw + o + depth))[1] - P(s, l)[1]) > 0.08) return 0; // 문까지는 높이가 그대로다
+            for (let d = 0.4; d < depth - 0.3; d += 0.4) {
+              const q = Q(s, side * (hw + o + d));
+              if (!obstacles.freeAt(q[0], q[2], PED_R)) return 0;
+            }
+            for (let d = Math.max(depth - 0.9, 0); d < depth + 0.3; d += 0.3)
+              if (!bodyFree(Q(s, side * (hw + o + d)), PED_R + 0.1)) return 0; // 진열창 앞에 선 사람
+            return depth;
+          };
+          const spans = freeSpans(sA, sB, cuts, SHORTEST)
+            .flatMap(([p, q]) => evenSlope(P, p, q, l))
+            .flatMap(pavedSpans);
+          for (const [s0, s1] of spans) {
+            const inset = (lanes.length - 1 - i) * DOOR_GAP; // 바깥 줄이 드나들 자리를 남긴다
+            let [from, to] = [s0 + inset, s1 - inset];
+            for (let turn = 0; turn < 12 && to - from >= SHORTEST; turn++) {
+              const deep = Math.max((to - from - SHORTEST) / 2, 0) * DOOR_SEEK;
+              const [s2, a] = firstDoor(door, from, from + deep, 1);
+              const [s3, b] = firstDoor(door, to, to - deep, -1);
+              const head = a ? s2 : from;
+              const tail = b ? s3 : to;
+              if ((!a || !b) && tail - head < (alley ? ALLEY_SPAN : OPEN_SPAN)) break;
+              const ahead = i % 2 === 0;
+              const [near, far] = [a || OPEN_END, b || OPEN_END];
+              const loop: Loop = ahead
+                ? { a: P(head, l), b: P(tail, l), side, shift: near, door: far }
+                : { a: P(tail, l), b: P(head, l), side: -side, shift: far, door: near };
+              if (!loops.add(loop)) {
+                if (turn % 2) to = tail - 1.5;
+                else from = head + 1.5;
+                continue;
+              }
+              const span = tail - head;
+              if (
+                k === 0 &&
+                tracks.length >= 2 &&
+                o > (tracks[0]?.x0 ?? 0) &&
+                bot.chance(mix.cleaner)
+              )
                 robot(RobotKind.cleaner, RobotMode.track, district, {
                   ...loop,
                   speed: 0.5,
-                  phase: i / n,
+                  phase: bot.next(),
                 });
-              }
-              continue;
+              else
+                fillTrack(
+                  loop,
+                  span * (BUSY_FLOW[district] ?? FLOW),
+                  district,
+                  w,
+                  mix,
+                  tracks.length,
+                );
+              break;
             }
-            fillTrack(loop, span, district, w, mix, tracks.length);
           }
         });
       }

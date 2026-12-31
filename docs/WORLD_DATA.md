@@ -67,7 +67,7 @@
 | `search`     | `data-raw/world-full/`의 타일과 다리 윤곽에서 `search.json`을 쓴다. `full`을 먼저 돌린다. 동 번호, 작은 빌라와 어린이공원, 부속 건물의 이름은 뺀다            |
 | `bundle`     | `tiles/`를 묶어 `bundles/`와 색인을 쓰고 `tiles/`를 지운다. `bundle <폴더> <나올 폴더>`면 원본을 남긴다                                                       |
 
-`bake`의 영역은 타일 (−9, −4)부터 (5, 14)까지 285개다(시청 둘레, 용산, 여의도 동쪽, 반포). 지금 커밋된 타일은 시청 둘레의 64개, (−4, −4)부터 (3, 3)까지이고, 지어낸 건물이 든 넓힌 판은 먼 땅이 그려진 뒤에 넣는다. 타일을 바꾸는 커밋에는 `plan`도 다시 돌린다. `wide.bin`이 바뀌면 `full` 뒤에 `bake`를 돌려야 `index.json`의 해시가 맞는다. `public/world/`에 커밋하는 타일은 8 MB를 넘기지 않는다(`tests/world-tiles.test.ts`).
+지금 커밋된 타일은 (−9, −4)부터 (5, 14)까지 285개이고(시청 둘레, 용산, 여의도 동쪽, 반포), 묶음으로만 커밋한다. 다시 구울 때는 `bake` → `plan` → `bundle` → `npm run fonts`의 순서로 돌린다. `bundle`은 `tiles/`를 지우므로 `plan`까지 끝난 뒤에 돌린다. `wide.bin`이 바뀌면 `full` 뒤에 `bake`를 돌려야 `index.json`의 해시가 맞는다. `public/world/`에 커밋하는 타일은 8 MB를 넘기지 않는다(`tests/world-tiles.test.ts`).
 
 ## 건물 높이를 정하는 규칙
 
