@@ -1,13 +1,22 @@
-import { buildCell, buildModel, type FutureCell, type FutureModel } from './build';
-import type { Detail } from './emit';
+import { anchorsOf, type FutureAnchors } from './anchors';
+import { beaconsOf, type FutureBeacon } from './beacons';
+import { buildCell, buildModel, type FutureCell, type FutureModel, type Level } from './build';
 import { futureBuffers, type FutureMesh } from './mesh';
 import { parsePlan, PLAN_FILE } from './plan';
-import { futureSolids, type FutureSolid } from './solids';
+import { buildGlow, type GlowMap } from './waistGlow';
+import { futureSolids, spireSolids, type FutureSolid } from './solids';
 
-export type FutureRequest = { open: string } | { key: string; detail: Detail };
+export type FutureRequest = { open: string } | { key: string; detail: Level };
 export type FutureReply =
-  | { cells: Pick<FutureCell, 'key' | 'x' | 'z'>[]; solids: FutureSolid[] }
-  | { key: string; detail: Detail; mesh: FutureMesh | null }
+  | {
+      cells: Pick<FutureCell, 'key' | 'x' | 'z'>[];
+      solids: FutureSolid[];
+      spires: ReturnType<typeof spireSolids>;
+      beacons: FutureBeacon[];
+      anchors: FutureAnchors;
+      glow: GlowMap;
+    }
+  | { key: string; detail: Level; mesh: FutureMesh | null }
   | { failed: string };
 
 const post = (r: FutureReply, transfer: Transferable[] = []): void =>
@@ -23,7 +32,11 @@ async function open(url: string): Promise<void> {
   if (!res.ok || res.headers.get('content-type')?.includes('text/html'))
     throw new Error(`${PLAN_FILE} answered ${res.status}`);
   model = buildModel(parsePlan(await res.json()));
-  post({ cells: model.cells.map(({ key, x, z }) => ({ key, x, z })), solids: futureSolids(model) });
+  const map = buildGlow(model);
+  const cells = model.cells.map(({ key, x, z }) => ({ key, x, z }));
+  const [solids, spires, beacons] = [futureSolids(model), spireSolids(model), beaconsOf(model)];
+  const anchors = anchorsOf(model);
+  post({ cells, solids, spires, beacons, anchors, glow: map }, [map.data.buffer as ArrayBuffer]);
 }
 
 self.onmessage = (e: MessageEvent<FutureRequest>) => {

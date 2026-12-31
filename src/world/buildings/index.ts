@@ -1,7 +1,9 @@
 import { FACADE } from '../../buildings/facadeTypes';
 import { createRng } from '../../core/random';
+import { panel, strip } from './edge';
 import { groundFloor, planBays } from './ground';
 import { lookOf, resolveUse, type Look, type Use } from './looks';
+import { mast } from './mast';
 import { orientedBox, toShape, type P2, type Shape } from './outline';
 import { dressWall, extend, roofLife, stackModules } from './retrofit';
 import { crown, flatCap, flatRoof, pitchedRoof } from './roof';
@@ -20,7 +22,7 @@ import type {
   TileBuildingsMesh,
   TilePart,
 } from './types';
-import { makeStyle, MeshWriter, plain, type Style } from './writer';
+import { makeStyle, MeshWriter, plain, type Style, wash } from './writer';
 
 export { meshBuffers } from './types';
 export type {
@@ -49,6 +51,9 @@ interface Context {
 const UNDER = 0.4; // m, 지면 격자와 어긋나도 밑이 뜨지 않게 묻는 깊이
 const CROWN_MIN = 45; // m
 
+// near만 재질에서 벽 질감과 때를 곱해 어두워진다. 같은 자리에서 잰 평균 밝기가 맞도록 나머지의 색(sRGB)을 낮춘다
+const DIM: Record<BuildLevel, number> = { near: 1, mid: 0.94, far: 0.88 };
+
 export function buildTileBuildings(
   input: TileBuildingsInput,
   level: BuildLevel,
@@ -67,7 +72,7 @@ export function buildTileBuildings(
     groundAt: input.groundAt,
     level,
   };
-  const w = new MeshWriter();
+  const w = new MeshWriter(DIM[level]);
   const ids: number[] = [];
   const starts = [0];
   for (const p of all) {
@@ -94,6 +99,11 @@ const DIGNIFIED = new Set<Use>(['heritage', 'religious', 'shed', 'canopy']); // 
 function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void {
   const { b, shape } = p;
   const { level } = ctx;
+  if (b.use === 'mast') {
+    w.groundY = b.baseY;
+    mast(w, orientedBox(shape.outer), b.baseY, b.height, level);
+    return;
+  }
   const rng = createRng(seedOf(b.id));
   const lookRng = createRng(rng.int(0, 1e9));
   const bayRng = createRng(rng.int(0, 1e9));
@@ -167,6 +177,7 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
       bays,
       level,
     );
+    if (use === 'heritage' && !hidden) colonnade(w, e, look, datum, eave, level);
     if (groundTop >= eave) return;
     const from = above(e);
     const blind = from === Infinity;
@@ -254,6 +265,28 @@ function building(w: MeshWriter, p: Prepared, ctx: Context, index: number): void
     level,
     roofRng,
   );
+}
+
+// 한옥의 붉은 기둥과 처마 밑 단청 띠. 밤에는 기단의 조명이 벽과 기둥을 아래에서 비춘다
+function colonnade(
+  w: MeshWriter,
+  e: Edge,
+  look: Look,
+  y0: number,
+  y1: number,
+  level: BuildLevel,
+): void {
+  if (e.len < 2) return;
+  panel(w, e, 0, e.len, y1 - 0.7, y1, plain(0x1f5a55, y0, 0.7), 0.12);
+  const reach = (y1 - y0) * 0.4;
+  const wall = { ...wash(look.wall, y0, 5, reach), layer: look.layer };
+  panel(w, e, 0, e.len, y0, y1 - 0.7, wall, 0.06);
+  const dado = { ...wash(0x3f251c, y0, 5, reach), layer: look.layer };
+  panel(w, e, 0, e.len, y0, y0 + (y1 - y0) * 0.42, dado, 0.09); // 회벽 아래의 나무 벽
+  if (level !== 'near') return;
+  const n = Math.max(1, Math.round(e.len / 3));
+  const red = wash(0x5a1a14, y0, 3, reach);
+  for (let i = 0; i <= n; i++) strip(w, e, (e.len * i) / n, 0.32, y0, y1, 0.22, red);
 }
 
 const wallPlain = (look: Look, y: number): Style => ({

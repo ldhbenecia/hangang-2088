@@ -1,7 +1,7 @@
 import type { FutureModel } from './build';
-import type { PlanTower } from './plan';
+import type { PlanPier, PlanTower } from './plan';
+import { segmentDistance, toLocal, toWorld, type Rect } from './siting';
 import { sectionAt, type Section, type Shape } from './shape';
-import { toWorld } from './siting';
 
 // 간판과 홀로그램이 설 자리. 좌표는 모두 세계 기준점에서 잰 m이고 y는 해발이다
 export interface MediaFace {
@@ -21,13 +21,15 @@ export interface HoloAnchor {
   z: number;
   r: number; // m, 다른 구조물에 닿지 않는 반지름
   h: number;
-  place: 'tower' | 'void';
+  // tower: 꼭대기 위, void: 아크의 빈 가운데, gap: 타워 사이의 허공, plaza: 덱 광장 위
+  place: 'tower' | 'void' | 'gap' | 'plaza';
   seed: number;
 }
 
 export interface FutureAnchors {
   faces: MediaFace[];
   holos: HoloAnchor[];
+  water: readonly PlanPier[]; // 한강 위
 }
 
 const OPEN = 26; // m, 면 앞에 비어 있어야 하는 거리
@@ -35,7 +37,88 @@ const MIN_W = 16; // m
 const MIN_H = 22; // m
 const HOLO_TOWER = 200; // m, 이보다 높은 타워의 꼭대기에만 띄운다
 
-export function anchorsOf({ plan, towers, arcs }: FutureModel): FutureAnchors {
+const GAP_R = 14; // m, 이보다 좁은 틈에는 띄우지 않는다
+const GAP_APART = 220; // m
+const PLAZA_R = 7; // m
+const PLAZA_APART = 130; // m
+
+const rectGap = (r: Rect, x: number, z: number): number => {
+  const [u, v] = toLocal(r, x, z);
+  return Math.hypot(Math.max(0, Math.abs(u) - r.w / 2), Math.max(0, Math.abs(v) - r.d / 2));
+};
+
+// y0..y1 사이에서 (x, z)를 둘러싼 빈 원통의 반지름
+function clearAt(
+  { plan, links }: FutureModel,
+  x: number,
+  z: number,
+  y0: number,
+  y1: number,
+): number {
+  const p = { x, z };
+  let r = 90;
+  for (const t of plan.towers)
+    if (t.ground + t.height > y0 && Math.hypot(t.x - x, t.z - z) < 240)
+      r = Math.min(r, rectGap(t, x, z));
+  for (const a of plan.arcs)
+    for (const q of a.form === 'ring' || a.form === 'bridge' ? [a, ...a.feet] : [a])
+      r = Math.min(r, rectGap(q, x, z));
+  for (const l of links) {
+    if (
+      Math.max(l.from[1], l.to[1]) + l.height < y0 ||
+      Math.min(l.from[1], l.to[1]) - l.height > y1
+    )
+      continue;
+    const d = segmentDistance(p, { x: l.from[0], z: l.from[2] }, { x: l.to[0], z: l.to[2] });
+    r = Math.min(r, d - l.width / 2);
+  }
+  for (const { pts } of plan.tubes)
+    for (let i = 0; i < pts.length; i += 3) {
+      const y = pts[i + 1] as number;
+      if (y + 8 > y0 && y - 8 < y1)
+        r = Math.min(r, Math.hypot((pts[i] as number) - x, (pts[i + 2] as number) - z) - 14);
+    }
+  return r;
+}
+
+const apart = (list: readonly HoloAnchor[], x: number, z: number, d: number): boolean =>
+  list.every((h) => Math.hypot(h.x - x, h.z - z) > d);
+
+// 높은 타워 둘의 가운데. 큰 틈부터 고른다
+function gapHolos(model: FutureModel): HoloAnchor[] {
+  const tall = model.plan.towers.filter((t) => t.height > 150);
+  const all: HoloAnchor[] = [];
+  tall.forEach((a, i) => {
+    for (const b of tall.slice(i + 1)) {
+      if (Math.hypot(a.x - b.x, a.z - b.z) > 210) continue;
+      const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+      const low = Math.max(a.ground, b.ground);
+      const y = low + 95; // 튜브와 덱보다 위
+      const room = low + Math.min(a.height, b.height) - y;
+      const r = clearAt(model, x, z, y, y + Math.min(room, 90)) * 0.85;
+      if (r < GAP_R || room < 40) continue;
+      all.push({ x, y, z, r, h: Math.min(room, 90), place: 'gap', seed: a.seed ^ b.seed });
+    }
+  });
+  all.sort((p, q) => q.r * q.h - p.r * p.h);
+  const out: HoloAnchor[] = [];
+  for (const h of all) if (apart(out, h.x, h.z, GAP_APART)) out.push(h);
+  return out;
+}
+
+function plazaHolos(model: FutureModel): HoloAnchor[] {
+  const out: HoloAnchor[] = [];
+  for (const d of model.plan.decks) {
+    if (!d.plaza || !apart(out, d.x, d.z, PLAZA_APART)) continue;
+    const y = d.y + 18; // 온실은 16 m까지 자란다
+    const r = Math.min(16, clearAt(model, d.x, d.z, y, y + 34) * 0.85);
+    if (r >= PLAZA_R) out.push({ x: d.x, y, z: d.z, r, h: 34, place: 'plaza', seed: d.seed });
+  }
+  return out;
+}
+
+export function anchorsOf(model: FutureModel): FutureAnchors {
+  const { plan, towers, arcs } = model;
   const faces = plan.towers.flatMap((t, i) => {
     const best = facesOf(t, towers[i] as Shape).filter((f) => isOpen(f, i, plan.towers));
     best.sort((a, b) => b.w * b.h - a.w * a.h);
@@ -67,7 +150,8 @@ export function anchorsOf({ plan, towers, arcs }: FutureModel): FutureAnchors {
       seed: i,
     });
   });
-  return { faces, holos };
+  holos.push(...gapHolos(model), ...plazaHolos(model));
+  return { faces, holos, water: plan.piers };
 }
 
 // 비틀리거나 기울지 않은 덩어리의 네 옆면 가운데 화면을 걸 만큼 넓은 것

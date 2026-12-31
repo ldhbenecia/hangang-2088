@@ -2,8 +2,9 @@ import type { P2 } from './blocks';
 import type { Rect } from './siting';
 
 // plan.json: scripts/world/plan.ts가 굽고 워커와 future 층이 읽는다. three와 DOM 없이 돈다
-export const PLAN_VERSION = 2;
+export const PLAN_VERSION = 4;
 export const PLAN_FILE = 'plan.json';
+export const PLAN_URL = `${PLAN_FILE}?v=${PLAN_VERSION}`; // 브라우저에 남은 옛 형식을 읽지 않게 한다
 
 export type BlockKind = 'old' | 'tower' | 'deck' | 'keep' | 'green';
 const KINDS: readonly BlockKind[] = ['old', 'tower', 'deck', 'keep', 'green'];
@@ -60,6 +61,7 @@ export interface PlanTube {
   name: string; // 길 이름
   half: number; // m, 길 폭의 절반
   pts: number[]; // [x, y, z, …] 튜브의 축, 해발 m
+  posts: number[]; // [점 번호(소수), x, z, …] 기둥
 }
 
 export interface PlanStation {
@@ -68,11 +70,18 @@ export interface PlanStation {
   y: number;
   z: number;
   rot: number;
+  lifts: [number, number][]; // 역의 로컬 u, v
 }
 
 export interface PlanTile {
   roles: string; // 타일의 buildings 순서대로 Role 한 글자씩
   tops: number[]; // role이 deck인 건물 순서대로 maxTop(해발 m), 제한이 없으면 -1
+}
+
+// 한강 위에 비워 둔 자리. 아직 아무것도 세우지 않는다
+export interface PlanPier extends Rect {
+  name: string;
+  y: number; // m, 해발. 수면
 }
 
 export interface Plan {
@@ -86,10 +95,51 @@ export interface Plan {
   links: PlanLink[];
   tubes: PlanTube[];
   stations: PlanStation[];
+  piers: PlanPier[];
 }
 
-interface PlanJson extends Omit<Plan, 'blocks'> {
+interface PlanJson extends Omit<Plan, 'blocks' | 'decks' | 'tubes'> {
+  decks: number[]; // DECK_FIELDS개씩
+  tubes: { name: string; half: number; pts: number[]; posts: number[] }[]; // pts는 dm, 앞 점과의 차이
   blocks: { k: number; s: number; r: number[]; v: number[] }[];
+}
+
+const DECK_FIELDS = 9;
+
+// 덱이 수천 조각이라 열쇠 없이 늘어놓고 자리와 블록은 앞 조각과의 차이로 적는다
+function packDecks(decks: readonly PlanDeck[]): number[] {
+  let [x, z, block] = [0, 0, 0];
+  return decks.flatMap((d) => {
+    const [px, pz] = [Math.round(d.x * 10), Math.round(d.z * 10)];
+    const row = [px - x, pz - z, Math.round(d.w * 10), Math.round(d.d * 10)];
+    row.push(Math.round(d.rot * 1000), d.y, d.block - block, d.plaza ? 1 : 0, d.seed);
+    [x, z, block] = [px, pz, d.block];
+    return row;
+  });
+}
+
+function parseDecks(v: readonly number[]): PlanDeck[] {
+  const out: PlanDeck[] = [];
+  let [x, z, block] = [0, 0, 0];
+  for (let i = 0; i + DECK_FIELDS <= v.length; i += DECK_FIELDS) {
+    const [dx = 0, dz = 0, w = 0, d = 0, rot = 0, y = 0, db = 0, plaza, seed = 0] = v.slice(
+      i,
+      i + 9,
+    );
+    [x, z, block] = [x + dx, z + dz, block + db];
+    const size = { w: w / 10, d: d / 10, rot: rot / 1000 };
+    out.push({ x: x / 10, z: z / 10, ...size, y, block, plaza: plaza === 1, seed });
+  }
+  return out;
+}
+
+const packLine = (pts: readonly number[]): number[] => {
+  const q = pts.map((v) => Math.round(v * 10));
+  return q.map((v, i) => v - (i < 3 ? 0 : (q[i - 3] as number)));
+};
+function parseLine(v: readonly number[]): number[] {
+  const at = [0, 0, 0];
+  return v.map((d, i) => (at[i % 3] = (at[i % 3] as number) + d) / 10);
 }
 
 export function packPlan(plan: Plan): string {
@@ -106,12 +156,14 @@ export function packPlan(plan: Plan): string {
     const v = [b.low, b.high, b.height, b.deckY, b.front].map((n) => Math.round(n * 10) / 10);
     return { k: KINDS.indexOf(b.kind), s: b.seed, r, v };
   });
+  const decks = packDecks(plan.decks);
+  const tubes = plan.tubes.map((t) => ({ ...t, pts: packLine(t.pts) }));
   const round = (key: string, v: unknown): unknown => {
     if (typeof v !== 'number') return v;
     const q = key === 'rot' ? 1000 : 100;
     return Math.round(v * q) / q;
   };
-  return JSON.stringify({ ...plan, blocks } satisfies PlanJson, round);
+  return JSON.stringify({ ...plan, blocks, decks, tubes } satisfies PlanJson, round);
 }
 
 export function parsePlan(json: unknown): Plan {
@@ -129,7 +181,8 @@ export function parsePlan(json: unknown): Plan {
     const [low = 0, high = 0, height = 0, deckY = 0, front = 0] = b.v;
     return { id, kind: KINDS[b.k] ?? 'old', seed: b.s, ring, low, high, height, deckY, front };
   });
-  return { ...src, blocks };
+  const tubes = src.tubes.map((t) => ({ ...t, pts: parseLine(t.pts) }));
+  return { ...src, blocks, decks: parseDecks(src.decks), tubes };
 }
 
 export interface TileRoles {
