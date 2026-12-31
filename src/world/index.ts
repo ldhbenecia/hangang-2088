@@ -44,7 +44,11 @@ export function init(ctx: Ctx): CityModuleInstance {
   spill.light(facade.near, 'wall');
   spill.light(facade.mid, 'wall');
   spill.light(props.material, 'wall');
-  const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const pool = createPool(env.quality === 'ci' ? 1 : 2, {
+    base,
+    tiles: index.tiles,
+    bundles: index.bundles,
+  });
   const signs = env.quality === 'ci' ? null : createWorldSigns(ctx);
   const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
