@@ -54,7 +54,7 @@ void pedFrame(vec4 iA, vec4 iB, vec4 iP, vec4 iX, out vec3 P, out vec2 F, out fl
   vec3 b = iB.xyz;
   sit = 0.0;
   if (iA.w < 0.5) {
-    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.w, uTime, P, F);
+    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.w, iX.z, uTime, P, F);
     moving = 1.0;
     return;
   }
@@ -298,6 +298,7 @@ if (dot_) {
   vGlow = vPed * mix(0.11, 0.5, far) * lit * (${is(Part.dotHead)} && rainy > 0.5 ? 0.25 : 1.0);
   if (${is(Part.dotTop)}) vGlow += accent * step(0.35, rnd.y) * 0.22 * far * lit;
 }
+if (iA.w < 0.5) vKind.x *= trackShow(iA.xyz, iB.xyz, iX.y, iX.z, iP.x, iB.w, uTime);
 vec3 objectNormal = pR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + pF * lNormal.z;
 vPedN = normalMatrix * objectNormal;
 #ifdef USE_TANGENT

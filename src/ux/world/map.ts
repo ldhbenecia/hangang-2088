@@ -1,6 +1,14 @@
 import type { FlatRing } from '../../world/format/places';
 import { mapTransform, watchMapSize } from '../minimap';
-import { areaAt, inRect, mapWindow, type Area, type PlaceIndex, type Rect } from './places';
+import {
+  areaAt,
+  inRect,
+  labelSpot,
+  mapWindow,
+  type Area,
+  type PlaceIndex,
+  type Rect,
+} from './places';
 
 interface WorldMap {
   update(x: number, z: number, dirX: number, dirZ: number): void;
@@ -8,7 +16,7 @@ interface WorldMap {
 }
 
 const LABEL_PX = 10; // css px
-const DONG_SPAN = 16000; // m, 지도 폭이 이보다 좁으면 동 경계를 그린다
+const DONG_SPAN = 24000; // m, 지도 폭이 이보다 좁으면 동 경계를 그리고 동으로 간다
 
 export function createWorldMap(
   canvas: HTMLCanvasElement,
@@ -83,7 +91,9 @@ export function createWorldMap(
     c.textBaseline = 'middle';
     c.fillStyle = 'rgba(220, 239, 237, 0.85)';
     for (const d of places.districts) {
-      const p = t.toMap(d.x, d.z);
+      const at = labelSpot(d, rect);
+      if (!at) continue;
+      const p = t.toMap(at.x, at.z);
       c.fillText(d.name, p.px, p.py);
     }
   };
