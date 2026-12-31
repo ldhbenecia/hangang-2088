@@ -3,6 +3,7 @@ import { SIDES, apronGeometry, createApronMaterial } from './apron';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import { TILE_SIZE, type WorldIndexTile } from './format';
 import type { GroundMaterial } from './ground/material';
+import type { LandmarkLayer } from './landmarks';
 import type { TilePool } from './pool';
 import { rolesOf, type Plan, type TileRoles } from './future/plan';
 import {
@@ -18,6 +19,7 @@ import {
   type Want,
 } from './rings';
 import type { WorldStore } from './store';
+import type { SignWall } from './buildings/types';
 import type { TileResult } from './work';
 
 interface Shown {
@@ -56,13 +58,15 @@ const geometryBytes = (g: THREE.BufferGeometry): number =>
 export function createTileLayer(opts: {
   tiles: readonly WorldIndexTile[];
   store: WorldStore;
+  landmarks: LandmarkLayer;
   plan: Plan | null;
   pool: TilePool;
   ground: GroundMaterial;
   facade: WorldFacade;
   knobs: RingKnobs;
+  onWalls?(id: string, x: number, z: number, walls: readonly SignWall[]): void; // 조각의 id. 내려간 조각은 빈 목록
 }): TileLayer {
-  const { tiles, store, plan, pool, ground, facade } = opts;
+  const { tiles, store, landmarks, plan, pool, ground, facade } = opts;
   let knobs = opts.knobs;
   const apronMaterial = createApronMaterial();
   const group = new THREE.Group();
@@ -120,20 +124,21 @@ export function createTileLayer(opts: {
     }
     return r;
   };
-  const dropUnit = (s: Shown, slot: Slot): void => {
+  const dropUnit = (key: string, s: Shown, slot: Slot): void => {
     const unit = s.units.get(slot);
     if (!unit) return;
     const n = drop(unit.mesh);
     s.bytes -= n;
     bytes -= n;
     s.units.delete(slot);
+    opts.onWalls?.(slotId(key, slot), 0, 0, []);
   };
   // 통째와 조각이 겹쳐 보이지 않게, 바라는 쪽이 다 온 다음에 다른 쪽을 내린다
   const settle = (key: string, s: Shown): void => {
     const quarters = QUARTERS.every((q) => s.units.has(q));
     if (wanted.has(slotId(key, 'whole'))) {
-      if (s.units.has('whole')) for (const q of QUARTERS) dropUnit(s, q);
-    } else if (quarters) dropUnit(s, 'whole');
+      if (s.units.has('whole')) for (const q of QUARTERS) dropUnit(key, s, q);
+    } else if (quarters) dropUnit(key, s, 'whole');
     const whole = s.units.has('whole');
     for (const [slot, { mesh: m }] of s.units) if (m) m.visible = slot === 'whole' || !whole;
   };
@@ -143,11 +148,12 @@ export function createTileLayer(opts: {
     if (!s) return;
     drop(s.ground);
     drop(s.apron);
-    for (const u of s.units.values()) drop(u.mesh);
+    for (const slot of [...s.units.keys()]) dropUnit(key, s, slot);
     bytes -= s.bytes;
     group.remove(s.group);
     shown.delete(key);
     store.remove(key);
+    landmarks.remove(key);
   };
 
   const attach = (w: Want, r: TileResult): void => {
@@ -167,6 +173,7 @@ export function createTileLayer(opts: {
     let delta = 0;
     if (r.tile) {
       store.add(r.tile, rolesAt(t));
+      landmarks.add(r.tile);
       const open = SIDES.map(([dx, dz]) => !byKey.has(tileKey(t.tx + dx, t.tz + dz)));
       const geometry = apronGeometry(r.tile.ground, open);
       delta -= drop(s.apron);
@@ -188,7 +195,7 @@ export function createTileLayer(opts: {
     }
     // 오는 사이에 통째와 조각이 바뀌었으면 건물은 버린다
     if (wanted.has(w.id)) {
-      dropUnit(s, w.slot);
+      dropUnit(w.key, s, w.slot);
       let m: THREE.Mesh | null = null;
       if (r.buildings) {
         m = mesh(
@@ -202,6 +209,7 @@ export function createTileLayer(opts: {
         s.group.add(m);
       }
       s.units.set(w.slot, { mesh: m, level: w.level });
+      opts.onWalls?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.signWalls ?? []);
     }
     s.bytes += delta;
     bytes += delta;

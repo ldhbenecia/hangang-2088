@@ -2,9 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RoadKind } from '../src/world/format';
 import { ringArea, type P2, type Street } from '../src/world/future/blocks';
+import { anchorsOf } from '../src/world/future/anchors';
+import { beaconsOf } from '../src/world/future/beacons';
 import { buildCell, buildModel } from '../src/world/future/build';
 import { parsePlan, type PlanBlock, type PlanDeck } from '../src/world/future/plan';
-import { rectsOverlap, ringHitsRect } from '../src/world/future/siting';
+import { rectsOverlap, ringHitsRect, toLocal } from '../src/world/future/siting';
+import { futureSolids } from '../src/world/future/solids';
+import { buildGlow } from '../src/world/future/waistGlow';
 import {
   chainStreets,
   planDeckLinks,
@@ -130,12 +134,70 @@ describe('구워 둔 계획', () => {
     expect(plan.decks.length).toBeGreaterThan(500);
     expect(plan.stations.some((s) => s.name === '종각')).toBe(true);
     const model = buildModel(plan);
-    let triangles = 0;
+    const sum = { dist: 0, sky: 0, far: 0 };
     for (const c of model.cells) {
-      const m = buildCell(model, c, 'far');
-      triangles += (m?.index.length ?? 0) / 3;
-      expect(m?.position.every(Number.isFinite)).toBe(true);
+      for (const d of ['dist', 'sky', 'far'] as const) {
+        const m = buildCell(model, c, d);
+        sum[d] += (m?.index.length ?? 0) / 3;
+        expect(m?.position.every(Number.isFinite)).toBe(true);
+      }
     }
-    expect(triangles).toBeLessThan(700_000);
+    expect(sum.far).toBeLessThan(700_000);
+    expect(sum.dist).toBeLessThan(sum.far * 0.55);
+    expect(sum.sky).toBeLessThan(sum.far);
+  });
+
+  it('충돌 상자의 번호는 구조물끼리 겹치지 않는다', () => {
+    const kinds = new Map<number, string>();
+    for (const s of futureSolids(buildModel(plan))) {
+      expect(s.id).toBeLessThan(0);
+      expect(s.y1).toBeGreaterThan(s.y0);
+      expect(kinds.get(s.id) ?? s.kind).toBe(s.kind);
+      kinds.set(s.id, s.kind);
+    }
+    expect(new Set(kinds.values())).toEqual(
+      new Set(['tower', 'arc', 'deck', 'tube', 'station', 'skybridge']),
+    );
+  });
+
+  it('물에 비칠 불빛은 타워마다 하나, 아크는 하나 넘게 나온다', () => {
+    const list = beaconsOf(buildModel(plan));
+    expect(list.length).toBeGreaterThan(plan.towers.length + plan.arcs.length - 1);
+    for (const b of list) {
+      expect(b.top).toBeGreaterThan(b.base);
+      expect(b.half).toBeGreaterThan(0);
+      expect(Object.values(b).every(Number.isFinite)).toBe(true);
+    }
+    expect(new Set(list.map((b) => b.color)).size).toBeGreaterThan(4);
+  });
+
+  it('타워 사이와 덱 광장의 홀로그램 자리는 타워에 닿지 않는다', () => {
+    const { holos } = anchorsOf(buildModel(plan));
+    const open = holos.filter((h) => h.place === 'gap' || h.place === 'plaza');
+    expect(new Set(open.map((h) => h.place)).size).toBe(2);
+    for (const h of open)
+      for (const t of plan.towers) {
+        if (t.ground + t.height < h.y) continue;
+        const [u, v] = toLocal(t, h.x, h.z);
+        const gap = Math.hypot(
+          Math.max(0, Math.abs(u) - t.w / 2),
+          Math.max(0, Math.abs(v) - t.d / 2),
+        );
+        expect(gap).toBeGreaterThan(h.r);
+      }
+  });
+
+  it('빛 지도는 역 밑이 밝고 경복궁 안은 어둡다', () => {
+    const g = buildGlow(buildModel(plan), 512);
+    const at = (x: number, z: number): number[] => {
+      const i = Math.floor(((x - g.x) / g.span) * g.size);
+      const j = Math.floor(((z - g.z) / g.span) * g.size);
+      return [...g.data.slice((j * g.size + i) * 4, (j * g.size + i) * 4 + 4)];
+    };
+    const s = plan.stations.find((q) => q.name === '종각');
+    const [r = 0, , , top = 0] = at(s?.x ?? 0, s?.z ?? 0);
+    expect(r).toBeGreaterThan(90);
+    expect(top).toBeGreaterThan(20);
+    expect(Math.max(...at(-88, -1450).slice(0, 3))).toBeLessThan(10);
   });
 });

@@ -91,19 +91,24 @@ export function buildModel(plan: Plan): FutureModel {
   return { plan, towers, arcs, links, cells: list };
 }
 
-export function buildCell(model: FutureModel, cell: FutureCell, detail: Detail): FutureMesh | null {
+// sky는 높이 떠서 볼 때 쓴다: 타워는 far, 허리는 dist
+export type Level = Detail | 'sky';
+
+export function buildCell(model: FutureModel, cell: FutureCell, level: Level): FutureMesh | null {
   const m = new FutureWriter(cell.x, cell.z);
+  const detail = level === 'sky' ? 'far' : level;
+  const low = level === 'sky' ? 'dist' : level; // 허리와 스카이브리지
   for (const i of cell.towers)
     emitShape(m, model.towers[i] as Shape, model.plan.towers[i] as PlanTower, detail);
   for (const i of cell.arcs) {
     const a: Rect & { ground: number } = model.plan.arcs[i] as PlanArc;
     emitShape(m, model.arcs[i] as Shape, a, detail);
   }
-  for (const i of cell.links) emitLink(m, model.links[i] as Link, detail);
-  for (const d of cell.decks) emitDeck(m, d, model.plan.blocks[d.block] as PlanBlock, detail);
-  for (const l of cell.spans) emitDeckLink(m, l, detail);
-  for (const t of cell.tubes) emitTube(m, t, detail);
-  for (const s of cell.stations) emitStation(m, s, detail);
+  for (const i of cell.links) emitLink(m, model.links[i] as Link, low);
+  for (const d of cell.decks) emitDeck(m, d, model.plan.blocks[d.block] as PlanBlock, low);
+  for (const l of cell.spans) emitDeckLink(m, l, low);
+  for (const t of cell.tubes) emitTube(m, t, low);
+  for (const s of cell.stations) emitStation(m, s, low);
   return m.finish();
 }
 
@@ -114,6 +119,7 @@ function emitLink(m: FutureWriter, l: Link, detail: Detail): void {
   const body: Skin = { type: SKIN.glass, hex: 0x1c2428, seed: l.seed, hue, param: 1 };
   const steel: Skin = { type: SKIN.panel, hex: 0x4b5558, seed: l.seed, hue, param: 0 };
   m.beam(l.from, l.to, l.width, body, l.height);
+  if (detail === 'dist') return m.wire(l.from, l.to, l.height * 1.5, glow(hue, 0.3));
   const len = Math.hypot(l.to[0] - l.from[0], l.to[2] - l.from[2]) || 1;
   const n: V3 = [(l.to[2] - l.from[2]) / len, 0, -(l.to[0] - l.from[0]) / len];
   const at = (t: number, side: number, dy: number): V3 => [
@@ -129,7 +135,7 @@ function emitLink(m: FutureWriter, l: Link, detail: Detail): void {
       detail === 'near' ? 0.5 : 1.3,
       glow(hue, 0.55),
     );
-    if (detail === 'far') continue;
+    if (detail !== 'near') continue;
     m.beam(at(0, e, l.height / 2 + 1.2), at(1, e, l.height / 2 + 1.2), 0.3, steel);
     const steps = Math.max(2, Math.round(len / 9));
     for (let i = 0; i < steps; i++) {

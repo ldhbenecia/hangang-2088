@@ -1,3 +1,4 @@
+import { spineModules } from './posts';
 import { createRng } from '../../core/random';
 import type { PlanArc } from './plan';
 import { section, type Beam, type Section, type Shape, type Volume } from './shape';
@@ -20,6 +21,7 @@ interface Kit {
   shape: Shape;
   hue: Hue;
   shell: Skin;
+  pale: Skin; // 밝은 판은 몇 군데에만
   glass: Skin;
   hive: Skin;
   under: Skin;
@@ -41,9 +43,10 @@ export function arcShape(a: PlanArc): Shape {
     hue,
     rng: createRng(seed),
     shape: { volumes: [], beams: [] },
-    shell: skin(SKIN.ceramic, 0xaaa89e, hue, seed & 255),
+    shell: skin(SKIN.panel, 0x2f383c, hue, seed & 255),
     glass: skin(SKIN.glass, 0x141a1e, hue, (seed >> 3) & 255, 0.8),
-    hive: skin(SKIN.hive, 0x4b5558, hue, (seed >> 5) & 255),
+    pale: skin(SKIN.ceramic, 0x74736c, hue, seed & 255),
+    hive: skin(SKIN.hive, 0x333c40, hue, (seed >> 5) & 255),
     under: skin(SKIN.under, 0x20272a, hue, (seed >> 7) & 255, 0.8),
     garden: skin(SKIN.garden, 0x39444a, hue, (seed >> 9) & 255),
   };
@@ -59,15 +62,68 @@ const box = (y0: number, y1: number, w: number, d: number, o: Partial<Section> =
   section(y1, w, d, o),
 ];
 
+// 척추의 배 밑: 갈비, 빛의 줄, 매달린 복도. 길은 그 아래로 지나간다
+function vault(k: Kit, u: number, step: number): void {
+  const { a, rng } = k;
+  const steel: Skin = { ...k.shell, param: 0 };
+  const put = (p: Beam['a'], q: Beam['b'], size: number, s: Skin, depth = size): void => {
+    k.shape.beams.push({ a: p, b: q, size, depth, skin: s, near: true });
+  };
+  const half = a.d / 2;
+  for (const e of [-0.5, 0]) {
+    const x = u + e * step;
+    put([x, 23, -half], [x, 23, half], 1.1, steel, 2);
+    for (const s of [-1, 1]) put([x, 23, s * (half - 9)], [x, 17.5, s * (half - 1)], 0.8, steel);
+  }
+  for (const v of [-0.3, 0, 0.3])
+    put(
+      [u - step * 0.44, 22.4, v * a.d],
+      [u + step * 0.44, 22.4, v * a.d],
+      0.35,
+      glow(v === 0 ? HUE.white : k.hue, v === 0 ? 0.35 : 0.5),
+    );
+  for (const v of [-0.17, 0.15])
+    put([u - step / 2, 21.6, v * a.d], [u + step / 2, 21.6, v * a.d], 0.8, steel);
+  // 땅이 높아져 머리 위가 좁은 곳에는 복도를 달지 않는다
+  const near = [...a.feet].sort(
+    (p, q) => Math.abs(toLocal(a, p.x, p.z)[0] - u) - Math.abs(toLocal(a, q.x, q.z)[0] - u),
+  )[0];
+  if ((near?.ground ?? a.ground) - a.ground > 6) return;
+  // 양옆에 매달린 복도
+  for (const s of [-1, 1]) {
+    const v = s * (half - 3.4);
+    put([u - step / 2, 14, v], [u + step / 2, 14, v], 3.4, steel, 0.5);
+    put([u - step / 2, 15.2, v - s * 1.6], [u + step / 2, 15.2, v - s * 1.6], 0.14, steel);
+    put(
+      [u - step / 2, 13.7, v - s * 1.5],
+      [u + step / 2, 13.7, v - s * 1.5],
+      0.18,
+      glow(k.hue, 0.45),
+    );
+    for (const e of [-0.33, 0.33]) put([u + e * step, 14, v], [u + e * step, 23, v], 0.18, steel);
+  }
+  if (rng.chance(0.5)) {
+    const v = rng.range(-0.25, 0.25) * a.d;
+    put([u, 22, v], [u, 17, v], 0.12, steel);
+    put([u - 2.6, 16.4, v], [u + 2.6, 16.4, v], 1.6, k.hive, 1.2);
+  }
+}
+
 const BUILD: Record<PlanArc['form'], (k: Kit) => void> = {
   // 1 km를 이어 가는 척추. 길 위에서는 떠서 지나가고 남쪽으로 갈수록 등이 솟는다
   spine(k) {
     const { a, rng } = k;
     for (const f of a.feet) {
       const [u, v] = toLocal(a, f.x, f.z);
-      add(k, box(-3, 25, f.w * 0.9, f.d * 0.62, { u, v, r: 2 }), k.hive);
+      const y = f.ground - a.ground;
+      if (f.w < 8) add(k, box(y - 3, 25, f.w, f.d, { u, v, r: 1 }), k.shell);
+      else
+        add(k, box(y - 2, y + 9, f.w, f.d, { u, v, r: 1 }), k.hive, {
+          top: k.garden,
+          belts: { hue: k.hue, at: [1], power: 0.5 },
+        });
     }
-    const n = Math.max(6, Math.round(a.w / 44));
+    const n = spineModules(a.w);
     const step = a.w / n;
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n;
@@ -80,6 +136,7 @@ const BUILD: Record<PlanArc['form'], (k: Kit) => void> = {
         top: k.garden,
         belts: { hue: k.hue, at: [0], power: 0.6 },
       });
+      vault(k, u, step);
       if (top < 62) continue;
       add(
         k,
@@ -175,7 +232,7 @@ const BUILD: Record<PlanArc['form'], (k: Kit) => void> = {
       const y = yAt(t);
       const seg = (2 * Math.PI * (R + 14)) / n + 1.5;
       const at = { u: Math.cos(t) * R, v: -Math.sin(t) * R, turn: t + Math.PI / 2, r: 3 };
-      const s = i % 6 < 2 ? k.shell : i % 6 < 5 ? k.glass : k.hive;
+      const s = i % 24 < 2 ? k.pale : i % 12 < 4 ? k.shell : i % 12 < 9 ? k.glass : k.hive;
       add(k, box(y - 15, y + 13, seg, 30, at), s, {
         round: 1,
         top: i % 4 === 0 ? { ...k.garden, type: SKIN.farm } : k.garden,

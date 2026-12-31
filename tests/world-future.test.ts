@@ -45,6 +45,7 @@ const planOf = (towers: PlanTower[], arcs: PlanArc[] = []): Plan => ({
   links: [],
   tubes: [],
   stations: [],
+  piers: [],
   towers,
   arcs,
 });
