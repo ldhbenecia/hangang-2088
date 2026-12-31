@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import '../setup-layout';
 import { CAMERA_LIMITS } from '../../src/core/query';
 import { cameraFloor } from '../../src/ux/collision';
-import { WAIT_MS, app, waitForCity, waitFrames } from './helpers';
+import { WAIT_MS, app, stream, waitForCity, waitFrames } from './helpers';
 
 type Cam = ReturnType<NonNullable<Window['__hangang']>['camera']>;
 
@@ -14,7 +14,7 @@ async function drag(page: Page, dy: number): Promise<void> {
   const vp = page.viewportSize()!;
   await page.mouse.move(vp.width / 2, vp.height / 2);
   await page.mouse.down();
-  await page.mouse.move(vp.width / 2, vp.height / 2 + dy, { steps: 6 });
+  await page.mouse.move(vp.width / 2, vp.height / 2 + dy, { steps: 2 });
   await page.mouse.up();
 }
 
@@ -25,7 +25,7 @@ test('goes down to the street, looks up at the buildings and comes back up', asy
   await page.evaluate(() => window.__hangang!.resetInside());
   const vp = page.viewportSize()!;
   await page.mouse.move(vp.width / 2, vp.height / 2);
-  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -200);
+  await stream(page, -200, 12);
   await page.waitForFunction(
     () => {
       const c = window.__hangang!.camera();
@@ -51,7 +51,7 @@ test('goes down to the street, looks up at the buildings and comes back up', asy
   expect(low.position.y).toBeGreaterThanOrEqual(floor - 0.01);
   expect(low.position.y).toBeLessThan(floor + 6);
 
-  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 300);
+  await stream(page, 300, 12);
   await page.waitForFunction(
     () => {
       const c = window.__hangang!.camera();

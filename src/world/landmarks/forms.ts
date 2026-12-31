@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BuildingSpec, Tier } from '../../city/types';
 import { GeoBuilder } from '../../buildings/builder';
 import { emitPalaceCustom, isCustomForm, palaceBody, palaceForm } from '../../buildings/gyeongbok';
@@ -243,4 +244,24 @@ export function landmarkMesh(
   mesh.position.set(seat.x, y, seat.z);
   mesh.rotation.y = seat.rotY;
   return mesh;
+}
+
+// 타일의 랜드마크를 드로콜 하나로 묶는다. 원래 지오메트리는 해제한다
+export function mergeLandmarks(
+  meshes: readonly THREE.Mesh[],
+  material: THREE.Material,
+): THREE.Mesh {
+  const parts = meshes.map((m) => {
+    m.updateMatrix();
+    return m.geometry.applyMatrix4(m.matrix);
+  });
+  const geo = mergeGeometries(parts);
+  // mergeGeometries는 반정밀도 속성을 정수 속성으로 바꿔 창과 조명 값이 깨진다
+  for (const name of ['aWin', 'aInfo']) {
+    const { array, itemSize } = geo.getAttribute(name);
+    geo.setAttribute(name, new THREE.Float16BufferAttribute(array as Uint16Array, itemSize));
+  }
+  for (const g of parts) g.dispose();
+  geo.computeBoundingSphere();
+  return new THREE.Mesh(geo, material);
 }

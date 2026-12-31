@@ -1,11 +1,11 @@
 import { meshBuffers } from './buildings/types';
-import { decodeTile, tilePath, type WorldIndexTile, type WorldTile } from './format';
+import { createTileReader, type TileSource, type WorldIndexTile, type WorldTile } from './format';
 import { sampleTile } from './format/sample';
 import { groundBuffers } from './ground/build';
 import { tileKey } from './rings';
 import { buildTile, type TileJob, type TileResult } from './work';
 
-export interface WorkerInit {
+export interface WorkerInit extends TileSource {
   base: string | null;
   tiles: Pick<WorldIndexTile, 'tx' | 'tz' | 'hash'>[];
 }
@@ -16,6 +16,7 @@ const CACHE = 48; // 풀어 둔 타일 수
 const cache = new Map<string, Promise<WorldTile>>();
 let init: WorkerInit = { base: null, tiles: [] };
 let listed = new Map<string, WorkerInit['tiles'][number]>();
+let read = createTileReader(init, get);
 
 const post = (reply: WorkerReply, transfer: Transferable[] = []): void =>
   (self as unknown as { postMessage(m: WorkerReply, t: Transferable[]): void }).postMessage(
@@ -23,11 +24,10 @@ const post = (reply: WorkerReply, transfer: Transferable[] = []): void =>
     transfer,
   );
 
-async function fetchTile(t: WorkerInit['tiles'][number]): Promise<WorldTile> {
-  if (init.base === null) return sampleTile(t.tx, t.tz);
-  const res = await fetch(`${init.base}${tilePath(t)}?v=${t.hash}`);
-  if (!res.ok) throw new Error(`${tilePath(t)} answered ${res.status}`);
-  return decodeTile(new Uint8Array(await res.arrayBuffer()));
+async function get(path: string): Promise<Uint8Array<ArrayBuffer>> {
+  const res = await fetch(`${init.base}${path}`);
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 function load(tx: number, tz: number): Promise<WorldTile> | null {
@@ -35,7 +35,7 @@ function load(tx: number, tz: number): Promise<WorldTile> | null {
   const t = listed.get(key);
   if (!t) return null;
   const hit = cache.get(key);
-  const tile = hit ?? fetchTile(t);
+  const tile = hit ?? (init.base === null ? Promise.resolve(sampleTile(tx, tz)) : read(t));
   cache.delete(key);
   cache.set(key, tile); // 다시 넣어 가장 최근에 쓴 것이 뒤로 간다
   if (!hit) {
@@ -84,6 +84,7 @@ async function run(job: TileJob): Promise<void> {
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   if ('init' in e.data) {
     init = e.data.init;
+    read = createTileReader(init, get);
     listed = new Map(init.tiles.map((t) => [tileKey(t.tx, t.tz), t]));
     return;
   }

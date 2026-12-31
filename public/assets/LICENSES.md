@@ -46,6 +46,17 @@
 | `materials/wall-machinery-512.webp`, `materials/wall-machinery-256.webp`          | 직접 그림               | `scripts/assets/procedural.ts`                  | 이 프로젝트                                        | 저장소와 같음 |
 | `materials/wall-black-glass-512.webp`, `materials/wall-black-glass-256.webp`      | 직접 그림               | `scripts/assets/procedural.ts`                  | 이 프로젝트                                        | 저장소와 같음 |
 
+## `models/` 벽 설비
+
+`models/walls.bin`은 실외기 둘, 분전함, 덕트 꺾임과 끝마개, 카메라의 메시다. `npm run assets:props`(`scripts/assets/props.ts`)가 원본의 삼각형을 줄이고 색을 정점에 옮긴다. 실외기와 카메라 몸통은 원본 치수에 맞춘 틀을 새로 만들어 색만 옮겼다.
+
+| 파일               | 원본                           | 출처                                                   | 저작자                                    | 라이선스 |
+| ------------------ | ------------------------------ | ------------------------------------------------------ | ----------------------------------------- | -------- |
+| `models/walls.bin` | exterior_aircon_unit           | https://polyhaven.com/a/exterior_aircon_unit           | Monsta3D (Poly Haven)                     | CC0 1.0  |
+| `models/walls.bin` | utility_box_02                 | https://polyhaven.com/a/utility_box_02                 | James Ray Cock (Poly Haven)               | CC0 1.0  |
+| `models/walls.bin` | modular_airduct_rectangular_01 | https://polyhaven.com/a/modular_airduct_rectangular_01 | James Ray Cock (Poly Haven)               | CC0 1.0  |
+| `models/walls.bin` | security_camera_02             | https://polyhaven.com/a/security_camera_02             | Garrison Gager, Yann Kervran (Poly Haven) | CC0 1.0  |
+
 ## `fonts/` 간판 글꼴
 
 간판, 전광판, 역명판, 하늘 홀로그램에 그리는 글자만 남긴 서브셋 woff2(`npm run fonts`, `scripts/fonts.ts`). 원본은 google/fonts 저장소의 `ofl/` 폴더이고, 모두 SIL Open Font License 1.1이며 Reserved Font Name이 없다. 서브셋마다 name 표에 저작권(ID 0), 라이선스 설명(ID 13), 라이선스 URL(ID 14)을 남긴다(`tests/neon-fonts.test.ts`가 확인). 라이선스 전문은 각 원본 폴더의 `OFL.txt`와 https://openfontlicense.org 에 있다.
@@ -58,6 +69,7 @@
 | `fonts/hand.woff2`    | Gaegu Bold             | https://github.com/google/fonts/tree/main/ofl/gaegu        | The Gaegu Project Authors                    | OFL 1.1  |
 | `fonts/gothic.woff2`  | Gothic A1 Bold         | https://github.com/google/fonts/tree/main/ofl/gothica1     | HanYang I&C Co., Ltd.                        | OFL 1.1  |
 | `fonts/display.woff2` | Bebas Neue Regular     | https://github.com/google/fonts/tree/main/ofl/bebasneue    | The Bebas Neue Project Authors (Dharma Type) | OFL 1.1  |
+| `fonts/place.woff2`   | Do Hyeon Regular       | https://github.com/google/fonts/tree/main/ofl/dohyeon      | The Do Hyeon Project Authors                 | OFL 1.1  |
 | `fonts/tech.woff2`    | Chakra Petch Bold      | https://github.com/google/fonts/tree/main/ofl/chakrapetch  | The Chakra Petch Project Authors             | OFL 1.1  |
 
 ## 프로젝트 자체 렌더 (`public/` 루트)

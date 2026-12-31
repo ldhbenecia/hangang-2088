@@ -66,10 +66,17 @@ export function buildGlow(model: FutureModel, size = GLOW_SIZE): GlowMap {
   }
   for (const t of plan.tubes)
     for (let i = 0; i < t.pts.length; i += 3)
-      splat(t.pts[i] as number, t.pts[i + 2] as number, (t.pts[i + 1] as number) - 6, 0, 0.12, 17);
+      splat(
+        t.pts[i] as number,
+        t.pts[i + 2] as number,
+        (t.pts[i + 1] as number) - 6,
+        t.hue,
+        0.12,
+        17,
+      );
   for (const s of plan.stations)
     for (const k of [-36, -12, 12, 36])
-      splat(s.x + Math.cos(s.rot) * k, s.z - Math.sin(s.rot) * k, s.y - 6, 2, 0.4, 20);
+      splat(s.x + Math.cos(s.rot) * k, s.z - Math.sin(s.rot) * k, s.y - 6, s.hue, 0.4, 20);
   plan.arcs.forEach((a, i) => {
     if (a.form !== 'spine') return;
     const hue = model.arcs[i]?.volumes[0]?.skin.hue ?? 4;

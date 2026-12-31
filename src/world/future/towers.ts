@@ -12,6 +12,11 @@ export const FORMS = [
   'lattice',
   'terrace',
   'bundle',
+  'farm',
+  'cooling',
+  'port',
+  'cage',
+  'garden',
 ] as const;
 export type Form = (typeof FORMS)[number];
 
@@ -47,9 +52,11 @@ export function formOf(t: PlanTower): Form {
   const r = createRng(t.seed ^ 0x51f0).next();
   const slim = t.height / Math.min(t.w, t.d);
   const pick = (list: readonly Form[]): Form => list[Math.floor(r * list.length)] ?? 'stack';
-  if (t.height > 340) return pick(['portal', 'twist', 'blades', 'bundle', 'lattice', 'pods']);
-  if (slim > 9) return pick(['twist', 'pods', 'blades', 'stack']);
-  if (t.height < 130) return pick(['terrace', 'stack', 'lattice', 'pods']);
+  if (t.height > 340)
+    return pick(['portal', 'twist', 'blades', 'bundle', 'lattice', 'pods', 'garden', 'port']);
+  if (slim > 9) return pick(['twist', 'pods', 'blades', 'stack', 'port', 'farm']);
+  if (t.height < 130)
+    return pick(['terrace', 'stack', 'lattice', 'pods', 'cooling', 'cage', 'farm']);
   return pick(FORMS);
 }
 
@@ -97,6 +104,13 @@ const add = (k: Kit, secs: Section[], skin: Skin, o: Partial<Volume> = {}): Volu
   k.shape.volumes.push(v);
   return v;
 };
+
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
 
 const box = (y0: number, y1: number, w: number, d: number, o: Partial<Section> = {}): Section[] => [
   section(y0, w, d, o),
@@ -551,5 +565,220 @@ const BUILD: Record<Form, (k: Kit) => void> = {
         belts: { hue: k.hue, at: [0], power: 0.5 },
       });
     crown(k, h, Math.min(w, d) * 0.4, Math.min(w, d) * 0.4);
+  },
+
+  // 수직 농장: 얇은 재배 선반이 층층이 뜨고 사이로 생육등이 샌다
+  farm(k) {
+    const { rng, h, w, d } = k;
+    const core = Math.min(w, d) * 0.34;
+    add(k, box(LIFT - 2, h, core, core, { r: core * 0.3 }), { ...k.glass, type: SKIN.lift });
+    const crop: Skin = { ...k.glass, type: SKIN.farm, hue: HUE.magenta, param: 0.6 };
+    let y = LIFT;
+    let i = 0;
+    while (y < h - 10) {
+      const tall = Math.min(h - y, rng.range(18, 30));
+      const slide = rng.range(-0.1, 0.1);
+      const o = { u: slide * w, v: -slide * d, r: 5 };
+      const [bw, bd] = [w * rng.range(0.82, 1.06), d * rng.range(0.82, 1.06)];
+      if (i % 4 === 3)
+        add(k, box(y, y + tall - 5, bw * 0.8, bd * 0.8, o), k.second, {
+          belts: { hue: k.hue, at: [0], power: 0.45 },
+        });
+      else add(k, box(y, y + tall - 5, bw * 0.9, bd * 0.9, o), crop, { round: 2 });
+      add(k, box(y + tall - 5, y + tall - 3.4, bw, bd, o), k.frame, {
+        round: 2,
+        top: { ...k.body, type: SKIN.garden },
+      });
+      y += tall;
+      i++;
+    }
+    for (const [su, sv] of CORNERS)
+      k.shape.beams.push({
+        a: [su * w * 0.5, LIFT, sv * d * 0.5],
+        b: [su * w * 0.44, h - 4, sv * d * 0.44],
+        size: 1.6,
+        skin: k.frame,
+      });
+    crown(k, h, core * 1.4, core * 1.4);
+  },
+
+  // 도시의 열을 뽑아 올리는 잘록한 굴뚝. 허리에 정비 고리가 걸린다
+  cooling(k) {
+    const { rng, h, w, d } = k;
+    const m = Math.min(w, d) * 1.1;
+    const n = 9;
+    const waist = rng.range(0.56, 0.68);
+    const wide = (t: number): number =>
+      m * Math.sqrt(waist ** 2 + (1 - waist ** 2) * ((t - 0.7) / 0.7) ** 2);
+    const secs = Array.from({ length: n + 1 }, (_, i) => {
+      const s = wide(i / n);
+      return section(LIFT + (h - LIFT) * (i / n), s, s, { r: s / 2 });
+    });
+    add(
+      k,
+      secs,
+      { ...k.body, type: SKIN.ceramic, hex: rng.pick(PALE) },
+      {
+        round: 5,
+        top: k.under,
+        belts: { hue: k.hue, at: [n], power: 0.75 },
+        ribs: { skin: k.frame, out: 0.9, size: 1.1, step: 3 },
+      },
+    );
+    for (const t of [0.34, 0.7]) {
+      const s = wide(t) + 9;
+      const y = LIFT + (h - LIFT) * t;
+      add(k, box(y, y + 3, s, s, { r: s / 2 }), k.frame, {
+        round: 5,
+        solid: false,
+        belts: { hue: HUE.amber, at: [0], power: 0.5 },
+      });
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const [u, v] = [Math.cos(a) * m * 0.5, Math.sin(a) * m * 0.5];
+      k.shape.beams.push({
+        a: [u * 1.08, LIFT, v * 1.08],
+        b: [u * 0.82, h * 0.62, v * 0.82],
+        size: 2.6,
+        skin: k.pipe,
+      });
+    }
+  },
+
+  // 드론 항구: 척추를 따라 엇갈려 뻗은 착륙판과 불 켜진 격납고
+  port(k) {
+    const { rng, h, w, d } = k;
+    const core = Math.min(w, d) * 0.46;
+    add(
+      k,
+      [
+        section(LIFT, core * 1.25, core * 1.25, { r: core * 0.3 }),
+        section(h, core * 0.8, core * 0.8, { r: core * 0.25 }),
+      ],
+      k.glass,
+      { seams: { hue: k.hue, every: 4, power: 0.55 } },
+    );
+    let side = rng.chance(0.5) ? 1 : -1;
+    for (let y = LIFT + 34; y < h - 26; y += rng.range(24, 40)) {
+      const reach = Math.max(w, d) * rng.range(0.3, 0.42);
+      const u = side * reach;
+      const v = rng.range(-0.16, 0.16) * d;
+      const pad = Math.min(w, d) * rng.range(0.5, 0.66);
+      add(k, box(y, y + 1.8, pad, pad, { u, v, r: pad / 2 }), k.frame, {
+        round: 4,
+        solid: false,
+        belts: { hue: rng.chance(0.5) ? HUE.teal : HUE.amber, at: [1], power: 0.6 },
+      });
+      add(
+        k,
+        box(y + 1, y + 13, core * 1.1, core * 0.9, { u: side * core * 0.32, v: v * 0.5, r: 3 }),
+        k.second,
+        {
+          belts: { hue: k.hue, at: [1], power: 0.4 },
+        },
+      );
+      k.shape.beams.push({
+        a: [side * core * 0.4, y - 13, v * 0.5],
+        b: [u, y, v],
+        size: 1.8,
+        skin: k.frame,
+      });
+      side = -side;
+    }
+    crown(k, h, core, core);
+  },
+
+  // 옛 건물을 통째로 끼운 외골격. 낡은 콘크리트 덩어리가 새 뼈대에 매달린다
+  cage(k) {
+    const { rng, h, w, d } = k;
+    const old: Skin = {
+      ...k.body,
+      type: SKIN.hive,
+      hex: rng.pick([0x6a645a, 0x5b4a40, 0x59605c]),
+      param: 0.5,
+    };
+    const n = Math.max(2, Math.round((h - LIFT) / 46));
+    for (let i = 0; i < n; i++) {
+      const y0 = LIFT + ((h - LIFT) * i) / n;
+      const y1 = LIFT + ((h - LIFT) * (i + 1)) / n - (i === n - 1 ? 0 : 7);
+      const o = { u: rng.range(-0.05, 0.05) * w, v: rng.range(-0.05, 0.05) * d, r: 0.6 };
+      add(
+        k,
+        box(y0, y1, w * rng.range(0.66, 0.84), d * rng.range(0.66, 0.84), o),
+        i % 3 === 2 ? k.glass : old,
+        {
+          round: 1,
+          top: { ...k.body, type: SKIN.garden },
+        },
+      );
+    }
+    const floors = Math.max(3, Math.round((h - LIFT) / 26));
+    const at = (c: number, i: number): Beam['a'] => {
+      const [su, sv] = CORNERS[c % 4] as (typeof CORNERS)[number];
+      return [su * w * 0.52, LIFT + ((h - LIFT) * i) / floors, sv * d * 0.52];
+    };
+    for (let c = 0; c < 4; c++) {
+      k.shape.beams.push({ a: at(c, 0), b: at(c, floors), size: 2.4, skin: k.frame });
+      for (let i = 0; i < floors; i++) {
+        k.shape.beams.push({ a: at(c, i + 1), b: at(c + 1, i + 1), size: 1.2, skin: k.frame });
+        const lit = c === 0 && i % 2 === 0;
+        k.shape.beams.push({
+          a: at(c + (i % 2), i),
+          b: at(c + 1 - (i % 2), i + 1),
+          size: lit ? 0.8 : 1.3,
+          skin: lit ? glow(k.hue, 0.6) : k.frame,
+        });
+      }
+    }
+    crown(k, h, w * 0.6, d * 0.6);
+  },
+
+  // 두 기둥 사이에 정원 접시가 층층이 걸린 공중 공원
+  garden(k) {
+    const { rng, h, w, d } = k;
+    const leg = Math.min(w, d) * 0.3;
+    for (const s of [-1, 1]) {
+      const top = s > 0 ? h : h * 0.88;
+      add(
+        k,
+        [
+          section(LIFT, leg * 1.2, d * 0.62, { u: s * w * 0.4, r: leg * 0.4 }),
+          section(top, leg * 0.7, d * 0.36, { u: s * w * 0.3, r: leg * 0.3 }),
+        ],
+        s > 0 ? k.glass : k.body,
+        { seams: { hue: k.hue, every: 8, power: 0.5 } },
+      );
+    }
+    let i = 0;
+    for (let y = LIFT + 22; y < h * 0.84; y += rng.range(34, 52)) {
+      const size = Math.min(w, d) * rng.range(0.74, 1.02) * (1 - (0.3 * y) / h);
+      const v = (i++ % 2 ? 1 : -1) * d * 0.1;
+      add(
+        k,
+        [
+          section(y, size * 0.4, size * 0.4, { v, r: size * 0.2 }),
+          section(y + 7, size * 1.1, size, { v, r: size * 0.5 }),
+          section(y + 9, size * 1.12, size * 1.02, { v, r: size * 0.51 }),
+        ],
+        k.under,
+        {
+          round: 4,
+          top: { ...k.body, type: SKIN.garden },
+          belts: { hue: k.hue, at: [2], power: 0.5 },
+        },
+      );
+      if (rng.chance(0.5))
+        add(
+          k,
+          [
+            section(y + 9, size * 0.5, size * 0.4, { v, r: size * 0.2 }),
+            section(y + 17, size * 0.24, size * 0.18, { v, r: size * 0.09 }),
+          ],
+          { ...k.glass, type: SKIN.farm, param: 0.45 },
+          { solid: false },
+        );
+    }
+    crown(k, h, leg, d * 0.36, w * 0.3, 0);
   },
 };

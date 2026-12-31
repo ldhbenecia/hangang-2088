@@ -13,6 +13,7 @@ export interface LandmarkSeat {
   h: number; // m, 땅에서 지붕 끝까지. 지도의 높이는 처마까지거나 층수로 어림한 값이라 쓰지 않는다
   anchor?: number; // 윤곽이 부지 전체일 때 형태의 가운데가 될 부분의 OSM 번호
   end?: true; // 짧은 변이 정면이다
+  terrace?: true; // 비탈에 선 긴 건물. 가장 높은 땅에 맞추고 아래는 기단으로 채운다
   podium?: number; // m, 윤곽 안에서 이보다 낮은 부분은 타일의 건물로 남긴다
   face: readonly [number, number]; // 정면이 보는 쪽(x 동쪽, z 남쪽)
 }
@@ -69,8 +70,8 @@ export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
   [279963624, heritage('건춘문', 'wallGate', 12, EAST)],
   [18542359, heritage('영추문', 'wallGate', 12, [-1, 0])],
   [279963625, heritage('신무문', 'wallGate', 12, [0, -1])],
-  [170403802, heritage('종묘 정전', 'shrine', 11)],
-  [170403828, heritage('종묘 영녕전', 'shrine', 10)],
+  [170403802, { ...heritage('종묘 정전', 'shrine', 11), terrace: true }],
+  [170403828, { ...heritage('종묘 영녕전', 'shrine', 10), terrace: true }],
   [19357693, heritage('석조전', 'stoneHall', 17.5)],
   [210335697, heritage('명동대성당', 'gothic', 46.7, [-0.5, -0.87], true)], // 종탑이 북북서, 둥근 제단이 남남동
   [223418691, heritage('서울성공회교회당', 'romanesque', 27, [-0.92, -0.39], true)],
@@ -106,4 +107,13 @@ export const STRAY_PARTS: ReadonlySet<number> = new Set([
   1203371173,
   1203368740, // 서울도서관의 시계탑과 현관. 가운데가 윤곽의 오목한 자리에 있다
   1275728634,
+  19358427, // 석조전의 계단과 박공. 이웃 타일에 있다
+  19358511,
+  ...Array.from({ length: 16 }, (_, i) => 19360995 + i),
+  777660094, // 독립문의 지붕
+]);
+
+// 지도에 주택으로만 적힌 종묘의 월랑
+export const PALACE_WINGS: ReadonlySet<number> = new Set([
+  382428474, 382428476, 382428479, 382428480, 382428481,
 ]);

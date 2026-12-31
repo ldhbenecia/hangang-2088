@@ -3,18 +3,9 @@ import type { NeonName } from '../core/palette';
 import type { BuildingFace, BuildingSpec, Layout } from '../city/layout';
 import type { Catalog } from './catalog';
 import { firstHit, type Solid } from './solids';
+import { Anim, type AnimMode } from './signAnim';
 
-export const Anim = {
-  none: 0,
-  flicker: 1,
-  scroll: 2,
-  broken: 3,
-  fill: 4,
-  frames: 5, // 셀에 나란히 든 그림 두 장을 번갈아
-  strip: 6, // 셀 없이 간판 색으로 흐르는 LED 띠
-  ticker: 7, // scroll에 LED 점 격자
-} as const;
-type AnimMode = (typeof Anim)[keyof typeof Anim];
+export { Anim };
 
 type FlatKind = 'band' | 'blade' | 'vtext' | 'crown' | 'panel' | 'ad' | 'tent';
 

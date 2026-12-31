@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { RoadKind } from '../src/world/format';
-import { ringArea, type P2, type Street } from '../src/world/future/blocks';
+import { ringArea, type P2 } from '../src/world/future/blocks';
 import { anchorsOf } from '../src/world/future/anchors';
 import { beaconsOf } from '../src/world/future/beacons';
 import { buildCell, buildModel } from '../src/world/future/build';
@@ -9,15 +8,7 @@ import { parsePlan, type PlanBlock, type PlanDeck } from '../src/world/future/pl
 import { rectsOverlap, ringHitsRect, toLocal } from '../src/world/future/siting';
 import { futureSolids } from '../src/world/future/solids';
 import { buildGlow } from '../src/world/future/waistGlow';
-import {
-  chainStreets,
-  planDeckLinks,
-  planDecks,
-  planStations,
-  planTubes,
-  TUBE_LIFT,
-  type WaistHouse,
-} from '../src/world/future/waist';
+import { planDeckLinks, planDecks, type WaistHouse } from '../src/world/future/waist';
 
 const square = (x: number, z: number, s: number): P2[] => [
   { x: x - s, z: z + s },
@@ -45,13 +36,6 @@ const house = (x: number, z: number, top: number, keep = false): WaistHouse => (
   keep,
   ring: square(x, z, 8),
 });
-const way = (name: string, pts: [number, number][], kind: number = RoadKind.primary): Street => ({
-  name,
-  kind,
-  half: 12,
-  pts: pts.map(([x, z]) => ({ x, z })),
-});
-
 describe('덱', () => {
   it('블록의 일부만 덮고 땅 안에 머문다', () => {
     const decks = planDecks([block(0, 0)], [widths], [[]], [], []);
@@ -82,48 +66,6 @@ describe('덱', () => {
     expect(planDeckLinks(all, [])).toHaveLength(1);
     const lifted = all.map((d): PlanDeck => (d.block === 1 ? { ...d, y: d.y + 20 } : d));
     expect(planDeckLinks(lifted, [])).toHaveLength(0);
-  });
-});
-
-describe('자기부상 튜브', () => {
-  const road = [
-    way('보기로', [
-      [300, 0],
-      [600, 0],
-    ]),
-    way('보기로', [
-      [0, 0],
-      [300, 0],
-    ]),
-    way('보기로', [
-      [600, 20],
-      [0, 20],
-    ]),
-    way(
-      '골목',
-      [
-        [0, 90],
-        [900, 90],
-      ],
-      RoadKind.residential,
-    ),
-  ];
-
-  it('같은 이름의 길을 이어 큰길마다 한 가닥만 놓는다', () => {
-    expect(chainStreets(road)).toHaveLength(2);
-    const tubes = planTubes(road, () => 30, [], []);
-    expect(tubes).toHaveLength(1);
-    const ys = tubes[0]?.pts.filter((_, i) => i % 3 === 1) ?? [];
-    expect(ys.every((y) => Math.abs(y - 30 - TUBE_LIFT) < 1e-6)).toBe(true);
-  });
-
-  it('역은 지하철역에서 가까운 튜브 위에만 선다', () => {
-    const tubes = planTubes(road, () => 30, [], []);
-    const list = planStations(tubes, [
-      { name: '보기', x: 300, z: 40 },
-      { name: '먼 곳', x: 300, z: 700 },
-    ]);
-    expect(list.map((s) => s.name)).toEqual(['보기']);
   });
 });
 
@@ -187,6 +129,21 @@ describe('구워 둔 계획', () => {
       }
   });
 
+  it('만나는 튜브끼리 높이가 떨어져 있다', () => {
+    const close: string[] = [];
+    plan.tubes.forEach((a, i) => {
+      for (const b of plan.tubes.slice(i + 1))
+        for (let k = 0; k < a.pts.length; k += 3)
+          for (let q = 0; q < b.pts.length; q += 3) {
+            const [dx, dy, dz] = [0, 1, 2].map(
+              (n) => (a.pts[k + n] as number) - (b.pts[q + n] as number),
+            ) as [number, number, number];
+            if (Math.hypot(dx, dz) < 13 && Math.abs(dy) < 9.5) close.push(`${a.name} ${b.name}`);
+          }
+    });
+    expect(close).toEqual([]);
+  });
+
   it('빛 지도는 역 밑이 밝고 경복궁 안은 어둡다', () => {
     const g = buildGlow(buildModel(plan), 512);
     const at = (x: number, z: number): number[] => {
@@ -195,8 +152,8 @@ describe('구워 둔 계획', () => {
       return [...g.data.slice((j * g.size + i) * 4, (j * g.size + i) * 4 + 4)];
     };
     const s = plan.stations.find((q) => q.name === '종각');
-    const [r = 0, , , top = 0] = at(s?.x ?? 0, s?.z ?? 0);
-    expect(r).toBeGreaterThan(90);
+    const [r = 0, green = 0, b = 0, top = 0] = at(s?.x ?? 0, s?.z ?? 0);
+    expect(Math.max(r, green, b)).toBeGreaterThan(90);
     expect(top).toBeGreaterThan(20);
     expect(Math.max(...at(-88, -1450).slice(0, 3))).toBeLessThan(10);
   });
