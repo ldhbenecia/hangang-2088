@@ -93,7 +93,7 @@ const WATER_NORMAL = /* glsl */ `
   wAdd( wSlope( M2 * p + uTime * vec2( 1.1, -0.7 ), 4.0 ) * M2 * 0.447, 1.8, steep );
   wAdd( wSlope( p + uTime * vec2( -0.5, 0.6 ), 0.5 ), 0.5, steep * 0.7 );
   normal = normalize( ( viewMatrix * vec4( normalize( vec3( -gWave.x, 1.0, -gWave.y ) ), 0.0 ) ).xyz );
-  roughnessFactor = pow( pow( 0.1, 4.0 ) + 2.0 * gVar, 0.25 );
+  roughnessFactor = pow( max( 1e-4 + 2.0 * gVar, 0.0 ), 0.25 );
 }
 `;
 
@@ -111,7 +111,7 @@ const WATER_LIGHT = /* glsl */ `
   vec2 dir = r.xz / flat_;
   float rise = abs( r.y ) / flat_;
   float sig = sqrt( gVar );
-  float fr = 0.02 + 0.98 * pow( 1.0 - clamp( dot( n, toEye ), 0.0, 1.0 ), 5.0 * exp( -2.69 * sig ) ) / ( 1.0 + 22.7 * pow( sig, 1.5 ) );
+  float fr = 0.02 + 0.98 * pow( clamp( 1.0 - dot( n, toEye ), 0.0, 1.0 ), 5.0 * exp( -2.69 * sig ) ) / ( 1.0 + 22.7 * pow( max( sig, 0.0 ), 1.5 ) );
   float sunward = 0.5 + 0.5 * dot( dir, uWaterSun.xz ) / max( length( uWaterSun.xz ), 1e-3 );
   vec3 low = mix( uWaterAnti, uWaterLow, smoothstep( 0.0, 1.0, sunward ) );
   vec3 sky = mix( low, uWaterHigh, 1.0 - exp( -3.2 * ( abs( r.y ) + 0.5 * sig ) ) );

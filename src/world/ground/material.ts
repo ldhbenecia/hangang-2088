@@ -110,7 +110,7 @@ if ( gHas( ${Mark.lanes}.0 ) && gIn > 1.0 ) {
     float mid = x - ( k + 0.5 ) * lane;
     float guide = gLine( mid, 0.08 );
     float run = fract( phase / 32.0 + gHash( vec2( k, 7.0 ) ) );
-    float soft = mix( pow( run, 7.0 ), 0.12, smoothstep( 3.0, 12.0, gPx ) );
+    float soft = mix( pow( max( run, 0.0 ), 7.0 ), 0.12, smoothstep( 3.0, 12.0, gPx ) );
     gGlow += uCyan * guide * ( 0.08 + 1.5 * soft );
     // 포드 차로 표시: 진행 방향을 가리키는 화살 세 겹이 24 m마다
     float c = mod( gA * gDir, 24.0 ) + abs( mid ) * 1.1;
@@ -130,7 +130,7 @@ if ( gHas( ${Mark.lanes}.0 ) && gIn > 1.0 ) {
       float off = gOne ? abs( u - rail * 0.5 ) - 0.72 : u - 0.72;
       float bar = gLine( off, 0.14 );
       float run = fract( ( gA * gDir - uTime * 28.0 ) / 160.0 );
-      gGlow += mix( uAmber, vec3( 1.0, 0.9, 0.75 ), run ) * bar * ( 0.16 + 2.2 * pow( run, 12.0 ) );
+      gGlow += mix( uAmber, vec3( 1.0, 0.9, 0.75 ), run ) * bar * ( 0.16 + 2.2 * pow( max( run, 0.0 ), 12.0 ) );
       gInlay = max( gInlay, bar );
     } else if ( u > side - ${CHARGE.toFixed(1)} && u < side ) {
       float cell = step( abs( mod( gA, 3.0 ) - 1.5 ), 1.0 );
@@ -187,7 +187,7 @@ if ( gHas( ${Mark.zebra}.0 ) ) {
   float bar = clamp( ( 0.27 - abs( s - 0.5 ) ) / aa + 0.5, 0.0, 1.0 );
   bar = mix( bar, 0.54, clamp( aa * 1.5 - 0.5, 0.0, 1.0 ) );
   float inside = smoothstep( 0.0, 0.25, gEdge );
-  float sweep = 0.35 + 0.65 * pow( 0.5 + 0.5 * sin( ( floor( gA ) - uTime * 5.0 ) * 0.5 ), 3.0 );
+  float sweep = 0.35 + 0.65 * pow( max( 0.5 + 0.5 * sin( ( floor( gA ) - uTime * 5.0 ) * 0.5 ), 0.0 ), 3.0 );
   float scan = 0.75 + 0.25 * step( 0.5, fract( vRoad.x * 6.0 ) ) * ( 1.0 - smoothstep( 0.03, 0.1, gPx ) );
   gGlow += mix( uCyan, vec3( 0.9, 1.0, 1.0 ), 0.45 ) * bar * inside * sweep * scan * 0.55;
   gInlay = max( gInlay, bar * inside );
@@ -233,7 +233,7 @@ if ( uLamps > 0.0 ) {
   float river = smoothstep( 0.5, 2.5, min( length( gDx ), length( gDy ) ) ); // 눈높이에서 비스듬히 본 길에는 켜지지 않는다
   if ( gHas( ${Mark.artery}.0 ) ) {
     float run = gWrap( vTile - uTime * vec2( 18.0, 11.0 ), 64.0 ); // 길 조각마다 끊기지 않게 땅 좌표로 흐른다
-    totalEmissiveRadiance += ( uCyan * 0.11 + mix( uCyan, vec3( 1.0, 0.85, 0.6 ), 0.6 ) * 0.6 * pow( run, 4.0 ) ) * river * uLamps;
+    totalEmissiveRadiance += ( uCyan * 0.11 + mix( uCyan, vec3( 1.0, 0.85, 0.6 ), 0.6 ) * 0.6 * pow( max( run, 0.0 ), 4.0 ) ) * river * uLamps;
   } else if ( gRoad && vRoad.w > 1.5 ) totalEmissiveRadiance += uAmber * 0.035 * river * uLamps;
 }
 if ( gKind == ${Surface.lamp} ) totalEmissiveRadiance += vec3( 0.7, 0.93, 1.0 ) * ( 0.3 + 1.1 * uLamps ) * uPower;
