@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createSearch, normalize, placePose, type SearchData } from '../src/ux/world/search';
+import { createSearch, normalize, placePose } from '../src/ux/world/search';
+import type { WorldSearch } from '../src/world/format/search';
 
 const rows: [name: string, en: string, kind: string, x: number, size: number][] = [
   ['시청역', 'City Hall', 'station', 0, 0],
@@ -11,11 +12,13 @@ const rows: [name: string, en: string, kind: string, x: number, size: number][] 
   ['코엑스', '', 'junction', 600, 60],
   ['코엑스', 'COEX', 'building', 620, 40],
   ['한강대교', 'Hangang Bridge', 'bridge', 400, 1005],
+  ['동대문디자인플라자', 'Dongdaemun Design Plaza DDP', 'landmark', 720, 20],
+  ['DDP 패션몰', '', 'building', 700, 19],
   ['N서울타워', 'N Seoul Tower', 'building', 900, 236],
   ['Lotte World Tower', '', 'landmark', 1000, 555],
 ];
 const kinds = ['station', 'district', 'building', 'bridge', 'landmark', 'junction'];
-const data: SearchData = {
+const data: WorldSearch = {
   kinds,
   names: rows.map((r) => r[0]),
   en: rows.map((r) => r[1]),
@@ -53,8 +56,12 @@ describe('going to a place by name', () => {
 
   it('finds English names', () => {
     expect(names('jongno')).toEqual(['종로구', '종로타워']);
-    expect(names('tower')).toEqual(['Lotte World Tower', '종로타워', 'N서울타워']);
+    expect(names('tower')).toEqual(['종로타워', 'N서울타워', 'Lotte World Tower']);
     expect(names('LOTTE w')).toEqual(['Lotte World Tower']);
+  });
+
+  it('finds a short name inside the English one', () => {
+    expect(names('ddp')).toEqual(['동대문디자인플라자', 'DDP 패션몰']);
   });
 
   it('leaves out places without tiles and empty queries', () => {

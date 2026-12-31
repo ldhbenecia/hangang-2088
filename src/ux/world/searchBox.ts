@@ -1,28 +1,21 @@
 import type { Site } from '../../core/site';
+import type { WorldSearch } from '../../world/format/search';
 import type { CameraRig } from '../cameraRig';
 import { listen } from '../dom';
 import { isTyping } from '../rigKeys';
 import { inRect, type PlaceIndex, areaAt } from './places';
-import {
-  createSearch,
-  isTall,
-  kindText,
-  normalize,
-  placePose,
-  type Place,
-  type SearchData,
-} from './search';
+import { createSearch, isTall, kindText, normalize, placePose, type Place } from './search';
 
 const SKY = 3000; // m, 이 높이에서 내려다보며 지붕을 찾는다
 
-async function loadSearch(): Promise<SearchData> {
+async function loadSearch(): Promise<WorldSearch> {
   const url = new URL(`${import.meta.env.BASE_URL}world/v0/search.json`, document.baseURI);
   const res = await fetch(url);
   // 정적 서버는 없는 파일에 index.html을 돌려주기도 한다
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) {
     throw new Error(`search.json answered ${res.status}`);
   }
-  return (await res.json()) as SearchData;
+  return (await res.json()) as WorldSearch;
 }
 
 // 타일이 와 있고 이름이 같으면 건물을 누른 것과 같이 카드까지 연다

@@ -1,17 +1,6 @@
 import { clamp } from '../../city/math';
+import type { SearchKind, WorldSearch } from '../../world/format/search';
 import type { Pose } from '../motion';
-
-// public/world/v0/search.json. 열마다 배열 하나이고 중요한 이름이 앞에 온다. 좌표는 기준점에서 잰 m의 정수
-export interface SearchData {
-  kinds: string[];
-  names: string[];
-  en: string[]; // 없으면 ''
-  kind: number[]; // kinds의 번호
-  x: number[];
-  y: number[]; // 땅의 해발 m
-  z: number[];
-  size: number[]; // m, 건물은 높이, 산과 공원은 반지름
-}
 
 export interface Place {
   name: string;
@@ -26,9 +15,10 @@ interface Entry extends Place {
   key: string;
   bare: string; // '역'을 뗀 이름
   en: string;
+  words: string[]; // 영어 이름의 낱말. 'DDP'처럼 줄인 이름이 뒤에 붙어 있기도 하다
 }
 
-const KIND_TEXT: Readonly<Record<string, string>> = {
+const KIND_TEXT: Readonly<Record<SearchKind, string>> = {
   station: '역',
   district: '구',
   dong: '동',
@@ -45,7 +35,7 @@ const KIND_TEXT: Readonly<Record<string, string>> = {
   junction: '교차로',
 };
 export const isTall = (kind: string): boolean => TALL.has(kind);
-export const kindText = (kind: string): string => KIND_TEXT[kind] ?? '';
+export const kindText = (kind: string): string => KIND_TEXT[kind as SearchKind] ?? '';
 
 const HANGUL = 0xac00;
 const HANGUL_END = 0xd7a3;
@@ -85,16 +75,16 @@ const LAST = new Set(['road', 'junction']); // 건물이나 역과 이름이 같
 
 // 작을수록 가깝다. 맞지 않으면 -1
 function rank(e: Entry, q: string): number {
-  if (e.key === q || e.bare === q) return LAST.has(e.kind) ? 1 : 0;
+  if (e.key === q || e.bare === q || e.en === q) return LAST.has(e.kind) ? 1 : 0;
   const at = find(e.key, q);
-  if (at === 0) return 2;
+  if (at === 0 || e.words.includes(q)) return 2;
   if (q.length >= 2 && e.en.startsWith(q)) return 3;
   if (at > 0) return 4;
   return q.length >= 3 && e.en.includes(q) ? 5 : -1;
 }
 
 export function createSearch(
-  data: SearchData,
+  data: WorldSearch,
   inside: (x: number, z: number) => boolean,
 ): (query: string, limit?: number) => Place[] {
   const entries: Entry[] = [];
@@ -114,6 +104,7 @@ export function createSearch(
       key,
       bare: kind === 'station' ? key.replace(/역$/, '') : key,
       en: normalize(data.en[i] ?? ''),
+      words: (data.en[i] ?? '').toLowerCase().split(/\s+/),
     });
   });
   return (query, limit = 8) => {
@@ -135,7 +126,7 @@ const WIDE = new Set(['mountain', 'park', 'palace', 'campus', 'complex', 'distri
 export function placePose(p: Place, from: Pose): Pose {
   const building = TALL.has(p.kind);
   const dist = building
-    ? clamp(p.size * 2.4, 160, 900)
+    ? clamp(p.size * 2.4, 260, 1400) // 낮고 넓은 건물도 다 보이게
     : WIDE.has(p.kind)
       ? clamp(p.size * 2.2, 500, 3000)
       : clamp(p.size * 1.5, 320, 900);
