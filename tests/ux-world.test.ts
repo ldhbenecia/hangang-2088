@@ -208,10 +208,12 @@ describe('credits, views and the world switch', () => {
   });
 
   it('switches worlds and drops places that mean nothing in the other one', () => {
-    expect(otherWorld('?quality=high&pose=1,2,3,4,5,6')).toBe('quality=high&world=real');
-    expect(otherWorld('?world=real&time=0.5&preset=3')).toBe('time=0.5');
-    expect(otherWorld('', 0.92)).toBe('world=real&time=0.9200');
-    expect(otherWorld('?world=real&time=0.5', 0.25)).toBe('time=0.2500');
+    expect(otherWorld('?quality=high&pose=1,2,3,4,5,6', null, 'old')).toBe(
+      'quality=high&world=real',
+    );
+    expect(otherWorld('?world=real&time=0.5&preset=3', null, 'old')).toBe('time=0.5');
+    expect(otherWorld('', 0.92, 'old')).toBe('world=real&time=0.9200');
+    expect(otherWorld('?world=real&time=0.5', 0.25, 'old')).toBe('time=0.2500');
   });
 
   it('opens the world the address names, and the default one otherwise', () => {
@@ -220,6 +222,9 @@ describe('credits, views and the world switch', () => {
       expect(worldOf('?world=nope', w)).toBe(w);
       expect(worldOf('?world=old', w)).toBe('old');
       expect(worldOf('?world=real', w)).toBe('real');
+      expect(worldOf('?cam=street&time=0.5', w)).toBe('old');
+      expect(worldOf('?district=jongno', w)).toBe('old');
+      expect(worldOf('?world=real&cam=street', w)).toBe('real');
     }
   });
 

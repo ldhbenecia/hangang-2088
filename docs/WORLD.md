@@ -4,7 +4,7 @@
 
 ## 여는 법
 
-`?world=real`은 새 세계, `?world=old`는 옛 도시를 연다. 없으면 `src/core/worldFlag.ts`의 `DEFAULT_WORLD`다. 기본 화면은 이 한 줄로 바뀌고 HUD의 스위치도 따라간다. 테스트와 스크립트는 어느 도시를 볼지 주소에 적는다(`tests/e2e/helpers.ts`의 `app()`은 적지 않으면 옛 도시를 연다).
+`?world=real`은 새 세계, `?world=old`는 옛 도시를 연다. 없으면 `src/core/worldFlag.ts`의 `DEFAULT_WORLD`다. 기본 화면은 이 한 줄로 바뀌고 HUD의 스위치도 따라간다. `?cam`과 `?district`는 옛 도시에만 있는 자리라, `?world=` 없이 있으면 옛 도시를 연다. 테스트와 스크립트는 어느 도시를 볼지 주소에 적는다(`tests/e2e/helpers.ts`의 `app()`은 적지 않으면 옛 도시를 연다).
 
 ## 부팅
 
