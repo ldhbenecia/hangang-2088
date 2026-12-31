@@ -100,7 +100,13 @@ export function buildCell(model: FutureModel, cell: FutureCell, level: Level): F
   const above = level === 'sky';
   const low = above ? 'dist' : level; // 허리와 스카이브리지
   for (const i of cell.towers)
-    emitShape(m, model.towers[i] as Shape, model.plan.towers[i] as PlanTower, detail, above);
+    emitShape(
+      m,
+      model.towers[i] as Shape,
+      model.plan.towers[i] as PlanTower,
+      detail,
+      level !== 'near' && level !== 'far',
+    );
   for (const i of cell.arcs) {
     const a: Rect & { ground: number } = model.plan.arcs[i] as PlanArc;
     emitShape(m, model.arcs[i] as Shape, a, detail, above);
