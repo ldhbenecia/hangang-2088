@@ -90,6 +90,7 @@ varying vec3 vCol;
 varying vec3 vGlow;
 varying vec4 vSkin; // 몸 좌표, 부위
 varying vec3 vBotN;
+varying float vShow;
 ${TRACK_GLSL}${KERB_GLSL}
 void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec2 F, out float moving, out float travel, out float show) {
   vec3 a = iA.xyz;
@@ -98,7 +99,7 @@ void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec
   show = 1.0;
   travel = uTime * (iA.w > 0.5 && iX.w > 0.0 ? iX.w : iB.w);
   if (iA.w < 0.5) {
-    trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, iX.z, uTime, P, F);
+    trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, iX.z, iX.x, uTime, P, F);
     moving = 1.0;
   } else if (iA.w < 1.5) {
     float len = max(length(b.xz - a.xz), 0.01);
@@ -279,6 +280,7 @@ float flow = smoothstep(0.55, 0.95, fract(uTime * 0.45 - dot(rP.xz, vec2(0.011, 
 if (aPart > ${Part.dark}.5) vGlow *= mix(1.0, 0.5 + 2.6 * flow, high);
 vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
 vBotN = normalMatrix * objectNormal;
+vShow = iA.w < 0.5 ? trackShow(iA.xyz, iB.xyz, iT.y, iX.x, iT.z, iB.w, uTime) : 1.0;
 `;
 
 // 도장은 매끈하고 유리는 더 매끈하다. 이음매와 화면의 주사선은 가까이서만 보인다
@@ -399,11 +401,11 @@ export function buildRobots(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;\nvarying vec4 vSkin;\nvarying vec3 vBotN;\nuniform float uNight;\nuniform float uPower;`,
+        `#include <common>\nvarying vec3 vCol;\nvarying vec3 vGlow;\nvarying vec4 vSkin;\nvarying vec3 vBotN;\nvarying float vShow;\nuniform float uNight;\nuniform float uPower;`,
       )
       .replace(
         '#include <color_fragment>',
-        `diffuseColor.rgb = vCol;\nfloat vFade = smoothstep(0.7, 1.9, length(vViewPosition));\n${NEAR_FADE_GLSL}`,
+        `diffuseColor.rgb = vCol;\nfloat vFade = vShow * smoothstep(0.7, 1.9, length(vViewPosition));\n${NEAR_FADE_GLSL}`,
       )
       .replace('#include <roughnessmap_fragment>', SKIN_FRAG)
       .replace(
@@ -477,7 +479,7 @@ totalEmissiveRadiance += vGlow * rLines + (vCol * 0.35 + vec3(0.02, 0.05, 0.06))
         bots[o + 9] = r.shift;
         bots[o + 10] = r.phase;
         bots[o + 11] = r.seed;
-        bots[o + 12] = p?.period ?? 0;
+        bots[o + 12] = p?.period ?? r.door ?? 0; // 트랙은 문까지의 깊이
         bots[o + 13] = p?.t0 ?? 0;
         bots[o + 14] = p?.start ?? r.bow ?? 0; // 트랙은 휨
         bots[o + 15] = p?.speed ?? 0;

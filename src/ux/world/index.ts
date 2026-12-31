@@ -8,6 +8,7 @@ import { createZoneLabels } from '../zoneLabels';
 import { attachCredits } from './credits';
 import { createWorldMap } from './map';
 import { loadPlaces } from './load';
+import { createSearchBox } from './searchBox';
 import { areaPose, districtAlpha, dongAlpha, inRect, placeTitle, type Area } from './places';
 
 export interface WorldUi {
@@ -124,6 +125,7 @@ export async function createWorldUi(
     mapCanvas instanceof HTMLCanvasElement ? createWorldMap(mapCanvas, places, covered, go) : null;
   const panel = document.getElementById('panel');
   const dir = new Vector3();
+  const box = createSearchBox(site, places, rig);
 
   return {
     update() {
@@ -137,6 +139,7 @@ export async function createWorldUi(
     title: (x, z, height) =>
       placeTitle(places, x, z, height, () => site.nearestRoad(x, z, ROAD_REACH)?.name ?? ''),
     dispose() {
+      box.dispose();
       map?.dispose();
       for (const l of labels) l.dispose();
       for (const fn of cleanup) fn();

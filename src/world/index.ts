@@ -108,7 +108,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     asked = true;
     import('./life')
       .then(({ createWorldLife }) => {
-        if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store });
+        if (!disposed) life = createWorldLife(ctx, { tiles: index.tiles, store, plan });
       })
       .catch((err: unknown) => {
         lifeless = true;
