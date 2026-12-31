@@ -8,6 +8,7 @@ import { decodePeople, type BodyKit } from './peopleFormat';
 import { SLOT_TEXELS, keepAt, peopleMaterial } from './peopleMaterial';
 import { robotTemplates } from './robotBodies';
 import { BEHIND, BESIDE, LOFT, TURN, buildRobots, type Robots } from './robotMesh';
+import { routeTexture } from './routes';
 import { loopAt, type V3 } from './sidewalks';
 import {
   kerbDrop,
@@ -128,7 +129,9 @@ export function buildPedestrians(
   const group = new THREE.Group();
   group.name = 'neon-street-life';
 
-  const folk = peopleMaterial(shared, SLOTS, PED_REACH);
+  const routes = routeTexture();
+  let points = new Float32Array(0);
+  const folk = peopleMaterial(shared, SLOTS, PED_REACH, routes.uniform);
   const { mat, uUmbrella, uCrowd, uReach } = folk;
   const slots = folk.folk.image.data as Float32Array;
   const bodies = crowd();
@@ -266,7 +269,7 @@ export function buildPedestrians(
     let [x, y, z] = w.a;
     if (v(At.kind) === WALK) {
       const loop = { ...w, side: v(At.x), shift: v(At.x + 1), door: v(At.x + 2), bow: v(At.x + 3) };
-      ({ x, y, z } = loopAt(loop, v(At.phase), v(At.speed), t));
+      ({ x, y, z } = loopAt(loop, v(At.phase), v(At.speed), t, points));
     } else if (v(At.kind) !== STAND) {
       const [period, t0, start, speed] = [v(At.x), v(At.x + 1), v(At.x + 2), v(At.x + 3)];
       const f = crossingAt(w, { period, t0, start, speed }, t);
@@ -316,7 +319,8 @@ export function buildPedestrians(
     );
   };
 
-  const adopt = (people: People): void => {
+  const adopt = ({ people, routes: bends }: Life): void => {
+    if (bends) routes.load((points = bends));
     const { spot, waits } = people;
     found = new Float32Array(spot.length / 4);
     planned = new Uint8Array(found.length);
@@ -348,10 +352,10 @@ export function buildPedestrians(
     latest ??= first;
     folk.dress(people);
     tpl = people;
-    adopt(latest.people);
+    adopt(latest);
     await pause();
     if (gone()) return;
-    robots = buildRobots(shared, latest.robots, windowAt, machines);
+    robots = buildRobots(shared, latest.robots, windowAt, machines, routes.uniform);
     group.add(robots.mesh);
     settled = true;
     if (!cargoLights) return;
@@ -371,7 +375,7 @@ export function buildPedestrians(
     ready: () => settled,
     load(life) {
       latest = life;
-      if (tpl) adopt(life.people);
+      if (tpl) adopt(life);
       robots?.load(life.robots);
     },
     update(view, env, floor = 0) {
@@ -413,6 +417,7 @@ export function buildPedestrians(
       bodies.geo.dispose();
       dots.geo.dispose();
       folk.dispose();
+      routes.dispose();
       robots?.dispose();
       cargo?.dispose();
     },

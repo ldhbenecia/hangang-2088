@@ -54,8 +54,8 @@ void pedFrame(vec4 iA, vec4 iB, vec4 iP, vec4 iX, out vec3 P, out vec2 F, out fl
   vec3 b = iB.xyz;
   sit = 0.0;
   if (iA.w < 0.5) {
-    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.w, iX.z, uTime, P, F);
-    moving = 1.0;
+    trackFrame(a, b, iX.x, iX.y, iP.x, iB.w, iX.w, iX.z, uTime, P, F, moving);
+    moving = 1.0 - moving;
     return;
   }
   if (iA.w > 1.5) {
@@ -298,7 +298,7 @@ if (dot_) {
   vGlow = vPed * mix(0.11, 0.5, far) * lit * (${is(Part.dotHead)} && rainy > 0.5 ? 0.25 : 1.0);
   if (${is(Part.dotTop)}) vGlow += accent * step(0.35, rnd.y) * 0.22 * far * lit;
 }
-if (iA.w < 0.5) vKind.x *= trackShow(iA.xyz, iB.xyz, iX.y, iX.z, iP.x, iB.w, uTime);
+if (iA.w < 0.5) vKind.x *= trackShow(iA.xyz, iB.xyz, iX.x, iX.y, iX.z, iX.w, iP.x, iB.w, uTime);
 vec3 objectNormal = pR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + pF * lNormal.z;
 vPedN = normalMatrix * objectNormal;
 #ifdef USE_TANGENT
@@ -346,7 +346,12 @@ function bodyTexture(tpl: PeopleTemplates): THREE.DataTexture {
 }
 
 // 모든 사람이 같은 재질을 쓴다. 옷과 몸은 텍스처에서 읽어 종류가 늘어도 드로콜이 그대로다
-export function peopleMaterial(shared: NeonUniforms, slots: number, reach: number): PeopleMaterial {
+export function peopleMaterial(
+  shared: NeonUniforms,
+  slots: number,
+  reach: number,
+  uRoute: THREE.IUniform<THREE.DataTexture>,
+): PeopleMaterial {
   const folk = new THREE.DataTexture(
     new Float32Array(slots * SLOT_TEXELS * 4),
     SLOT_TEXELS,
@@ -374,6 +379,7 @@ export function peopleMaterial(shared: NeonUniforms, slots: number, reach: numbe
       uReach,
       uTpl,
       uFolk: { value: folk },
+      uRoute,
       uRim: shared.uNight,
       uPants: { value: PANTS.map((c) => new THREE.Color(c)) },
       uHair: { value: HAIR.map((c) => new THREE.Color(c)) },

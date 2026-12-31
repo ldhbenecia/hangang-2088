@@ -10,12 +10,15 @@ import {
   type WorldTile,
 } from '../format';
 import { isWalkway } from '../ground/build';
+import type { Foot } from '../future/feet';
 import { nearestEdge, pointInRings } from '../polygon';
 import { ringsOf, type Solid } from '../store';
 
 const CELL = 12; // m
 const OVERHEAD = 3; // m, 이보다 높이 떠 있으면 밑으로 지나간다
 const REACH = 40; // m, 이웃 타일의 건물과 길을 이만큼까지 본다
+const OUTSIDE = 3; // 칸, 타일 밖으로 이만큼은 걸어 나갈 수 있다
+const inReach = (v: number): boolean => v >= -OUTSIDE * CELL && v <= TILE_SIZE + OUTSIDE * CELL - 8;
 
 interface Lane {
   ax: number;
@@ -24,6 +27,7 @@ interface Lane {
   bz: number;
   half: number; // m
   road: number; // 제 타일의 길 번호. 이웃 타일의 길과 이미 쓴 자리는 -1
+  walk?: boolean; // 사람이 걸을 띠. 다른 띠가 가로지를 수 있다
   wide?: boolean; // 큰길의 차도
 }
 
@@ -74,7 +78,7 @@ const NO_DOOR: ReadonlySet<number> = new Set([
   BuildingKind.parking,
   BuildingKind.shed,
 ]);
-const DOOR_REACH = 9; // m, 길에서 문까지
+const DOOR_REACH = 22; // m, 길에서 문까지
 const STEP = 0.25; // m
 
 const WET: ReadonlySet<number> = new Set([AreaKind.water, AreaKind.river, AreaKind.pool]);
@@ -93,7 +97,7 @@ export class Streets {
     around: readonly WorldTile[] = [],
     solids: readonly Solid[] = [],
     private readonly gone: Gone = () => false,
-    private readonly feet: readonly Float32Array[] = [], // 세계 좌표. 구조물이 땅을 딛는 자리
+    private readonly feet: readonly Foot[] = [],
   ) {
     this.around = around;
     this.solids = solids;
@@ -116,13 +120,21 @@ export class Streets {
     }
     const [ox, oz] = [tile.tx * TILE_SIZE, tile.tz * TILE_SIZE];
     for (const f of this.feet)
-      this.addMass({ rings: [Array.from(f, (v, i) => v - (i % 2 ? oz : ox))], wet: false });
+      this.addMass({
+        rings: [Array.from(f.ring, (v, i) => v - (i % 2 ? oz : ox))],
+        wet: false,
+        open: f.door,
+      });
     for (let i = 0; i < tile.areas.count; i++)
       if (WET.has(tile.areas.kind[i] ?? 0)) this.addMass({ rings: areaRings(tile, i), wet: true });
   }
 
   ground(x: number, z: number): number {
-    return groundAt(this.tile.ground, x, z);
+    const { tx, tz, ground } = this.tile;
+    const [i, j] = [Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)];
+    const by = i || j ? this.around.find((t) => t.tx === tx + i && t.tz === tz + j) : undefined;
+    if (by) return groundAt(by.ground, x - i * TILE_SIZE, z - j * TILE_SIZE);
+    return groundAt(ground, x, z);
   }
 
   // 반지름 r인 몸이 건물, 물, 다른 길의 차도, 먼저 놓은 것과 겹치지 않는가
@@ -136,13 +148,19 @@ export class Streets {
 
   // (x, z)에서 (nx, nz)로 곧게 걸어 드나드는 건물의 문 앞까지의 거리. 막혔거나 멀면 0
   door(x: number, z: number, nx: number, nz: number, own = -2): number {
-    for (let d = STEP; d < DOOR_REACH; d += STEP) {
+    const hit = (d: number): Mass | undefined => {
       const [px, pz] = [x + nx * d, z + nz * d];
-      const m = this.masses.get(this.key(px, pz))?.find((q) => pointInRings(q.rings, px, pz));
-      if (m) return m.open ? d - STEP : 0;
-      if (px < 0 || pz < 0 || px > TILE_SIZE || pz > TILE_SIZE) return 0;
+      return this.masses.get(this.key(px, pz))?.find((q) => pointInRings(q.rings, px, pz));
+    };
+    for (let d = STEP; d < DOOR_REACH; d += d < 4 ? STEP : 3 * STEP) {
+      const [px, pz] = [x + nx * d, z + nz * d];
+      if (!inReach(px) || !inReach(pz)) return 0;
       for (const l of this.lanes.get(this.key(px, pz)) ?? [])
-        if (l.road !== own && segmentDistance(px, pz, l) < l.half + 0.3) return 0;
+        if (!l.walk && l.road !== own && segmentDistance(px, pz, l) < l.half + 0.3) return 0;
+      const m = hit(d);
+      if (!m) continue;
+      while (d > STEP && hit(d - STEP)) d -= STEP; // 성큼 걸어 지나친 만큼 벽까지 물러선다
+      return m.open ? d - STEP : 0;
     }
     return 0;
   }
@@ -176,6 +194,28 @@ export class Streets {
     this.addLane({ ax: a[0], az: a[1], bx: b[0], bz: b[1], half, road: -1 });
   }
 
+  // 걸을 띠를 맡아 둔다. 돌려준 함수를 부르면 놓는다
+  hold(a: P2, b: P2, half: number): () => void {
+    const l: Lane = { ax: a[0], az: a[1], bx: b[0], bz: b[1], half, road: -1, walk: true };
+    this.addLane(l);
+    return () => (l.half = -10);
+  }
+
+  // 두 띠를 잇는 곧은 걸음이 비었는가. 띠끼리는 겹쳐도 된다
+  passable(a: P2, b: P2, r: number, owns: readonly number[]): boolean {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
+    for (let i = 0; i <= n; i++) {
+      const f = n ? i / n : 0;
+      const [x, z] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      if (!inReach(x) || !inReach(z)) return false;
+      for (const l of this.lanes.get(this.key(x, z)) ?? [])
+        if (!l.walk && !owns.includes(l.road) && segmentDistance(x, z, l) < l.half + r)
+          return false;
+      if (!this.open(x, z, r)) return false;
+    }
+    return true;
+  }
+
   private key(x: number, z: number): number {
     return Math.floor(x / CELL) * 256 + Math.floor(z / CELL);
   }
@@ -183,8 +223,8 @@ export class Streets {
   private spread(x0: number, z0: number, x1: number, z1: number, put: (key: number) => void): void {
     const pad = 1;
     const last = Math.floor(TILE_SIZE / CELL);
-    const lo = (v: number): number => Math.max(0, Math.floor((v - pad) / CELL));
-    const hi = (v: number): number => Math.min(last, Math.floor((v + pad) / CELL));
+    const lo = (v: number): number => Math.max(-OUTSIDE, Math.floor((v - pad) / CELL));
+    const hi = (v: number): number => Math.min(last + OUTSIDE, Math.floor((v + pad) / CELL));
     for (let ix = lo(x0); ix <= hi(x1); ix++)
       for (let iz = lo(z0); iz <= hi(z1); iz++) put(ix * 256 + iz);
   }

@@ -11,8 +11,9 @@ import {
   type Robot,
 } from '../../neon/robots';
 import { BIG_ACCENT, BIG_SHELL } from '../../neon/robotsBig';
-import { OPEN_END, loopLength, type Loop, type V3 } from '../../neon/sidewalks';
-import { STAND, WAIT, WALK, type Walker } from '../../neon/walkerMotion';
+import { RouteBook } from '../../neon/routes';
+import { RouteEnd, loopLength, type Loop, type V3 } from '../../neon/sidewalks';
+import { STAND, WALK, type Walker } from '../../neon/walkerMotion';
 import {
   AreaKind,
   NodeFlag,
@@ -25,6 +26,7 @@ import {
 } from '../format';
 import { isWalkway, surfaceLift, walkWidth } from '../ground/build';
 import { pointInRings } from '../polygon';
+import type { Foot } from '../future/feet';
 import type { Solid } from '../store';
 import { moodMap, type Mood } from './mood';
 import { Streets, areaRings, chords, roadLine, type Chord, type Gone, type P2 } from './streets';
@@ -37,14 +39,24 @@ export interface TileLife {
   street: Robot[];
   big: Robot[];
   sky: Robot[];
+  routes: RouteBook; // 걷는 사람과 로봇의 길
 }
 
 const BODY = 0.3; // m, 걷는 사람의 반지름
+const STANDING = 1.5; // m, 이보다 짧은 띠는 버린다
 const SHORTEST = 15; // m, 걸어서 지나가는 길 하나
 const OPEN_SPAN = 30; // m, 이보다 길면 문이 없는 끝에서 옅어지며 지나간다
 const DOOR_GAP = 1.1; // m, 옆줄의 문까지
 const CROWD = 0.3; // 명/m, 가장 붐비는 곳의 한 줄
-const SAG = 0.1; // m, 트랙의 직선과 땅의 차이
+const JOIN = 14; // m, 이만큼 떨어진 띠까지 잇는다
+const SIGNAL = 48; // s, 횡단보도의 주기
+const GREEN = 26; // s
+const ASIDE = 14; // m, 연석에서 보도의 띠까지
+const LEAVE = 36; // m, 건넌 뒤 문을 찾아 걷는 거리
+const OPEN_LEAVE = 12; // m, 문이 없을 때 옅어지기까지 걷는 거리
+const OPEN_SHARE = 0.06;
+const STRETCH = 140; // m, 문에서 문까지 걷는 거리. 길면 멀리 있는 사람이 가까운 몫을 쓴다
+const RING = 260; // m, 블록을 도는 길
 const WALKERS_MAX = 2100; // 타일 하나
 const APART = 7; // m, 서 있는 무리 사이
 const KERB = 1.5; // m, 보도에서 걷지 않고 비워 두는 연석 쪽. 건널 사람과 버스를 기다리는 줄이 선다
@@ -62,26 +74,71 @@ const STAND_SHOPS: Partial<Record<number, number>> = {
   [PointKind.hotel]: 0.6,
 };
 
-interface Door {
-  s: number;
-  depth: number;
-}
-
-interface Walkway {
+// 보도나 골목 한쪽의 곧은 띠. 끝 0은 s0, 끝 1은 s1
+interface Band {
   p: (s: number, o: number) => P2; // 길을 따라 s, 옆으로 o
+  u: P2; // s가 느는 쪽
   side: 1 | -1;
   n: P2; // 건물 쪽
-  lanes: readonly number[];
+  lanes: readonly number[]; // 건물 쪽부터
   lift: number;
   own: number;
   busy: number;
-  doors: Map<number, number>; // s(0.5 m 칸) → 문까지의 깊이
+  s0: number;
+  s1: number;
+  mood: Mood;
+  doors: Map<number, number>; // s(0.5 m 칸) → 안쪽 줄에서 문까지의 깊이
+  joins: [Join | null, Join | null];
+  release: () => void;
 }
 
+interface Join {
+  to: Band;
+  end: 0 | 1; // to의 어느 끝으로 들어가는가
+}
+
+interface Flow {
+  loop: Loop;
+  kind: DistrictKind;
+  busy: number;
+  open: boolean; // 끝이 문이 아니라 길 가운데에서 옅어진다
+}
+
+interface Crosser {
+  from: P2; // 연석
+  to: P2;
+  green: number; // s, 신호가 열리는 때
+  kind: DistrictKind;
+}
+
+interface Step {
+  b: Band;
+  dir: 1 | -1;
+}
+
+// 한 줄이 띠 하나를 지나는 토막. bend는 다음 토막 앞에서 꺾는 자리
+interface Leg extends Step {
+  from: number;
+  to: number;
+  bend: P2 | null;
+}
+
+const outward = (b: Band, end: 0 | 1): P2 => (end ? b.u : [-b.u[0], -b.u[1]]);
+
 class Planner {
-  readonly life: TileLife = { walkers: [], kinds: [], street: [], big: [], sky: [] };
+  readonly life: TileLife = {
+    walkers: [],
+    kinds: [],
+    street: [],
+    big: [],
+    sky: [],
+    routes: new RouteBook(),
+  };
   readonly streets: Streets;
   readonly rng: Rng;
+  private readonly bands: Band[] = [];
+  readonly crossers: Crosser[] = [];
+  private readonly flows: Flow[] = [];
   private readonly mood: (x: number, z: number) => Mood;
   private readonly groups: P2[] = [];
   private readonly ox: number;
@@ -92,7 +149,7 @@ class Planner {
     around: readonly WorldTile[],
     solids: readonly Solid[],
     gone?: Gone,
-    feet?: readonly Float32Array[],
+    feet?: readonly Foot[],
   ) {
     this.streets = new Streets(tile, around, solids, gone, feet);
     this.rng = createRng(
@@ -170,7 +227,7 @@ class Planner {
     });
   }
 
-  // 가운데 선에서 side 쪽으로 lanes만큼 떨어진 줄마다 한 방향으로 걷는다. lanes는 차도에서 건물 쪽 순서. 막힌 곳에서 끊는다
+  // 가운데 선에서 side 쪽으로 lanes만큼 떨어진 줄들의 띠. lanes는 차도에서 건물 쪽 순서. 막힌 곳에서 끊는다
   band(
     c: Chord,
     side: 1 | -1,
@@ -185,118 +242,416 @@ class Planner {
       c.a[0] + ux * s - uz * side * o,
       c.a[1] + uz * s + ux * side * o,
     ];
+    const [o0, o1] = [lanes[0] ?? 0, lanes[lanes.length - 1] ?? 0];
+    const mid = (o0 + o1) / 2;
     const across = lanes.flatMap((o, k) => (k ? [(o + (lanes[k - 1] ?? o)) / 2, o] : [o]));
     const n = Math.max(1, Math.round(c.len / 1.5));
     let from = -1;
+    const spans: [number, number][] = [];
     for (let i = 0; i <= n + 1; i++) {
       const s = (i / n) * c.len;
       const free = i <= n && across.every((o) => streets.clear(...p(s, o), BODY, own));
       if (free && from < 0) from = s;
       if (free || from < 0) continue;
-      const to = s - c.len / n - 0.4;
-      this.flow(
-        { p, side, n: [-uz * side, ux * side], lanes, lift, own, busy, doors: new Map() },
-        from + 0.4,
-        to,
-      );
+      spans.push([from, s - c.len / n]);
       from = -1;
     }
+    for (const [s0, s1] of spans) {
+      if (s1 - s0 < STANDING) continue;
+      this.bands.push({
+        p,
+        u: [ux, uz],
+        side,
+        n: [-uz * side, ux * side],
+        lanes: [...lanes].reverse(),
+        lift,
+        own,
+        busy,
+        s0,
+        s1,
+        mood: this.mood(...p((s0 + s1) / 2, mid)),
+        doors: new Map(),
+        joins: [null, null],
+        release: streets.hold(p(s0, mid), p(s1, mid), (o1 - o0) / 2 + 0.3),
+      });
+    }
   }
 
-  private flow(w: Walkway, s0: number, s1: number): void {
-    if (s1 - s0 < SHORTEST) return; // 지나갈 수 없는 토막은 비운다
-    const { p, lanes } = w;
-    const { streets } = this;
-    const mid = (s0 + s1) / 2;
-    const y = (s: number, o: number): number => streets.ground(...p(s, o));
-    const o0 = lanes[0] ?? 0;
-    const o1 = lanes[lanes.length - 1] ?? 0;
-    for (const o of [o0, o1])
-      for (const f of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
-        const line = y(s0, o0) + (y(s1, o0) - y(s0, o0)) * f;
-        if (Math.abs(y(s0 + (s1 - s0) * f, o) - line) <= SAG) continue;
-        this.flow(w, s0, mid - 0.4);
-        this.flow(w, mid + 0.4, s1);
+  // a의 끝에서 b의 끝으로 줄 k가 꺾는 자리. s는 a에서 나가는 곳, t는 b로 들어가는 곳
+  private corner(
+    a: Band,
+    ea: 0 | 1,
+    b: Band,
+    eb: 0 | 1,
+    k: number,
+  ): { s: number; t: number; bend: P2 | null } | null {
+    const [oa, ob] = [a.lanes[k], b.lanes[k]];
+    if (oa === undefined || ob === undefined) return null;
+    const [da, away] = [outward(a, ea), outward(b, eb)];
+    const db: P2 = [-away[0], -away[1]];
+    const [sa, sb] = [ea ? a.s1 : a.s0, eb ? b.s1 : b.s0];
+    const [pa, pb] = [a.p(sa, oa), b.p(sb, ob)];
+    const [dx, dz] = [pb[0] - pa[0], pb[1] - pa[1]];
+    const cross = da[0] * db[1] - da[1] * db[0];
+    let [s, t, bend] = [sa, sb, null as P2 | null];
+    if (Math.abs(cross) > 0.3) {
+      const f = (dx * db[1] - dz * db[0]) / cross; // 두 줄이 만나는 곳까지: a의 끝에서
+      const g = (dx * da[1] - dz * da[0]) / cross; // b의 끝에서
+      if (Math.abs(f) > JOIN || Math.abs(g) > JOIN) return null;
+      if (-f > (a.s1 - a.s0) / 2 || g > (b.s1 - b.s0) / 2) return null;
+      bend = [pa[0] + da[0] * f, pa[1] + da[1] * f];
+      if (f < 0) s += (ea ? 1 : -1) * f;
+      if (g > 0) t += (eb ? -1 : 1) * g;
+    } else if (dx * da[0] + dz * da[1] < -0.5) return null;
+    const owns = [a.own, b.own];
+    const [p, q] = [a.p(s, oa), b.p(t, ob)];
+    const ok = bend
+      ? this.streets.passable(p, bend, BODY, owns) && this.streets.passable(bend, q, BODY, owns)
+      : this.streets.passable(p, q, BODY, owns);
+    return ok ? { s, t, bend } : null;
+  }
+
+  // 가까운 끝끼리 잇는다. 건물이 같은 손 쪽에 남는 것만 이어 모퉁이를 돌고, 되돌아서지는 않는다
+  *join(): Generator<void> {
+    const ends = this.bands.flatMap((b) =>
+      ([0, 1] as const).map((e) => ({ b, e, at: b.p(e ? b.s1 : b.s0, b.lanes[0] ?? 0) })),
+    );
+    ends.sort((p, q) => p.at[0] - q.at[0]);
+    const pairs: { a: (typeof ends)[number]; b: (typeof ends)[number]; d: number }[] = [];
+    for (const [i, a] of ends.entries()) {
+      if (i % 200 === 199) yield;
+      for (let j = i + 1; j < ends.length; j++) {
+        const b = ends[j] as (typeof ends)[number];
+        if (b.at[0] - a.at[0] > JOIN) break;
+        const d = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]);
+        if (d > JOIN || a.b === b.b) continue;
+        if (a.b.side * (a.e ? 1 : -1) !== b.b.side * (b.e ? -1 : 1)) continue;
+        const [u, v] = [outward(a.b, a.e), outward(b.b, b.e)];
+        if (u[0] * v[0] + u[1] * v[1] > 0.6) continue;
+        pairs.push({ a, b, d });
+      }
+    }
+    pairs.sort((p, q) => p.d - q.d);
+    for (const [i, { a, b }] of pairs.entries()) {
+      if (i % 40 === 39) yield;
+      if (a.b.joins[a.e] || b.b.joins[b.e] || !this.corner(a.b, a.e, b.b, b.e, 0)) continue;
+      a.b.joins[a.e] = { to: b.b, end: b.e };
+      b.b.joins[b.e] = { to: a.b, end: a.e };
+    }
+  }
+
+  // 이은 띠를 따라 줄마다 사람을 걷게 한다
+  *walk(): Generator<void> {
+    const seen = new Set<Band>();
+    const used = new Set<Band>();
+    for (const first of this.bands) {
+      if (seen.has(first)) continue;
+      let head: Step = { b: first, dir: 1 };
+      let closed = false;
+      for (let j = first.joins[0]; j && !closed; j = head.b.joins[head.dir > 0 ? 0 : 1]) {
+        closed = j.to === first;
+        if (!closed) head = { b: j.to, dir: j.end ? 1 : -1 };
+      }
+      const chain: Step[] = [];
+      for (let at: Step | null = head; at && !seen.has(at.b);) {
+        chain.push(at);
+        seen.add(at.b);
+        const j: Join | null = at.b.joins[at.dir > 0 ? 1 : 0];
+        at = j && { b: j.to, dir: j.end ? -1 : 1 };
+      }
+      const rows = Math.max(...chain.map((s) => s.b.lanes.length));
+      for (let k = 0; k < rows; k++) for (const b of this.row(chain, k, closed)) used.add(b);
+      yield;
+    }
+    for (const b of this.bands) {
+      if (!used.has(b)) b.release();
+    }
+    // 길 가운데에서 옅어지는 사람은 문에서 문으로 가는 사람의 OPEN_SHARE까지만 둔다. 상한에 걸리면 뒤의 길을 비우지 않고 고루 줄인다
+    const count = (open: boolean): number =>
+      this.flows.reduce((n, f) => n + (f.open === open ? loopLength(f.loop) * f.busy : 0), 0) *
+      CROWD *
+      0.82; // 로봇의 몫을 뺀 사람 수
+    const [doors, fades] = [Math.max(count(false), 1), Math.max(count(true), 1)];
+    const some = Math.min(fades, doors * OPEN_SHARE);
+    const thin = Math.min(1, (WALKERS_MAX - this.life.walkers.length) / (doors + some));
+    for (const f of this.flows)
+      this.people(f.loop, f.kind, f.busy * thin * (f.open ? some / fades : 1));
+  }
+
+  // 줄 k를 이을 수 있는 데까지 이어 길로 만든다. 사람이 걷게 된 띠들을 돌려준다
+  private row(chain: readonly Step[], k: number, closed: boolean): Band[] {
+    const runs: Leg[][] = [];
+    let run: Leg[] = [];
+    let enter: number | null = null;
+    let ring = closed;
+    const last: { t?: number } = {};
+    chain.forEach(({ b, dir }, i) => {
+      if (b.lanes[k] === undefined) {
+        ring = false;
+        enter = null;
         return;
       }
-    const span = s1 - s0;
-    const m = this.mood(...p(mid, (o0 + o1) / 2));
-    const open = span >= OPEN_SPAN;
-    // 문은 건물 쪽 줄부터 갖고, 그중 차도 쪽 줄의 문이 바깥이라 문으로 가는 걸음이 옆줄을 가로지르지 않는다
-    const doors = (from: number, step: 1 | -1): (Door | null)[] => {
-      const out: Door[] = [];
-      const reach = open ? span / 4 : span - SHORTEST;
-      for (let i = Math.round(from * 2); out.length < lanes.length; i += step) {
-        const s = i / 2;
-        if (Math.abs(s - from) > reach) break;
-        const last = out[out.length - 1];
-        if (s < s0 || s > s1 || (last && Math.abs(s - last.s) < DOOR_GAP)) continue;
-        const at = p(s, o1);
-        let depth = w.doors.get(i) ?? streets.door(...at, ...w.n, w.own);
-        const sill = streets.ground(at[0] + w.n[0] * depth, at[1] + w.n[1] * depth);
-        if (Math.abs(sill - y(s, o1)) > SAG) depth = 0; // 문까지는 높이를 바꾸지 않고 걷는다
-        w.doors.set(i, depth);
-        if (depth > 0) out.push({ s, depth });
-      }
-      return [...lanes.slice(out.length).map(() => null), ...out];
-    };
-    const head = doors(s0, 1);
-    const tail = doors(s1, -1);
-    const inner = lanes.length - 1;
-    const far = tail[inner]?.s ?? s1;
-    if (
-      !open &&
-      (head.includes(null) || tail.includes(null) || far - (head[inner]?.s ?? s0) < SHORTEST)
-    ) {
-      if (inner > 0) return this.flow({ ...w, lanes: lanes.slice(inner > 1 ? 2 : 1) }, s0, s1); // 건물 쪽 줄만 남긴다
-      return;
-    }
-    lanes.forEach((o, k) => {
-      let [a, b] = [head[k] ?? null, tail[k] ?? null];
-      if ((!a || !b) && (b?.s ?? s1) - (a?.s ?? s0) < OPEN_SPAN) [a, b] = [null, null];
-      const over = o1 - o;
-      for (const d of [a, b]) if (d) streets.claim(p(d.s, o), p(d.s, o1 + d.depth), 0.4);
-      const ends = [
-        { s: a?.s ?? s0, turn: a ? over + a.depth : OPEN_END },
-        { s: b?.s ?? s1, turn: b ? over + b.depth : OPEN_END },
-      ] as const;
-      const [from, to] = k % 2 ? [ends[1], ends[0]] : ends;
-      this.people(
-        {
-          a: this.at(p(from.s, o), w.lift),
-          b: this.at(p(to.s, o), w.lift),
-          side: k % 2 ? -w.side : w.side,
-          shift: from.turn,
-          door: to.turn,
-        },
-        m,
-        a && b ? w.busy : w.busy * 0.8, // 문이 없는 끝에서 옅어지는 사람을 줄인다
-      );
+      const next = chain[i + 1] ?? (closed ? chain[0] : undefined);
+      const turn =
+        next && next.b !== b
+          ? this.corner(b, dir > 0 ? 1 : 0, next.b, next.dir > 0 ? 0 : 1, k)
+          : null;
+      const from = enter ?? (dir > 0 ? b.s0 : b.s1);
+      const to = turn?.s ?? (dir > 0 ? b.s1 : b.s0);
+      const on = (to - from) * dir > 0;
+      run.push({ b, dir, from, to: on ? to : from, bend: turn?.bend ?? null });
+      if (i === chain.length - 1 && turn) last.t = turn.t;
+      enter = turn && i < chain.length - 1 ? turn.t : null;
+      if (turn && i < chain.length - 1) return;
+      if (!turn) ring = false;
+      runs.push(run);
+      run = [];
     });
-    const [a, b] = [head[0]?.s ?? s0, tail[0]?.s ?? s1];
-    streets.claim(p(a, (o0 + o1) / 2), p(b, (o0 + o1) / 2), (o1 - o0) / 2 + 0.3);
+    if (run.length) runs.push(run);
+    const start = runs[0]?.[0];
+    const loops = ring && last.t !== undefined && runs.length === 1 && chain.length > 2 && start;
+    if (loops) start.from = last.t ?? start.from;
+    return runs.flatMap((legs) => this.lane(legs, k, Boolean(loops)));
   }
 
-  people(loop: Loop, m: Mood, busy: number): void {
+  private lane(legs: readonly Leg[], k: number, ring: boolean): Band[] {
+    const at: number[] = [0]; // 토막마다 시작까지의 거리
+    legs.forEach((l, i) => at.push((at[i] ?? 0) + Math.abs(l.to - l.from)));
+    const total = at[at.length - 1] ?? 0;
+    if (ring && total > SHORTEST * 4 && total < RING) {
+      this.route(legs, k, null, null, 0, total, at, true);
+      return legs.map((l) => l.b);
+    }
+    // 줄마다 조금씩 비켜 문을 고른다
+    const seek = (d: number, reach: number, step: 1 | -1 | 0): number | null => {
+      for (let i = 0; i <= reach * 2; i++)
+        for (const s of step ? [step] : [1, -1]) {
+          const x = d + (s * i) / 2;
+          if (x >= 0 && x <= total && this.doorAt(legs, at, x) > 0) return x;
+        }
+      return null;
+    };
+    const reach = total - SHORTEST;
+    if (reach < 0) return [];
+    const skip = Math.min(k * DOOR_GAP, reach);
+    const head = seek(skip, reach - skip, 1);
+    const tail = seek(total - skip, reach - skip, -1);
+    const cuts: (number | null)[] = [head];
+    const n = Math.max(1, Math.round(total / STRETCH));
+    for (let i = 1; i < n; i++) {
+      const d = seek((total * i) / n + skip, STRETCH / 3, 0);
+      const before = cuts[cuts.length - 1] ?? 0;
+      if (d !== null && d - before > SHORTEST * 2 && (tail ?? total) - d > SHORTEST * 2)
+        cuts.push(d);
+    }
+    cuts.push(tail);
+    const out: Band[] = [];
+    for (let i = 1; i < cuts.length; i++) {
+      let [a, b] = [cuts[i - 1] ?? null, cuts[i] ?? null];
+      if (a === null || b === null) {
+        if ((b ?? total) - (a ?? 0) < OPEN_SPAN) [a, b] = [null, null];
+        if ((b ?? total) - (a ?? 0) < OPEN_SPAN) continue;
+      } else if (b - a < SHORTEST) continue;
+      this.route(legs, k, a, b, a ?? 0, b ?? total, at, false);
+      legs.forEach((l, j) => {
+        if ((at[j] ?? 0) < (b ?? total) && (at[j + 1] ?? 0) > (a ?? 0)) out.push(l.b);
+      });
+    }
+    return out;
+  }
+
+  private spot(
+    legs: readonly Leg[],
+    at: readonly number[],
+    d: number,
+  ): { l: Leg; s: number } | null {
+    for (const [i, l] of legs.entries())
+      if (d <= (at[i + 1] ?? 0) || i === legs.length - 1)
+        return { l, s: l.from + l.dir * Math.max(0, d - (at[i] ?? 0)) };
+    return null;
+  }
+
+  private doorAt(legs: readonly Leg[], at: readonly number[], d: number): number {
+    const q = this.spot(legs, at, d);
+    if (!q) return 0;
+    return this.depth(q.l.b, q.s);
+  }
+
+  // 띠의 안쪽 줄에서 문까지. 문이 없으면 0
+  private depth(b: Band, s: number): number {
+    const key = Math.round(s * 2);
+    let depth = b.doors.get(key);
+    if (depth === undefined) {
+      const inner = b.lanes[0] ?? 0;
+      depth = Infinity; // 비스듬한 벽에 몸이 묻히지 않게 옆자리까지 재서 가장 얕은 곳에 멈춘다
+      for (const d of [0, -0.3, 0.3])
+        if (depth > 0)
+          depth = Math.min(depth, this.streets.door(...b.p(key / 2 + d, inner), ...b.n, b.own));
+      b.doors.set(key, depth);
+    }
+    return depth;
+  }
+
+  // 연석에서 가까운 보도를 따라 걸어 들어갈 문까지, 없으면 보도를 따라 멀어지는 길
+  private away(from: P2): { line: P2[]; open: boolean; len: number } | null {
+    const { streets } = this;
+    let best: { line: P2[]; open: boolean; len: number } | null = null;
+    for (const b of this.bands) {
+      const [x, z] = [from[0] - b.p(0, 0)[0], from[1] - b.p(0, 0)[1]];
+      const s = Math.min(b.s1, Math.max(b.s0, x * b.u[0] + z * b.u[1]));
+      const outer = b.lanes[b.lanes.length - 1] ?? 0;
+      const o = (outer + (b.lanes[b.lanes.length - 2] ?? outer)) / 2; // 바깥 두 줄 사이로 걷는다
+      const on = b.p(s, o);
+      const gap = Math.hypot(on[0] - from[0], on[1] - from[1]);
+      if (gap > ASIDE) continue;
+      const lead = Math.min(1, 0.7 / Math.max(gap, 0.01));
+      const off: P2 = [from[0] + (on[0] - from[0]) * lead, from[1] + (on[1] - from[1]) * lead];
+      if (!streets.passable(off, on, BODY, [b.own])) continue;
+      for (const dir of [1, -1] as const) {
+        const room = Math.min(LEAVE, dir > 0 ? b.s1 - s : s - b.s0);
+        let d = 0.5;
+        for (; d <= room; d += 0.5) {
+          const at = b.p(s + dir * d, o);
+          if (!streets.passable(at, at, BODY, [b.own])) break;
+          const depth = d >= 3 ? this.depth(b, s + dir * d) : 0;
+          if (depth <= 0) continue;
+          const sill = b.p(s + dir * d, (b.lanes[0] ?? 0) + depth);
+          if (!streets.passable(at, sill, BODY * 0.5, [b.own])) continue;
+          const len = gap + d + Math.hypot(sill[0] - at[0], sill[1] - at[1]);
+          if (!best || best.open || len < best.len)
+            best = { line: [from, on, at, sill], open: false, len };
+          break;
+        }
+        const far = d - 1;
+        if (far >= OPEN_LEAVE && (!best || (best.open && far + gap > best.len)))
+          best = { line: [from, on, b.p(s + dir * far, o)], open: true, len: gap + far };
+      }
+    }
+    if (best && !best.open) return best;
+    // 이을 띠가 없으면 곧장 갈 수 있는 문이나 빈 길로 간다
+    for (let k = 0; k < 16; k++) {
+      const [nx, nz] = [Math.sin((k * Math.PI) / 8), Math.cos((k * Math.PI) / 8)];
+      const to = (d: number): P2 => [from[0] + nx * d, from[1] + nz * d];
+      const depth = streets.door(...from, nx, nz);
+      if (depth >= 3 && streets.passable(to(0.7), to(depth - 0.4), BODY, [])) {
+        if (!best || best.open || depth < best.len)
+          best = { line: [from, to(depth)], open: false, len: depth };
+        continue;
+      }
+      if (best) continue;
+      if (streets.passable(to(0.7), to(OPEN_LEAVE + 4), BODY, []))
+        best = { line: [from, to(OPEN_LEAVE + 4)], open: true, len: OPEN_LEAVE + 4 };
+    }
+    return best;
+  }
+
+  // 문에서 나와 연석에서 신호를 기다렸다 건너고, 건너편 보도로 이어 걷는다. 두 사람이 한 주기씩 번갈아 쓴다
+  *cross(): Generator<void> {
+    const { rng } = this;
+    for (const [i, c] of this.crossers.entries()) {
+      if (i % 4 === 3) yield;
+      const [a, b] = [this.away(c.from), this.away(c.to)];
+      if (!a || !b) continue;
+      const long = Math.hypot(c.to[0] - c.from[0], c.to[1] - c.from[1]);
+      const speed = Math.max(rng.range(1.15, 1.6), long / (GREEN - 3));
+      const period = SIGNAL * 2;
+      const pause = Math.min(rng.range(4, 16), period - (a.len + long + b.len) / speed - 1);
+      if (pause < 1) continue;
+      const line = [...[...a.line].reverse(), ...b.line].map((p): V3 => [
+        p[0] + this.ox,
+        WALK_LIFT,
+        p[1] + this.oz,
+      ]);
+      const ends =
+        RouteEnd.crossing + (a.open ? RouteEnd.openHead : 0) + (b.open ? RouteEnd.openTail : 0);
+      const loop = this.life.routes.add(
+        line,
+        ends,
+        (p) => this.streets.ground(p[0] - this.ox, p[2] - this.oz),
+        [a.len, pause, period],
+      );
+      const start = c.green + rng.range(0, Math.min(3, GREEN - long / speed));
+      for (const phase of [start, start + SIGNAL])
+        this.walker({ kind: WALK, ...loop, speed, phase }, c.kind);
+    }
+  }
+
+  private route(
+    legs: readonly Leg[],
+    k: number,
+    head: number | null,
+    tail: number | null,
+    from: number,
+    to: number,
+    at: readonly number[],
+    ring: boolean,
+  ): void {
+    const line: V3[] = [];
+    const put = (p: P2, lift: number): void => {
+      line.push([p[0] + this.ox, lift, p[1] + this.oz]);
+    };
+    const step = (d: number): void => {
+      const q = this.spot(legs, at, d);
+      if (!q) return;
+      const { b } = q.l;
+      const depth = this.doorAt(legs, at, d);
+      const [inner, o] = [b.lanes[0] ?? 0, b.lanes[k] ?? 0];
+      const [p, sill] = [b.p(q.s, o), b.p(q.s, inner + depth)];
+      this.streets.claim(p, sill, 0.4);
+      if (d === tail) put(p, b.lift);
+      put(sill, b.lift);
+      if (d === head) put(p, b.lift);
+    };
+    if (head !== null) step(head);
+    let [busy, most, kind] = [0, 0, legs[0]?.b.mood.kind];
+    legs.forEach((l, i) => {
+      const [d0, d1] = [Math.max(from, at[i] ?? 0), Math.min(to, at[i + 1] ?? 0)];
+      if (d1 < d0) return;
+      const o = l.b.lanes[k] ?? 0;
+      const s = (d: number): number => l.from + l.dir * (d - (at[i] ?? 0));
+      if (head === null || d0 > from) put(l.b.p(s(d0), o), l.b.lift);
+      if (tail === null || d1 < to) put(l.b.p(s(d1), o), l.b.lift);
+      if (l.bend && (d1 < to || ring)) put(l.bend, l.b.lift);
+      busy += (d1 - d0) * l.b.mood.busy * l.b.busy;
+      if (d1 - d0 > most) [most, kind] = [d1 - d0, l.b.mood.kind];
+    });
+    if (tail !== null) step(tail);
+    const open = [head === null, tail === null];
+    if (k % 2) {
+      line.reverse();
+      open.reverse();
+    }
+    const ends = ring
+      ? RouteEnd.closed
+      : (open[0] ? RouteEnd.openHead : 0) + (open[1] ? RouteEnd.openTail : 0);
+    const loop = this.life.routes.add(line, ends, (p) =>
+      this.streets.ground(p[0] - this.ox, p[2] - this.oz),
+    );
+    this.flows.push({
+      loop,
+      kind: kind ?? 'midtown',
+      busy: busy / Math.max(to - from, 1),
+      open: open.includes(true) && !ring,
+    });
+  }
+
+  private people(loop: Loop, kind: DistrictKind, busy: number): void {
     const { rng } = this;
     const L = loopLength(loop);
-    const n = Math.min(
-      Math.floor(L / 1.5),
-      Math.round(L * CROWD * m.busy * busy + rng.range(0, 0.7)),
-    );
+    const n = Math.min(Math.floor(L / 1.5), Math.round(L * CROWD * busy + rng.range(0, 0.7)));
     const speed = rng.range(1, 1.45);
-    const share = m.kind === 'palace' || m.kind === 'park' ? 0.08 : 0.2;
+    const share = kind === 'palace' || kind === 'park' ? 0.08 : 0.2;
     for (let i = 0; i < n; i++) {
       const phase = (i + rng.range(0.1, 0.6)) / n;
       if (rng.chance(share)) {
         const base = rng.pick([RobotKind.biped, RobotKind.delivery, RobotKind.quad] as const);
-        this.robot(robotVariant(base, rng.next()), RobotMode.track, m.kind, {
+        this.robot(robotVariant(base, rng.next()), RobotMode.track, kind, {
           ...loop,
           speed,
           phase,
         });
       } else if (this.life.walkers.length < WALKERS_MAX)
-        this.walker({ kind: WALK, ...loop, speed, phase }, m.kind);
+        this.walker({ kind: WALK, ...loop, speed, phase }, kind);
     }
   }
 
@@ -464,21 +819,10 @@ function crossings(P: Planner): void {
       )
         continue; // 횡단보도 둘이 만나는 모퉁이
       ends.push(p, q);
-      P.streets.claim(p, p, 0.28);
-      P.streets.claim(q, q, 0.28);
+      P.streets.hold(p, p, 0.28); // 신호를 기다리는 동안만 서 있는 자리라 지나갈 수는 있다
+      P.streets.hold(q, q, 0.28);
       const [from, to] = k % 2 ? [p, q] : [q, p];
-      const lift = surfaceLift('road', RoadKind.footway);
-      P.walker(
-        {
-          kind: WAIT,
-          a: P.at(from, lift),
-          b: P.at(to, lift),
-          speed: rng.range(1.15, 1.6),
-          road: i,
-          s: wait,
-        },
-        m.kind,
-      );
+      P.crossers.push({ from, to, green: wait, kind: m.kind });
     }
   }
 }
@@ -603,7 +947,7 @@ export function* planTile(
   around: readonly WorldTile[],
   solids: readonly Solid[] = [],
   gone?: Gone,
-  feet?: readonly Float32Array[],
+  feet?: readonly Foot[],
 ): Generator<void, TileLife> {
   const P = new Planner(tile, around, solids, gone, feet);
   yield* P.streets.fill();
@@ -620,7 +964,7 @@ export function* planTile(
   let k = 0;
   for (const r of [...roads].sort((a, b) => rank(a) - rank(b) || a.i - b.i)) {
     for (const c of r.chords) {
-      if (c.len < SHORTEST) continue;
+      if (c.len < STANDING) continue;
       if (r.walk > 0) {
         const lanes = walkLanes(r.walk).map((o) => r.half + o);
         const [ux, uz] = [(c.b[0] - c.a[0]) / c.len, (c.b[1] - c.a[1]) / c.len];
@@ -652,5 +996,10 @@ export function* planTile(
   }
   yield;
   yield* plazas(P);
+  yield;
+  yield* P.join();
+  yield;
+  yield* P.cross();
+  yield* P.walk();
   return P.life;
 }
