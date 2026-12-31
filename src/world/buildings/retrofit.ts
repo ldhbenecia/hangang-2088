@@ -456,9 +456,9 @@ function services(w: MeshWriter, o: OldWall, street: boolean, rng: Rng): void {
       const s = plain(rng.pick(PIPE), y1, 0.5);
       const k = wide / 0.6; // 모델 덕트의 폭이 0.6 m다
       const off = wide * 0.22; // 꺾임의 위 구멍은 벽에서 조금 떨어져 있다
-      hang(w, e, 'ductBend', u, low + 0.32 * k, k, 0.45);
+      hang(w, e, 'ductBend', u, low + 0.32 * k, k, 0.6);
       strip(w, e, u, wide, low + 0.6 * k, y2 + 1.3, wide * 0.8, s, off);
-      hang(w, e, 'ductCap', u, y2 + 1.32, k * 1.04, 0.45, off);
+      hang(w, e, 'ductCap', u, y2 + 1.32, k * 1.04, 0.6, off);
       const band = wide * 0.8 + 0.06 + off;
       strip(w, e, u, wide + 0.12, y2 - 0.6, y2 - 0.45, band, plain(0x24282a, y1));
       continue;
