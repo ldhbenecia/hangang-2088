@@ -88,6 +88,8 @@ export interface SignWall {
   roof?: boolean; // 옥상 입간판 자리. y는 옥상 바닥
 }
 
+export const PROP_STRIDE = 8;
+
 // 속성 배치는 src/buildings/facadeGlsl.ts와 같다
 export interface TileBuildingsMesh {
   position: Float32Array; // 타일 원점 기준
@@ -100,11 +102,22 @@ export interface TileBuildingsMesh {
   index: Uint16Array | Uint32Array;
   bounds: { min: [number, number, number]; max: [number, number, number] };
   signWalls: SignWall[];
+  props: Float32Array; // 벽 설비(props.ts). 종류, x, y, z, 벽 바깥 nx, nz, 크기, 밝기가 되풀이된다. near에만 있다
   ids: Float64Array;
   starts: Uint32Array; // 건물 i의 삼각형은 index[starts[i]]부터 index[starts[i + 1]]까지. 길이는 ids보다 하나 길다
 }
 
 export const meshBuffers = (m: TileBuildingsMesh): ArrayBuffer[] =>
-  [m.position, m.normal, m.color, m.aFace, m.aWin, m.aInfo, m.aWall, m.index, m.ids, m.starts].map(
-    (a) => a.buffer as ArrayBuffer,
-  );
+  [
+    m.position,
+    m.normal,
+    m.color,
+    m.aFace,
+    m.aWin,
+    m.aInfo,
+    m.aWall,
+    m.index,
+    m.ids,
+    m.starts,
+    m.props,
+  ].map((a) => a.buffer as ArrayBuffer);

@@ -1,6 +1,7 @@
 import { DataUtils } from 'three/src/extras/DataUtils.js';
 import { FACADE, type FacadeType } from '../../buildings/facadeTypes';
 import { scaleHex } from '../../core/color';
+import { PROPS } from '../../materials/props';
 import type { SignWall, TileBuildingsMesh } from './types';
 
 export type V3 = readonly [number, number, number];
@@ -74,6 +75,7 @@ export class MeshWriter {
   private wall = new Uint8Array(4 * 4096);
   groundY = 0; // 지금 쓰는 건물의 땅 높이
   readonly signWalls: SignWall[] = [];
+  private readonly props: number[] = [];
   street = false; // 지금 쓰는 면이 길 쪽인가
   private idx = new Uint32Array(6 * 4096);
   private verts = 0;
@@ -149,6 +151,20 @@ export class MeshWriter {
     ].forEach((v, i) => {
       this.bits[i] = half(v);
     });
+  }
+
+  // 벽 설비 하나. (x, y, z)는 벽에 닿는 면의 가운데, (nx, nz)는 벽 바깥
+  prop(
+    kind: keyof typeof PROPS,
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    nz: number,
+    size: number,
+    shade: number,
+  ): void {
+    this.props.push(PROPS[kind], x, y, z, nx, nz, size, shade);
   }
 
   tri(a: number, b: number, c: number): void {
@@ -258,6 +274,7 @@ export class MeshWriter {
       index: this.verts < 65536 ? new Uint16Array(idx) : idx.slice(),
       bounds: { min, max },
       signWalls: this.signWalls,
+      props: Float32Array.from(this.props),
       ids: Float64Array.from(ids),
       starts: Uint32Array.from(starts),
     };

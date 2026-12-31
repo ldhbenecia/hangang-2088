@@ -61,6 +61,7 @@ export function createTileLayer(opts: {
   ground: GroundMaterial;
   facade: WorldFacade;
   knobs: RingKnobs;
+  onProps?(id: string, x: number, z: number, props: Float32Array | null): void; // 내려간 조각은 null
   onWalls?(id: string, x: number, z: number, walls: readonly SignWall[]): void; // 조각의 id. 내려간 조각은 빈 목록
 }): TileLayer {
   const { tiles, store, landmarks, plan, pool, ground, facade } = opts;
@@ -124,6 +125,7 @@ export function createTileLayer(opts: {
     bytes -= n;
     s.units.delete(slot);
     opts.onWalls?.(slotId(key, slot), 0, 0, []);
+    opts.onProps?.(slotId(key, slot), 0, 0, null);
   };
   // 통째와 조각이 겹쳐 보이지 않게, 바라는 쪽이 다 온 다음에 다른 쪽을 내린다
   const settle = (key: string, s: Shown): void => {
@@ -188,6 +190,7 @@ export function createTileLayer(opts: {
         s.group.add(m);
       }
       s.units.set(w.slot, { mesh: m, level: w.level });
+      opts.onProps?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.props ?? null);
       opts.onWalls?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.signWalls ?? []);
     }
     s.bytes += delta;
