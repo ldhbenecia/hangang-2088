@@ -185,10 +185,9 @@ export function* vendorSteps(
 }
 
 const DOCK_CART = 4.8; // m, 로비 앞 안내 로봇에서 짐수레까지
-const DOCK_FROM = 7.6; // m, 하역 로봇이 짐수레 앞에서 멈추는 자리(포크가 닿지 않는 거리)
-const DOCK_TO = 12.4;
+const DOCK_FROM = 7.6; // m, 하역 로봇이 짐수레 앞에 선 자리(포크가 닿지 않는 거리)
 
-// 로비 옆 벽을 따라 짐수레와 로비 사이를 오가는 하역 로봇. at(u)는 로비 앞에서 길을 따라 u m
+// 로비 옆 벽을 따라 놓인 짐수레와 그 앞에서 짐을 내리는 하역 로봇. at(u)는 로비 앞에서 길을 따라 u m
 export function lobbyCargo(
   rng: Rng,
   d: DistrictKind,
@@ -196,9 +195,7 @@ export function lobbyCargo(
   g: Ground,
 ): Robot[] {
   for (const k of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
-    const cells = [DOCK_CART - 0.6, DOCK_CART + 0.6, 7, 8.4, 9.8, 11.2, 12.6, 13.4].map((u) =>
-      at(u * k),
-    );
+    const cells = [DOCK_CART - 0.6, DOCK_CART + 0.6, 7, 8.4].map((u) => at(u * k));
     const y = ([x, z]: readonly [number, number]): number => terrainHeight(x, z);
     const first = cells[0] as readonly [number, number];
     const ok = cells.every(
@@ -214,13 +211,16 @@ export function lobbyCargo(
       const p = at(u * k);
       return [p[0], y(p) + SIDEWALK_H, p[1]];
     };
-    const [a, b, cart] = [spot(DOCK_FROM), spot(DOCK_TO), spot(DOCK_CART)];
+    const [a, cart] = [spot(DOCK_FROM), spot(DOCK_CART)];
     return [
       shopRobot(rng, ShopKind.cart, RobotMode.stay, d, {
         a: cart,
-        yaw: Math.atan2(b[0] - a[0], b[2] - a[2]),
+        yaw: Math.atan2(a[0] - cart[0], a[2] - cart[2]),
       }),
-      shopRobot(rng, YardKind.loader, RobotMode.cross, d, { a, b, speed: 0.8 }),
+      shopRobot(rng, YardKind.loader, RobotMode.stay, d, {
+        a,
+        yaw: Math.atan2(cart[0] - a[0], cart[2] - a[2]),
+      }),
     ];
   }
   return [];
