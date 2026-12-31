@@ -1,93 +1,33 @@
 import * as THREE from 'three';
 import { FAR_EMISSIVE_GLSL } from '../core/shaders/emissiveFog';
 import { DAY_SKY_FILL, FAR_EMISSIVE, NEON, type NeonName } from '../core/palette';
-import type { Cell } from './catalog';
 import { COMMON_PARS, EMISSIVE_TAIL, neonMaterial, type NeonUniforms, PANEL_ALBEDO } from './glsl';
 import { linearRgb } from '../core/color';
 import { mergeParts, setInstanceAttributes, toInstanced, toInstancedUnlit } from './geom';
 import { GlowMode, glowMaterial } from './glow';
-import type { FlatSign } from './signBase';
+import { packFlat, type FlatCells, type FlatPack, type SignQuad } from './signPack';
 
-export function neonHdr(name: NeonName, t: number): number {
-  const [a, b] = NEON[name].hdr;
-  return a + (b - a) * t;
-}
+export { neonHdr } from './signPack';
+export type { SignQuad } from './signPack';
 
 const NEAR_HDR = 1.1; // 가까이서의 HDR 상한(블룸 직전)
 const DAY_PRINT_LIGHT = 0.6; // 한낮 인쇄 판에 닿는 빛(선형). 맑은 정오 햇빛 받은 외벽 밝기쯤
 
-const FAR_FADE_KINDS = new Set(['band', 'blade', 'panel', 'ad', 'tent']);
-
-export type SignQuad = Pick<
-  FlatSign,
-  | 'kind'
-  | 'x'
-  | 'y'
-  | 'z'
-  | 'nx'
-  | 'nz'
-  | 'w'
-  | 'h'
-  | 'cell'
-  | 'color'
-  | 'anim'
-  | 'zone'
-  | 'seed'
-  | 'doubleSided'
-  | 'dim'
->;
-
 export function buildFlatSigns(
   shared: NeonUniforms,
   atlas: THREE.Texture,
-  cat: {
-    cells: readonly (Pick<Cell, 'uv' | 'aspect' | 'chars' | 'text' | 'light'> & {
-      picture?: boolean;
-    })[];
-  },
+  cat: { cells: FlatCells },
   flats: readonly SignQuad[],
 ): THREE.Mesh {
-  const n = flats.length;
-  const iPos = new Float32Array(n * 3);
-  const iDir = new Float32Array(n * 4);
-  const iSize = new Float32Array(n * 4);
-  const iRect = new Float32Array(n * 4);
-  const iAnim = new Float32Array(n * 4);
-  const iHue = new Float32Array(n * 4);
-  flats.forEach((s, i) => {
-    iHue.set([...linearRgb(NEON[s.color].hex, 1), s.dim ?? 1], i * 4);
-    const cell = cat.cells[s.cell];
-    iPos.set([s.x, s.y, s.z], i * 3);
-    iDir.set(
-      [
-        s.nx,
-        s.nz,
-        s.doubleSided ? 1 : 0,
-        (FAR_FADE_KINDS.has(s.kind) ? 1 : 0) + (cell?.picture ? 4 : cell?.light ? 2 : 0),
-      ], // 비트 0 먼 곳 페이드, 1 라이트박스, 2 그림(낮에도 색 그대로)
-      i * 4,
-    );
-    iSize.set(
-      [
-        s.w,
-        s.h,
-        cell?.aspect ?? 1,
-        Math.max(1, cell?.chars || Array.from(cell?.text ?? 'x').length) * // 글자 수, 음수는 세로 글자
-          (s.kind === 'vtext' || s.kind === 'blade' ? -1 : 1),
-      ],
-      i * 4,
-    );
-    iRect.set(cell?.uv ?? [0, 0, 0, 0], i * 4);
-    const hdr =
-      cell?.picture && s.kind === 'ad'
-        ? 1.15 // 색 면이 넓어 더 밝으면 하얗게 탄다
-        : s.kind === 'ad' || s.kind === 'tent'
-          ? 1.6
-          : s.kind === 'crown'
-            ? 1.5
-            : neonHdr(s.color, (s.seed % 97) / 97) * 0.75;
-    iAnim.set([s.anim, (s.seed % 9973) / 9973, s.zone, hdr], i * 4);
-  });
+  return flatSignMesh(shared, atlas, packFlat(cat.cells, flats));
+}
+
+export function flatSignMesh(
+  shared: NeonUniforms,
+  atlas: THREE.Texture,
+  pack: FlatPack,
+): THREE.Mesh {
+  const { count: n, iPos, iDir, iSize, iRect, iAnim, iHue } = pack;
   const geo = toInstanced(new THREE.PlaneGeometry(1, 1));
   setInstanceAttributes(geo, n, {
     iPos: { size: 3, data: iPos },
@@ -110,10 +50,10 @@ export function buildFlatSigns(
       void main() {
         vec3 t = vec3(iDir.y, 0.0, -iDir.x);
         vec3 world = iPos + t * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
-        vec4 mvPosition = viewMatrix * vec4(world, 1.0);
+        vec4 mvPosition = modelViewMatrix * vec4(world, 1.0); // 새 세계의 간판은 타일 기준 좌표다
         gl_Position = projectionMatrix * mvPosition;
         vUv = uv; vRect = iRect; vSize = iSize; vAnim = iAnim; vDouble = iDir.z; vHue = iHue;
-        float dist = length(cameraPosition - iPos);
+        float dist = length((modelViewMatrix * vec4(iPos, 1.0)).xyz);
         vLight = step(1.5, iDir.w) + step(3.5, iDir.w);
         vFar = mod(iDir.w, 2.0) > 0.5 ? 1.0 - smoothstep(600.0, 700.0, dist) : 1.0;
         vNear = 1.0 - smoothstep(25.0, 140.0, dist); // 가까이서는 블룸 아래로 눌러 한글 가독성 유지

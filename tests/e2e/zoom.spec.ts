@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { CITY } from '../../src/city/layout';
 import { CAMERA_LIMITS, cameraRing } from '../../src/core/query';
 import '../setup-layout';
-import { app, waitForCity, waitFrames } from './helpers';
+import { app, stream, waitForCity, waitFrames } from './helpers';
 
 type Cam = ReturnType<NonNullable<Window['__hangang']>['camera']>;
 
@@ -24,38 +24,6 @@ async function settled(page: Page): Promise<Cam> {
     prev = orbit(c);
   }
   return cam(page);
-}
-
-/**
- * Trackpad-like stream: many small wheel deltas in one burst. Dispatched in the page because a
- * page.mouse.wheel round trip costs seconds under software GL (CI).
- */
-async function stream(
-  page: Page,
-  deltaY: number,
-  count: number,
-  ctrlKey = false,
-  at = { fx: 0.5, fy: 0.5 },
-): Promise<void> {
-  await page.evaluate(
-    ({ deltaY, count, ctrlKey, at }) => {
-      const canvas = document.querySelector('#city-canvas')!;
-      const r = canvas.getBoundingClientRect();
-      for (let i = 0; i < count; i++) {
-        canvas.dispatchEvent(
-          new WheelEvent('wheel', {
-            deltaY,
-            ctrlKey,
-            clientX: r.left + r.width * at.fx,
-            clientY: r.top + r.height * at.fy,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-      }
-    },
-    { deltaY, count, ctrlKey, at },
-  );
 }
 
 test.describe('zoom out', () => {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { worldOf } from '../../src/core/worldFlag';
 import { VIEWS } from '../../src/world/views';
-import { WAIT_MS, app, collectErrors, waitForCity, waitFrames } from './helpers';
+import { WAIT_MS, app, collectErrors, stream, waitForCity, waitFrames } from './helpers';
 
 const settle = (page: Page): Promise<unknown> =>
   page.waitForFunction(
@@ -42,7 +42,7 @@ test('goes down to the street of the real map and stays above the ground', async
   await page.evaluate(() => window.__hangang!.resetInside());
   const vp = page.viewportSize()!;
   await page.mouse.move(vp.width / 2, vp.height / 2);
-  for (let i = 0; i < 14; i++) await page.mouse.wheel(0, -200);
+  await stream(page, -200, 14);
   await page.waitForFunction(() => window.__hangang!.camera().position.y < 50, undefined, {
     timeout: WAIT_MS,
   });

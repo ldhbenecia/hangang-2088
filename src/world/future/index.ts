@@ -43,11 +43,11 @@ interface Cell {
 }
 
 // m, 칸의 상자까지. 이 안에서는 더 자세한 단계를 쓴다
-const REACH: Record<Quality, Record<'near' | 'far', number>> = {
-  high: { near: 360, far: 1000 },
-  medium: { near: 240, far: 700 },
-  low: { near: 0, far: 500 },
-  ci: { near: 0, far: 0 },
+const REACH: Record<Quality, Record<Near, number>> = {
+  high: { near: 360, far: 1000, sky: 760 },
+  medium: { near: 240, far: 700, sky: 560 },
+  low: { near: 0, far: 500, sky: 400 },
+  ci: { near: 0, far: 0, sky: 0 },
 };
 const SLACK = 90; // m
 const GROUP = CELL * 3; // m
@@ -99,12 +99,12 @@ export function createFuture(
     m?.removeFromParent();
     m?.geometry.dispose();
   };
-  const add = (m: FutureMesh, name: string, x: number, z: number): THREE.Mesh => {
-    const mesh = new THREE.Mesh(skin.geometry(m), skin.material);
+  const add = (m: FutureMesh, name: string, x: number, z: number, far = false): THREE.Mesh => {
+    const mesh = new THREE.Mesh(skin.geometry(m), far ? skin.far : skin.material);
     mesh.name = `world.future.${name}`;
     mesh.position.set(x, 0, z);
     mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = !far;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     group.add(mesh);
@@ -138,8 +138,8 @@ export function createFuture(
       q.cells = q.parts.map((p) => p.cell);
       q.ranges = merged.ranges;
       q.parts = [];
-      q.mesh = add(merged.mesh, `${key}.dist`, q.x, q.z);
-      q.mesh.material = [skin.material]; // 그룹은 재질이 배열일 때만 쓰인다
+      q.mesh = add(merged.mesh, `${key}.dist`, q.x, q.z, true);
+      q.mesh.material = [skin.far]; // 그룹은 재질이 배열일 때만 쓰인다
       redraw(q);
       ctx.requestShadowUpdate();
     }
@@ -229,8 +229,8 @@ export function createFuture(
           c.mesh[level] = null;
           show(c);
         };
-        const away = d > reach.far + SLACK;
-        if (d < reach.far) want(mid);
+        const away = d > reach[mid] + SLACK;
+        if (d < reach[mid]) want(mid);
         else if (away) leave(mid);
         if (!high && d < reach.near) want('near');
         else if (high ? c.mesh.sky || away : d > reach.near + SLACK) leave('near');
