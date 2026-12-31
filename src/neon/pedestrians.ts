@@ -265,7 +265,7 @@ export function buildPedestrians(
     const w = { a: spotOf(id, 0), b: spotOf(id, 4) };
     let [x, y, z] = w.a;
     if (v(At.kind) === WALK) {
-      const loop = { ...w, side: v(At.x), shift: v(At.x + 1), bow: v(At.x + 3) };
+      const loop = { ...w, side: v(At.x), shift: v(At.x + 1), door: v(At.x + 2), bow: v(At.x + 3) };
       ({ x, y, z } = loopAt(loop, v(At.phase), v(At.speed), t));
     } else if (v(At.kind) !== STAND) {
       const [period, t0, start, speed] = [v(At.x), v(At.x + 1), v(At.x + 2), v(At.x + 3)];
