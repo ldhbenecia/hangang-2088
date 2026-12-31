@@ -76,8 +76,8 @@ export function crossingPlan(
   if (w.kind !== WAIT) return none;
   const len = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]);
   if (win.period <= 0) {
-    const period = len / w.speed + 4 + rnd * 10; // 차가 없는 길은 제 주기로 오간다
-    return { period, t0: rnd * 7.3, start: 0, speed: w.speed };
+    const period = len / w.speed + 30 + rnd * 30; // 신호가 없는 길. 양 끝에서 30초 넘게 머문다
+    return { period, t0: rnd * period * 7.3, start: 0, speed: w.speed };
   }
   const gap = win.open[1] - win.open[0];
   const speed = Math.max(w.speed, len / Math.max(gap, 1e-6));
