@@ -11,6 +11,7 @@ import {
   groundAt,
   type WorldTile,
 } from '../format';
+import { piersOf, type Lane } from './bridge';
 import { splitOnGrid, triangulate } from '../polygon';
 import { POLE_GAP, boulevard, type Profile } from './profile';
 import { Mark, Surface } from './surfaces';
@@ -38,6 +39,10 @@ const SUBLAYERS = 8; // 같은 종류끼리 겹친 길(나란한 두 차도)도 
 const L_BRIDGE = 200;
 const L_CROSSING = 210;
 const DECK = 1.4; // m, 다리 상판 두께
+const PARAPET = 0.9; // m
+const GLOW_LINE = 0.14; // m, 상판 옆면을 따라가는 빛 줄의 폭
+const PIER = 0.9; // m, 교각 기둥 폭의 절반
+const FOOTING = 3; // m, 교각이 땅과 강바닥 밑으로 들어가는 깊이
 const SMALL_AREA = 900; // m², 이보다 작은 면은 멀리서 그리지 않는다
 const STUB = 12; // m, 큰길끼리의 두 마디 사이가 이보다 짧으면 교차로의 속이다
 const CLEAR = 3; // m, 교차로에서 이만큼 떨어져 가드와 폴을 세운다
@@ -193,6 +198,8 @@ class GroundWriter {
     }
   }
 
+  far = false; // 켜진 동안의 사각형은 먼 타일에서도 그린다
+
   // 법선이 n인 사각형. 재질이 양면이라 감는 방향이 법선과 맞아야 빛을 바로 받는다
   quad(c: readonly (readonly number[])[], n: readonly number[], surface: number): void {
     const [a = [], b = [], , d = []] = c;
@@ -208,8 +215,9 @@ class GroundWriter {
       this.aMat.push(surface, 0, 0, 0);
       this.aRoad.push(0, 0, 0, 0);
     }
-    if (cross > 0) this.fine.push(id, id + 1, id + 2, id, id + 2, id + 3);
-    else this.fine.push(id, id + 2, id + 1, id, id + 3, id + 2);
+    const out = this.far ? this.index : this.fine;
+    if (cross > 0) out.push(id, id + 1, id + 2, id, id + 2, id + 3);
+    else out.push(id, id + 2, id + 1, id, id + 3, id + 2);
   }
 
   // 두 점을 잇는 네모 막대. 밑면은 보이지 않아 만들지 않는다
@@ -478,6 +486,25 @@ export function buildGround(
     spread(boxes, SUBLAYERS - 2).forEach((k, i) => boxes[i] && (roadLayer[i] = k));
   }
 
+  // 교각이 피해야 하는 길. 다리가 없는 타일에서는 만들지 않는다
+  let below: Lane[] | null = null;
+  const lanesBelow = (): Lane[] => {
+    if (below) return below;
+    below = [];
+    for (let i = 0; i < R.count; i++) {
+      if ((R.kind[i] ?? 0) > RoadKind.residential && !((R.flags[i] ?? 0) & RoadFlag.bridge))
+        continue;
+      if ((R.flags[i] ?? 0) & RoadFlag.tunnel) continue;
+      const span = (a: ArrayLike<number>): number[] =>
+        Array.from({ length: (R.vertices[i + 1] ?? 0) - (R.vertices[i] ?? 0) }, (_, k) => {
+          return (a[(R.vertices[i] ?? 0) + k] ?? 0) * UNIT;
+        });
+      const V = tile.roadVertices;
+      below.push({ x: span(V.x), z: span(V.z), y: span(V.y), half: (R.width[i] ?? 0) / 8 });
+    }
+    return below;
+  };
+
   for (let i = 0; i < R.count; i++) {
     const flags = R.flags[i] ?? 0;
     const kind = R.kind[i] ?? 0;
@@ -615,7 +642,46 @@ export function buildGround(
         const t2 = w.vertex(rx1, y1, rz1, side, null);
         const t3 = w.vertex(rx0, y0, rz0, side, null);
         w.index.push(t0, u0, t1, t1, u0, u1, t2, u2, t3, t3, u2, u3, u0, u3, u1, u1, u3, u2);
+        const run = Math.hypot(lx1 - lx0, lz1 - lz0) || 1;
+        const out = [(lz1 - lz0) / run, 0, -(lx1 - lx0) / run] as const;
+        for (const [ax, az, bx, bz, e] of [
+          [lx0, lz0, lx1, lz1, 1],
+          [rx0, rz0, rx1, rz1, -1],
+        ] as const) {
+          const [ox, oz] = [out[0] * e, out[2] * e];
+          const wall = (low: number, high: number, off: number, surface: number): void =>
+            w.quad(
+              [
+                [ax + ox * off, y0 + low, az + oz * off],
+                [bx + ox * off, y1 + low, bz + oz * off],
+                [bx + ox * off, y1 + high, bz + oz * off],
+                [ax + ox * off, y0 + high, az + oz * off],
+              ],
+              [ox, 0, oz],
+              surface,
+            );
+          wall(0, PARAPET, 0, Surface.metal);
+          if (walkway || kind > RoadKind.secondary) continue;
+          w.far = true;
+          wall(-0.5 - GLOW_LINE, -0.5, 0.04, Surface.lamp);
+          w.far = false;
+        }
       }
+      const feet = half > 4 ? [-half * 0.6, half * 0.6] : [0];
+      w.far = true;
+      for (const p of piersOf({ ...line, half }, feet, lanesBelow(), (x, z) => groundAt(g, x, z))) {
+        const cap = p.top - DECK - 1.2;
+        const span = half * 0.85;
+        const across = (f: number, y: number): number[] => [p.x - p.dz * f, y, p.z + p.dx * f];
+        w.bar(across(-span, cap), across(span, cap), PIER, 1.2, Surface.concrete);
+        for (const f of feet) {
+          const [x = 0, , z = 0] = across(f, 0);
+          const foot = groundAt(g, x, z) - FOOTING;
+          const end = (e: number): number[] => [x + p.dx * PIER * e, foot, z + p.dz * PIER * e];
+          w.bar(end(-1), end(1), PIER, cap - foot, Surface.concrete);
+        }
+      }
+      w.far = false;
       continue;
     }
 
