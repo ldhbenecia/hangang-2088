@@ -118,6 +118,7 @@ describe('buildings of the real map', () => {
     baseY: 30,
     x: 0,
     z: 0,
+    synthetic: false,
     w: 40,
     d: 30,
   };

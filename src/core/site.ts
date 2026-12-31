@@ -30,6 +30,7 @@ export interface SiteBuilding {
   baseY: number;
   x: number;
   z: number;
+  synthetic: boolean; // 지도에 없어 지어낸 건물
   w: number; // m, 윤곽을 감싸는 상자의 동서 폭
   d: number; // 남북 폭
 }
@@ -53,6 +54,7 @@ export interface Site {
   raycast(origin: Vec3, dir: Vec3, maxT: number): SiteHit | null; // dir은 단위 벡터
   building(id: number): SiteBuilding | null;
   placeName(x: number, z: number): string; // 없으면 ''
+  farLand(): boolean; // 타일 밖의 먼 땅이 화면에 올라왔는가. 받기 전, 받지 못했을 때, ci에서는 false
   progress(): { done: number; total: number }; // 지금 카메라 둘레에 필요한 타일 가운데 온 것
 }
 
