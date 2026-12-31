@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { SIDES, apronGeometry, createApronMaterial } from './apron';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import type { TileBuildingsMesh } from './buildings/types';
 import { TILE_SIZE, type WorldIndexTile, type WorldTile } from './format';
@@ -28,7 +27,6 @@ interface Shown {
   group: THREE.Group;
   ground: THREE.Mesh | null;
   water: THREE.Mesh | null;
-  apron: THREE.Mesh | null; // 지도 끝에서 바깥으로 사라지는 땅
   units: Map<Slot, { mesh: THREE.Mesh | null; level: Level }>; // 건물이 없는 조각은 mesh가 null
   bytes: number;
   coarse: number; // 멀리서 그리는 땅의 index 수
@@ -55,6 +53,7 @@ export interface TileLayer {
   pending(): number;
   settled(radius: number): boolean; // radius m 안의 타일이 모두 왔거나 포기했는가
   counts(): { done: number; total: number };
+  drawn(): [tx: number, tz: number][]; // 땅이 그려진 타일
   dispose(): void;
 }
 
@@ -82,7 +81,6 @@ export function createTileLayer(opts: {
 }): TileLayer {
   const { tiles, store, landmarks, plan, pool, ground, water, facade, signs } = opts;
   let knobs = opts.knobs;
-  const apronMaterial = createApronMaterial();
   const group = new THREE.Group();
   group.name = 'world.tiles';
   group.matrixAutoUpdate = false;
@@ -171,7 +169,6 @@ export function createTileLayer(opts: {
     if (!s) return;
     signs?.remove(key);
     drop(s.ground);
-    drop(s.apron);
     drop(s.water);
     for (const slot of [...s.units.keys()]) dropUnit(key, s, slot);
     bytes -= s.bytes;
@@ -196,7 +193,6 @@ export function createTileLayer(opts: {
         ground: null,
         water: null,
         units: new Map(),
-        apron: null,
         bytes: 0,
         coarse: 0,
         waterCoarse: 0,
@@ -209,16 +205,6 @@ export function createTileLayer(opts: {
       store.add(r.tile, rolesAt(t));
       signs?.tile(w.key, r.tile);
       landmarks.add(r.tile);
-      const open = SIDES.map(([dx, dz]) => !byKey.has(tileKey(t.tx + dx, t.tz + dz)));
-      const geometry = apronGeometry(r.tile.ground, open);
-      delta -= drop(s.apron);
-      s.apron = geometry && new THREE.Mesh(geometry, apronMaterial);
-      if (s.apron) {
-        s.apron.name = 'world.apron';
-        s.apron.matrixAutoUpdate = false;
-        delta += geometryBytes(s.apron.geometry);
-        s.group.add(s.apron);
-      }
     }
     if (r.ground) {
       delta -= drop(s.ground);
@@ -376,11 +362,15 @@ export function createTileLayer(opts: {
       );
     },
     counts: tileCounts,
+    drawn: () =>
+      [...shown].flatMap(([key, s]) => {
+        const t = s.ground && byKey.get(key);
+        return t ? [[t.tx, t.tz] as [number, number]] : [];
+      }),
     dispose() {
       disposed = true;
       for (const key of [...shown.keys()]) remove(key);
       ready.length = 0;
-      apronMaterial.dispose();
     },
   };
 }

@@ -14,6 +14,8 @@ import { createWorldHolos } from './holo';
 import { ringKnobs } from './rings';
 import { shopSpill } from './spill';
 import type { WorldLife } from './life';
+import { WIDE_FILE } from './format';
+import type { WideLand } from './wide';
 import { world } from './state';
 import { createWorldSigns } from './signs';
 import { createTileLayer, type TileView } from './tiles';
@@ -91,13 +93,16 @@ export function init(ctx: Ctx): CityModuleInstance {
   });
   props.setReach(propReach(env.quality));
   let life: WorldLife | null = null;
+  let wide: WideLand | null = null;
   let lifeless = false; // 받지 못했다
   ctx.world = {
     pending: () =>
       tiles.pending() + landmarks.pending() + (life ? life.pending() : lifeless ? 0 : 1),
   };
+  store.setFarLand(() => wide?.ready() ?? false);
   let disposed = false;
   let asked = false;
+  let widened = false;
   // 거리의 사람과 로봇은 첫 프레임 뒤에 받는다
   const wake = (): void => {
     asked = true;
@@ -109,6 +114,20 @@ export function init(ctx: Ctx): CityModuleInstance {
         lifeless = true;
         console.warn('world: street life skipped', err);
       });
+  };
+  // 먼 땅은 전원이 켜진 뒤에 받는다
+  const widen = (): void => {
+    widened = true;
+    const file =
+      index.wide && base && env.quality !== 'ci' && `${base}${WIDE_FILE}?${index.wide.hash}`;
+    if (!file) return;
+    import('./wide')
+      .then(({ createWideLand }) => {
+        if (disposed) return;
+        wide = createWideLand(ctx, file);
+        wide.setDrawn(tiles.drawn());
+      })
+      .catch((err: unknown) => console.warn('world: wide land skipped', err));
   };
   let propsAsked = false;
   const askProps = (): void => {
@@ -133,6 +152,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
     const changed = tiles.update(view);
+    if (changed) wide?.setDrawn(tiles.drawn());
     if (landmarks.update() || changed) stale = true;
     const now = performance.now();
     if (stale && (now - shadowAt > SHADOW_GAP || tiles.pending() === 0)) {
@@ -171,8 +191,10 @@ export function init(ctx: Ctx): CityModuleInstance {
       spill.update(camera.position, env);
       props.update(camera.position, env);
       if (!asked) wake();
+      if (!widened && env.powerOn >= 1) widen();
       askProps();
       life?.update(elapsed);
+      wide?.update(env);
       future.update(dt, elapsed);
       signs?.update(elapsed);
       holos?.update(elapsed);
@@ -180,6 +202,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     dispose() {
       disposed = true;
       life?.dispose();
+      wide?.dispose();
       offQuality();
       hideCredit();
       tiles.dispose();
