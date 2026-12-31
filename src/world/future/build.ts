@@ -97,12 +97,13 @@ export type Level = Detail | 'sky';
 export function buildCell(model: FutureModel, cell: FutureCell, level: Level): FutureMesh | null {
   const m = new FutureWriter(cell.x, cell.z);
   const detail = level === 'sky' ? 'far' : level;
-  const low = level === 'sky' ? 'dist' : level; // 허리와 스카이브리지
+  const above = level === 'sky';
+  const low = above ? 'dist' : level; // 허리와 스카이브리지
   for (const i of cell.towers)
-    emitShape(m, model.towers[i] as Shape, model.plan.towers[i] as PlanTower, detail);
+    emitShape(m, model.towers[i] as Shape, model.plan.towers[i] as PlanTower, detail, above);
   for (const i of cell.arcs) {
     const a: Rect & { ground: number } = model.plan.arcs[i] as PlanArc;
-    emitShape(m, model.arcs[i] as Shape, a, detail);
+    emitShape(m, model.arcs[i] as Shape, a, detail, above);
   }
   for (const i of cell.links) emitLink(m, model.links[i] as Link, low);
   for (const d of cell.decks) emitDeck(m, d, model.plan.blocks[d.block] as PlanBlock, low);

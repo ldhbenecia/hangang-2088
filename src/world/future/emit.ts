@@ -16,15 +16,16 @@ export function emitShape(
   shape: Shape,
   frame: Rect & { ground: number },
   detail: Detail,
+  above = false, // 높은 곳에서 내려다볼 때. 밑면을 빼고 부재를 가늘게 그린다
 ): void {
   const at = (u: number, y: number, v: number): V3 => {
     const p = toWorld(frame, u, v);
     return [p.x, frame.ground + y, p.z];
   };
-  for (const v of shape.volumes) emitVolume(m, v, at, detail);
+  for (const v of shape.volumes) emitVolume(m, v, at, detail, above);
   for (const b of shape.beams) {
     if (b.near && detail !== 'near') continue;
-    if (detail === 'dist') {
+    if (detail === 'dist' || above) {
       const lit = b.skin.type === SKIN.glow;
       const long = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1], b.b[2] - b.a[2]) > 9; // 안테나를 빼면 경고등만 떠 보인다
       if (lit || long) m.wire(at(...b.a), at(...b.b), Math.max(lit ? 1.6 : 1.2, b.size), b.skin);
@@ -36,7 +37,7 @@ export function emitShape(
 
 type At = (u: number, y: number, v: number) => V3;
 
-function emitVolume(m: FutureWriter, v: Volume, at: At, detail: Detail): void {
+function emitVolume(m: FutureWriter, v: Volume, at: At, detail: Detail, above: boolean): void {
   const round = detail === 'near' ? v.round : Math.min(detail === 'far' ? 2 : 1, v.round);
   const rings = v.secs.map((s) =>
     sectionRing(s, round).map(([u, w]) => at(u, s.y + riseOf(s, u, w), w)),
@@ -60,7 +61,7 @@ function emitVolume(m: FutureWriter, v: Volume, at: At, detail: Detail): void {
   const first = rings[0];
   const last = rings[rings.length - 1];
   if (last) m.cap(last, v.top ?? { ...v.skin, type: 0 });
-  if (first && v.under) m.cap(first, v.under, true);
+  if (first && v.under && !above) m.cap(first, v.under, true);
   const width = { near: NEAR_SEAM, far: FAR_SEAM, dist: DIST_SEAM }[detail];
   if (v.seams) {
     const total = (v.round + 1) * 4;
