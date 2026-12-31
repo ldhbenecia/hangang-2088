@@ -218,8 +218,14 @@ const BUILDING_NAMES: [RegExp, number][] = [
   [/시장|상가|플라자|쇼핑|백화점|마트/, BuildingKind.retail],
 ];
 
+const isMast = (tags: Tags): boolean =>
+  ['tower', 'mast'].includes(tags.man_made ?? '') &&
+  !tags.tourism && // 남산서울타워 같은 전망탑
+  (tags['tower:type'] === 'communication' || tags['tower:construction'] === 'lattice');
+
 // 태그와 이름만으로 정한다. 알 수 없으면 unknown이고, 둘레를 보는 추정은 heights.ts가 한다.
 export function classifyBuilding(tags: Tags): number {
+  if (isMast(tags)) return BuildingKind.mast;
   if (tags['building:part'] && !tags.building) return BuildingKind.unknown;
   const direct = BUILDINGS[tags.building ?? ''];
   if (direct !== undefined && direct !== BuildingKind.commercial) return direct;
@@ -383,6 +389,13 @@ export function classifyArea(tags: Tags): number | undefined {
   return NATURAL[tags.natural ?? ''] ?? LANDUSE[tags.landuse ?? ''];
 }
 
+// 집이 없어도 빈 동네가 아닌 터: 섬, 공연장, 관광지, 유적, 관공서
+export function isOwnGround(tags: Tags): boolean {
+  if (tags.building || tags.indoor === 'yes') return false;
+  if (['island', 'islet'].includes(tags.place ?? '')) return true;
+  return [tags.amenity, tags.tourism, tags.historic, tags.healthcare].some(Boolean);
+}
+
 const AMENITY: Record<string, number> = {
   restaurant: PointKind.food,
   fast_food: PointKind.food,
@@ -482,3 +495,24 @@ export function levelOf(tags: Tags): number {
   const floor = Number.parseInt(tags['addr:floor'] ?? '', 10);
   return Number.isFinite(floor) ? Math.min(Math.max(floor > 0 ? floor - 1 : floor, -9), 120) : 0;
 }
+
+const USEFUL = [
+  'highway',
+  'building',
+  'building:part',
+  'landuse',
+  'leisure',
+  'natural',
+  'waterway',
+  'railway',
+  'amenity',
+  'shop',
+  'tourism',
+  'historic',
+  'office',
+  'craft',
+  'healthcare',
+  'barrier',
+  'place',
+];
+export const usefulTags = (tags: Tags): boolean => USEFUL.some((key) => tags[key] !== undefined);

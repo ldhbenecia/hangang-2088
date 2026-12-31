@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { TileBuilder } from '../../src/world/format/builder';
@@ -23,13 +23,16 @@ import {
   UNIT,
   project,
 } from '../../src/world/format/projection';
-import { FORMAT_VERSION, tilePath } from '../../src/world/format/tile';
+import { packWide } from '../../src/world/format/wide';
+import { FORMAT_VERSION, WIDE_FILE, tilePath } from '../../src/world/format/tile';
 import type { WorldIndex, WorldTile } from '../../src/world/format/tile';
 import { TILE_UNITS, homeTile, orient, ringArea, splitArea, splitLine } from './clip';
 import type { Point2, Point3 } from './clip';
-import { Grid, bareEarth } from './dem';
+import { Grid, bareEarth, fillVoids } from './dem';
 import type { Sampler } from './dem';
-import { buildingHeight } from './heights';
+import { buildingHeight, likeness } from './heights';
+import { infill } from './infill';
+import { hiddenOf, isPodium, isTiledRoof, nestingOf } from './nested';
 import { solveHeights } from './network';
 import type { NetworkWay, Place } from './network';
 import type { OsmData, Tags } from './osm';
@@ -39,6 +42,7 @@ import {
   cleanRing,
   inPolygon,
   ringDistance,
+  scanPolygon,
   segmentDistance,
 } from './polygon';
 import {
@@ -49,6 +53,7 @@ import {
   colourOf,
   englishOf,
   isCommonHousing,
+  isOwnGround,
   isShopfront,
   layerOf,
   levelOf,
@@ -58,12 +63,14 @@ import {
   roofOf,
 } from './tags';
 import type { RoadInfo } from './tags';
+import { bakeWide } from './wide';
 
 export interface TileRange {
   x0: number;
   z0: number;
   x1: number; // 끝은 넣지 않는다
   z1: number;
+  keep?: (tx: number, tz: number) => boolean;
 }
 
 type Polygon = Point2[][]; // UNIT 정수
@@ -82,6 +89,7 @@ interface Building {
   levels: number;
   source: number;
   heritage: boolean;
+  synthetic?: boolean;
   parent?: Building;
   tile: { tx: number; tz: number };
   index: number;
@@ -101,6 +109,21 @@ const MAX_STRAIGHT = 16; // m. 지형을 따라가도록 긴 직선을 나누는
 const POINT_REACH = 8; // m. 이만큼 떨어진 가게는 그 건물에 붙인다
 
 const units = (m: number): number => Math.round(m / UNIT);
+const COVER_CELL = 40; // m
+const OWN_GROUND_MAX = 1e6; // m². 여의도처럼 큰 섬에는 동네가 있다
+const HOUSE_REACH = 200; // m
+const ALLEY_CELL = 64; // m
+const ALLEY_DENSITY = 0.012; // m/m². 둘레 192 m에 주거 도로가 440 m쯤
+const HOUSES_NEARBY = 3;
+const PODIUM = 12; // m
+const ALIKE_REACH = 250; // m
+const EMPTY_COVERAGE = 0.05; // 둘레 120 m의 건폐율이 이보다 낮으면 집이 안 찍힌 곳으로 본다
+const LIVED_IN = new Set<number>([AreaKind.residential, AreaKind.commercial]);
+const HOUSE_LIKE = new Set<number>([
+  BuildingKind.house,
+  BuildingKind.apartments,
+  BuildingKind.retail,
+]);
 const major = new Set<number>([RoadKind.trunk, RoadKind.primary, RoadKind.secondary]);
 const waters = new Set<number>([AreaKind.water, AreaKind.river, AreaKind.pool]);
 
@@ -129,6 +152,16 @@ export interface BakeReport {
   carRoads: number;
   namedCarRoads: number;
   flaws: Record<string, string[]>;
+  synthetic: number;
+  districts: Record<string, DistrictReport>;
+}
+
+// 칸은 한 변 64 m다. 골목이 지나고 녹지, 학교 같은 터가 아닌 칸만 센다.
+export interface DistrictReport {
+  buildings: number;
+  synthetic: number;
+  cells: number;
+  emptyCells: number;
 }
 
 export function bake(
@@ -137,9 +170,18 @@ export function bake(
   range: TileRange,
   outDir: string,
   source: string,
+  districtOf: (x: number, z: number) => string = () => '',
+  wideFile?: string,
 ): BakeReport {
   const flaws: Record<string, string[]> = {};
   const flaw = (type: string, detail: string) => (flaws[type] ??= []).push(detail);
+
+  let since = performance.now();
+  const mark = (stage: string) => {
+    const now = performance.now();
+    console.error(`${stage}: ${((now - since) / 1000).toFixed(1)} s`);
+    since = now;
+  };
 
   const placed = new Map<number, Point2>();
   const place = (id: number): Point2 | undefined => {
@@ -178,8 +220,13 @@ export function bake(
   };
 
   // --- 면과 건물 모으기
+  const grounds = new SpatialGrid<Polygon>(units(128)); // 지어낸 건물을 세우지 않는 터
+  const addGround = (rings: Polygon) => {
+    if (!rings[0] || Math.abs(ringArea(rings[0])) * UNIT ** 2 > OWN_GROUND_MAX) return;
+    grounds.add(rings, ...bounds(rings[0]));
+  };
   const areas: Area[] = [];
-  const buildings: Building[] = [];
+  let buildings: Building[] = [];
   const absorbed = new Set<number>();
   const heritageTags = (tags: Tags) =>
     Boolean(tags.heritage) ||
@@ -241,6 +288,7 @@ export function bake(
       for (const m of relation.members) if (m.role !== 'inner') absorbed.add(m.ref);
       continue;
     }
+    if (isOwnGround(tags)) polygons(relation, id).forEach(addGround);
     const kind = classifyArea(tags);
     if (kind === undefined) continue;
     for (const rings of polygons(relation, id)) areas.push({ id, kind, name: nameOf(tags), rings });
@@ -252,6 +300,7 @@ export function bake(
       if (!absorbed.has(id)) addBuilding(id, false, way.tags, [ring]);
       continue;
     }
+    if (isOwnGround(way.tags)) addGround([ring]);
     const kind = classifyArea(way.tags);
     if (kind !== undefined) areas.push({ id, kind, name: nameOf(way.tags), rings: [ring] });
   }
@@ -259,12 +308,24 @@ export function bake(
   areas.sort((a, b) => a.kind - b.kind || a.id - b.id);
 
   const areaIndex = new SpatialGrid<Area>(units(128));
-  for (const area of areas) if (area.rings[0]) areaIndex.add(area, ...bounds(area.rings[0]));
+  for (const { kind, rings } of areas) {
+    if (kind === AreaKind.river) for (const island of rings.slice(1)) addGround([island]);
+  }
+  for (const area of areas) {
+    // 산이나 강은 꼭짓점이 수천 개라 타일로 나눠 찾는다
+    for (const { shape } of splitArea(area.rings)) {
+      if (shape[0]) areaIndex.add({ ...area, rings: shape }, ...bounds(shape[0]));
+    }
+  }
   const areasAt = (x: number, z: number) =>
     [...areaIndex.near(x, z, 0)].filter((area) => inPolygon(area.rings, x, z));
 
-  const buildingIndex = new SpatialGrid<Building>(units(32));
-  for (const b of buildings) if (b.rings[0]) buildingIndex.add(b, ...bounds(b.rings[0]));
+  const indexed = () => {
+    const index = new SpatialGrid<Building>(units(32));
+    for (const b of buildings) if (b.rings[0]) index.add(b, ...bounds(b.rings[0]));
+    return index;
+  };
+  let buildingIndex = indexed();
 
   // --- 길
   interface Road {
@@ -392,8 +453,16 @@ export function bake(
       else if (b.area < 420) b.kind = BuildingKind.apartments;
     }
   }
+  const nesting = nestingOf(buildings);
+  for (const [b, inner] of nesting) {
+    if (b.tags.building === 'yes' && isTiledRoof(b, inner)) b.kind = BuildingKind.traditional;
+  }
   const knownIndex = new SpatialGrid<Building>(units(150));
-  const setHeight = (b: Building, nearby: number | undefined) => {
+  const setHeight = (
+    b: Building,
+    nearby: number | undefined,
+    alike?: { height: number; weight: number },
+  ) => {
     const result = buildingHeight({
       id: b.id,
       kind: b.kind,
@@ -401,6 +470,7 @@ export function bake(
       tags: b.tags,
       roadDistance: roadDistance(b.cx, b.cz),
       nearby,
+      alike,
     });
     b.height = result.height;
     b.levels = result.levels;
@@ -412,22 +482,224 @@ export function bake(
   }
   for (const b of buildings) {
     if (b.source !== HeightSource.estimated) continue;
-    const known = [...knownIndex.near(b.cx, b.cz, units(150))]
-      .filter(
-        (k) =>
-          Math.hypot(k.cx - b.cx, k.cz - b.cz) < units(150) && k.kind !== BuildingKind.traditional,
-      )
-      .map((k) => k.height)
-      .sort((p, q) => p - q);
+    const known: number[] = [];
+    let [weight, sum] = [0, 0];
+    for (const k of knownIndex.near(b.cx, b.cz, units(ALIKE_REACH))) {
+      const distance = Math.hypot(k.cx - b.cx, k.cz - b.cz) * UNIT;
+      if (k.kind === BuildingKind.traditional || distance > ALIKE_REACH) continue;
+      if (distance < 150) known.push(k.height);
+      const w = likeness(distance, b.area, k.area);
+      weight += w;
+      sum += w * Math.log(k.height);
+    }
+    known.sort((p, q) => p - q);
+    const alike = weight > 0 ? { height: Math.exp(sum / weight), weight } : undefined;
     if (b.parent) {
       b.height = b.parent.height;
       b.levels = b.parent.levels;
-    } else setHeight(b, known.length >= 3 ? known[known.length >> 1] : undefined);
+    } else setHeight(b, known.length >= 3 ? known[known.length >> 1] : undefined, alike);
   }
+  for (const [b, inner] of nesting) {
+    if (isPodium(b, inner))
+      [b.height, b.levels] = [Math.min(b.height, PODIUM), Math.min(b.levels, 3)];
+  }
+  const hidden = hiddenOf(nesting);
+  buildings = buildings.filter((b) => !hidden.has(b));
+  buildingIndex = indexed();
+  mark('건물');
+  // --- 집이 찍히지 않은 골목 채우기
+  const coverage = new Map<string, number>();
+  const cellKey = (x: number, z: number) =>
+    `${Math.floor(x / COVER_CELL)},${Math.floor(z / COVER_CELL)}`;
+  for (const b of buildings) {
+    if (b.part) continue;
+    const key = cellKey(b.cx * UNIT, b.cz * UNIT);
+    coverage.set(key, (coverage.get(key) ?? 0) + b.area);
+  }
+  const shares = new Map<string, number>();
+  const covered = (x: number, z: number): number => {
+    const here = cellKey(x, z);
+    const known = shares.get(here);
+    if (known !== undefined) return known;
+    let sum = 0;
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        sum += coverage.get(cellKey(x + i * COVER_CELL, z + j * COVER_CELL)) ?? 0;
+      }
+    }
+    const share = sum / (9 * COVER_CELL ** 2);
+    shares.set(here, share);
+    return share;
+  };
+  const openLand = (x: number, z: number) => {
+    const [ux, uz] = [units(x), units(z)];
+    if (grounds.some(ux, uz, ux, uz, (rings) => inPolygon(rings, ux, uz))) return false;
+    return !areaIndex.some(
+      ux,
+      uz,
+      ux,
+      uz,
+      ({ kind, rings }) => !LIVED_IN.has(kind) && inPolygon(rings, ux, uz),
+    );
+  };
+  const inRange = (x: number, z: number) => {
+    const [tx, tz] = [Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)];
+    return (
+      tx >= range.x0 &&
+      tx < range.x1 &&
+      tz >= range.z0 &&
+      tz < range.z1 &&
+      (range.keep?.(tx, tz) ?? true)
+    );
+  };
+
+  const districts: Record<string, DistrictReport> = {};
+  const districtNames = new Map<string, string>(); // 64 m 칸마다 가운데의 구
+  const districtAt = (x: number, z: number) => {
+    const [i, j] = [Math.floor(x / 64), Math.floor(z / 64)];
+    const key = `${i},${j}`;
+    let name = districtNames.get(key);
+    if (name === undefined)
+      districtNames.set(key, (name = districtOf((i + 0.5) * 64, (j + 0.5) * 64)));
+    return (districts[name] ??= { buildings: 0, synthetic: 0, cells: 0, emptyCells: 0 });
+  };
+  const lived = new Set<string>();
+  const infillRoads = roads
+    .filter((road) => !(road.info.flags & (RoadFlag.tunnel | RoadFlag.bridge)))
+    .map((road) => ({
+      id: road.id,
+      kind: road.info.kind,
+      width: road.info.width,
+      line: trace(road.nodes).map(([x, z]): Point2 => [x * UNIT, z * UNIT]),
+    }))
+    .filter((road) => road.line.some(([x, z]) => inRange(x, z)));
+  for (const { kind, line } of infillRoads) {
+    if (kind < RoadKind.tertiary || kind > RoadKind.livingStreet) continue;
+    for (const [x, z] of line) {
+      const cell = `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
+      if (lived.has(cell) || !inRange(x, z) || !openLand(x, z)) continue;
+      lived.add(cell);
+      const district = districtAt(x, z);
+      district.cells++;
+      if (covered(x, z) < EMPTY_COVERAGE) district.emptyCells++;
+    }
+  }
+  const houses = new SpatialGrid<Building>(units(500));
+  for (const b of buildings) {
+    if (b.part || b.area < 40 || b.area > 260 || b.levels > 6) continue;
+    if (!HOUSE_LIKE.has(b.kind)) continue;
+    houses.add(b, b.cx, b.cz, b.cx, b.cz);
+  }
+  const alleys = new Map<string, number>(); // ALLEY_CELL 칸마다 주거 도로의 길이(m)
+  for (const { kind, line } of infillRoads) {
+    if (kind !== RoadKind.residential && kind !== RoadKind.livingStreet) continue;
+    line.slice(1).forEach(([x, z], i) => {
+      const [px, pz] = line[i] ?? [x, z];
+      const key = `${Math.floor((x + px) / 2 / ALLEY_CELL)},${Math.floor((z + pz) / 2 / ALLEY_CELL)}`;
+      alleys.set(key, (alleys.get(key) ?? 0) + Math.hypot(x - px, z - pz));
+    });
+  }
+  const amongAlleys = (x: number, z: number): boolean => {
+    const [i, j] = [Math.floor(x / ALLEY_CELL), Math.floor(z / ALLEY_CELL)];
+    let length = 0;
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) length += alleys.get(`${i + di},${j + dj}`) ?? 0;
+    }
+    return length / (3 * ALLEY_CELL) ** 2 > ALLEY_DENSITY;
+  };
+  const housing = new Map<string, boolean>(); // 32 m 칸마다 둘레에 실제 집이 있는지
+  const amongHouses = (x: number, z: number): boolean => {
+    const key = `${Math.floor(x / 32)},${Math.floor(z / 32)}`;
+    let known = housing.get(key);
+    if (known === undefined) {
+      const [ux, uz, r] = [units(x), units(z), units(HOUSE_REACH)];
+      let count = 0;
+      known = houses.some(
+        ux - r,
+        uz - r,
+        ux + r,
+        uz + r,
+        (b) => Math.hypot(b.cx - ux, b.cz - uz) < r && ++count >= HOUSES_NEARBY,
+      );
+      housing.set(key, known);
+    }
+    return known;
+  };
+  const housingLand = (x: number, z: number): boolean => {
+    const [ux, uz] = [units(x), units(z)];
+    const inside = ({ kind, rings }: Area) =>
+      kind === AreaKind.residential && inPolygon(rings, ux, uz);
+    return areaIndex.some(ux, uz, ux, uz, inside) || amongHouses(x, z) || amongAlleys(x, z);
+  };
+  const empty = (x: number, z: number) =>
+    covered(x, z) < EMPTY_COVERAGE && openLand(x, z) && housingLand(x, z);
+  const nearHouses = new Map<string, Building[]>();
+  const sample = (x: number, z: number, pick: number) => {
+    const key = `${Math.floor(x / 500)},${Math.floor(z / 500)}`;
+    let list = nearHouses.get(key);
+    if (!list) nearHouses.set(key, (list = [...houses.near(units(x), units(z), units(500))]));
+    const house = list.length >= 20 ? list[Math.floor(pick * list.length)] : undefined;
+    return house ?? { area: 70 + pick * 90, levels: 2 + Math.floor(pick * 3) };
+  };
+  const lots = infill({
+    roads: infillRoads,
+    outlines: buildings
+      .filter((b) => !b.part)
+      .map((b) => (b.rings[0] ?? []).map(([x, z]): Point2 => [x * UNIT, z * UNIT])),
+    empty: (x, z) => inRange(x, z) && empty(x, z),
+    sample,
+  });
+  for (const b of buildings) {
+    if (!b.part && inRange(b.cx * UNIT, b.cz * UNIT))
+      districtAt(b.cx * UNIT, b.cz * UNIT).buildings++;
+  }
+  for (const lot of lots) {
+    const [outer] = orient([lot.ring.map(([x, z]): Point2 => [units(x), units(z)])]);
+    if (!outer) continue;
+    const [cx, cz] = centre(outer);
+    districtAt(cx * UNIT, cz * UNIT).synthetic++;
+    const shop = lot.roadKind <= RoadKind.tertiary;
+    const kind = shop
+      ? BuildingKind.retail
+      : lot.area > 150
+        ? BuildingKind.apartments
+        : BuildingKind.house;
+    const { height, levels } = buildingHeight({
+      id: lot.id,
+      kind,
+      area: lot.area,
+      tags: { 'building:levels': String(lot.levels) },
+      roadDistance: Infinity,
+      nearby: undefined,
+    });
+    const house: Building = {
+      id: lot.id,
+      relation: false,
+      part: false,
+      hasParts: false,
+      tags: {},
+      rings: [outer],
+      area: lot.area,
+      cx,
+      cz,
+      kind,
+      height,
+      levels,
+      source: HeightSource.estimated,
+      heritage: false,
+      synthetic: true,
+      tile: homeTile(outer),
+      index: -1,
+    };
+    buildings.push(house);
+    buildingIndex.add(house, ...bounds(outer)); // 둘레의 실제 가게가 이 건물에 붙는다
+  }
+
   const drawn = buildings.filter(
     (b) => !b.part || !b.parent || b.parent.hasParts || b.height > b.parent.height + 1,
   );
 
+  mark('채우기');
   // --- 지형
   const step = units(GROUND_STEP);
   const last = GROUND_SAMPLES - 1;
@@ -461,7 +733,7 @@ export function bake(
       raw.data[r * raw.cols + c] = dem((raw.x0 + c) * GROUND_STEP, (raw.z0 + r) * GROUND_STEP);
     }
   }
-  const ground = bareEarth(raw, built, tall);
+  const ground = bareEarth(fillVoids(raw), built, tall);
   const heightAt = (p: readonly number[]) => ground.sample((p[0] ?? 0) * UNIT, (p[1] ?? 0) * UNIT);
 
   const surfaceOf = (rings: Polygon): number => {
@@ -473,21 +745,26 @@ export function bake(
     if (!waters.has(area.kind) || !area.rings[0]) continue;
     const surface = surfaceOf(area.rings);
     surfaces.set(area, surface);
-    const [x0, z0, x1, z1] = bounds(area.rings[0]);
-    for (let r = Math.ceil(z0 / step); r * step <= z1; r++) {
-      for (let c = Math.ceil(x0 / step); c * step <= x1; c++) {
-        const [col, row] = [c - ground.x0, r - ground.z0];
-        if (col < 0 || row < 0 || col >= ground.cols || row >= ground.rows) continue;
-        const [x, z] = [c * step, r * step];
-        if (!inPolygon(area.rings, x, z)) continue;
-        if (area.rings.some((ring) => ringDistance(ring, x, z) < units(DEEP_WATER))) continue;
-        const at = row * ground.cols + col;
-        ground.data[at] = Math.min(ground.data[at] ?? 0, surface - 1.5);
-      }
+    const shore = new SpatialGrid<[Point2, Point2]>(units(DEEP_WATER * 2));
+    for (const ring of area.rings) {
+      ring.forEach((b, i) => {
+        const a = ring.at(i - 1) ?? b;
+        shore.add([a, b], ...bounds([a, b]));
+      });
     }
+    const deep = units(DEEP_WATER);
+    scanPolygon(area.rings, step, [0, 0], (c, r) => {
+      const [col, row] = [c - ground.x0, r - ground.z0];
+      if (col < 0 || row < 0 || col >= ground.cols || row >= ground.rows) return;
+      const [x, z] = [c * step, r * step];
+      for (const [a, b] of shore.near(x, z, deep)) if (segmentDistance(x, z, a, b) < deep) return;
+      const at = row * ground.cols + col;
+      ground.data[at] = Math.min(ground.data[at] ?? 0, surface - 1.5);
+    });
   }
   for (let i = 0; i < ground.data.length; i++) ground.data[i] = units(ground.data[i] ?? 0) * UNIT;
 
+  mark('지형');
   // --- 길의 높이
   const places = new Map<number, Place>();
   for (const { nodes } of [...roads, ...rails]) {
@@ -538,11 +815,13 @@ export function bake(
     return line;
   };
 
+  mark('길');
   // --- 타일에 담기
   const builders = new Map<string, TileBuilder>();
   const originUnits = (t: number) => t * TILE_UNITS;
   for (let tz = range.z0; tz < range.z1; tz++) {
     for (let tx = range.x0; tx < range.x1; tx++) {
+      if (range.keep && !range.keep(tx, tz)) continue;
       const samples = new Int16Array(GROUND_SAMPLES * GROUND_SAMPLES);
       for (let r = 0; r < GROUND_SAMPLES; r++) {
         for (let c = 0; c < GROUND_SAMPLES; c++) {
@@ -688,15 +967,16 @@ export function bake(
         (b.relation ? BuildingFlag.relation : 0) |
         (b.part ? BuildingFlag.part : 0) |
         (b.hasParts ? BuildingFlag.hasParts : 0) |
-        (b.heritage ? BuildingFlag.heritage : 0),
+        (b.heritage ? BuildingFlag.heritage : 0) |
+        (b.synthetic ? BuildingFlag.synthetic : 0),
       height: Math.round(b.height * 10),
       minHeight: Math.round(minHeight * 10),
       levels: b.levels,
       heightSource: b.source,
       base,
       material: materialOf(b.tags),
-      roofShape: roofOf(b.tags),
-      roofHeight: Math.min(Math.round(roof * 10), 255),
+      roofShape: b.kind === BuildingKind.mast ? 0 : roofOf(b.tags),
+      roofHeight: b.kind === BuildingKind.mast ? 0 : Math.min(Math.round(roof * 10), 255),
       colour: colourOf(b.tags),
       name: t.text(nameOf(b.tags)),
       nameEn: t.text(englishOf(b.tags)),
@@ -768,6 +1048,32 @@ export function bake(
     });
   }
 
+  mark('담기');
+  mkdirSync(outDir, { recursive: true });
+  if (wideFile) {
+    const metric = (line: readonly Point2[]) => line.map(([x, z]): Point2 => [x * UNIT, z * UNIT]);
+    const wide = bakeWide({
+      bounds: {
+        x0: range.x0 * TILE_SIZE,
+        z0: range.z0 * TILE_SIZE,
+        x1: range.x1 * TILE_SIZE,
+        z1: range.z1 * TILE_SIZE,
+      },
+      groundAt: (x, z) => ground.sample(x, z),
+      buildings: buildings
+        .filter((b) => !b.part)
+        .map((b) => ({ x: b.cx * UNIT, z: b.cz * UNIT, area: b.area, height: b.height })),
+      areas: areas.map(({ kind, rings }) => ({ kind, rings: rings.map(metric) })),
+      roads: roads
+        .filter(({ info }) => major.has(info.kind) || info.kind === RoadKind.motorway)
+        .filter(({ info }) => !(info.flags & RoadFlag.tunnel))
+        .map(({ info, nodes }) => ({ kind: info.kind, line: metric(trace(nodes)) })),
+      water: areas.filter(({ kind }) => waters.has(kind)).map(({ rings }) => rings.map(metric)),
+    });
+    writeFileSync(wideFile, deflateRawSync(packWide(wide), { level: 9 }));
+  }
+
+  mark('거친 자료');
   // --- 쓰기
   rmSync(join(outDir, 'tiles'), { recursive: true, force: true });
   mkdirSync(join(outDir, 'tiles'), { recursive: true });
@@ -779,6 +1085,7 @@ export function bake(
     groundSamples: GROUND_SAMPLES,
     attribution: ['© OpenStreetMap contributors', TERRAIN_CREDIT],
     source,
+    ...wideEntry(outDir),
     tiles: [],
   };
   const report: BakeReport = {
@@ -790,6 +1097,8 @@ export function bake(
     carRoads,
     namedCarRoads,
     flaws,
+    synthetic: lots.length,
+    districts,
   };
   for (const [key, builder] of builders) {
     const [tx = 0, tz = 0] = key.split(',').map(Number);
@@ -797,7 +1106,7 @@ export function bake(
     const file = deflateRawSync(packTile(tile), { level: 9 });
     const path = tilePath({ tx, tz });
     writeFileSync(join(outDir, path), file);
-    const hash = createHash('sha256').update(file).digest('hex').slice(0, 10);
+    const hash = hashOf(file);
     index.tiles.push({ tx, tz, bytes: file.length, hash, bounds: tileBounds(tile) });
     report.tiles++;
     report.bytes += file.length;
@@ -813,6 +1122,7 @@ export function bake(
       ]++;
     });
   }
+  mark('쓰기');
   const tiles = index.tiles.map((tile) => `    ${JSON.stringify(tile)}`).join(',\n');
   const head = JSON.stringify({ ...index, tiles: [] }, null, 2);
   writeFileSync(
@@ -821,6 +1131,16 @@ export function bake(
   );
   return report;
 }
+
+function wideEntry(outDir: string): Pick<WorldIndex, 'wide'> {
+  const path = join(outDir, WIDE_FILE);
+  if (!existsSync(path)) return {};
+  const file = readFileSync(path);
+  return { wide: { bytes: file.length, hash: hashOf(file) } };
+}
+
+const hashOf = (file: Uint8Array): string =>
+  createHash('sha256').update(file).digest('hex').slice(0, 10);
 
 function tileBounds(tile: WorldTile): WorldIndex['tiles'][number]['bounds'] {
   let [x0, y0, z0, x1, y1, z1] = [0, Infinity, 0, TILE_SIZE, -Infinity, TILE_SIZE];
