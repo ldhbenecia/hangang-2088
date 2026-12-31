@@ -40,10 +40,13 @@ describe('world holograms', () => {
       const ahead = ((b.x - a.x) * Math.cos(a.turn) - (b.z - a.z) * Math.sin(a.turn)) / step;
       expect(ahead, p.id).toBeGreaterThan(0.99);
     }
-    const cranes = HOLO_PLACES.find((p) => p.path?.kind === 'along');
-    const fades = Array.from({ length: 101 }, (_, i) => (cranes ? poseAt(cranes, i).fade : 1));
-    expect(Math.min(...fades)).toBeLessThan(0.1);
-    expect(fades[0]).toBe(1);
+    for (const p of HOLO_PLACES) {
+      if (!p.path) continue;
+      const loop = p.path.length / p.path.speed;
+      const fades = Array.from({ length: 200 }, (_, i) => poseAt(p, (i / 200) * loop).fade);
+      expect(Math.min(...fades), p.id).toBeLessThan(0.1);
+      expect(fades[0], p.id).toBe(1);
+    }
   });
 
   it('stays clear of the planned towers and arches wherever it moves', () => {
@@ -51,8 +54,9 @@ describe('world holograms', () => {
     const solid = [...plan.towers, ...plan.arcs].map((t) => ({ ...t, top: t.ground + t.height }));
     for (const { p, d } of built) {
       const hits = new Set<string>();
+      const loop = p.path ? p.path.length / p.path.speed : 0;
       for (let s = 0; s < (p.path ? 100 : 1); s++) {
-        const at = poseAt(p, s);
+        const at = poseAt(p, (s / 100) * loop);
         const boxes = solid.filter((b) => Math.hypot(b.x - at.x, b.z - at.z) < 600);
         for (let i = 0; i < d.count; i += 23) {
           const [x = 0, y = 0, z = 0] = d.position.subarray(i * 3, i * 3 + 3);

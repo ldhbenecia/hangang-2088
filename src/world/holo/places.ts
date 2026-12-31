@@ -11,10 +11,11 @@ export interface HoloPlace {
   point: number; // m, 점 하나의 지름(배율을 곱한 뒤)
   build: () => CloudData;
   beam: number; // m, 바닥에 놓인 투사기 고리의 반지름. 0이면 없다
-  path?:
-    { kind: 'circle'; r: number; speed: number } | { kind: 'along'; length: number; speed: number };
+  path?: { length: number; speed: number }; // at을 가운데로 앞쪽으로 곧게 흘러간다. m, m/s
   watch?: boolean; // 보는 사람 쪽으로 천천히 돈다
 }
+
+const FADE = 180; // m, 길의 양 끝에서 옅어지는 구간
 
 // 자리는 위경도로 적는다. 서울의 이야기를 그 이야기가 있는 곳에 세운다
 export const HOLO_PLACES: readonly HoloPlace[] = [
@@ -57,18 +58,18 @@ export const HOLO_PLACES: readonly HoloPlace[] = [
     point: 0.42,
     build: cranes,
     beam: 0,
-    path: { kind: 'along', length: 1100, speed: 11 },
+    path: { length: 1100, speed: 11 },
   },
   {
-    id: 'whale', // 서울역 위
-    at: project(37.5556, 126.9726),
+    id: 'whale', // 용산 쪽에서 철길을 따라 서울역으로
+    at: { x: -623, z: 1552 },
     lift: 262,
-    turn: 0,
+    turn: (87.5 * Math.PI) / 180,
     size: 1,
     point: 0.5,
     build: whale,
     beam: 0,
-    path: { kind: 'circle', r: 90, speed: 6 },
+    path: { length: 1500, speed: 6 },
   },
   {
     id: 'moon', // 남산 위
@@ -89,19 +90,10 @@ export function poseAt(
   elapsed: number,
 ): { x: number; z: number; turn: number; fade: number } {
   if (!p.path) return { ...p.at, turn: p.turn, fade: 1 };
-  if (p.path.kind === 'circle') {
-    const a = (elapsed * p.path.speed) / p.path.r;
-    return {
-      x: p.at.x + Math.cos(a) * p.path.r,
-      z: p.at.z - Math.sin(a) * p.path.r,
-      turn: a + Math.PI / 2,
-      fade: 1,
-    };
-  }
   const { length, speed } = p.path;
   const s = (elapsed * speed + length * 0.4) % length;
   const d = s - length / 2;
-  const end = Math.min(s, length - s) / 120;
+  const end = Math.min(s, length - s) / FADE;
   return {
     x: p.at.x + Math.cos(p.turn) * d,
     z: p.at.z - Math.sin(p.turn) * d,
