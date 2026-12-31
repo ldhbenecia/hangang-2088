@@ -75,6 +75,18 @@ describe('거리에 서 있는 몸', () => {
     }
   });
 
+  it('인도를 걷는 사람은 되돌아서지 않고 15 m 넘게 지나가며, 문이 없는 끝은 긴 길에만 있다', () => {
+    const paths = walking.filter((w) => w.door && districtAt(w.a[0], w.a[2]) !== 'riverside');
+    const back = walking.filter((w) => !w.door && districtAt(w.a[0], w.a[2]) !== 'riverside');
+    expect(back.length).toBeLessThan(walking.length * 0.01); // 공원 산책로가 구역 경계를 넘는 몫
+    expect(paths.length).toBeGreaterThan(35000);
+    for (const w of paths) {
+      const len = gap(w.a, w.b);
+      expect(len).toBeGreaterThan(14.9);
+      if (Math.min(w.shift, w.door ?? 0) < 0.1) expect(len).toBeGreaterThan(23.9);
+    }
+  });
+
   it('가지치기 로봇은 가로수 옆 차로에만 선다', () => {
     const trees = LAYOUT.slots.filter((s) => s.kind === 'tree');
     for (const r of life.big.filter((b) => b.kind === BigKind.pruner))

@@ -213,6 +213,45 @@ export class Obstacles {
     this.discs.push(d);
   }
 
+  // 도로 r에서 side 쪽으로 [l0, l1] 사이에 있는 건물 벽. s에서 벽까지의 l을 돌려준다(없으면 Infinity)
+  walls(r: Road, s0: number, s1: number, side: number, l1: number): (s: number) => number {
+    const len = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z);
+    const [ux, uz] = [(r.b.x - r.a.x) / len, (r.b.z - r.a.z) / len];
+    const at = (s: number, l: number): { x: number; z: number } => ({
+      x: r.a.x + ux * s - uz * l * side,
+      z: r.a.z + uz * s + ux * l * side,
+    });
+    const box = [at(s0, 0), at(s1, 0), at(s1, l1), at(s0, l1)];
+    const [xs, zs] = [box.map((p) => p.x), box.map((p) => p.z)];
+    const hulls = buildingsInAabb(
+      this.L,
+      Math.min(...xs),
+      Math.min(...zs),
+      Math.max(...xs),
+      Math.max(...zs),
+    ).flatMap((id) => {
+      const b = this.L.buildings[id];
+      return b
+        ? [
+            obbCorners(footprintObb(b)).map((c) => ({
+              s: (c.x - r.a.x) * ux + (c.z - r.a.z) * uz,
+              l: (-(c.x - r.a.x) * uz + (c.z - r.a.z) * ux) * side,
+            })),
+          ]
+        : [];
+    });
+    return (s) => {
+      let best = Infinity;
+      for (const h of hulls)
+        h.forEach((p, i) => {
+          const q = h[(i + 1) % h.length] as P2;
+          if ((p.s - s) * (q.s - s) > 0 || p.s === q.s) return;
+          best = Math.min(best, p.l + ((q.l - p.l) * (s - p.s)) / (q.s - p.s));
+        });
+      return best;
+    };
+  }
+
   // 점 하나가 비었는지(소품, 건물, 차로). 정지 로봇 자리를 고를 때 쓴다
   freeAt(x: number, z: number, r: number): boolean {
     for (const id of this.discGrid.query({ minX: x - r, minZ: z - r, maxX: x + r, maxZ: z + r })) {
@@ -359,13 +398,37 @@ export class LoopSet {
 
   constructor(private readonly pad = 0.3) {}
 
+  // 문을 드나드는 트랙은 줄 하나와 문까지의 두 걸음을 함께 본다
   add(l: Loop): boolean {
-    const r = loopRect(l, this.pad);
-    const e = r.hu + r.hn;
-    const b = { minX: r.cx - e, minZ: r.cz - e, maxX: r.cx + e, maxZ: r.cz + e };
-    for (const id of this.grid.query(b)) if (rectsOverlap(r, this.rects[id] as Rect)) return false;
-    this.grid.insert(this.rects.length, b);
-    this.rects.push(r);
+    if (!l.door) return this.put([loopRect(l, this.pad)]);
+    const len = Math.max(Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]), 0.01);
+    const n = [(-(l.b[2] - l.a[2]) / len) * l.side, ((l.b[0] - l.a[0]) / len) * l.side] as const;
+    const leg = (p: V3, depth: number): Loop => ({
+      a: p,
+      b: [p[0] + n[0] * depth, p[1], p[2] + n[1] * depth],
+      side: 1,
+      shift: 0,
+    });
+    return this.put(
+      [{ ...l, shift: 0 }, leg(l.a, l.shift), leg(l.b, l.door)].map((q) => loopRect(q, this.pad)),
+    );
+  }
+
+  private put(rects: readonly Rect[]): boolean {
+    const boxes = rects.map((r) => {
+      const e = r.hu + r.hn;
+      return { minX: r.cx - e, minZ: r.cz - e, maxX: r.cx + e, maxZ: r.cz + e };
+    });
+    const hit = rects.some((r, i) => {
+      for (const id of this.grid.query(boxes[i] as (typeof boxes)[number]))
+        if (rectsOverlap(r, this.rects[id] as Rect)) return true;
+      return false;
+    });
+    if (hit) return false;
+    rects.forEach((r, i) => {
+      this.grid.insert(this.rects.length, boxes[i] as (typeof boxes)[number]);
+      this.rects.push(r);
+    });
     return true;
   }
 }
