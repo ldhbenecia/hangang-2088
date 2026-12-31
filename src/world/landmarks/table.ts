@@ -14,6 +14,7 @@ export interface LandmarkSeat {
   anchor?: number; // 윤곽이 부지 전체일 때 형태의 가운데가 될 부분의 OSM 번호
   end?: true; // 짧은 변이 정면이다
   terrace?: true; // 비탈에 선 긴 건물. 가장 높은 땅에 맞추고 아래는 기단으로 채운다
+  tone?: number; // 표면 색에 곱한다. 옛 형태의 색이 새 세계의 낮에 뜰 때 낮춘다
   podium?: number; // m, 윤곽 안에서 이보다 낮은 부분은 타일의 건물로 남긴다
   face: readonly [number, number]; // 정면이 보는 쪽(x 동쪽, z 남쪽)
 }
@@ -77,7 +78,7 @@ export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
   [223418691, heritage('서울성공회교회당', 'romanesque', 27, [-0.92, -0.39], true)],
   [10776430, heritage('독립문', 'arch', 14.3)],
   [223158436, heritage('세종문화회관', 'artsHall', 30, EAST, true)],
-  [64989671, old('63빌딩', 'yeouido-gold', 250, [0.6, 0.8])], // 휘어 좁아지는 쪽이 동쪽이다
+  [64989671, { ...old('63빌딩', 'yeouido-gold', 250, [0.6, 0.8]), tone: 0.45 }], // 휘어 좁아지는 쪽이 동쪽이다
   [270596342, old('국회의사당', 'yeouido-assembly', 65, [-0.6, -0.8], 1.6)], // 이 형태는 로컬 -z가 정면이다
   [874639189, old('파크원 타워1', 'yeouido-parc1', 318, SOUTH)],
   [20348235, old('서울올림픽주경기장', 'jamsil-stadium', 45, SOUTH)],

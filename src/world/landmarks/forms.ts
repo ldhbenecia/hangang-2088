@@ -179,12 +179,12 @@ function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | nul
 
 const BRIGHT = 0.4; // 선형 밝기. 옛 형태의 흰 돌은 새 세계의 묵은 벽 곁에서 낮에 하얗게 뜬다
 
-function soften(g: THREE.BufferGeometry): void {
+function soften(g: THREE.BufferGeometry, tone: number): void {
   const [color, info] = [g.getAttribute('color'), g.getAttribute('aInfo')];
   for (let i = 0; i < color.count; i++) {
     if (Math.floor(info.getX(i) / 2) === FACADE.emissive && info.getW(i) >= 0) continue; // 음수는 조명을 받는 벽
     const [r, gr, b] = [color.getX(i), color.getY(i), color.getZ(i)];
-    const k = BRIGHT / Math.max(r, gr, b, BRIGHT);
+    const k = tone * (BRIGHT / Math.max(r, gr, b, BRIGHT));
     if (k < 1) color.setXYZ(i, r * k, gr * k, b * k);
   }
 }
@@ -224,7 +224,7 @@ export function landmarkMesh(
     if (!geo) return null;
   }
   const layers = layersOf(geo);
-  soften(geo);
+  soften(geo, l.tone ?? 1);
   const position = geo.getAttribute('position');
   const wall = new Uint8Array(position.count * 4);
   for (let i = 0; i < position.count; i++) {
