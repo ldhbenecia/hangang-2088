@@ -1,7 +1,8 @@
 import type { NeonName } from '../core/palette';
 import { createRng, type Rng } from '../core/random';
-import { Anim, type FlatSign, type Rect } from './signBase';
-import type { SignQuad } from './signs';
+import { Anim } from './signAnim';
+import type { FlatSign, Rect } from './signBase';
+import type { SignQuad } from './signPack';
 import type { WallCatalog, WallCellKind } from './signWallCatalog';
 
 // 간판을 채울 벽 하나. u는 벽 가운데 기준 m(밖에서 볼 때 오른쪽이 +), y는 벽 아래 기준 m
@@ -19,6 +20,7 @@ export interface SignWall {
   seed: number;
   zone: number; // 점등 지연
   blocked: readonly Rect[];
+  fronts?: readonly Rect[]; // 1층 가게 유리 위의 간판 띠
 }
 
 // 벽에서 나온 자리까지 넣은 부피의 벽 좌표. 옆 건물이나 전구 줄에 걸리는지 부르는 쪽이 본다
@@ -63,6 +65,7 @@ export const emptyWallSigns = (): WallSigns => ({ quads: [], glows: [], boxes: [
 const EDGE = 0.6;
 const PARAPET = 0.7;
 const PANEL_OUT = 0.24; // m, 납작한 간판 판의 앞면
+export const FRONT_OUT = 0.34; // m, 가게 위에 덧댄 간판 틀보다 앞
 const WASH_OUT = 0.17; // m, 창틀과 벽돌 돌출보다 앞
 const WASH_SPREAD = 6; // m
 const BLADE_GAP = 0.18;
@@ -146,8 +149,8 @@ function wash(p: Pen, r: Rect, color: NeonName, dim: number): void {
   });
 }
 
-function flat(p: Pen, kind: WallCellKind, r: Rect): boolean {
-  if (!claim(p, r, PANEL_OUT + 0.02)) return false;
+function flat(p: Pen, kind: WallCellKind, r: Rect, front = PANEL_OUT): boolean {
+  if (!claim(p, r, front + 0.02)) return false;
   const { wall, rng } = p;
   const cell = pick(p, kind);
   const color = p.cat.cells[cell]?.color ?? 'neonWhite';
@@ -158,7 +161,7 @@ function flat(p: Pen, kind: WallCellKind, r: Rect): boolean {
   const h = r.y1 - r.y0;
   p.out.quads.push({
     kind: glowing(p, cell),
-    ...at(wall, u, y, PANEL_OUT),
+    ...at(wall, u, y, front),
     nx: wall.nx,
     nz: wall.nz,
     w,
@@ -172,12 +175,12 @@ function flat(p: Pen, kind: WallCellKind, r: Rect): boolean {
     dim,
   });
   p.out.boxes.push({
-    ...at(wall, u, y, PANEL_OUT / 2),
+    ...at(wall, u, y, front / 2),
     nx: wall.nx,
     nz: wall.nz,
     w: w + 0.1,
     h: h + 0.1,
-    d: PANEL_OUT - 0.03,
+    d: front - 0.03,
   });
   wash(p, r, color, dim);
   return true;
@@ -268,6 +271,17 @@ function holo(p: Pen, u: number, y: number, size: number): void {
   });
 }
 
+// 가게 하나에 가로 간판 하나. 좁으면 짧은 간판
+function front(p: Pen, f: Rect): void {
+  const h = Math.min(1.1, f.y1 - f.y0);
+  const room = f.u1 - f.u0;
+  if (h < 0.35 || room < h * 1.6 || !p.rng.chance(0.85)) return;
+  const kind = room > h * 5 ? 'band' : 'tag';
+  const w = Math.min(room, h * (kind === 'band' ? 6.3 : 3.15));
+  const u = (f.u0 + f.u1) / 2;
+  flat(p, kind, { u0: u - w / 2, u1: u + w / 2, y0: f.y0, y1: f.y0 + h }, FRONT_OUT);
+}
+
 // 벽 하나를 간판으로 덮는다. 같은 벽은 언제나 같은 간판이 된다
 export function coverWall(
   wall: SignWall,
@@ -280,8 +294,9 @@ export function coverWall(
   const y0 = wall.groundH + 0.25;
   const top = wall.h - PARAPET;
   const c = wall.cover;
-  if (half < 1.5 || top - y0 < 1.6 || c <= 0) return;
   const p: Pen = { wall, cat, rng, out, taken: [...wall.blocked], used: new Set(), clear };
+  for (const f of wall.fronts ?? []) front(p, f);
+  if (half < 1.5 || top - y0 < 1.6 || c <= 0) return;
 
   if (rng.chance(0.55 * c)) {
     const color = rng.pick(['neonCyan', 'neonMagenta', 'neonOrange', 'neonRed'] as const);
@@ -358,11 +373,13 @@ export function roofBoard(
   cat: WallCatalog,
   out: WallSigns,
   clear: (r: WallReach) => boolean = () => true,
+  room = Infinity, // m, 옥상 위로 세울 수 있는 높이. 정해져 있으면 바로 뒤에 증축 층이 있어 얇게 세운다
 ): void {
   const rng = createRng((wall.seed ^ 0x2007) >>> 0);
-  const w = Math.min(13, wall.w * 0.85);
+  const thin = room < Infinity;
+  const lift = thin ? 0.4 : 1.3;
+  const w = Math.min(13, wall.w * 0.85, ((room - lift) * 500) / 256);
   const h = (w * 256) / 500;
-  const lift = 1.3;
   const r = { u0: -w / 2, u1: w / 2, y0: wall.h + lift, y1: wall.h + lift + h };
   if (w < 5 || !rng.chance(wall.cover * 0.8) || !clear({ ...r, y0: wall.h + 0.1, out: 0.3 }))
     return;
@@ -393,7 +410,7 @@ export function roofBoard(
   const legs = w > 9 ? 4 : 3;
   for (let i = 0; i < legs; i++) {
     const u = -w / 2 + 0.4 + ((w - 0.8) * i) / (legs - 1);
-    for (const d of [-0.35, -1.5])
+    for (const d of thin ? [-0.3] : [-0.35, -1.5])
       out.boxes.push({
         ...at(wall, u, wall.h + (lift + h * 0.7) / 2, d),
         ...face,
@@ -401,6 +418,7 @@ export function roofBoard(
         h: lift + h * 0.7,
         d: 0.12,
       });
-    out.boxes.push({ ...at(wall, u, r.y0 + h * 0.55, -0.9), ...face, w: 0.09, h: 0.09, d: 1.2 });
+    if (!thin)
+      out.boxes.push({ ...at(wall, u, r.y0 + h * 0.55, -0.9), ...face, w: 0.09, h: 0.09, d: 1.2 });
   }
 }
