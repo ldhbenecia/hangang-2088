@@ -278,7 +278,7 @@ describe('limits of the pilot area', () => {
     it('rises over the coarse land outside the tiles', () => {
       const ground = { groundHeight: () => 30 };
       expect(landFloor({ ...wide, ...ground }, 0, 0)).toBe(-Infinity);
-      expect(landFloor({ ...wide, ...ground }, 2048 + 650, 0)).toBeCloseTo(30 + 900 / 3);
+      expect(landFloor({ ...wide, ...ground }, 2048 + 650, 0)).toBeCloseTo(30 + 900 / 1.5);
       expect(landFloor({ ...site, ...ground }, 5000, 0)).toBe(-Infinity);
     });
 

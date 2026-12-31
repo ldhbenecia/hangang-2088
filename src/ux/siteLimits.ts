@@ -7,7 +7,7 @@ const PILOT_HALF = 8000; // m, 타일이 이보다 좁게 있으면 시범 영�
 const VIEW_HALF = 1.06; // 바로 내려다볼 때 거리 1 m마다 화면 모서리까지 보이는 폭(m), 16:9
 const INSET = 250; // m
 const LAND_REACH = 3000; // m, 더 멀면 타워가 사라진다(world/future의 groundEdge). 그 값이 늘면 같이 늘린다
-const RISE = 3; // 먼 땅은 성겨서 낮게 볼 수 없다. 타일 밖으로 3 m 나갈 때마다 1 m 뜬다
+const RISE = 1.5; // 먼 땅은 성겨서 낮게 볼 수 없다. 타일 밖으로 1.5 m 나갈 때마다 1 m 뜬다
 
 const halfOf = (b: Bounds): number => Math.min(b.maxX - b.minX, b.maxZ - b.minZ) / 2;
 const isPilot = (b: Bounds): boolean => halfOf(b) < PILOT_HALF;
