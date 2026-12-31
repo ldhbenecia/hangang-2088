@@ -309,6 +309,7 @@ const DOCKERS: readonly (readonly [BigKind, number])[] = [
   [BigKind.hauler, 2.3],
   [BigKind.collector, 2.7],
 ];
+const DOCK_AT: ReadonlySet<string> = new Set(['warehouse', 'sangga']); // 유리 로비 앞에는 대지 않는다
 const DOCK_GAP = 60; // m, 한 블록 변에 작업 자리 하나
 const DOCK_CLEAR = 6; // m, 작업 자리 둘레에는 서 있는 사람을 두지 않는다
 const SENTINEL_GAP = 45; // m
@@ -384,18 +385,19 @@ function* dockLots(
           const d = districtAt(x, z);
           const p = [x, ground + SIDEWALK_H, z] as const;
           const yaw = Math.atan2(dz * side, -dx * side); // 길을 본다
-          const wall = (from: number, to: number): boolean => {
-            for (let k = from; k <= to; k += 0.4)
-              if (buildingContaining(L, x - dz * side * k, ground + 1.2, z + dx * side * k))
-                return true;
-            return false;
+          const wall = (from: number, to: number): string | null => {
+            for (let k = from; k <= to; k += 0.4) {
+              const id = buildingContaining(L, x - dz * side * k, ground + 1.2, z + dx * side * k);
+              if (id !== null) return L.buildings[id]?.archetype ?? null;
+            }
+            return null;
           };
           const [kind, room] = DOCKERS[turn % DOCKERS.length] as readonly [BigKind, number];
           if (
             !works.near(x, z, DOCK_GAP) &&
             y.free(x, z, room) &&
             !y.near(x, z, CAM_BIG) &&
-            wall(room, room + 1.6)
+            DOCK_AT.has(wall(room, room + 1.6) ?? '')
           ) {
             turn++;
             y.claim(x, z, room + 0.6);
