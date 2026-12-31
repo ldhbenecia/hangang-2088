@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FLOATS, mergePeople, packPeople } from '../src/neon/streetLifeData';
-import { loopAt } from '../src/neon/sidewalks';
+import { OPEN_END, loopAt } from '../src/neon/sidewalks';
 import { RobotMode } from '../src/neon/robots';
 import { STAND, WAIT, WALK } from '../src/neon/walkerMotion';
 import {
@@ -74,7 +74,9 @@ describe('planTile', () => {
     ];
     for (const w of tracks) {
       expect(w.door ?? 0).toBeGreaterThan(0);
-      expect(Math.hypot(w.a[0] - w.b[0], w.a[2] - w.b[2])).toBeGreaterThan(14.9);
+      expect(Math.hypot(w.a[0] - w.b[0], w.a[2] - w.b[2])).toBeGreaterThan(
+        Math.min(w.shift, w.door ?? 0) > OPEN_END ? 14.9 : 29.9,
+      );
       let last = loopAt(w, 0, 0, 0);
       const ahead = [w.b[0] - w.a[0], w.b[2] - w.a[2]] as const;
       for (let f = 0.02; f < 1; f += 0.02) {

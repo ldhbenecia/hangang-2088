@@ -99,8 +99,7 @@ float trackShow(vec3 a, vec3 b, float shift, float door, float phase, float spee
   if (door <= 0.0) return 1.0;
   float L = shift + max(length(b.xz - a.xz), 0.01) + door;
   float d = fract(phase + speed * t / L) * L;
-  float fade = shift < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE};
-  return smoothstep(0.0, fade, d) * smoothstep(0.0, fade, L - d);
+  return smoothstep(0.0, shift < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, d) * smoothstep(0.0, door < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, L - d);
 }
 void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float bow, float door, float t,
     out vec3 P, out vec2 F) {
