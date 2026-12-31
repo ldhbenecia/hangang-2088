@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { decodeTile, PointKind, RoadFlag, RoadKind, TILE_SIZE, UNIT } from '../src/world/format';
+import { readTiles } from '../scripts/world/bundle';
+import { PointKind, RoadFlag, RoadKind, TILE_SIZE, UNIT } from '../src/world/format';
 import { parsePlan } from '../src/world/future/plan';
 import { OPEN_VIEWS } from '../src/world/future/places';
 import { pillarsOf } from '../src/world/future/posts';
@@ -8,11 +9,7 @@ import { segmentDistance } from '../src/world/future/siting';
 
 const DIR = 'public/world/v0';
 const plan = parsePlan(JSON.parse(readFileSync(`${DIR}/plan.json`, 'utf8')));
-const tiles = await Promise.all(
-  readdirSync(`${DIR}/tiles`)
-    .filter((f) => /^-?\d+_-?\d+.*\.bin$/.test(f))
-    .map((f) => decodeTile(new Uint8Array(readFileSync(`${DIR}/tiles/${f}`)))),
-);
+const tiles = await readTiles(DIR);
 const pillars = pillarsOf(plan);
 
 // 기둥에서 가까운 차로와 횡단보도까지의 여유(m). 음수면 그 안이다

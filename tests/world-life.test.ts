@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { readTile } from '../scripts/world/bundle';
 import { FLOATS, mergePeople, packPeople } from '../src/neon/streetLifeData';
 import { OPEN_END, loopAt } from '../src/neon/sidewalks';
 import { RobotMode } from '../src/neon/robots';
@@ -9,7 +9,6 @@ import {
   BuildingKind,
   RoadFlag,
   TILE_SIZE,
-  decodeTile,
   groundAt,
   type WorldTile,
 } from '../src/world/format';
@@ -19,8 +18,10 @@ import { chords, roadLine, segmentDistance } from '../src/world/life/streets';
 import { pointInRings } from '../src/world/polygon';
 import { ringsOf } from '../src/world/store';
 
-const load = async (key: string): Promise<WorldTile> =>
-  decodeTile(new Uint8Array(readFileSync(`public/world/v0/tiles/${key}.bin`)));
+const load = (key: string): Promise<WorldTile> => {
+  const [tx = 0, tz = 0] = key.split('_').map(Number);
+  return readTile('public/world/v0', tx, tz);
+};
 
 function run(tile: WorldTile, around: readonly WorldTile[]): TileLife {
   const g = planTile(tile, around);
