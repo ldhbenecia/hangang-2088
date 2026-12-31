@@ -3,14 +3,21 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { WORLD_FONT_ROLES, FONT_FILES } from '../src/neon/fonts';
 import { wallCatalog } from '../src/neon/signWallCatalog';
 import type { SignWall } from '../src/world/buildings/types';
-import { decodeTile } from '../src/world/format';
+import type { WorldTile } from '../src/world/format';
 import { QUARTERS, partOf } from '../src/world/rings';
 import { bigCount, shareAt } from '../src/world/signs';
 import { placeNames, shopsIn, shopsOf, signText, type Shop } from '../src/world/signs/names';
 import { coverOf, planTileSigns, type TileSigns } from '../src/world/signs/plan';
 import { buildTile } from '../src/world/work';
 import { placeText } from '../scripts/fontText';
+import { readTiles } from '../scripts/world/bundle';
 import { woff2Chars } from './woff2Cmap';
+
+async function myeongdong(): Promise<WorldTile> {
+  const tile = (await readTiles('public/world/v0')).find((t) => t.tx === 1 && t.tz === 0);
+  if (!tile) throw new Error('no tile 1,0');
+  return tile;
+}
 
 const WALL: SignWall = {
   x: 100,
@@ -82,7 +89,7 @@ describe('tile signs', () => {
   let again: TileSigns;
   let shops: Shop[];
   beforeAll(async () => {
-    const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
+    const tile = await myeongdong();
     const b = buildTile(tile, [], 'mid', false).buildings;
     if (!b) throw new Error('no buildings');
     shops = shopsOf(tile);
@@ -100,7 +107,7 @@ describe('tile signs', () => {
   });
 
   it('gives each shop to one quarter of the tile, as the whole tile would', async () => {
-    const tile = await decodeTile(new Uint8Array(readFileSync('public/world/v0/tiles/1_0.bin')));
+    const tile = await myeongdong();
     const whole = buildTile(tile, [], 'mid', false).buildings;
     const seen = QUARTERS.flatMap((q) => {
       const part = partOf(q);
