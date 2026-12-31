@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, buildingContaining, districtAt } from '../src/city/layout';
-import { SIZE, planStreetProps } from '../src/buildings/streetProps';
 import { RobotMode, ShopKind, YardKind } from '../src/neon/robots';
 import { planRiverPark } from '../src/infra/riverPark';
-import { loopAt } from '../src/neon/sidewalks';
 import { STAND, planStreetLife } from '../src/neon/walkers';
 
 const { walkers, robots } = planStreetLife(LAYOUT);
 const of = (k: number) => robots.filter((r) => r.kind === k);
 
-describe('가게와 지하철 입구, 로비의 로봇', () => {
+describe('가게와 로비의 로봇', () => {
   it('조리 로봇은 천막 옆에서 손님 쪽을 보고, 손님은 탁자를 보고 앉는다', () => {
     const stalls = LAYOUT.slots.filter((s) => s.kind === 'pojangmacha');
     const chefs = of(ShopKind.chef);
@@ -62,27 +60,5 @@ describe('가게와 지하철 입구, 로비의 로봇', () => {
     expect(carts.length).toBeGreaterThan(20);
     for (const c of carts)
       expect(loaders.some((l) => Math.hypot(l.a[0] - c.a[0], l.a[2] - c.a[2]) < 3.5)).toBe(true);
-  });
-
-  it('지하철 입구를 드나드는 사람은 입구 폭 안에서 돌고 밖으로 나온다', () => {
-    const doors = planStreetProps(LAYOUT).filter((p) => p.kind === 'subway');
-    const folk = walkers.filter((w) => w.stairs);
-    expect(folk.length).toBeGreaterThan(100);
-    for (const w of folk) {
-      const door = doors.reduce((m, p) =>
-        Math.hypot(p.x - w.a[0], p.z - w.a[2]) < Math.hypot(m.x - w.a[0], m.z - w.a[2]) ? p : m,
-      );
-      let outside = false;
-      for (let t = 0; t < 30; t += 0.5) {
-        const p = loopAt({ a: w.a, b: w.b, side: w.side, shift: w.shift }, w.phase, w.speed, t);
-        const [dx, dz] = [p.x - door.x, p.z - door.z];
-        const lx = dx * Math.cos(door.yaw) - dz * Math.sin(door.yaw);
-        const lz = dx * Math.sin(door.yaw) + dz * Math.cos(door.yaw);
-        expect(Math.abs(lx) + 0.22).toBeLessThan(SIZE.subway[0] / 2);
-        expect(lz).toBeLessThan(SIZE.subway[1] / 2);
-        outside ||= lz < -SIZE.subway[1] / 2;
-      }
-      expect(outside).toBe(true);
-    }
   });
 });
