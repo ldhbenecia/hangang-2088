@@ -28,6 +28,19 @@ export function cleanName(name: string | undefined, korean?: string): string {
 export const nameOf = (tags: Tags): string => cleanName(tags.name, tags['name:ko']);
 export const englishOf = (tags: Tags): string => cleanName(tags['name:en']);
 
+const HANGUL = /[가-힣]/;
+const KNOWN_AS: Record<string, string> = { 'Lotte World Tower': '롯데월드타워' }; // 한글 이름이 다른 윤곽에만 적혀 있다
+
+// name이 영어뿐이면 한글 이름을 앞세우고 적혀 있던 이름은 영문 이름으로 넘긴다
+export function buildingNames(tags: Tags): { name: string; en: string } {
+  const [name, en] = [nameOf(tags), englishOf(tags)];
+  if (!name || HANGUL.test(name)) return { name, en };
+  const korean = KNOWN_AS[name] ?? cleanName(tags['name:ko']);
+  return HANGUL.test(korean) && !korean.includes('㈜')
+    ? { name: korean, en: en || name }
+    : { name, en };
+}
+
 export function meters(value: string | undefined): number | undefined {
   const match = /^\s*(\d+(?:\.\d+)?)\s*(?:m|미터)?\s*$/.exec(value ?? '');
   return match?.[1] === undefined ? undefined : Number(match[1]);

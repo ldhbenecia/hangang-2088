@@ -47,6 +47,7 @@ import {
 } from './polygon';
 import {
   classifyArea,
+  buildingNames,
   classifyBuilding,
   classifyPoint,
   classifyRoad,
@@ -107,6 +108,14 @@ const GRID_MARGIN = 24; // 칸
 const DEEP_WATER = 12; // m. 물가에서 이만큼 들어온 땅만 물 밑으로 내린다
 const MAX_STRAIGHT = 16; // m. 지형을 따라가도록 긴 직선을 나누는 길이
 const POINT_REACH = 8; // m. 이만큼 떨어진 가게는 그 건물에 붙인다
+
+// 이름난 곳인데 건물에 이름이 없다. 번호 앞의 w는 way, r은 relation
+const LANDMARK_TAGS: ReadonlyMap<string, Tags> = new Map<string, Tags>([
+  ['r2241251', { building: 'stadium', name: '서울월드컵경기장', 'building:levels': '6' }],
+  ['w414267182', { name: '세빛섬', tourism: 'museum', 'building:levels': '3' }],
+  ['w320797228', { building: 'no' }], // 세빛섬의 나머지 두 섬. 랜드마크 형태가 섬 셋을 한꺼번에 그린다
+  ['w320797229', { building: 'no' }],
+]);
 
 const units = (m: number): number => Math.round(m / UNIT);
 const COVER_CELL = 40; // m
@@ -281,7 +290,7 @@ export function bake(
     return true;
   };
   for (const [id, relation] of osm.relations) {
-    const { tags } = relation;
+    const tags = { ...relation.tags, ...LANDMARK_TAGS.get(`r${id}`) };
     if (tags.type !== 'multipolygon') continue;
     if (isBuilding(tags)) {
       for (const shape of polygons(relation, id)) addBuilding(id, true, tags, shape);
@@ -296,8 +305,9 @@ export function bake(
   for (const [id, way] of osm.ways) {
     if (way.nodes.length < 4 || way.nodes[0] !== way.nodes.at(-1)) continue;
     const ring = trace(way.nodes.slice(0, -1));
-    if (isBuilding(way.tags)) {
-      if (!absorbed.has(id)) addBuilding(id, false, way.tags, [ring]);
+    const tags = { ...way.tags, ...LANDMARK_TAGS.get(`w${id}`) };
+    if (isBuilding(tags)) {
+      if (!absorbed.has(id)) addBuilding(id, false, tags, [ring]);
       continue;
     }
     if (isOwnGround(way.tags)) addGround([ring]);
@@ -955,11 +965,15 @@ export function bake(
     if (!t) continue;
     const [ox, oz] = [originUnits(b.tile.tx), originUnits(b.tile.tz)];
     const outline = b.parent?.rings[0] ?? b.rings[0] ?? [];
-    const base = Math.min(...outline.map((p) => units(heightAt(p))));
+    const onRiver = areasAt(b.cx, b.cz).find(({ name }) => name === '한강');
+    const surface = [...surfaces].find(([{ id }]) => id === onRiver?.id)?.[1]; // 물에 뜬 건물은 강바닥이 아니라 수면에 앉는다
+    const base =
+      surface === undefined ? Math.min(...outline.map((p) => units(heightAt(p)))) : units(surface);
     const under = meters(b.tags.min_height) ?? Number(b.tags['building:min_level'] ?? 0) * 3.5;
     const minHeight = under > 0 && under < b.height ? under : 0;
     const roof = meters(b.tags['roof:height']) ?? 0;
     const street = b.tags['addr:street'];
+    const names = buildingNames(b.tags);
     b.index = t.add('buildings', {
       id: b.id,
       kind: b.kind,
@@ -978,8 +992,8 @@ export function bake(
       roofShape: b.kind === BuildingKind.mast ? 0 : roofOf(b.tags),
       roofHeight: b.kind === BuildingKind.mast ? 0 : Math.min(Math.round(roof * 10), 255),
       colour: colourOf(b.tags),
-      name: t.text(nameOf(b.tags)),
-      nameEn: t.text(englishOf(b.tags)),
+      name: t.text(names.name),
+      nameEn: t.text(names.en),
       address: t.text(
         street ? nameOf({ name: `${street} ${b.tags['addr:housenumber'] ?? ''}` }) : '',
       ),
