@@ -84,6 +84,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     pending: () =>
       tiles.pending() + landmarks.pending() + (life ? life.pending() : lifeless ? 0 : 1),
   };
+  store.setFarLand(() => wide?.ready() ?? false);
   let disposed = false;
   let asked = false;
   let widened = false;

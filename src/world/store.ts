@@ -57,6 +57,7 @@ export interface WorldStore {
   tile(key: string): WorldTile | null;
   solids(): readonly Solid[];
   setProgress(done: number, total: number): void;
+  setFarLand(ready: () => boolean): void;
 }
 
 const KIND_NAME = new Map<number, string>(Object.entries(BuildingKind).map(([k, v]) => [v, k]));
@@ -131,6 +132,7 @@ export function createStore(index: WorldIndex): WorldStore {
   const listed = new Set(index.tiles.map((t) => tileKey(t.tx, t.tz)));
   const progress = { done: 0, total: 0 };
   let solids: readonly Solid[] = [];
+  let farLand = (): boolean => false;
   let solidFeet: Footprint[] = [];
   let maxHeight = index.tiles.reduce((m, t) => Math.max(m, t.bounds[4]), 0);
   const xs = index.tiles.map((t) => t.tx * TILE_SIZE);
@@ -434,6 +436,7 @@ export function createStore(index: WorldIndex): WorldStore {
     raycast,
     building,
     placeName,
+    farLand: () => farLand(),
     progress: () => ({ ...progress }),
   };
   return {
@@ -459,6 +462,9 @@ export function createStore(index: WorldIndex): WorldStore {
     setProgress(done, total) {
       progress.done = done;
       progress.total = total;
+    },
+    setFarLand(ready) {
+      farLand = ready;
     },
   };
 }
