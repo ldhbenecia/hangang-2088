@@ -43,11 +43,11 @@ interface Cell {
 }
 
 // m, 칸의 상자까지. 이 안에서는 더 자세한 단계를 쓴다
-const REACH: Record<Quality, Record<'near' | 'far', number>> = {
-  high: { near: 360, far: 1000 },
-  medium: { near: 240, far: 700 },
-  low: { near: 0, far: 500 },
-  ci: { near: 0, far: 0 },
+const REACH: Record<Quality, Record<Near, number>> = {
+  high: { near: 360, far: 1000, sky: 760 },
+  medium: { near: 240, far: 700, sky: 560 },
+  low: { near: 0, far: 500, sky: 400 },
+  ci: { near: 0, far: 0, sky: 0 },
 };
 const SLACK = 90; // m
 const GROUP = CELL * 3; // m
@@ -229,8 +229,8 @@ export function createFuture(
           c.mesh[level] = null;
           show(c);
         };
-        const away = d > reach.far + SLACK;
-        if (d < reach.far) want(mid);
+        const away = d > reach[mid] + SLACK;
+        if (d < reach[mid]) want(mid);
         else if (away) leave(mid);
         if (!high && d < reach.near) want('near');
         else if (high ? c.mesh.sky || away : d > reach.near + SLACK) leave('near');
