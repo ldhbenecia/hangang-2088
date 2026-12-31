@@ -5,6 +5,7 @@ import { TILE_SIZE } from '../format';
 import type { WideReply } from './wide.worker';
 
 export interface WideLand {
+  ready(): boolean; // 땅이 장면에 올라왔다. 받지 못하면 끝까지 false
   setDrawn(tiles: Iterable<readonly [tx: number, tz: number]>): void; // 땅이 그려진 타일. 그 자리는 비운다
   update(env: Env): void;
   dispose(): void;
@@ -161,6 +162,7 @@ export function createWideLand(ctx: Ctx, url: string): WideLand {
   worker.postMessage(url);
 
   return {
+    ready: () => group.parent !== null,
     setDrawn(tiles) {
       drawn = [...tiles];
       paintMask();
