@@ -67,6 +67,13 @@ describe('planTile', () => {
     expect(life.kinds).toHaveLength(life.walkers.length);
   });
 
+  it('leaves few bodies standing still', () => {
+    const still =
+      life.walkers.filter((w) => w.kind === STAND).length +
+      life.street.filter((q) => q.mode === RobotMode.stay).length;
+    expect(still).toBeLessThan(290);
+  });
+
   it('sends everyone one way, from one door to another, instead of back and forth', () => {
     const tracks = [
       ...life.walkers.filter((w) => w.kind === WALK),

@@ -41,12 +41,9 @@ export interface TileLife {
 
 const BODY = 0.3; // m, 걷는 사람의 반지름
 const SHORTEST = 15; // m, 걸어서 지나가는 길 하나
-const STANDING = 1.5; // m, 이보다 짧은 토막은 비워 둔다
 const OPEN_SPAN = 30; // m, 이보다 길면 문이 없는 끝에서 옅어지며 지나간다
-const GROUP = 0.5; // m, 마주 선 무리의 반지름
 const DOOR_GAP = 1.1; // m, 옆줄의 문까지
 const CROWD = 0.42; // 명/m, 가장 붐비는 곳의 한 줄
-const LINGER = 0.1; // 명/m, 가장 붐비는 곳의 한 줄
 const SAG = 0.1; // m, 트랙의 직선과 땅의 차이
 const WALKERS_MAX = 2100; // 타일 하나
 const PLAZA_LIFT = AreaKind.plaza * 0.004;
@@ -202,25 +199,23 @@ class Planner {
   }
 
   private flow(w: Walkway, s0: number, s1: number): void {
-    if (s1 - s0 < STANDING) return;
+    if (s1 - s0 < SHORTEST) return; // 지나갈 수 없는 토막은 비운다
     const { p, lanes } = w;
     const { streets } = this;
     const mid = (s0 + s1) / 2;
     const y = (s: number, o: number): number => streets.ground(...p(s, o));
     const o0 = lanes[0] ?? 0;
     const o1 = lanes[lanes.length - 1] ?? 0;
-    if (s1 - s0 >= SHORTEST)
-      for (const o of [o0, o1])
-        for (const f of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
-          const line = y(s0, o0) + (y(s1, o0) - y(s0, o0)) * f;
-          if (Math.abs(y(s0 + (s1 - s0) * f, o) - line) <= SAG) continue;
-          this.flow(w, s0, mid - 0.4);
-          this.flow(w, mid + 0.4, s1);
-          return;
-        }
+    for (const o of [o0, o1])
+      for (const f of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
+        const line = y(s0, o0) + (y(s1, o0) - y(s0, o0)) * f;
+        if (Math.abs(y(s0 + (s1 - s0) * f, o) - line) <= SAG) continue;
+        this.flow(w, s0, mid - 0.4);
+        this.flow(w, mid + 0.4, s1);
+        return;
+      }
     const span = s1 - s0;
     const m = this.mood(...p(mid, (o0 + o1) / 2));
-    if (span < SHORTEST) return this.linger(w, s0, s1, m);
     const open = span >= OPEN_SPAN;
     // 문은 건물 쪽 줄부터 갖고, 그중 차도 쪽 줄의 문이 바깥이라 문으로 가는 걸음이 옆줄을 가로지르지 않는다
     const doors = (from: number, step: 1 | -1): (Door | null)[] => {
@@ -249,7 +244,7 @@ class Planner {
       (head.includes(null) || tail.includes(null) || far - (head[inner]?.s ?? s0) < SHORTEST)
     ) {
       if (inner > 0) return this.flow({ ...w, lanes: lanes.slice(inner > 1 ? 2 : 1) }, s0, s1); // 건물 쪽 줄만 남긴다
-      return this.linger(w, s0, s1, m);
+      return;
     }
     lanes.forEach((o, k) => {
       let [a, b] = [head[k] ?? null, tail[k] ?? null];
@@ -275,35 +270,6 @@ class Planner {
     });
     const [a, b] = [head[0]?.s ?? s0, tail[0]?.s ?? s1];
     streets.claim(p(a, (o0 + o1) / 2), p(b, (o0 + o1) / 2), (o1 - o0) / 2 + 0.3);
-    this.linger(w, s0, a - 1, m);
-    this.linger(w, b + 1, s1, m);
-  }
-
-  // 지나갈 수 없는 토막에는 건물 쪽에 모여 선다
-  private linger(w: Walkway, s0: number, s1: number, m: Mood): void {
-    if (s1 - s0 < STANDING) return;
-    const { rng } = this;
-    const o = w.lanes[w.lanes.length - 1] ?? 0;
-    let left = Math.round((s1 - s0) * w.lanes.length * LINGER * m.busy * w.busy + rng.next() * 0.7);
-    for (let tries = left * 3; left > 0 && tries > 0; tries--) {
-      const s = rng.range(s0, s1);
-      const d = o - rng.range(0, 0.5);
-      if (rng.chance(0.12)) {
-        const kind = rng.pick([RobotKind.ballbot, RobotKind.guide, RobotKind.recycler]);
-        if (this.post(kind, w.p(s, d), Math.atan2(-w.n[0], -w.n[1]), w.lift, w.own)) left--;
-        continue;
-      }
-      const size = Math.min(left, rng.pick([1, 1, 2, 2, 3]));
-      const centre = w.p(s, d - (size > 1 ? GROUP : 0));
-      const turn =
-        size > 1 ? rng.range(0, 6.28) : Math.atan2(-w.n[0], -w.n[1]) + rng.range(-0.6, 0.6); // 혼자면 벽을 등진다
-      for (let k = 0; k < size; k++) {
-        const yaw = turn + (k * 6.28) / size;
-        const r = size > 1 ? GROUP : 0; // 여럿이면 가운데를 본다
-        const q: P2 = [centre[0] - Math.sin(yaw) * r, centre[1] - Math.cos(yaw) * r];
-        if (this.stand(q, yaw, w.lift, w.own, m.kind)) left--;
-      }
-    }
   }
 
   people(loop: Loop, m: Mood, busy: number): void {
