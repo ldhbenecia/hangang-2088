@@ -99,8 +99,8 @@ void robotFrame(vec4 iA, vec4 iB, vec4 iT, vec4 iX, vec2 iK, out vec3 P, out vec
   show = 1.0;
   travel = uTime * (iA.w > 0.5 && iX.w > 0.0 ? iX.w : iB.w);
   if (iA.w < 0.5) {
-    trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, iX.z, iX.x, uTime, P, F);
-    moving = 1.0;
+    trackFrame(a, b, iT.x, iT.y, iT.z, iB.w, iX.z, iX.x, uTime, P, F, moving);
+    moving = 1.0 - moving;
   } else if (iA.w < 1.5) {
     float len = max(length(b.xz - a.xz), 0.01);
     float s = 0.0;
@@ -280,7 +280,7 @@ float flow = smoothstep(0.55, 0.95, fract(uTime * 0.45 - dot(rP.xz, vec2(0.011, 
 if (aPart > ${Part.dark}.5) vGlow *= mix(1.0, 0.5 + 2.6 * flow, high);
 vec3 objectNormal = rR * lNormal.x + vec3(0.0, lNormal.y, 0.0) + rF * lNormal.z;
 vBotN = normalMatrix * objectNormal;
-vShow = iA.w < 0.5 ? trackShow(iA.xyz, iB.xyz, iT.y, iX.x, iT.z, iB.w, uTime) : 1.0;
+vShow = iA.w < 0.5 ? trackShow(iA.xyz, iB.xyz, iT.x, iT.y, iX.x, iX.z, iT.z, iB.w, uTime) : 1.0;
 `;
 
 // 도장은 매끈하고 유리는 더 매끈하다. 이음매와 화면의 주사선은 가까이서만 보인다
@@ -329,6 +329,7 @@ export function buildRobots(
   life: RobotSets,
   windowAt: (roadId: number, s: number) => CrossingWindow,
   tpl: Templates,
+  uRoute: THREE.IUniform<THREE.DataTexture>,
 ): Robots {
   const kinds = ({ big, sky, yard, street }: RobotSets) => [
     { robots: big, low: BIG_PICK, high: FAR_BIG },
@@ -390,6 +391,7 @@ export function buildRobots(
       uFocus: { value: at },
       uTpl: { value: tplTex },
       uBot: { value: botTex },
+      uRoute,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)

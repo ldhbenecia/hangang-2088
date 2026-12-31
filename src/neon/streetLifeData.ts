@@ -2,7 +2,8 @@ import type { Layout } from '../city/layout';
 import { districtAt } from '../city/layout';
 import type { DistrictKind } from '../city/types';
 import { lookOf } from './peopleLook';
-import type { Robot } from './robots';
+import { RobotMode, type Robot } from './robots';
+import { isRoute } from './sidewalks';
 import { STAND, WALK, type Walker } from './walkerMotion';
 import type { StreetLife } from './walkers';
 
@@ -81,7 +82,8 @@ export function* packPeopleSteps(
     spot[id * 4] = (a[0] + b[0]) / 2;
     spot[id * 4 + 1] = (a[1] + b[1]) / 2;
     spot[id * 4 + 2] = (a[2] + b[2]) / 2;
-    spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + Math.max(w.shift, w.door ?? 0);
+    const beside = isRoute(w) ? 0 : Math.max(w.shift, w.door ?? 0);
+    spot[id * 4 + 3] = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + beside;
   }
   return { data, spot, waits: new Float32Array(waits) };
 }
@@ -130,6 +132,36 @@ export function mergePeople(parts: readonly People[]): People {
   return { data, spot, waits };
 }
 
+// 묶음마다 따로 센 길 번호를 하나로 이은 점들에 맞춘다. people은 옮겨 담은 것이어야 한다
+export function mergeLives(all: readonly Life[]): Life {
+  const sizes = all.map((l) => l.routes?.length ?? 0);
+  const routes = new Float32Array(sizes.reduce((a, b) => a + b, 0));
+  let from = 0;
+  const moved = all.map((l, i) => {
+    const base = from / 4;
+    if (l.routes) routes.set(l.routes, from);
+    from += sizes[i] ?? 0;
+    const people = { ...l.people, data: l.people.data.slice() };
+    for (let o = 0; o < people.data.length; o += FLOATS)
+      if (people.data[o + At.kind] === WALK && (people.data[o + At.x + 1] ?? 0) < 0)
+        people.data[o + At.x] = (people.data[o + At.x] ?? 0) + base;
+    const street = l.robots.street.map((r) =>
+      r.mode === RobotMode.track && isRoute(r) ? { ...r, side: r.side + base } : r,
+    );
+    return { people, street };
+  });
+  return {
+    people: mergePeople(moved.map((l) => l.people)),
+    robots: {
+      street: moved.flatMap((l) => l.street),
+      yard: all.flatMap((l) => l.robots.yard),
+      big: all.flatMap((l) => l.robots.big),
+      sky: all.flatMap((l) => l.robots.sky),
+    },
+    routes,
+  };
+}
+
 const ROBOT_FLOATS = 21;
 
 export function packRobots(robots: readonly Robot[]): Float64Array<ArrayBuffer> {
@@ -176,6 +208,7 @@ export type RobotSets = Record<RobotSet, Robot[]>;
 export interface Life {
   people: People;
   robots: RobotSets;
+  routes?: Float32Array<ArrayBuffer>; // 꺾인 길의 점 x, y, z, 0
 }
 export interface PackedLife {
   people: People;

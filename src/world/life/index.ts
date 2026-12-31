@@ -4,7 +4,7 @@ import { createNeonUniforms } from '../../neon/glsl';
 import { later } from '../../neon/lanes';
 import { buildPedestrians, type Pedestrians } from '../../neon/pedestrians';
 import type { CrossingWindow } from '../../neon/signals';
-import { mergePeople, packPeople, packPeopleSteps, type Life } from '../../neon/streetLifeData';
+import { mergeLives, packPeople, packPeopleSteps, type Life } from '../../neon/streetLifeData';
 import { TILE_SIZE, type WorldIndexTile, type WorldTile } from '../format';
 import { Role, rolesOf, type Plan, type TileRoles } from '../future/plan';
 import { boxDistance, tileKey } from '../rings';
@@ -16,8 +16,6 @@ const REACH = 720; // m, 사람이 보이는 끝보다 조금 멀리
 const DROP = 160; // m, 이만큼 더 멀어지면 버린다
 const CEILING = 900; // m, 이보다 높으면 사람도 로봇도 그리지 않아 계획하지 않는다
 const SLICE = 3; // ms, 한 번에 계획하는 시간
-const SIGNAL = 48; // s, 횡단보도의 주기
-const GREEN = 26; // s
 
 export interface WorldLife {
   update(elapsed: number): void;
@@ -25,10 +23,7 @@ export interface WorldLife {
   dispose(): void;
 }
 
-const crossingWindow = (_road: number, s: number): CrossingWindow => ({
-  period: SIGNAL,
-  open: [s, s + GREEN],
-});
+const NO_SIGNAL: CrossingWindow = { period: 0, open: [0, 0] }; // 건너는 사람도 제 길을 걷는다(plan.ts cross)
 
 // 카메라 둘레 타일의 사람과 로봇. 옛 도시와 같은 메시와 셰이더로 그린다
 export function createWorldLife(
@@ -91,11 +86,11 @@ export function createWorldLife(
   const plan = async (key: string, tile: WorldTile, around: WorldTile[]): Promise<void> => {
     const solids = known;
     const [ox, oz] = [tile.tx * TILE_SIZE, tile.tz * TILE_SIZE];
-    const own = feet.filter(([x = 0, z = 0]) => {
+    const own = feet.filter(({ ring: [x = 0, z = 0] }) => {
       const [u, v] = [x - ox, z - oz];
       return Math.min(u, v) > -12 && Math.max(u, v) < TILE_SIZE + 12;
     });
-    const { walkers, kinds, street, big, sky } = await later(
+    const { walkers, kinds, street, big, sky, routes } = await later(
       planTile(tile, around, solids, gone, own),
       SLICE,
     );
@@ -108,27 +103,20 @@ export function createWorldLife(
     lives.set(key, {
       people,
       robots: { street, big, sky, yard: [] },
+      routes: routes.data(),
     });
     dirty = true;
   };
 
   const merged = (): Life => {
     const all = [...lives.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, l]) => l);
-    return {
-      people: mergePeople(all.map((l) => l.people)),
-      robots: {
-        street: all.flatMap((l) => l.robots.street),
-        yard: [],
-        big: all.flatMap((l) => l.robots.big),
-        sky: all.flatMap((l) => l.robots.sky),
-      },
-    };
+    return mergeLives(all);
   };
 
   const show = (): void => {
     dirty = false;
     if (folk) return folk.load(merged());
-    folk = buildPedestrians(shared, Promise.resolve(merged()), crossingWindow, plain, false);
+    folk = buildPedestrians(shared, Promise.resolve(merged()), () => NO_SIGNAL, plain, false);
     scene.add(folk.mesh);
   };
 

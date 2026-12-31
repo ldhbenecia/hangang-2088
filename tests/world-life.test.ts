@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FLOATS, mergePeople, packPeople } from '../src/neon/streetLifeData';
-import { OPEN_END, loopAt } from '../src/neon/sidewalks';
+import { At, FLOATS, mergeLives, packPeople } from '../src/neon/streetLifeData';
+import { RouteEnd, loopAt, loopLength, type Loop } from '../src/neon/sidewalks';
 import { RobotMode } from '../src/neon/robots';
 import { STAND, WAIT, WALK } from '../src/neon/walkerMotion';
 import {
@@ -36,10 +36,13 @@ function run(tile: WorldTile, around: readonly WorldTile[]): TileLife {
   }
 }
 
+const crosses = (w: Pick<Loop, 'bow'>): boolean => (w.bow ?? 0) >= RouteEnd.crossing;
+
 describe('planTile', () => {
   let tile: WorldTile;
   let around: WorldTile[];
   let life: TileLife;
+  let points: Float32Array;
   const feet: [number, number, number][] = []; // 절대 좌표 x, y, z
 
   beforeAll(async () => {
@@ -48,15 +51,23 @@ describe('planTile', () => {
       ['0_-1', '1_-1', '2_-1', '0_0', '2_0', '0_1', '1_1', '2_1'].map((k) => load(k)),
     );
     life = run(tile, around);
+    points = life.routes.data();
     for (const w of life.walkers) {
       if (w.kind === STAND) feet.push([...w.a]);
       if (w.kind !== WALK) continue;
       for (const f of [0, 0.2, 0.4, 0.6, 0.8]) {
-        const p = loopAt(w, f, 0, 0);
+        const p = loopAt(w, crosses(w) ? f * 96 : f, 0, 0, points);
         feet.push([p.x, p.y, p.z]);
       }
     }
   });
+
+  // 횡단보도 앞에서 기다리는 자리
+  const kerbOf = (w: Loop): [number, number, number] => {
+    const hold = points[w.side * 4 + 3] ?? 0;
+    const { x, y, z } = loopAt({ ...w, bow: 0 }, hold / loopLength(w), 0, 0, points);
+    return [x, y, z];
+  };
 
   it('gives the same street for the same tiles, whatever order they came in', () => {
     expect(run(tile, [...around].reverse())).toEqual(life);
@@ -66,7 +77,7 @@ describe('planTile', () => {
     const count = (kind: number): number => life.walkers.filter((w) => w.kind === kind).length;
     expect(count(WALK)).toBeGreaterThan(800);
     expect(count(STAND)).toBeGreaterThan(60);
-    expect(count(WAIT)).toBeGreaterThan(20);
+    expect(life.walkers.filter(crosses).length).toBeGreaterThan(20);
     expect(life.street.length).toBeGreaterThan(200);
     expect(life.big.length).toBeGreaterThan(4);
     expect(life.walkers.length).toBeLessThan(2600);
@@ -79,7 +90,8 @@ describe('planTile', () => {
       ...life.street.filter((q) => q.mode === RobotMode.stay),
     ].map((w) => w.a);
     expect(still.length).toBeLessThan(230);
-    for (const w of life.walkers) if (w.kind === WAIT) still.push(w.a);
+    const routes = new Map(life.walkers.filter(crosses).map((w) => [w.side, w])); // 한 길을 둘이 번갈아 쓴다
+    for (const w of routes.values()) still.push(kerbOf(w));
     const most = still.map(
       (p) => still.filter((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 2.5).length,
     );
@@ -87,8 +99,10 @@ describe('planTile', () => {
   });
 
   it('keeps whoever stands or waits to cross out of the carriageway', () => {
-    const still = life.walkers.filter((w) => w.kind === STAND || w.kind === WAIT);
-    const spots = still.flatMap((w) => (w.kind === WAIT ? [w.a, w.b] : [w.a]));
+    const spots = [
+      ...life.walkers.filter((w) => w.kind === STAND).map((w) => w.a),
+      ...life.walkers.filter(crosses).map(kerbOf),
+    ];
     const R = tile.roads;
     const on: string[] = [];
     for (let i = 0; i < R.count; i++) {
@@ -111,36 +125,44 @@ describe('planTile', () => {
   });
 
   it('keeps everyone out of the pillars and tower feet', () => {
-    const hit = underfoot.filter((ring) => feet.some(([x, , z]) => pointInRings([ring], x, z)));
+    const hit = underfoot.filter(({ ring }) => feet.some(([x, , z]) => pointInRings([ring], x, z)));
     expect(hit).toHaveLength(0);
   });
 
-  it('sends everyone one way, from one door to another, instead of back and forth', () => {
+  it('sends everyone one way along a route, and few of them fade out in the open', () => {
     const tracks = [
       ...life.walkers.filter((w) => w.kind === WALK),
       ...life.street.filter((q) => q.mode === RobotMode.track),
     ];
+    let open = 0;
     for (const w of tracks) {
-      expect(w.door ?? 0).toBeGreaterThan(0);
-      expect(Math.hypot(w.a[0] - w.b[0], w.a[2] - w.b[2])).toBeGreaterThan(
-        Math.min(w.shift, w.door ?? 0) > OPEN_END ? 14.9 : 29.9,
-      );
-      let last = loopAt(w, 0, 0, 0);
-      const ahead = [w.b[0] - w.a[0], w.b[2] - w.a[2]] as const;
-      for (let f = 0.02; f < 1; f += 0.02) {
-        const p = loopAt(w, f, 0, 0);
-        const on = (p.x - last.x) * ahead[0] + (p.z - last.z) * ahead[1];
-        expect(on).toBeGreaterThan(-1e-6 * (ahead[0] ** 2 + ahead[1] ** 2));
-        last = p;
-      }
+      expect(w.shift).toBeLessThan(0);
+      const ends = (w.bow ?? 0) % RouteEnd.crossing;
+      if (ends && ends !== RouteEnd.closed) open++;
     }
+    expect(open / tracks.length).toBeLessThan(0.15);
+  });
+
+  it('walks a crosser over once a cycle and on along the far side', () => {
+    const w = life.walkers.find(crosses)!;
+    const [hold, pause, period] = [3, 7, 11].map((k) => points[w.side * 4 + k]!) as [number, number, number]; // prettier-ignore
+    const at = (t: number): [number, number] => {
+      const p = loopAt(w, 0, w.speed, t, points);
+      return [p.x, p.z];
+    };
+    const kerb = at(period - pause / 2);
+    expect(at(period - 0.01)[0]).toBeCloseTo(kerb[0], 1);
+    const end = at((loopLength(w) - hold) / w.speed - 0.05);
+    expect(Math.hypot(end[0] - kerb[0], end[1] - kerb[1])).toBeGreaterThan(5);
+    expect(at(period + 3)[0]).toBeCloseTo(at(3)[0], 3);
   });
 
   it('keeps feet on the ground and inside the tile', () => {
     for (const [x, y, z] of feet) {
       const [lx, lz] = [x - tile.tx * TILE_SIZE, z - tile.tz * TILE_SIZE];
-      expect(Math.min(lx, lz)).toBeGreaterThanOrEqual(0);
-      expect(Math.max(lx, lz)).toBeLessThanOrEqual(TILE_SIZE);
+      expect(Math.min(lx, lz)).toBeGreaterThanOrEqual(-40); // 건넌 사람은 이웃 타일까지 걸어간다
+      expect(Math.max(lx, lz)).toBeLessThanOrEqual(TILE_SIZE + 40);
+      if (Math.min(lx, lz) < 0 || Math.max(lx, lz) > TILE_SIZE) continue;
       const lift = y - groundAt(tile.ground, lx, lz);
       expect(lift).toBeGreaterThan(-0.15);
       expect(lift).toBeLessThan(0.5);
@@ -169,8 +191,12 @@ describe('planTile', () => {
       const g = planTile(tile, around, [{ id: -1, name: '', kind: '', rings: [ring], y0, y1: y0 + 200 }]); // prettier-ignore
       let r = g.next();
       while (!r.done) r = g.next();
-      return r.value.walkers.filter(
-        ({ kind, a }) => kind !== WAIT && Math.abs(a[0] - cx) < 60 && Math.abs(a[2] - cz) < 60,
+      const line = r.value.routes.data();
+      return r.value.walkers.filter((w) =>
+        [0, 0.25, 0.5, 0.75].some((f) => {
+          const p = w.kind === WALK ? loopAt({ ...w, bow: 0 }, f, 0, 0, line) : { x: w.a[0], z: w.a[2] }; // prettier-ignore
+          return Math.abs(p.x - cx) < 60 && Math.abs(p.z - cz) < 60;
+        }),
       ).length;
     };
     expect(count(ground)).toBe(0);
@@ -205,21 +231,33 @@ describe('chords', () => {
   });
 });
 
-describe('mergePeople', () => {
-  it('keeps every look, sorts by x and renumbers the crossers', async () => {
-    const life = run(await load('0_0'), []);
-    const half = life.walkers.length >> 1;
-    const parts = [life.walkers.slice(half), life.walkers.slice(0, half)].map((w) =>
-      packPeople(w, () => 'core'),
-    );
-    const all = mergePeople(parts);
-    const n = all.spot.length / 4;
-    expect(n).toBe(life.walkers.length);
+describe('mergeLives', () => {
+  it('keeps every look, sorts by x and renumbers the crossers and the routes', async () => {
+    const lives = ['0_0', '2_0'].map(async (k) => run(await load(k), []));
+    const [one, two] = (await Promise.all(lives)) as [TileLife, TileLife];
+    one.walkers.forEach((w, i) => {
+      if (w.kind === STAND && i % 2) w.kind = WAIT;
+    });
+    const waits = one.walkers.filter((w) => w.kind === WAIT).length;
+    const parts = [one, two].map((l) => ({
+      people: packPeople(l.walkers, () => 'core'),
+      robots: { street: l.street, yard: [], big: l.big, sky: l.sky },
+      routes: l.routes.data(),
+    }));
+    const { people, routes } = mergeLives(parts);
+    const n = people.spot.length / 4;
+    expect(n).toBe(one.walkers.length + two.walkers.length);
     for (let i = 1; i < n; i++)
-      expect(all.spot[i * 4]!).toBeGreaterThanOrEqual(all.spot[i * 4 - 4]!);
-    const waits = life.walkers.filter((w) => w.kind === WAIT).length;
-    expect(all.waits).toHaveLength(waits * 3);
-    for (let i = 0; i < all.waits.length; i += 3)
-      expect(all.data[all.waits[i]! * FLOATS + 3]).toBe(WAIT);
+      expect(people.spot[i * 4]!).toBeGreaterThanOrEqual(people.spot[i * 4 - 4]!);
+    expect(waits).toBeGreaterThan(5);
+    expect(people.waits).toHaveLength(waits * 3);
+    for (let i = 0; i < people.waits.length; i += 3)
+      expect(people.data[people.waits[i]! * FLOATS + At.kind]).toBe(WAIT);
+    for (let i = 0; i < n; i++) {
+      const o = i * FLOATS;
+      if (people.data[o + At.kind] !== WALK) continue;
+      const first = people.data[o + At.x]! * 4;
+      expect(Math.abs(routes![first]! - people.spot[i * 4]!)).toBeLessThan(200);
+    }
   });
 });

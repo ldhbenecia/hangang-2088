@@ -21,7 +21,49 @@ export interface Loop {
 
 export const TURN_MS = 2; // m/s, 이보다 빠르면 트랙 끝에서 반원으로 돈다
 
+export const ROUTE_WIDTH = 1024; // 점 텍스처의 폭
+// crossing: 연석에서 신호를 기다렸다 건너는 길. 첫 세 점의 넷째 값이 멈추는 자리(m), 기다리는 시간(s), 주기(s)이고 phase는 건너기 시작하는 때(s)다
+export const RouteEnd = { openHead: 1, openTail: 2, closed: 4, crossing: 8 } as const;
+
+// 꺾인 길(routes.ts)도 Loop로 다닌다: side는 첫 점의 번호, shift는 -점의 수, door는 길이(m), bow는 RouteEnd, a와 b는 둘레 상자
+export const isRoute = (l: Pick<Loop, 'shift'>): boolean => l.shift < 0;
+
+// 셰이더 routeAlong과 같은 계산. 걷고 있지 않은 때(문 안)는 음수
+function routeAlong(
+  l: Loop,
+  phase: number,
+  speed: number,
+  t: number,
+  points: Float32Array,
+): number {
+  const length = l.door || 1;
+  if ((l.bow ?? 0) < RouteEnd.crossing) {
+    const f = phase + (speed * t) / length;
+    return (f - Math.floor(f)) * length;
+  }
+  const [hold = 0, pause = 0, period = 1] = [0, 1, 2].map((k) => points[(l.side + k) * 4 + 3]);
+  const x = t - phase - Math.floor((t - phase) / period) * period;
+  const on = hold + speed * x;
+  return on < length ? on : Math.min(hold - speed * (period - pause - x), hold);
+}
+
+function routeAt(l: Loop, d: number, points: Float32Array): ReturnType<typeof loopAt> {
+  const last = -l.shift - 1;
+  const q = Math.max(0, d / (l.door || 1)) * last;
+  const i = Math.min(Math.floor(q), last - 1);
+  const f = q - i;
+  const p = (k: number, c: number): number =>
+    points[(l.side + Math.min(Math.max(k, 0), last)) * 4 + c] ?? 0;
+  const mid = (c: number): number => p(i, c) + (p(i + 1, c) - p(i, c)) * f;
+  const turn = (c: number): number =>
+    (p(i + 1, c) - p(i - 1, c)) * (1 - f) + (p(i + 2, c) - p(i, c)) * f;
+  const [fx, fz] = [turn(0), turn(2)];
+  const len = Math.hypot(fx, fz) || 1;
+  return { x: mid(0), y: mid(1), z: mid(2), fx: fx / len, fz: fz / len };
+}
+
 export function loopLength(l: Loop): number {
+  if (isRoute(l)) return l.door ?? 0;
   if (l.door) return l.shift + Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) + l.door;
   return 2 * Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) + 2 * l.shift;
 }
@@ -37,13 +79,17 @@ const smooth = (at: number, d: number): number => {
   return q * q * (3 - 2 * q);
 };
 
+const NO_ROUTES = new Float32Array(0);
+
 // 셰이더 trackFrame과 같은 계산
 export function loopAt(
   l: Loop,
   phase: number,
   speed: number,
   t: number,
+  routes: Float32Array = NO_ROUTES,
 ): { x: number; y: number; z: number; fx: number; fz: number } {
+  if (isRoute(l)) return routeAt(l, routeAlong(l, phase, speed, t, routes), routes);
   const dx = l.b[0] - l.a[0];
   const dz = l.b[2] - l.a[2];
   const len = Math.max(Math.hypot(dx, dz), 0.01);
@@ -95,14 +141,52 @@ export function loopAt(
 }
 
 export const TRACK_GLSL = /* glsl */ `
-float trackShow(vec3 a, vec3 b, float shift, float door, float phase, float speed, float t) {
+uniform highp sampler2D uRoute;
+vec4 routeTexel(float at) {
+  int k = int(at + 0.5);
+  return texelFetch(uRoute, ivec2(k % ${ROUTE_WIDTH}, k / ${ROUTE_WIDTH}), 0);
+}
+vec3 routePoint(float from, float i, float last) {
+  return routeTexel(from + clamp(i, 0.0, last)).xyz;
+}
+float routeAlong(float side, float len, float ends, float phase, float speed, float t, out float still) {
+  still = 0.0;
+  if (ends < ${RouteEnd.crossing}.0) return fract(phase + speed * t / len) * len;
+  float hold = routeTexel(side).w;
+  float period = routeTexel(side + 2.0).w;
+  float x = mod(t - phase, period);
+  float on = hold + speed * x;
+  if (on < len) return on;
+  float back = hold - speed * (period - routeTexel(side + 1.0).w - x);
+  still = step(hold, back);
+  return min(back, hold);
+}
+float trackShow(vec3 a, vec3 b, float side, float shift, float door, float bow, float phase, float speed, float t) {
+  if (shift < 0.0) {
+    float ends = mod(bow, ${RouteEnd.crossing}.0);
+    if (ends > 3.5) return 1.0;
+    float still;
+    float d = routeAlong(side, door, bow, phase, speed, t, still);
+    return smoothstep(0.0, mod(ends, 2.0) > 0.5 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, d) * smoothstep(0.0, ends > 1.5 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, door - d);
+  }
   if (door <= 0.0) return 1.0;
   float L = shift + max(length(b.xz - a.xz), 0.01) + door;
   float d = fract(phase + speed * t / L) * L;
   return smoothstep(0.0, shift < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, d) * smoothstep(0.0, door < 0.1 ? ${OPEN_FADE.toFixed(1)} : ${DOOR_FADE}, L - d);
 }
 void trackFrame(vec3 a, vec3 b, float side, float shift, float phase, float speed, float bow, float door, float t,
-    out vec3 P, out vec2 F) {
+    out vec3 P, out vec2 F, out float still) {
+  still = 0.0;
+  if (shift < 0.0) {
+    float last = -shift - 1.0;
+    float q = max(routeAlong(side, door, bow, phase, speed, t, still), 0.0) / door * last;
+    float i = min(floor(q), last - 1.0);
+    vec3 p0 = routePoint(side, i, last);
+    vec3 p1 = routePoint(side, i + 1.0, last);
+    P = mix(p0, p1, q - i);
+    F = normalize(mix(p1.xz - routePoint(side, i - 1.0, last).xz, routePoint(side, i + 2.0, last).xz - p0.xz, max(q - i, still)));
+    return;
+  }
   vec2 dv = b.xz - a.xz;
   float len = max(length(dv), 0.01);
   vec2 u = dv / len;
