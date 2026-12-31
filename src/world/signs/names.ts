@@ -59,7 +59,7 @@ export function signText(name: string): string {
     .replace(/\s+/g, ' ')
     .trim();
   if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s)) return '';
-  if (/[릳숖슌]/.test(s)) return ''; // 글꼴 원본에 없는 글자
+  if (/[릳숖슌싵웻읿]/.test(s)) return ''; // 글꼴 원본에 없는 글자
   if (/^[a-z]{8,}$/.test(s)) return ''; // 자판을 잘못 두고 친 이름
   while (s.length > MAX_CHARS && s.includes(' ')) s = s.slice(0, s.lastIndexOf(' '));
   return s.length > MAX_CHARS || s.length < 1 ? '' : s;
