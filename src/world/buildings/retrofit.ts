@@ -3,7 +3,7 @@ import { scaleHex } from '../../core/color';
 import { NEON } from '../../core/palette';
 import type { Rng } from '../../core/random';
 import { WALL } from '../../materials/layers';
-import { at, panel, slab, strip } from './edge';
+import { at, hang, panel, slab, strip } from './edge';
 import type { Look, Use } from './looks';
 import { inShape, insetRing, orientedBox, toWorld, type Box, type Shape } from './outline';
 import { ACCENTS, ringWalls, spot } from './roof';
@@ -304,6 +304,7 @@ export function dressWall(w: MeshWriter, o: OldWall, level: BuildLevel, rng: Rng
   if (level === 'near' && !e.tight) {
     services(w, o, street, rng);
     units(w, o, floors, street ? 0.22 : 0.4, rng);
+    fixtures(w, o, street);
     if (street) {
       cables(w, o, rng);
       if (e.rank <= 1) canopy(w, o, rng);
@@ -531,11 +532,14 @@ function services(w: MeshWriter, o: OldWall, street: boolean, rng: Rng): void {
     const low = street ? y1 + 0.1 : y0 + 0.4;
     if (rng.chance(0.4)) {
       const wide = 0.45 + rng.next() * 0.35;
-      strip(w, e, u, wide, low, y2 + 1.3, wide * 0.8, {
-        ...plain(rng.pick(PIPE), y1, 0.5),
-        layer: WALL.metalPanel,
-      });
-      strip(w, e, u, wide + 0.12, y2 - 0.6, y2 - 0.45, wide * 0.8 + 0.06, plain(0x24282a, y1));
+      const s = { ...plain(rng.pick(PIPE), y1, 0.5), layer: WALL.metalPanel };
+      const k = wide / 0.6; // 모델 덕트의 폭이 0.6 m다
+      const off = wide * 0.22; // 꺾임의 위 구멍은 벽에서 조금 떨어져 있다
+      hang(w, e, 'ductBend', u, low + 0.32 * k, k, 0.6);
+      strip(w, e, u, wide, low + 0.6 * k, y2 + 1.3, wide * 0.8, s, off);
+      hang(w, e, 'ductCap', u, y2 + 1.32, k * 1.04, 0.6, off);
+      const band = wide * 0.8 + 0.06 + off;
+      strip(w, e, u, wide + 0.12, y2 - 0.6, y2 - 0.45, band, plain(0x24282a, y1));
       continue;
     }
     const pipes = rng.int(2, 4);
@@ -559,13 +563,19 @@ function units(w: MeshWriter, o: OldWall, floors: number, density: number, rng: 
       const u = (c + 1) * bay - 0.1;
       if (u > e.len - 0.6) continue;
       const y = y1 + f * floorH + 0.12;
-      const body = {
-        ...plain(scaleHex(0x8a8e8a, 0.5 + rng.next() * 0.35), y1, 0.7),
-        layer: WALL.metalPanel,
-      };
-      slab(w, e, u - 0.42, u + 0.42, y, y + 0.62, 0.42, body);
-      panel(w, e, u - 0.3, u + 0.14, y + 0.08, y + 0.54, plain(0x1a1d1f, y1, 0.7), 0.43);
+      const wear = rng.next();
+      hang(w, e, wear < 0.45 ? 'airconRusted' : 'aircon', u, y + 0.1, 1.05, 0.4 + wear * 0.35);
     }
+}
+
+// 뒷벽의 분전함과 길 쪽 모서리의 카메라. 뒤에 오는 덧댐의 난수가 밀리지 않게 자리는 씨앗에서 바로 뽑는다
+function fixtures(w: MeshWriter, o: OldWall, street: boolean): void {
+  const { edge: e, y0, y1 } = o;
+  const pick = (o.seed * 7.31 + e.len * 3.17 + o.building * 0.618) % 1;
+  if (street) {
+    if (pick < 0.4) hang(w, e, 'camera', pick < 0.2 ? 0.45 : e.len - 0.45, y1 + 0.35, 1.7, 0.7);
+  } else if (pick < 0.45 && y1 - y0 > 2.4)
+    hang(w, e, 'meterBox', 1 + pick * 2 * (e.len - 2), y0 + 1.15, 0.85, 0.5 + pick * 0.5);
 }
 
 function cables(w: MeshWriter, o: OldWall, rng: Rng): void {

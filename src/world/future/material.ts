@@ -252,8 +252,17 @@ const DISSOLVE = /* glsl */ `
 #endif
 `;
 
+// 거울 반사 대신 둘레의 평균 빛을 쓴다. 1 km 밖에서는 차이가 보이지 않는다
+const FAR_LIGHT = /* glsl */ `
+#if defined( RE_IndirectDiffuse ) && defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+iblIrradiance += getIBLIrradiance( geometryNormal );
+radiance += iblIrradiance * RECIPROCAL_PI;
+#endif
+`;
+
 export interface FutureMaterial {
   material: THREE.MeshStandardMaterial;
+  far: THREE.MeshStandardMaterial; // 먼 묶음. 사진 질감, 그림자, 거울 반사가 없다
   geometry(m: FutureMesh): THREE.BufferGeometry;
   update(env: Env, elapsed: number, edge: number): void;
   dispose(): void;
@@ -273,70 +282,81 @@ export function createFutureMaterial(walls: MaterialUniforms): FutureMaterial {
       value: Object.values(HUE).map((h) => new THREE.Color().fromArray(linearRgb(hueHex(h)))),
     },
   };
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true });
-  material.name = 'world.future';
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    bindMaterial('wall', walls, shader.uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERT}`)
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvFace = aFace;\nvSkin = aSkin;\nvUp = normal.y;',
-      )
-      .replace(
-        '#include <project_vertex>',
-        `float awayV = length((vec4((modelViewMatrix * vec4(transformed, 1.0)).xyz, 0.0) * viewMatrix).xz);
+  const build = (lite: boolean): THREE.MeshStandardMaterial => {
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true });
+    material.name = lite ? 'world.future.far' : 'world.future';
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      if (!lite) bindMaterial('wall', walls, shader.uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${VERT}`)
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvFace = aFace;\nvSkin = aSkin;\nvUp = normal.y;',
+        )
+        .replace(
+          '#include <project_vertex>',
+          `float awayV = length((vec4((modelViewMatrix * vec4(transformed, 1.0)).xyz, 0.0) * viewMatrix).xz);
 transformed.y *= 1.0 - smoothstep(uEdge * 1.05, uEdge * 1.15, awayV); // 안개색이 된 뒤에 지평선 아래로 가라앉는다
 #include <project_vertex>
 if (aSkin.x == ${SKIN.glow}.0 && aSkin.y == ${NIGHT_ONLY}.0 && uNight < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
-      )
-      .replace(
-        '#include <color_vertex>',
-        '#include <color_vertex>\nvColor.rgb = futureLinear(vColor.rgb);',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG}\n${materialGlsl('wall')}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+        )
+        .replace(
+          '#include <color_vertex>',
+          '#include <color_vertex>\nvColor.rgb = futureLinear(vColor.rgb);',
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>\n${FRAG}\n${lite ? '' : materialGlsl('wall')}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
 vec3 fCol = diffuseColor.rgb;
 float fRough = 0.6;
 float fMetal = 0.1;
 vec3 fEmit = vec3(0.0);
 futureSkin(fCol, fRough, fMetal, fEmit);
-${PHOTO}
+${lite ? '' : PHOTO}
 diffuseColor.rgb = fCol;`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = fRough;',
-      )
-      .replace(
-        '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;',
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>\n${PHOTO_NORMAL}`,
-      )
-      .replace(
-        '#include <lights_fragment_maps>',
-        '#include <lights_fragment_maps>\nif (abs(vUp) < 0.75) radiance *= mix(0.22, 1.0, smoothstep(50.0, 240.0, vFace.y)); // 협곡 안의 유리에는 하늘 대신 앞 건물이 비친다',
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = fRough;',
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          '#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;',
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>\n${lite ? '' : PHOTO_NORMAL}`,
+        )
+        .replace(
+          '#include <lights_fragment_maps>',
+          lite
+            ? FAR_LIGHT
+            : '#include <lights_fragment_maps>\nif (abs(vUp) < 0.75) radiance *= mix(0.22, 1.0, smoothstep(50.0, 240.0, vFace.y)); // 협곡 안의 유리에는 하늘 대신 앞 건물이 비친다',
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
 totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fCol * uSky + uFill * 0.6;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'uniform float uEdge;\nvoid main() {')
-      .replace('#include <fog_fragment>', DISSOLVE);
-    applyEmissiveFog(shader);
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float uEdge;\nvoid main() {')
+        .replace('#include <fog_fragment>', DISSOLVE);
+      applyEmissiveFog(shader);
+    };
+    material.customProgramCacheKey = () => `hangang-world-future-v10${lite ? '-far' : ''}`;
+    return material;
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v9';
+  const material = build(false);
+  const far = build(true);
   return {
     material,
+    far,
     geometry(m) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
@@ -363,6 +383,7 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
     },
     dispose() {
       material.dispose();
+      far.dispose();
     },
   };
 }

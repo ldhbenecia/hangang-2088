@@ -27,6 +27,12 @@ export const CREDITS: readonly Credit[] = [
     url: 'https://polyhaven.com/',
   },
   {
+    part: '모델',
+    text: 'Poly Haven: Monsta3D, James Ray Cock, Garrison Gager, Yann Kervran',
+    license: 'CC0 1.0',
+    url: 'https://polyhaven.com/models',
+  },
+  {
     part: '사람',
     text: 'MakeHuman: Data Collection AB, Joel Palmius, Jonas Hauquier',
     license: 'CC0 1.0',
