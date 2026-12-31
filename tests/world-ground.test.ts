@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RoadKind, groundAt, TILE_SIZE } from '../src/world/format';
+import { AreaKind, RoadKind, UNIT, groundAt, TILE_SIZE } from '../src/world/format';
 import { sampleTile } from '../src/world/format/sample';
 import { buildGround, miter, spread, surfaceLift } from '../src/world/ground/build';
 import { CHARGE, POD_LANE, boulevard } from '../src/world/ground/profile';
@@ -113,6 +113,20 @@ describe('water', () => {
     expect([min[0], min[2], max[0], max[2]]).toEqual([60, 360, 130, 420]);
     expect(mesh.waterCoarse).toBe(mesh.water.length);
     expect(mesh.water.length).toBeGreaterThan(0);
+  });
+
+  it('tells how far the Han climbs its bank', () => {
+    const river = sampleTile(0, 0);
+    river.areas.kind[1] = AreaKind.river;
+    river.areas.name[1] = river.strings.push('한강') - 1;
+    river.areas.surface[1] = 30 / UNIT;
+    const han = buildGround(river, (px, pz) => groundAt(river.ground, px, pz));
+    const rises = [...new Set(han.water)].map((v) => {
+      expect(han.aRoad[v * 4 + 1]! / 16).toBeCloseTo(han.position[v * 3 + 1]! - 30, 0);
+      return han.aRoad[v * 4 + 1]!;
+    });
+    expect(Math.max(...rises)).toBeGreaterThan(0);
+    expect([...new Set(mesh.water)].every((v) => mesh.aRoad[v * 4 + 1] === 0)).toBe(true);
   });
 
   it('leaves a small pond out of the far range', () => {
