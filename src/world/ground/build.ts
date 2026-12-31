@@ -18,15 +18,16 @@ import { Mark, Surface } from './surfaces';
 export interface GroundMesh {
   position: Float32Array; // 타일 원점 기준 m
   normal: Int8Array; // 정규화, 4개씩(마지막은 비움)
-  aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다
+  aRoad: Int16Array; // 1/16 m: 중심선에서 옆으로, 앞 끝에서, 뒤 끝에서, 차도 반폭. 끝은 교차로 바깥부터 잰다. 물은 첫 값이 물가까지의 거리
   aMat: Uint8Array; // 바닥 종류, 층(클수록 위), 표시(Mark), 차로 수
   index: Uint32Array;
+  water: Uint32Array; // 물만 따로 그리는 index. 정점은 땅과 함께 쓴다
   coarse: number; // index의 앞 몇 개까지가 멀리서도 그리는 것인가(지형, 넓은 면, 차도)
   bounds: { min: [number, number, number]; max: [number, number, number] };
 }
 
 export const groundBuffers = (m: GroundMesh): ArrayBuffer[] =>
-  [m.position, m.normal, m.aRoad, m.aMat, m.index].map((a) => a.buffer as ArrayBuffer);
+  [m.position, m.normal, m.aRoad, m.aMat, m.index, m.water].map((a) => a.buffer as ArrayBuffer);
 
 export const ROAD_UNIT = 1 / 16; // m
 const LAYER_LIFT = 0.0006; // m, 층마다 조금 띄운다. 나머지는 셰이더의 깊이 치우침이 맡는다
@@ -105,6 +106,30 @@ const AREA_SURFACE: Partial<Record<number, number>> = {
   [AreaKind.pool]: Surface.water,
 };
 
+const SHALLOW = 60; // m, 이보다 먼 물가는 재지 않는다
+
+// 물가까지의 거리(m). 타일 테두리에서 잘린 변은 물가가 아니다
+export function shoreDistance(rings: readonly (readonly number[])[]): RoadFrame {
+  const edges: [number, number, number, number][] = [];
+  const cut = (a: number, b: number): boolean => a === b && (a <= 0 || a >= TILE_SIZE);
+  for (const r of rings) {
+    for (let i = 0; i < r.length; i += 2) {
+      const j = (i + 2) % r.length;
+      const [ax = 0, az = 0, bx = 0, bz = 0] = [r[i], r[i + 1], r[j], r[j + 1]];
+      if (!cut(ax, bx) && !cut(az, bz)) edges.push([ax, az, bx - ax, bz - az]);
+    }
+  }
+  return (x, z) => {
+    let best = SHALLOW;
+    for (const [ax, az, dx, dz] of edges) {
+      const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      const k = Math.max(0, Math.min(1, t));
+      best = Math.min(best, Math.hypot(x - ax - dx * k, z - az - dz * k));
+    }
+    return [best, 0, 0];
+  };
+}
+
 export const isWalkway = (kind: number): boolean => kind >= RoadKind.pedestrian;
 
 export function walkWidth(kind: number, sidewalk: number): number {
@@ -137,6 +162,8 @@ class GroundWriter {
   readonly aRoad: number[] = [];
   readonly aMat: number[] = [];
   readonly index: number[] = [];
+  readonly water: number[] = [];
+  wet = false; // 지금 놓는 면이 물이다
   readonly fine: number[] = [];
   detail = false; // 켜진 동안의 삼각형은 가까운 타일에서만 그린다
 
@@ -157,10 +184,10 @@ class GroundWriter {
   // 볼록 다각형 부채꼴. 윗면이 위를 보게 감는 방향을 맞춘다
   fan(ids: readonly number[]): void {
     const [a = 0, b = 0] = ids;
+    const out = this.wet ? this.water : this.detail ? this.fine : this.index;
     for (let i = 2; i < ids.length; i++) {
       const p = ids[i - 1] ?? b;
       const q = ids[i] ?? b;
-      const out = this.detail ? this.fine : this.index;
       if (this.up(a, p, q)) out.push(a, p, q);
       else out.push(a, q, p);
     }
@@ -345,6 +372,10 @@ export function buildGround(
     if (rings.length === 0) continue;
     const { pts, index } = triangulate(rings);
     const s: Style = { surface, layer: kind, marks: 0, lanes: 0, half: 0 };
+    // 청계천 같은 물줄기는 땅 셰이더의 빛나는 물길로 남긴다
+    const stream =
+      kind === AreaKind.river && !(tile.strings[A.name[i] ?? 0] ?? '').includes('한강');
+    const shore = surface === Surface.water && !stream ? shoreDistance(rings) : null;
     w.detail = surface !== Surface.water && ringArea(rings[0] ?? []) < SMALL_AREA;
     const minY = surface === Surface.water ? (A.surface[i] ?? 0) * UNIT : -Infinity;
     for (let t = 0; t < index.length; t += 3) {
@@ -353,7 +384,9 @@ export function buildGround(
         const v = (index[t + k] ?? 0) * 2;
         tri.push(pts[v] ?? 0, pts[v + 1] ?? 0);
       }
-      drape(tri, s, null, minY);
+      w.wet = shore !== null;
+      drape(tri, s, shore, minY);
+      w.wet = false;
     }
   }
 
@@ -659,6 +692,7 @@ export function buildGround(
     aMat: new Uint8Array(w.aMat),
     index: Uint32Array.from(w.index.concat(w.fine)),
     coarse: w.index.length,
+    water: new Uint32Array(w.water),
     bounds: { min, max },
   };
 }

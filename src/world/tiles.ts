@@ -4,6 +4,7 @@ import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import type { TileBuildingsMesh } from './buildings/types';
 import { TILE_SIZE, type WorldIndexTile, type WorldTile } from './format';
 import type { GroundMaterial } from './ground/material';
+import type { RiverWater } from './ground/water';
 import type { LandmarkLayer } from './landmarks';
 import type { TilePool } from './pool';
 import { rolesOf, type Plan, type TileRoles } from './future/plan';
@@ -26,6 +27,7 @@ import type { TileResult } from './work';
 interface Shown {
   group: THREE.Group;
   ground: THREE.Mesh | null;
+  water: THREE.Mesh | null;
   apron: THREE.Mesh | null; // 지도 끝에서 바깥으로 사라지는 땅
   units: Map<Slot, { mesh: THREE.Mesh | null; level: Level }>; // 건물이 없는 조각은 mesh가 null
   bytes: number;
@@ -70,13 +72,14 @@ export function createTileLayer(opts: {
   plan: Plan | null;
   pool: TilePool;
   ground: GroundMaterial;
+  water: RiverWater;
   facade: WorldFacade;
   knobs: RingKnobs;
   onProps?(id: string, x: number, z: number, props: Float32Array | null): void; // 내려간 조각은 null
   signs: TileSignHooks | null;
   onWalls?(id: string, x: number, z: number, walls: readonly SignWall[]): void; // 조각의 id. 내려간 조각은 빈 목록
 }): TileLayer {
-  const { tiles, store, landmarks, plan, pool, ground, facade, signs } = opts;
+  const { tiles, store, landmarks, plan, pool, ground, water, facade, signs } = opts;
   let knobs = opts.knobs;
   const apronMaterial = createApronMaterial();
   const group = new THREE.Group();
@@ -165,6 +168,7 @@ export function createTileLayer(opts: {
     signs?.remove(key);
     drop(s.ground);
     drop(s.apron);
+    drop(s.water);
     for (const slot of [...s.units.keys()]) dropUnit(key, s, slot);
     bytes -= s.bytes;
     group.remove(s.group);
@@ -183,7 +187,15 @@ export function createTileLayer(opts: {
       g.position.set(t.tx * TILE_SIZE, 0, t.tz * TILE_SIZE);
       g.matrixAutoUpdate = false;
       g.updateMatrix();
-      s = { group: g, ground: null, units: new Map(), apron: null, bytes: 0, coarse: 0 };
+      s = {
+        group: g,
+        ground: null,
+        water: null,
+        units: new Map(),
+        apron: null,
+        bytes: 0,
+        coarse: 0,
+      };
       shown.set(w.key, s);
       group.add(g);
     }
@@ -208,6 +220,16 @@ export function createTileLayer(opts: {
       s.ground = mesh(ground.geometry(r.ground), ground.material, r.ground.bounds, 'world.ground');
       delta += geometryBytes(s.ground.geometry);
       s.group.add(s.ground);
+      drop(s.water); // 정점은 땅과 함께 써서 크기를 따로 세지 않는다
+      s.water = null;
+      if (r.ground.water.length > 0) {
+        const wet = new THREE.BufferGeometry();
+        for (const [name, a] of Object.entries(s.ground.geometry.attributes))
+          wet.setAttribute(name, a);
+        wet.setIndex(new THREE.BufferAttribute(r.ground.water, 1));
+        s.water = mesh(wet, water.material, r.ground.bounds, 'world.water');
+        s.group.add(s.water);
+      }
       s.coarse = r.ground.coarse;
       trimGround(w.key, s);
     }

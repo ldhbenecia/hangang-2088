@@ -6,6 +6,7 @@ import { createFuture } from './future';
 import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
+import { createRiverWater } from './ground/water';
 import { Surface } from './ground/surfaces';
 import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
@@ -37,6 +38,7 @@ export function init(ctx: Ctx): CityModuleInstance {
   const { camera, env, scene } = ctx;
   const light = createWaistLight();
   const ground = createGroundMaterial(ctx);
+  const water = createRiverWater();
   const facade = createWorldFacade(ctx);
   const props = createPropLayer(facade.walls);
   for (const m of [ground.material, facade.near, facade.mid, props.material]) light.shine(m);
@@ -60,6 +62,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     plan,
     pool,
     ground,
+    water,
     facade,
     knobs: ringKnobs(env.quality),
     onProps: (id, x, z, list) => props.set(id, x, z, list),
@@ -76,6 +79,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     light,
     walls: facade.walls,
     onSolids: (list) => store.setSolids(list),
+    onTowers: (list) => water.setTowers(list),
   });
   const holos = signs
     ? createWorldHolos(ctx, signs.shared, (x, z) => store.site.groundHeight(x, z))
@@ -162,6 +166,7 @@ export function init(ctx: Ctx): CityModuleInstance {
     update(dt, elapsed) {
       step();
       ground.update(env, dt, elapsed);
+      water.update(env, camera.position, elapsed);
       facade.update(env, dt, elapsed);
       spill.update(camera.position, env);
       props.update(camera.position, env);
@@ -186,6 +191,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       light.dispose();
       pool.dispose();
       ground.dispose();
+      water.dispose();
       facade.dispose();
       spill.dispose();
       scene.remove(tiles.group);
