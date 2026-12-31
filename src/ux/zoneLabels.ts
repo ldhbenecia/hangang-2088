@@ -45,6 +45,25 @@ export function labelZones(): DistrictView[] {
   return districtViews().filter((d) => LABEL_KINDS.has(d.kind) || LABEL_IDS.has(d.id));
 }
 
+export interface LabelSpot {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+}
+
+export interface LabelSource {
+  spots: readonly LabelSpot[];
+  alpha(height: number): number;
+  ground(x: number, z: number): number;
+}
+
+const cityLabels = (): LabelSource => ({
+  spots: labelZones().map((z) => ({ id: z.id, name: z.name, x: z.at.x, z: z.at.z })),
+  alpha: labelAlpha,
+  ground: surfaceHeight,
+});
+
 interface ZoneLabels {
   update(camera: PerspectiveCamera, shown: boolean): void; // shown: HUD가 보이고 비행/시네마틱이 아님
   dispose(): void;
@@ -55,9 +74,10 @@ export function createZoneLabels(
   root: HTMLElement,
   canvas: HTMLElement,
   onPick: (zoneId: string) => void,
+  source: LabelSource = cityLabels(),
 ): ZoneLabels {
-  const hud = root.parentElement ?? root;
-  const zones = labelZones();
+  const hud = root.closest<HTMLElement>('#hud') ?? root;
+  const zones = source.spots;
   const off: (() => void)[] = [];
   const on = listen(off);
 
@@ -114,8 +134,7 @@ export function createZoneLabels(
   on(window, 'pointercancel', release);
 
   const anchors = zones.map((z) => {
-    const { x, z: zz } = z.at;
-    return new Vector3(x, surfaceHeight(x, zz) + 20, zz);
+    return new Vector3(z.x, source.ground(z.x, z.z) + 20, z.z);
   });
   let sizes: { w: number; h: number }[] | null = null;
   let blocked: LabelBox[] | null = null;
@@ -147,7 +166,7 @@ export function createZoneLabels(
   return {
     update(camera, shown) {
       const alpha = shown
-        ? labelAlpha(camera.position.y - surfaceHeight(camera.position.x, camera.position.z))
+        ? source.alpha(camera.position.y - source.ground(camera.position.x, camera.position.z))
         : 0;
       if (alpha === 0) {
         if (showing) root.hidden = true;

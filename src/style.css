@@ -1041,9 +1041,9 @@ body {
   pointer-events: none;
 }
 /*
- * Title row on narrow screens: while a mode label shows, the zone name steps aside (and on the
- * narrowest phones the "// HANGANG" half of the brand), so the label and its × never reach the
- * panel toggle.
+ * Title row on narrow screens: while a mode label shows, the zone name steps aside, so the
+ * label and its × never reach the panel toggle. The narrowest phones always drop the "// HANGANG"
+ * half of the brand to fit the dong and road names.
  */
 @media (max-width: 640px) {
   #hud[data-mode='fly'] .hud-district,
@@ -1052,9 +1052,11 @@ body {
   }
 }
 @media (max-width: 420px) {
-  #hud[data-mode='fly'] .brand-en,
-  #hud[data-mode='cinematic'] .brand-en {
+  .brand-en {
     display: none;
+  }
+  .hud-district {
+    max-width: none;
   }
 }
 
@@ -1116,6 +1118,57 @@ body {
 .zone-labels.is-faint .zone-label,
 .zone-labels.is-passing .zone-label {
   pointer-events: none;
+}
+
+.map-progress {
+  position: absolute;
+  right: 6px;
+  bottom: 20px;
+  z-index: var(--z-base);
+  color: var(--c-text);
+  font: 500 11px/1.3 var(--f-sans);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px #000;
+  pointer-events: none;
+}
+.credits {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  margin: auto;
+  padding: 20px 22px;
+  overflow: auto;
+  border: 1px solid var(--c-edge);
+  border-radius: 14px;
+  background: #061214;
+  color: var(--c-text);
+  font: 400 13px/1.6 var(--f-sans);
+}
+.credits::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.credits h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.credits h3 {
+  margin: 14px 0 2px;
+  color: var(--c-dim);
+  font-size: 12px;
+}
+.credits p {
+  margin: 0;
+}
+.credits a {
+  color: var(--c-cyan);
+}
+.credits button {
+  min-height: 40px;
+  margin-top: 16px;
+  padding: 0 16px;
+  border: 1px solid var(--c-edge);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--c-text);
 }
 
 /* Lazily attached controls (src/ux/ui.ts): inert until wired, gone if the chunk never loads. */

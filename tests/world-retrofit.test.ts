@@ -73,6 +73,21 @@ describe('옛 서울 층의 덧댐', () => {
     expect(far).toBeLessThan(mid / 2);
   });
 
+  it('낮은 이웃이 붙은 벽도 이웃 지붕 위로는 창이 난다', () => {
+    const tall = box(1, { height: 40, role: 'keep' });
+    const side = (h: number) => {
+      const next = box(2, { height: h, rings: [[18, 0, 30, 0, 30, 14, 18, 14]] });
+      const m = build([tall, next], 'far');
+      const ys: number[] = [];
+      for (let v = 0; v * 3 < m.position.length; v++)
+        if (Math.abs((m.position[v * 3] ?? 0) - 18) < 0.01 && (m.normal[v * 3] ?? 0) > 0)
+          if ((m.aInfo[v * 4] ?? 0) !== 0) ys.push(m.position[v * 3 + 1] ?? 0);
+      return ys;
+    };
+    expect(Math.min(...side(12))).toBeGreaterThan(10 + 12);
+    expect(side(39)).toEqual([]);
+  });
+
   it('조각을 모으면 타일 전체와 같다', () => {
     const row = ids.slice(0, 6).map((id, i) => {
       const x = i * 20 - 10; // 경계에 걸친 건물도 한 조각에만 든다

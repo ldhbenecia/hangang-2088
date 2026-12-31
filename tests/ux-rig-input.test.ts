@@ -72,7 +72,8 @@ describe('rig key commands', () => {
     expect(keyCommand('Minus', '?', false)).toBe('help');
     expect(keyCommand('Digit3', '3', false)).toBe(3);
     expect(keyCommand('Numpad8', '8', false)).toBe(8);
-    expect(keyCommand('Digit9', '9', false)).toBeNull();
+    expect(keyCommand('Digit9', '9', false)).toBe(9);
+    expect(keyCommand('Digit0', '0', false)).toBeNull();
     expect(keyCommand('KeyF', 'ㄹ', false)).toBe('fly'); // 한글 자판에서도 code로 판정
     expect(keyCommand('KeyC', 'c', false)).toBe('cinematic');
     expect(keyCommand('KeyR', 'r', false)).toBe('home');

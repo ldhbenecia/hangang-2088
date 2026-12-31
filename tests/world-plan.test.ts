@@ -22,6 +22,7 @@ const street = (
   pts: pts.map(([x, z]) => ({ x, z })),
   half,
   kind,
+  name: '',
 });
 
 // 100 m 칸 2 × 2의 격자. 교차점마다 정점이 있다
@@ -39,11 +40,13 @@ const facts = (o: Partial<Facts> = {}): Facts => ({
   built: 0.5,
   mean: 14,
   top: 20,
+  plot: 300,
   kept: 0,
   heritage: 0,
   green: 0,
   water: 0,
   campus: 0,
+  rail: 0,
   road: RoadKind.residential,
   station: 900,
   heritageAt: 2000,
@@ -100,6 +103,18 @@ describe('종류 고르기', () => {
     expect(of(facts({ green: 0.8 }))).toBe('green');
     expect(of(facts({ mean: 7 }))).toBe('old');
     expect(of(facts({ mean: 50, road: RoadKind.primary, station: 60 }), 0.3)).toBe('tower');
+  });
+
+  it('궁 가까이의 낮고 작은 집들은 덱 없이 옛 서울로 남는다', () => {
+    const f = facts({ mean: 7, plot: 110, heritageAt: 300, road: RoadKind.primary, station: 50 });
+    expect(kindOf(f, 0.6, 6000)).toBe('old');
+    expect(kindOf({ ...f, heritageAt: 3000 }, 0.6, 6000)).toBe('deck');
+  });
+
+  it('철길 위에는 타워를 세우지 않고 덱으로 덮는다', () => {
+    const f = facts({ mean: 50, road: RoadKind.primary, station: 60 });
+    expect(kindOf(f, scoreOf(f, 0.3), 6000)).toBe('tower');
+    expect(kindOf({ ...f, rail: 0.7 }, scoreOf(f, 0.3), 6000)).toBe('deck');
   });
 
   it('궁에 가까울수록 낮다', () => {
@@ -174,6 +189,22 @@ describe('계획', () => {
         expect(p.x).toBeCloseTo(plan.blocks[i]?.ring[k]?.x ?? NaN, 0);
       }),
     );
+    const deck = { w: 20.4, d: 8, rot: -0.7, y: 41.5, plaza: false, seed: 7 };
+    const decks = [
+      { ...deck, x: -310.2, z: 95.7, block: 4 },
+      { ...deck, x: 1204.5, z: -8, block: 2, plaza: true },
+    ];
+    const tubes = [
+      {
+        name: '한강대로',
+        half: 3,
+        pts: [-5.5, 50, 9, 14.2, 51.3, -20, 30, 49, -41],
+        posts: [0.5, 3, 4.1],
+      },
+    ];
+    const waist = parsePlan(JSON.parse(packPlan({ ...plan, decks, tubes })));
+    expect(waist.decks).toEqual(decks);
+    expect(waist.tubes).toEqual(tubes);
     expect(() => parsePlan({ version: 99 })).toThrow();
   });
 

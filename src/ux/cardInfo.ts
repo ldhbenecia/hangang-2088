@@ -1,4 +1,5 @@
 import { LAYOUT, placeAt, type BuildingSpec, type Layout } from '../city/layout';
+import type { SiteBuilding } from '../core/site';
 
 // 문자열 키: 새 레이아웃이 ux보다 먼저 아키타입이나 종류를 추가할 수 있다.
 export const ARCHETYPE_KO: Readonly<Record<string, string>> = {
@@ -122,3 +123,56 @@ export function buildingCard(
     archetype: buildingKindLabel(b),
   };
 }
+
+// 새 세계의 건물과 동네 이름
+export interface SiteSubject {
+  site: SiteBuilding;
+  zone: string;
+}
+
+export type CardSubject = BuildingSpec | SiteSubject;
+
+// world/format/kinds.ts의 BuildingKind 이름
+export const SITE_KIND_KO: Readonly<Record<string, string>> = {
+  house: '주택',
+  apartments: '공동주택',
+  office: '업무 빌딩',
+  commercial: '상업 건물',
+  retail: '상가 건물',
+  hotel: '호텔',
+  school: '학교',
+  hospital: '병원',
+  government: '관공서',
+  religious: '종교 시설',
+  traditional: '전통 건축',
+  culture: '문화 시설',
+  station: '역',
+  industrial: '공장·창고',
+  parking: '주차장',
+  sports: '체육 시설',
+  shed: '부속 건물',
+  canopy: '지붕 구조물',
+  mast: '철탑', // 통신탑과 송전탑
+  tower: '초고층 타워', // 여기부터는 world/future/solids.ts가 붙인다
+  arc: '거대 구조물',
+  deck: '보행 덱',
+  tube: '자기부상 튜브',
+  skybridge: '공중 다리',
+};
+
+const NO_FLOORS = new Set(['canopy', 'mast', 'deck', 'tube', 'skybridge']);
+const FLOOR_M = 3.6; // m, 층수 자료가 없을 때의 층 높이
+
+export function siteCard({ site: b, zone }: SiteSubject): CardInfo {
+  const kind = own(SITE_KIND_KO, b.kind) ?? ARCHETYPE_FALLBACK;
+  return {
+    zone,
+    name: b.name || kind,
+    sub: '',
+    height: `${Math.round(b.height)} m`,
+    floors: NO_FLOORS.has(b.kind) ? '없음' : `약 ${Math.max(1, Math.round(b.height / FLOOR_M))}층`,
+    archetype: kind,
+  };
+}
+
+export const cardOf = (s: CardSubject): CardInfo => ('site' in s ? siteCard(s) : buildingCard(s));

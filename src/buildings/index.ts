@@ -21,6 +21,8 @@ import { ROAD_Y, SIDEWALK_H } from './roads';
 import { createRoadMarks } from './roadMarks';
 import { SIZE, planStreetProps } from './streetProps';
 import { GeoBuilder } from './builder';
+import { createMaterialUniforms } from '../materials/uniforms';
+import type { MaterialLibrary } from '../materials/library';
 import { createWetMaterial, puddleTexture } from './wetSurface';
 import { streetTest, collectChunks } from './chunks';
 import { createChunkLods } from './chunkLod';
@@ -49,8 +51,9 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
   const puddleNight = { value: 1 };
   const rain = { uRain: { value: 0 }, uTime: { value: 0 } };
   const sky = { value: new THREE.Color(0, 0, 0) };
-  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6, rain, sky);
-  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7, rain, sky);
+  const floor = createMaterialUniforms();
+  const roadMat = createWetMaterial('road', puddle, wet, puddleNight, 0.6, rain, sky, floor);
+  const walkMat = createWetMaterial('sidewalk', puddle, wet, puddleNight, 0.7, rain, sky, floor);
   const roadGeo = unpackGeometry(pre.roads);
   const walkGeo = unpackGeometry(pre.walks);
   const roads = new THREE.Mesh(roadGeo, roadMat);
@@ -76,6 +79,7 @@ function streetSurfaces(LAYOUT: Ctx['LAYOUT']) {
     puddleNight,
     rain,
     sky,
+    floor,
     dispose(): void {
       walkTiles.dispose();
       roadGeo.dispose();
@@ -166,6 +170,22 @@ export function init(ctx: Ctx): CityModuleInstance {
         sitesPending--;
       });
   }
+  let floorLibrary: MaterialLibrary | null = null;
+  let floorAsked = false;
+  const loadFloor = (): void => {
+    import('../materials/library')
+      .then((m) => {
+        if (disposed) return;
+        floorLibrary = m.createMaterialLibrary({
+          renderer: ctx.renderer,
+          set: 'floor',
+          uniforms: street.floor,
+          quality: env.quality,
+          onQuality: ctx.onQuality,
+        });
+      })
+      .catch(() => undefined); // 없어도 바닥은 단색으로 남는다
+  };
   const loadSkyworks = (): void => {
     const gone = (): boolean => disposed; // await 사이에 바뀐다
     Promise.all([import('./skyworks'), import('./streetFurniture'), import('./streetNear')])
@@ -248,6 +268,11 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uCycle.value = cycleMotion * elapsed;
       detail?.update(dt);
       if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
+      if (!floorAsked && !ci && env.powerOn >= 1) {
+        floorAsked = true; // 질감 7 MB가 전원 켜짐이 기다리는 청크와 회선을 다투지 않게
+        loadFloor();
+      }
+      floorLibrary?.update(dt);
       street.wet.value = Math.max(env.wetness, 0.55 * env.nightFactor);
       street.puddleNight.value = env.nightFactor;
       // 채움빛이 없으면 밤과 노을에 길만 땅보다 검게 뚫린다
@@ -270,6 +295,8 @@ export function init(ctx: Ctx): CityModuleInstance {
       if (facadeNear !== facade) facadeNear.dispose();
       uniforms.uDigits.value.dispose();
       disposed = true;
+      if (floorLibrary) floorLibrary.dispose();
+      else street.floor.detail.value.dispose();
       skyworks?.dispose();
       vendors?.dispose();
       nearDetail?.dispose();

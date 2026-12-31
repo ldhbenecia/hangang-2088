@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CAMERA_LIMITS } from '../core/query';
 import { dampFactor } from './motion';
+import { maxDistance } from './query';
 import type { RigPicker } from './rigPicker';
 
 const ZOOM_TAU = 0.12; // s
@@ -64,8 +65,8 @@ export function createRigZoom(
       let s = Math.exp(-step);
       const orbit = camera.position.distanceTo(controls.target);
       const toAnchor = camera.position.distanceTo(anchor);
-      if (s > 1 && orbit * s > CAMERA_LIMITS.maxDistance) {
-        s = Math.max(1, CAMERA_LIMITS.maxDistance / orbit);
+      if (s > 1 && orbit * s > maxDistance()) {
+        s = Math.max(1, maxDistance() / orbit);
         pending = Math.max(pending, 0); // 한계에서 남은 줌아웃을 버려 다음 줌인이 바로 반응
       }
       if (s < 1 && toAnchor * s < ANCHOR_GAP)
