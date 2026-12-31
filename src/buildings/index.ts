@@ -171,6 +171,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       });
   }
   let floorLibrary: MaterialLibrary | null = null;
+  let floorAsked = false;
   const loadFloor = (): void => {
     import('../materials/library')
       .then((m) => {
@@ -266,8 +267,9 @@ export function init(ctx: Ctx): CityModuleInstance {
       uniforms.uTime.value = elapsed;
       uniforms.uCycle.value = cycleMotion * elapsed;
       detail?.update(dt);
-      if (++frames === SKYWORKS_FRAME && !ci) {
-        loadSkyworks();
+      if (++frames === SKYWORKS_FRAME && !ci) loadSkyworks();
+      if (!floorAsked && !ci && env.powerOn >= 1) {
+        floorAsked = true; // 질감 7 MB가 전원 켜짐이 기다리는 청크와 회선을 다투지 않게
         loadFloor();
       }
       floorLibrary?.update(dt);

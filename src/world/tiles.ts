@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { SIDES, apronGeometry, createApronMaterial } from './apron';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
 import { TILE_SIZE, type WorldIndexTile } from './format';
 import type { GroundMaterial } from './ground/material';
 import type { RiverWater } from './ground/water';
+import type { LandmarkLayer } from './landmarks';
 import type { TilePool } from './pool';
 import { rolesOf, type Plan, type TileRoles } from './future/plan';
 import {
@@ -18,14 +20,17 @@ import {
   type Want,
 } from './rings';
 import type { WorldStore } from './store';
+import type { SignWall } from './buildings/types';
 import type { TileResult } from './work';
 
 interface Shown {
   group: THREE.Group;
   ground: THREE.Mesh | null;
   water: THREE.Mesh | null;
+  apron: THREE.Mesh | null; // 지도 끝에서 바깥으로 사라지는 땅
   units: Map<Slot, { mesh: THREE.Mesh | null; level: Level }>; // 건물이 없는 조각은 mesh가 null
   bytes: number;
+  coarse: number; // 멀리서 그리는 땅의 index 수
 }
 
 export interface TileView {
@@ -55,15 +60,18 @@ const geometryBytes = (g: THREE.BufferGeometry): number =>
 export function createTileLayer(opts: {
   tiles: readonly WorldIndexTile[];
   store: WorldStore;
+  landmarks: LandmarkLayer;
   plan: Plan | null;
   pool: TilePool;
   ground: GroundMaterial;
   water: RiverWater;
   facade: WorldFacade;
   knobs: RingKnobs;
+  onWalls?(id: string, x: number, z: number, walls: readonly SignWall[]): void; // 조각의 id. 내려간 조각은 빈 목록
 }): TileLayer {
-  const { tiles, store, plan, pool, ground, water, facade } = opts;
+  const { tiles, store, landmarks, plan, pool, ground, water, facade } = opts;
   let knobs = opts.knobs;
+  const apronMaterial = createApronMaterial();
   const group = new THREE.Group();
   group.name = 'world.tiles';
   group.matrixAutoUpdate = false;
@@ -106,6 +114,10 @@ export function createTileLayer(opts: {
     m.geometry.dispose();
     return n;
   };
+  // 보도와 골목, 작은 면은 조각으로 나눈 가까운 타일에서만 그린다
+  const trimGround = (key: string, s: Shown): void => {
+    s.ground?.geometry.setDrawRange(0, wanted.has(slotId(key, 0)) ? Infinity : s.coarse);
+  };
   const rolesAt = (t: WorldIndexTile): TileRoles | null => {
     const key = tileKey(t.tx, t.tz);
     let r = roles.get(key);
@@ -115,20 +127,21 @@ export function createTileLayer(opts: {
     }
     return r;
   };
-  const dropUnit = (s: Shown, slot: Slot): void => {
+  const dropUnit = (key: string, s: Shown, slot: Slot): void => {
     const unit = s.units.get(slot);
     if (!unit) return;
     const n = drop(unit.mesh);
     s.bytes -= n;
     bytes -= n;
     s.units.delete(slot);
+    opts.onWalls?.(slotId(key, slot), 0, 0, []);
   };
   // 통째와 조각이 겹쳐 보이지 않게, 바라는 쪽이 다 온 다음에 다른 쪽을 내린다
   const settle = (key: string, s: Shown): void => {
     const quarters = QUARTERS.every((q) => s.units.has(q));
     if (wanted.has(slotId(key, 'whole'))) {
-      if (s.units.has('whole')) for (const q of QUARTERS) dropUnit(s, q);
-    } else if (quarters) dropUnit(s, 'whole');
+      if (s.units.has('whole')) for (const q of QUARTERS) dropUnit(key, s, q);
+    } else if (quarters) dropUnit(key, s, 'whole');
     const whole = s.units.has('whole');
     for (const [slot, { mesh: m }] of s.units) if (m) m.visible = slot === 'whole' || !whole;
   };
@@ -137,12 +150,14 @@ export function createTileLayer(opts: {
     const s = shown.get(key);
     if (!s) return;
     drop(s.ground);
+    drop(s.apron);
     drop(s.water);
-    for (const u of s.units.values()) drop(u.mesh);
+    for (const slot of [...s.units.keys()]) dropUnit(key, s, slot);
     bytes -= s.bytes;
     group.remove(s.group);
     shown.delete(key);
     store.remove(key);
+    landmarks.remove(key);
   };
 
   const attach = (w: Want, r: TileResult): void => {
@@ -155,12 +170,33 @@ export function createTileLayer(opts: {
       g.position.set(t.tx * TILE_SIZE, 0, t.tz * TILE_SIZE);
       g.matrixAutoUpdate = false;
       g.updateMatrix();
-      s = { group: g, ground: null, water: null, units: new Map(), bytes: 0 };
+      s = {
+        group: g,
+        ground: null,
+        water: null,
+        units: new Map(),
+        apron: null,
+        bytes: 0,
+        coarse: 0,
+      };
       shown.set(w.key, s);
       group.add(g);
     }
     let delta = 0;
-    if (r.tile) store.add(r.tile, rolesAt(t));
+    if (r.tile) {
+      store.add(r.tile, rolesAt(t));
+      landmarks.add(r.tile);
+      const open = SIDES.map(([dx, dz]) => !byKey.has(tileKey(t.tx + dx, t.tz + dz)));
+      const geometry = apronGeometry(r.tile.ground, open);
+      delta -= drop(s.apron);
+      s.apron = geometry && new THREE.Mesh(geometry, apronMaterial);
+      if (s.apron) {
+        s.apron.name = 'world.apron';
+        s.apron.matrixAutoUpdate = false;
+        delta += geometryBytes(s.apron.geometry);
+        s.group.add(s.apron);
+      }
+    }
     if (r.ground) {
       delta -= drop(s.ground);
       s.ground = mesh(ground.geometry(r.ground), ground.material, r.ground.bounds, 'world.ground');
@@ -176,10 +212,12 @@ export function createTileLayer(opts: {
         s.water = mesh(wet, water.material, r.ground.bounds, 'world.water');
         s.group.add(s.water);
       }
+      s.coarse = r.ground.coarse;
+      trimGround(w.key, s);
     }
     // 오는 사이에 통째와 조각이 바뀌었으면 건물은 버린다
     if (wanted.has(w.id)) {
-      dropUnit(s, w.slot);
+      dropUnit(w.key, s, w.slot);
       let m: THREE.Mesh | null = null;
       if (r.buildings) {
         m = mesh(
@@ -193,6 +231,7 @@ export function createTileLayer(opts: {
         s.group.add(m);
       }
       s.units.set(w.slot, { mesh: m, level: w.level });
+      opts.onWalls?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.signWalls ?? []);
     }
     s.bytes += delta;
     bytes += delta;
@@ -261,8 +300,10 @@ export function createTileLayer(opts: {
         wanted = new Map(wants.map((w) => [w.id, w]));
         const keep = new Set(wants.map((w) => w.key));
         for (const [key, s] of [...shown]) {
-          if (keep.has(key)) settle(key, s);
-          else if (!busy(key)) {
+          if (keep.has(key)) {
+            settle(key, s);
+            trimGround(key, s);
+          } else if (!busy(key)) {
             remove(key);
             changed = true;
           }
@@ -313,6 +354,7 @@ export function createTileLayer(opts: {
       disposed = true;
       for (const key of [...shown.keys()]) remove(key);
       ready.length = 0;
+      apronMaterial.dispose();
     },
   };
 }

@@ -6,12 +6,13 @@ import type { Ctx, Env } from '../../core/types';
 import { materialGlsl } from '../../materials/glsl';
 import { WALL } from '../../materials/layers';
 import { createMaterialLibrary, type MaterialLibrary } from '../../materials/library';
-import { bindMaterial } from '../../materials/uniforms';
+import { bindMaterial, type MaterialUniforms } from '../../materials/uniforms';
 import type { TileBuildingsMesh } from './types';
 
 export interface WorldFacade {
   near: THREE.MeshStandardMaterial; // 창 너머 방과 가게 안을 그린다
   mid: THREE.MeshStandardMaterial;
+  walls: MaterialUniforms; // future의 타워 외피가 나눠 쓴다
   update(env: Env, dt: number, elapsed: number): void;
   dispose(): void;
 }
@@ -19,11 +20,13 @@ export interface WorldFacade {
 const WALL_VERT = /* glsl */ `
 attribute vec4 aWall;
 varying float vHeight;
+varying float vStreet;
 flat varying float vLayer;
 `;
 
 const WALL_FRAG = /* glsl */ `
 varying float vHeight; // m, 땅에서 잰 높이
+varying float vStreet; // 길 쪽 벽 1
 flat varying float vLayer;
 `;
 
@@ -42,6 +45,9 @@ const WALL_MAIN = /* glsl */ `
     diffuseColor.rgb *= mix(vec3(1.0), wallS.tint * (1.0 - dirt), wallOn);
     fRough = clamp(fRough + wallS.rough * wallOn, 0.05, 1.0);
   }
+  diffuseColor.rgb *= 1.0 - 0.5 * exp(-vHeight / 0.35); // 땅과 맞닿은 그늘
+  float poles = 0.7 + 0.3 * cos(vFace.x * 0.39); // 스마트 폴 간격(16 m)으로 밝고 어둡다
+  fEmit += diffuseColor.rgb * (1.0 - fGlass) * vec3(0.72, 0.88, 1.0) * vStreet * poles * exp(-vHeight / 6.0) * 0.45 * uLamps;
 `;
 
 const WALL_NORMAL = /* glsl */ `
@@ -61,7 +67,10 @@ function addWalls(m: THREE.MeshStandardMaterial, lib: MaterialLibrary): void {
     bindMaterial('wall', lib.uniforms, shader.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', `${WALL_VERT}\nvoid main() {`)
-      .replace('vInfo = aInfo;', 'vInfo = aInfo;\nvHeight = aWall.x * 0.25;\nvLayer = aWall.z;');
+      .replace(
+        'vInfo = aInfo;',
+        'vInfo = aInfo;\nvHeight = aWall.x * 0.25;\nvStreet = aWall.y;\nvLayer = aWall.z;',
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${WALL_FRAG}${materialGlsl('wall')}\nvoid main() {`)
       .replace('#include <roughnessmap_fragment>', `${WALL_MAIN}\n#include <roughnessmap_fragment>`)
@@ -84,11 +93,13 @@ export function createWorldFacade(ctx: Ctx): WorldFacade {
     set: 'wall',
     quality: ctx.env.quality,
     onQuality: ctx.onQuality,
+    wanted: () => ctx.env.powerOn >= 1,
   });
   addWalls(near, walls);
   return {
     near,
     mid,
+    walls: walls.uniforms,
     update(env, dt, elapsed) {
       uniforms.uLitRatio.value = env.windowLitRatio;
       uniforms.uNight.value = env.nightFactor;

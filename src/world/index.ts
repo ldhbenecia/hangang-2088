@@ -1,11 +1,16 @@
 import type { CityModuleInstance, Ctx } from '../core/types';
 import { createWorldFacade } from './buildings/material';
+import { createSpill } from '../lighting/spill';
 import { createFuture } from './future';
+import { createWaistLight } from './future/waistLight';
 import { showCredit } from './credit';
 import { createGroundMaterial } from './ground/material';
 import { createRiverWater } from './ground/water';
+import { Surface } from './ground/surfaces';
+import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
 import { ringKnobs } from './rings';
+import { shopSpill } from './spill';
 import type { WorldLife } from './life';
 import { world } from './state';
 import { createTileLayer, type TileView } from './tiles';
@@ -14,6 +19,7 @@ const FAR = 40000; // m
 const NEAR = 0.3; // m, 눈높이
 const READY_RADIUS = 900; // m, 부팅이 기다리는 타일
 const READY_TIMEOUT = 20000; // ms
+const SHADOW_GAP = 500; // ms, 타일이 몰려오는 동안 그림자 지도를 다시 그리는 간격
 
 // 지붕들보다 높이 뜨면 가까운 면을 밀어 먼 땅의 깊이 정밀도를 얻는다
 export function nearPlane(aboveRoofs: number): number {
@@ -25,29 +31,48 @@ export function init(ctx: Ctx): CityModuleInstance {
   if (!state) throw new Error('world: not prepared');
   const { store, index, plan, base } = state;
   const { camera, env, scene } = ctx;
-  const ground = createGroundMaterial();
+  const light = createWaistLight();
+  const ground = createGroundMaterial(ctx);
   const water = createRiverWater();
   const facade = createWorldFacade(ctx);
+  for (const m of [ground.material, facade.near, facade.mid]) light.shine(m);
+  const spill = createSpill();
+  spill.light(ground.material, 'ground', `gKind != ${Surface.water}`); // 물의 반사는 땅 재질이 맡는다
+  spill.light(facade.near, 'wall');
+  spill.light(facade.mid, 'wall');
   const pool = createPool(env.quality === 'ci' ? 1 : 2, { base, tiles: index.tiles });
+  const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
     tiles: index.tiles,
     store,
+    landmarks,
     plan,
     pool,
     ground,
     water,
     facade,
     knobs: ringKnobs(env.quality),
+    onWalls(id, x, z, walls) {
+      if (walls.length) spill.set(`shops ${id}`, shopSpill(walls, x, z));
+      else spill.remove(`shops ${id}`);
+    },
   });
-  scene.add(tiles.group);
+  scene.add(tiles.group, landmarks.group);
   const roofs = store.site.maxHeight; // 실제 건물의 지붕. setSolids 뒤에는 타워 꼭대기까지 오른다
-  const future = createFuture(ctx, { base, onSolids: (list) => store.setSolids(list) });
+  const future = createFuture(ctx, {
+    base,
+    light,
+    walls: facade.walls,
+    onSolids: (list) => store.setSolids(list),
+    onTowers: (list) => water.setTowers(list),
+  });
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => tiles.setKnobs(ringKnobs(q)));
   let life: WorldLife | null = null;
   let lifeless = false; // 받지 못했다
   ctx.world = {
-    pending: () => tiles.pending() + (life ? life.pending() : lifeless ? 0 : 1),
+    pending: () =>
+      tiles.pending() + landmarks.pending() + (life ? life.pending() : lifeless ? 0 : 1),
   };
   let disposed = false;
   let asked = false;
@@ -66,12 +91,21 @@ export function init(ctx: Ctx): CityModuleInstance {
   const previous = { near: camera.near, far: camera.far };
 
   const view: TileView = { x: 0, z: 0, above: 0 };
+  let stale = false; // 그림자 지도에 아직 없는 타일이 있다
+  let shadowAt = -Infinity;
   const step = (): void => {
     const p = camera.position;
     view.x = p.x;
     view.z = p.z;
     view.above = Math.max(0, p.y - roofs);
-    if (tiles.update(view)) ctx.requestShadowUpdate();
+    const changed = tiles.update(view);
+    if (landmarks.update() || changed) stale = true;
+    const now = performance.now();
+    if (stale && (now - shadowAt > SHADOW_GAP || tiles.pending() === 0)) {
+      ctx.requestShadowUpdate();
+      stale = false;
+      shadowAt = now;
+    }
     const near = Math.min(nearPlane(view.above), Math.max(NEAR, future.clearance(p) * 0.4));
     if (Math.abs(near - camera.near) > camera.near * 0.1 || camera.far !== FAR) {
       camera.near = near;
@@ -97,9 +131,10 @@ export function init(ctx: Ctx): CityModuleInstance {
     },
     update(dt, elapsed) {
       step();
-      ground.update(env, elapsed);
+      ground.update(env, dt, elapsed);
       water.update(env, camera.position, elapsed);
       facade.update(env, dt, elapsed);
+      spill.update(camera.position, env);
       if (!asked) wake();
       life?.update(elapsed);
       future.update(dt, elapsed);
@@ -110,11 +145,14 @@ export function init(ctx: Ctx): CityModuleInstance {
       offQuality();
       hideCredit();
       tiles.dispose();
+      landmarks.dispose();
       future.dispose();
+      light.dispose();
       pool.dispose();
       ground.dispose();
       water.dispose();
       facade.dispose();
+      spill.dispose();
       scene.remove(tiles.group);
       delete ctx.world;
       camera.near = previous.near;

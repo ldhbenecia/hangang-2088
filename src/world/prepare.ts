@@ -2,7 +2,7 @@ import type { Layout } from '../city/types';
 import { CITY_SEED } from '../city/seed';
 import { setSite } from '../core/site';
 import { FORMAT_VERSION, TILE_SIZE, type WorldIndex } from './format';
-import { PLAN_FILE, parsePlan, type Plan } from './future/plan';
+import { PLAN_FILE, PLAN_URL, parsePlan, type Plan } from './future/plan';
 import { sampleIndex } from './sampleIndex';
 import { world } from './state';
 import { tileKey } from './rings';
@@ -15,7 +15,7 @@ const missing = (res: Response): boolean =>
   res.status === 404 || (res.headers.get('content-type')?.includes('text/html') ?? false);
 
 async function loadPlan(base: string): Promise<Plan | null> {
-  const res = await fetch(`${base}${PLAN_FILE}`);
+  const res = await fetch(`${base}${PLAN_URL}`);
   if (missing(res)) return null;
   if (!res.ok) throw new Error(`world: ${PLAN_FILE} answered ${res.status}`);
   return parsePlan(await res.json());
