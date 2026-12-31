@@ -9,6 +9,7 @@ import { createGroundMaterial } from './ground/material';
 import { Surface } from './ground/surfaces';
 import { createLandmarkLayer } from './landmarks';
 import { createPool } from './pool';
+import { createWorldHolos } from './holo';
 import { ringKnobs } from './rings';
 import { shopSpill } from './spill';
 import type { WorldLife } from './life';
@@ -49,7 +50,8 @@ export function init(ctx: Ctx): CityModuleInstance {
     tiles: index.tiles,
     bundles: index.bundles,
   });
-  const signs = env.quality === 'ci' ? null : createWorldSigns(ctx);
+  const signs =
+    env.quality === 'ci' ? null : createWorldSigns(ctx, (x, z) => store.site.groundHeight(x, z));
   const landmarks = createLandmarkLayer(facade.near);
   const tiles = createTileLayer({
     tiles: index.tiles,
@@ -75,6 +77,9 @@ export function init(ctx: Ctx): CityModuleInstance {
     walls: facade.walls,
     onSolids: (list) => store.setSolids(list),
   });
+  const holos = signs
+    ? createWorldHolos(ctx, signs.shared, (x, z) => store.site.groundHeight(x, z))
+    : null;
   const hideCredit = showCredit(index.attribution);
   const offQuality = ctx.onQuality((q) => {
     tiles.setKnobs(ringKnobs(q));
@@ -165,6 +170,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       life?.update(elapsed);
       future.update(dt, elapsed);
       signs?.update(elapsed);
+      holos?.update(elapsed);
     },
     dispose() {
       disposed = true;
@@ -176,6 +182,7 @@ export function init(ctx: Ctx): CityModuleInstance {
       landmarks.dispose();
       props.dispose();
       future.dispose();
+      holos?.dispose();
       light.dispose();
       pool.dispose();
       ground.dispose();
