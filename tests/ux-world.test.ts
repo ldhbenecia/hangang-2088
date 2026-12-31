@@ -269,8 +269,8 @@ describe('limits of the pilot area', () => {
   describe('once the far land is up', () => {
     const wide = { ...site, farLand: () => true };
 
-    it('backs away while the towers stay in sight', () => {
-      expect(siteReach(wide)).toBe(3000);
+    it('backs away as far as over all of Seoul', () => {
+      expect(siteReach(wide)).toBe(6000);
       const at = { x: 1700, z: 3500 };
       expect(siteShift(wide, at, { x: 1700, z: 1000 }, 3000)).toEqual({ dx: 0, dz: 0 });
     });
