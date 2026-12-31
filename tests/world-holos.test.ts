@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parsePlan } from '../src/world/future/plan';
+import { pillarsOf } from '../src/world/future/posts';
 import { curveAt } from '../src/world/holo/cloud';
 import { HOLO_PLACES, poseAt } from '../src/world/holo/places';
 
@@ -74,6 +75,21 @@ describe('world holograms', () => {
         }
       }
       expect([...hits], p.id).toEqual([]);
+    }
+  });
+
+  it('keeps pillars out of the view in front of the figures on the ground', () => {
+    const plan = parsePlan(JSON.parse(readFileSync('public/world/v0/plan.json', 'utf8')));
+    const pillars = pillarsOf(plan);
+    for (const p of HOLO_PLACES.filter((q) => q.beam > 0)) {
+      const block = pillars.filter((b) => {
+        const [dx, dz] = [b.x - p.at.x, b.z - p.at.z];
+        const side = dx * Math.cos(p.turn) - dz * Math.sin(p.turn);
+        const front = dx * Math.sin(p.turn) + dz * Math.cos(p.turn);
+        const ring = Math.hypot(dx, dz) < p.beam + b.r;
+        return ring || (Math.abs(side) < 12 && front > 0 && front < 100);
+      });
+      expect(block, p.id).toEqual([]);
     }
   });
 

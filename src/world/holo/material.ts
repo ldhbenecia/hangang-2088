@@ -17,6 +17,10 @@ export function holoMaterial(shared: NeonUniforms, point: number): THREE.ShaderM
       attribute vec3 aColor; attribute vec4 aMove;
       varying vec3 vCol;
       #include <fog_pars_vertex>
+      // 하다가 쉬는 때. 두 주기가 맞물리지 않아 같은 동작이 규칙적으로 되풀이되어 보이지 않는다
+      float bout(float t, float seed) {
+        return smoothstep(-0.25, 0.4, sin(t * 0.13 + seed) + 0.7 * sin(t * 0.217 + seed * 1.7));
+      }
       void main() {
         vec3 p = position;
         float t = uTime * mix(0.25, 1.0, uMotion);
@@ -24,15 +28,15 @@ export function holoMaterial(shared: NeonUniforms, point: number): THREE.ShaderM
         if (kind > 0.5 && kind < 1.5) {
           p.y += sin(t * 1.1 - aMove.y * 4.2) * (0.6 + 7.0 * aMove.y * aMove.y);
         } else if (kind > 1.5 && kind < 2.5) {
-          float beat = sin(t * 2.4 + aMove.z);
+          float beat = mix(0.25, sin(t * 2.1 + 0.8 * sin(t * 0.37) + aMove.z), bout(t, aMove.z));
           p.y += aMove.y * (0.18 + 0.42 * beat) - aMove.y * aMove.y * 0.008 * (1.0 + beat);
         } else if (kind > 2.5 && kind < 3.5) {
-          float open = 0.5 + 0.5 * sin(t * 0.35);
+          float open = 0.5 + 0.32 * sin(t * 0.11) + 0.18 * sin(t * 0.047);
           float lean = aMove.y * mix(0.15, 1.0, open);
           p.xz += vec2(cos(aMove.z), sin(aMove.z)) * lean * 9.0;
           p.y -= lean * lean * 7.0;
         } else if (kind > 3.5 && kind < 4.5) {
-          p.y += aMove.y * abs(sin(t * 1.7 + aMove.z * 0.5));
+          p.y += aMove.y * mix(0.3, abs(sin(t * 1.1 + 0.7 * sin(t * 0.31) + aMove.z * 0.5)), bout(t, 0.6));
         } else if (kind > 4.5) {
           p.x += sin(t * 0.8 + aMove.z) * aMove.y;
         }

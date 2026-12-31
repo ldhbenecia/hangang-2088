@@ -21,7 +21,7 @@ const FADE = 180; // m, 길의 양 끝에서 옅어지는 구간
 export const HOLO_PLACES: readonly HoloPlace[] = [
   {
     id: 'tiger', // 광화문광장
-    at: project(37.5727, 126.9769),
+    at: project(37.5717, 126.9769),
     lift: 1.5,
     turn: 0,
     size: 1,
