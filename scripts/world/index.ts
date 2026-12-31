@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { bake } from './bake';
+import { bakeBundles } from './bundle';
 import { demSampler } from './dem';
 import { fetchDem, fetchDistricts, fetchPilotOsm, fetchRiver } from './fetch';
 import { readOverpass } from './osm';
@@ -37,7 +38,12 @@ if (stage === 'fetch') {
   writeFileSync(`${OUT}/places.json`, `${JSON.stringify(places)}\n`);
 } else if (stage === 'plan') {
   await bakePlan(OUT);
+} else if (stage === 'bundle') {
+  const dir = process.argv[3] ?? OUT;
+  const bundles = bakeBundles(dir, process.argv[4] ?? dir).bundles ?? [];
+  const sizes = bundles.map((b) => b.bytes).sort((a, b) => a - b);
+  console.log({ bundles: sizes.length, median: sizes[sizes.length >> 1], largest: sizes.at(-1) });
 } else {
-  console.error('npm run world -- <fetch|bake|places|plan>');
+  console.error('npm run world -- <fetch|bake|places|plan|bundle>');
   process.exitCode = 1;
 }
