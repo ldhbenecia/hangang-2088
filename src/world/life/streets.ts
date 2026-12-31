@@ -3,6 +3,7 @@ import {
   BuildingFlag,
   BuildingKind,
   RoadFlag,
+  RoadKind,
   TILE_SIZE,
   UNIT,
   groundAt,
@@ -23,6 +24,7 @@ interface Lane {
   bz: number;
   half: number; // m
   road: number; // 제 타일의 길 번호. 이웃 타일의 길과 이미 쓴 자리는 -1
+  wide?: boolean; // 큰길의 차도
 }
 
 interface Mass {
@@ -33,7 +35,11 @@ interface Mass {
 
 export type P2 = readonly [x: number, z: number];
 
-export function segmentDistance(x: number, z: number, l: Omit<Lane, 'half' | 'road'>): number {
+export function segmentDistance(
+  x: number,
+  z: number,
+  l: Omit<Lane, 'half' | 'road' | 'wide'>,
+): number {
   const dx = l.bx - l.ax;
   const dz = l.bz - l.az;
   const len2 = dx * dx + dz * dz;
@@ -87,6 +93,7 @@ export class Streets {
     around: readonly WorldTile[] = [],
     solids: readonly Solid[] = [],
     private readonly gone: Gone = () => false,
+    private readonly feet: readonly Float32Array[] = [], // 세계 좌표. 구조물이 땅을 딛는 자리
   ) {
     this.around = around;
     this.solids = solids;
@@ -107,6 +114,9 @@ export class Streets {
       this.addSolid(s);
       if (i % 200 === 199) yield;
     }
+    const [ox, oz] = [tile.tx * TILE_SIZE, tile.tz * TILE_SIZE];
+    for (const f of this.feet)
+      this.addMass({ rings: [Array.from(f, (v, i) => v - (i % 2 ? oz : ox))], wet: false });
     for (let i = 0; i < tile.areas.count; i++)
       if (WET.has(tile.areas.kind[i] ?? 0)) this.addMass({ rings: areaRings(tile, i), wet: true });
   }
@@ -135,6 +145,22 @@ export class Streets {
         if (l.road !== own && segmentDistance(px, pz, l) < l.half + 0.3) return 0;
     }
     return 0;
+  }
+
+  // (x, z)에서 (nx, nz)로 reach 안에 건물 없이 나란한 다른 큰길이 있다. 왕복 차도 사이의 띠가 그렇다
+  between(x: number, z: number, nx: number, nz: number, reach: number, own = -2): boolean {
+    for (let d = 0; d < reach; d++) {
+      const [px, pz] = [x + nx * d, z + nz * d];
+      const key = this.key(px, pz);
+      if (this.masses.get(key)?.some((m) => !m.wet && pointInRings(m.rings, px, pz))) return false;
+      for (const l of this.lanes.get(key) ?? []) {
+        if (!l.wide || (own >= 0 && l.road === own) || segmentDistance(px, pz, l) > l.half)
+          continue;
+        const [dx, dz] = [l.bx - l.ax, l.bz - l.az];
+        if (Math.abs(dx * nx + dz * nz) < 0.35 * Math.hypot(dx, dz)) return true;
+      }
+    }
+    return false;
   }
 
   // 건물과 물만 본다
@@ -218,6 +244,7 @@ export class Streets {
       if (isWalkway(R.kind[i] ?? 0) || (R.flags[i] ?? 0) & (RoadFlag.tunnel | RoadFlag.bridge))
         continue;
       const pts = roadLine(t, i);
+      const wide = (R.kind[i] ?? 0) <= RoadKind.tertiary;
       for (let k = 1; k < pts.length; k++) {
         const [a, b] = [pts[k - 1], pts[k]];
         if (!a || !b) continue;
@@ -225,7 +252,7 @@ export class Streets {
         const near = (v: number, w: number): boolean =>
           Math.max(v, w) > -REACH && Math.min(v, w) < TILE_SIZE + REACH;
         if (!own && !(near(l.ax, l.bx) && near(l.az, l.bz))) continue;
-        this.addLane({ ...l, half: (R.width[i] ?? 0) / 8, road: own ? i : -1 });
+        this.addLane({ ...l, half: (R.width[i] ?? 0) / 8, road: own ? i : -1, wide });
       }
     }
   }
