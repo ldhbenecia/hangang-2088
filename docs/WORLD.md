@@ -2,6 +2,10 @@
 
 실제 지도의 서울을 1:1 크기로 그리는 런타임이다. 코드는 `src/world/`에 있고 `?world=real`일 때만 받는다. 타일의 형식과 좌표식은 `src/world/format/`이 정한다.
 
+## 여는 법
+
+`?world=real`은 새 세계, `?world=old`는 옛 도시를 연다. 없으면 `src/core/worldFlag.ts`의 `DEFAULT_WORLD`다. 기본 화면은 이 한 줄로 바뀌고 HUD의 스위치도 따라간다. 테스트와 스크립트는 어느 도시를 볼지 주소에 적는다(`tests/e2e/helpers.ts`의 `app()`은 적지 않으면 옛 도시를 연다).
+
 ## 부팅
 
 1. `src/boot.ts`가 `isRealWorld()`를 보고 옛 도시 워커 대신 `world/prepare.ts`를 부른다. 색인(`world/v0/index.json`)과 계획(`plan.json`)을 받고, 빈 `Layout`을 싣고, `setSite()`로 `SITE`를 채운다. 색인이 없으면 콘솔에 경고를 남기고 예시 타일(`format/sample.ts`)로 뜬다.

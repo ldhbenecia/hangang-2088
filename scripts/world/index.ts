@@ -3,6 +3,7 @@ import { TILE_SIZE, project, unproject } from '../../src/world/format/projection
 import { WIDE_FILE } from '../../src/world/format/tile';
 import { bake } from './bake';
 import type { TileRange } from './bake';
+import { bakeBundles } from './bundle';
 import type { Point2 } from './clip';
 import { demSampler } from './dem';
 import { fetchDem, fetchDistricts, fetchPbf, fetchRiver } from './fetch';
@@ -105,6 +106,12 @@ const stages: Record<string, () => Promise<void>> = {
   },
   plan: async () => {
     await bakePlan(OUT);
+  },
+  bundle: () => {
+    const [dir = OUT, out = dir] = process.argv.slice(3);
+    const sizes = (bakeBundles(dir, out).bundles ?? []).map((b) => b.bytes).sort((a, b) => a - b);
+    console.log({ bundles: sizes.length, median: sizes[sizes.length >> 1], largest: sizes.at(-1) });
+    return Promise.resolve();
   },
 };
 
