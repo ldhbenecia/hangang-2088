@@ -1,5 +1,6 @@
 // 간판 글꼴: public/assets/fonts/의 서브셋 woff2(scripts/fonts.ts가 만든다). 못 받으면 기기 기본 고딕으로 굽는다
-export type FontRole = 'title' | 'sign' | 'round' | 'hand' | 'gothic' | 'display' | 'tech';
+export type FontRole =
+  'title' | 'sign' | 'round' | 'hand' | 'gothic' | 'display' | 'tech' | 'place';
 
 export const FALLBACK_FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
 
@@ -11,9 +12,11 @@ export const FONT_FILES: Readonly<Record<FontRole, { family: string; file: strin
   gothic: { family: 'HG Gothic', file: 'gothic.woff2' }, // Gothic A1 Bold: 약국, 은행, 역명, 아파트 단지
   display: { family: 'HG Display', file: 'display.woff2' }, // Bebas Neue: 크라운, 링, 전광판 헤드라인
   tech: { family: 'HG Tech', file: 'tech.woff2' }, // Chakra Petch Bold: 부제, 정보 화면, 로고 글자
+  place: { family: 'HG Place', file: 'place.woff2' }, // Do Hyeon: 새 세계의 실제 상호. 글자가 많아 따로 받는다
 };
 
-export const FONT_ROLES = Object.keys(FONT_FILES) as FontRole[];
+export const FONT_ROLES = (Object.keys(FONT_FILES) as FontRole[]).filter((r) => r !== 'place');
+export const WORLD_FONT_ROLES: readonly FontRole[] = [...FONT_ROLES, 'place'];
 
 export function fontStack(role: FontRole): string {
   return `"${FONT_FILES[role].family}", ${FALLBACK_FONT}`;
@@ -78,10 +81,13 @@ export const SKY_BAND_FONT: FontRole = 'tech';
 const FONT_DIR = 'assets/fonts/'; // 문서 기준 상대 경로라 BASE_PATH 배포에서도 맞다
 
 // 모든 글꼴을 받거나 timeoutMs가 지나면 끝난다. 실패는 기본 글꼴로 떨어진다
-export async function loadSignFonts(timeoutMs: number): Promise<boolean> {
+export async function loadSignFonts(
+  timeoutMs: number,
+  roles: readonly FontRole[] = FONT_ROLES,
+): Promise<boolean> {
   if (typeof document === 'undefined' || typeof FontFace === 'undefined') return false;
   const all = Promise.all(
-    FONT_ROLES.map(async (role) => {
+    roles.map(async (role) => {
       const f = FONT_FILES[role];
       const face = new FontFace(f.family, `url(${FONT_DIR}${f.file}) format("woff2")`, {
         weight: '100 900', // 한 굵기 파일이라 요청한 굵기마다 가짜 굵게를 만들지 않게

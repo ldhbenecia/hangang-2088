@@ -6,7 +6,7 @@ import { buildCell, buildModel, type FutureCell } from '../src/world/future/buil
 import { planLinks } from '../src/world/future/links';
 import type { FutureMesh } from '../src/world/future/mesh';
 import type { Plan, PlanArc, PlanTower } from '../src/world/future/plan';
-import { sectionRing } from '../src/world/future/shape';
+import { sectionRing, riseOf, type Section } from '../src/world/future/shape';
 import { futureSolids } from '../src/world/future/solids';
 import { FORMS, formOf, towerShape } from '../src/world/future/towers';
 import { makePlan } from '../src/world/future/zoning';
@@ -126,6 +126,22 @@ describe('아크', () => {
     const far = buildCell(model, model.cells[0] as FutureCell, 'far');
     expect(far?.position.every(Number.isFinite)).toBe(true);
     expect(volume(far as FutureMesh)).toBeGreaterThan(0);
+  });
+
+  it('고리의 이웃한 마디는 모서리의 자리와 높이가 같다', () => {
+    const wedges = arcShape(arc('ring')).volumes.filter((v) => v.secs[0]?.pts);
+    const edge = (i: number, side: number): number[] => {
+      const s = (wedges[i % wedges.length] as (typeof wedges)[number]).secs[1] as Section;
+      return (side ? [1, 2] : [0, 3]).flatMap((k) => {
+        const [u, v] = s.pts?.[k] as readonly [number, number];
+        return [u, v, s.y + riseOf(s, u, v)];
+      });
+    };
+    expect(wedges.length).toBeGreaterThan(40);
+    wedges.forEach((_, i) => {
+      const next = edge(i + 1, 0);
+      edge(i, 1).forEach((v, k) => expect(v).toBeCloseTo(next[k] as number, 6));
+    });
   });
 
   it('충돌 상자의 id는 음수이고 구조물마다 하나다', () => {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { SIDES, apronGeometry, createApronMaterial } from './apron';
 import { buildingsGeometry, type WorldFacade } from './buildings/material';
-import { TILE_SIZE, type WorldIndexTile } from './format';
+import type { TileBuildingsMesh } from './buildings/types';
+import { TILE_SIZE, type WorldIndexTile, type WorldTile } from './format';
 import type { GroundMaterial } from './ground/material';
 import type { LandmarkLayer } from './landmarks';
 import type { TilePool } from './pool';
@@ -37,6 +38,13 @@ export interface TileView {
   above: number;
 }
 
+// 타일 자료와 조각은 어느 쪽이 먼저 올지 모른다. 레벨만 바뀐 조각도 add로 다시 온다
+export interface TileSignHooks {
+  tile(key: string, tile: WorldTile): void;
+  add(key: string, slot: Slot, parent: THREE.Group, buildings: TileBuildingsMesh): void;
+  remove(key: string, slot?: Slot): void; // slot이 없으면 타일 전체
+}
+
 export interface TileLayer {
   readonly group: THREE.Group;
   setKnobs(knobs: RingKnobs): void;
@@ -65,9 +73,10 @@ export function createTileLayer(opts: {
   facade: WorldFacade;
   knobs: RingKnobs;
   onProps?(id: string, x: number, z: number, props: Float32Array | null): void; // 내려간 조각은 null
+  signs: TileSignHooks | null;
   onWalls?(id: string, x: number, z: number, walls: readonly SignWall[]): void; // 조각의 id. 내려간 조각은 빈 목록
 }): TileLayer {
-  const { tiles, store, landmarks, plan, pool, ground, facade } = opts;
+  const { tiles, store, landmarks, plan, pool, ground, facade, signs } = opts;
   let knobs = opts.knobs;
   const apronMaterial = createApronMaterial();
   const group = new THREE.Group();
@@ -139,7 +148,12 @@ export function createTileLayer(opts: {
   const settle = (key: string, s: Shown): void => {
     const quarters = QUARTERS.every((q) => s.units.has(q));
     if (wanted.has(slotId(key, 'whole'))) {
-      if (s.units.has('whole')) for (const q of QUARTERS) dropUnit(key, s, q);
+      if (s.units.has('whole')) {
+        for (const q of QUARTERS) {
+          dropUnit(key, s, q);
+          signs?.remove(key, q);
+        }
+      }
     } else if (quarters) dropUnit(key, s, 'whole');
     const whole = s.units.has('whole');
     for (const [slot, { mesh: m }] of s.units) if (m) m.visible = slot === 'whole' || !whole;
@@ -148,6 +162,7 @@ export function createTileLayer(opts: {
   const remove = (key: string): void => {
     const s = shown.get(key);
     if (!s) return;
+    signs?.remove(key);
     drop(s.ground);
     drop(s.apron);
     for (const slot of [...s.units.keys()]) dropUnit(key, s, slot);
@@ -175,6 +190,7 @@ export function createTileLayer(opts: {
     let delta = 0;
     if (r.tile) {
       store.add(r.tile, rolesAt(t));
+      signs?.tile(w.key, r.tile);
       landmarks.add(r.tile);
       const open = SIDES.map(([dx, dz]) => !byKey.has(tileKey(t.tx + dx, t.tz + dz)));
       const geometry = apronGeometry(r.tile.ground, open);
@@ -209,6 +225,7 @@ export function createTileLayer(opts: {
         m.castShadow = true;
         delta += geometryBytes(m.geometry);
         s.group.add(m);
+        signs?.add(w.key, w.slot, s.group, r.buildings);
       }
       s.units.set(w.slot, { mesh: m, level: w.level });
       opts.onProps?.(w.id, t.tx * TILE_SIZE, t.tz * TILE_SIZE, r.buildings?.props ?? null);
