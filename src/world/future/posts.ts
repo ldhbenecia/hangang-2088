@@ -1,5 +1,6 @@
 import { PointKind, RoadFlag, RoadKind, TILE_SIZE, UNIT, type WorldTile } from '../format';
 import type { P2 } from './blocks';
+import { OPEN_VIEWS } from './places';
 import type { Plan, PlanStation, PlanTube } from './plan';
 import { corners, rectsOverlap, ringHitsRect, segmentDistance, toWorld, type Rect } from './siting';
 
@@ -24,7 +25,10 @@ const REACH = 20; // m, 튜브 축에서 기둥까지
 const SHIFT = 20; // m, 길을 따라 비켜 서는 거리
 const CORNER = 8; // m, 가운데 띠의 기둥이 교차로와 횡단보도에서 떨어지는 거리
 const MEDIAN_HALF = 7; // m, 왕복이 한 선인 길은 이보다 넓어야 가운데에 선다
+const KERB = 1.4; // m, 찻길 옆의 기둥이 되도록 떨어지는 거리
 const SPAN = 2; // 튜브의 점 몇 개마다 하나
+
+type Stand = 'median' | 'side' | 'kerb'; // kerb는 연석에 바짝 붙은 자리
 
 export class RoadField {
   private readonly cells = new Map<string, Lane[]>();
@@ -76,7 +80,7 @@ export class RoadField {
   }
 
   // 'median'은 같은 길의 두 찻길 사이나 넓은 왕복 길의 중심선, 'side'는 찻길 밖, null은 설 수 없는 곳
-  standAt(p: P2, name: string, r: number): 'median' | 'side' | null {
+  standAt(p: P2, name: string, r: number): Stand | null {
     const own: { x: number; z: number; free: number }[] = [];
     let centre = false;
     let corner = Infinity; // 다른 길과 횡단보도까지
@@ -101,9 +105,12 @@ export class RoadField {
     const between = own.some((o) => own.some((q) => o.x * q.x + o.z * q.z < -0.8));
     // 두 찻길이 맞붙은 길은 중앙선을 조금 물고 선다
     if (between && tight > -1.5 && corner > CORNER) return 'median';
-    return tight > 0.2 ? 'side' : null;
+    if (tight <= 0.2) return null;
+    return Math.min(tight, corner) < KERB ? 'kerb' : 'side';
   }
 }
+
+const isSide = (s: Stand | null): boolean => s === 'side' || s === 'kerb';
 
 export interface Obstacles {
   rects: readonly Rect[];
@@ -137,9 +144,10 @@ export function planPosts(tube: PlanTube, roads: RoadField, o: Obstacles): numbe
         const cost =
           Math.abs(e) * 0.3 + Math.abs(shift) * 0.15 + (out.length ? Math.abs(e - last) * 0.15 : 0);
         if (best && cost - 6 >= best.cost) continue;
+        if (OPEN_VIEWS.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < v.r)) continue;
         const stand = roads.standAt(p, tube.name, POST);
         if (!stand) continue;
-        const total = stand === 'median' ? cost - 6 : cost;
+        const total = cost + { median: -6, side: 0, kerb: 5 }[stand];
         if (best && total >= best.cost) continue;
         if (blocked({ ...p, w: 2.4, d: 2.4, rot: 0 }, o)) continue;
         best = { cost: total, e, at: [Math.round(t * 100) / 100, round(p.x), round(p.z)] };
@@ -163,7 +171,7 @@ export function planSpineFeet(a: Rect, roads: RoadField): Rect[] {
   const clear = (r: Rect): boolean => {
     const parts = Math.max(1, Math.round(r.w / 4));
     return Array.from({ length: parts + 1 }, (_, i) => (i / parts - 0.5) * r.w).every((u) =>
-      [-0.5, 0, 0.5].every((v) => roads.standAt(toWorld(r, u, v * r.d), '', 0.3) === 'side'),
+      [-0.5, 0, 0.5].every((v) => isSide(roads.standAt(toWorld(r, u, v * r.d), '', 0.3))),
     );
   };
   for (const side of [-1, 1]) {
@@ -196,7 +204,7 @@ export function planLifts(s: PlanStation, roads: RoadField, o: Obstacles): [numb
         const cost = v + Math.abs(Math.abs(u) - 40) * 0.1;
         if (best && cost >= best.cost) continue;
         const r = { ...toWorld(s, u, v * side), w: LIFT_SIZE, d: LIFT_SIZE, rot: s.rot };
-        const clear = [r, ...corners(r)].every((p) => roads.standAt(p, '', 0.3) === 'side');
+        const clear = [r, ...corners(r)].every((p) => isSide(roads.standAt(p, '', 0.3)));
         if (clear && !blocked(r, o)) best = { cost, at: [u, v * side] };
       }
     if (best) out.push(best.at);

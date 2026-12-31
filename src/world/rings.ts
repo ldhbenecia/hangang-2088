@@ -81,7 +81,8 @@ export function selectTiles(
       continue;
     }
     const kept = split || held.has(slotId(key, 'whole'));
-    if (flat <= knobs.far + (kept ? knobs.slack : 0)) {
+    // 높이 뜰수록 지평선이 멀어진다
+    if (flat <= knobs.far + cam.above + (kept ? knobs.slack : 0)) {
       out.push({ id: slotId(key, 'whole'), key, slot: 'whole', level: 'far', dist: flat });
     }
   }
