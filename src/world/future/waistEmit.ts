@@ -1,3 +1,4 @@
+import { LIFT_SIZE } from './posts';
 import { createRng } from '../../core/random';
 import type { Detail } from './emit';
 import type { FutureWriter, V3 } from './mesh';
@@ -57,9 +58,11 @@ const part = (r: Rect, u: number, v: number, w: number, d: number): Rect => ({
   rot: r.rot,
 });
 
+export const deckHue = (b: PlanBlock): Hue => HUES[b.seed % HUES.length] as Hue;
+
 export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail: Detail): void {
   const rng = createRng(d.seed);
-  const hue = HUES[block.seed % HUES.length] as Hue;
+  const hue = deckHue(block);
   const steel = skin(SKIN.panel, STEEL, hue, d.seed);
   const belly = skin(SKIN.under, 0x1c2224, hue, d.seed, 0.75);
   const lawn = skin(SKIN.garden, 0x39444a, hue, d.seed);
@@ -68,6 +71,18 @@ export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail:
     const p = toWorld(d, u, v);
     return [p.x, h, p.z];
   };
+  if (detail === 'dist') {
+    const c = [
+      [-1, 1],
+      [1, 1],
+      [1, -1],
+      [-1, -1],
+    ].map(([u = 0, v = 0]) => at((u * d.w) / 2, y, (v * d.d) / 2));
+    m.cap(c, lawn);
+    if (block.seed % 3 !== 0)
+      m.wire(at(-d.w / 2, y - 1, d.d / 2), at(d.w / 2, y - 1, d.d / 2), 1.3, glow(hue, 0.5));
+    return;
+  }
   slab(m, d, y - 1.3, y, steel, lawn, detail === 'near' ? belly : null);
   slab(m, part(d, 0, 0, d.w * 0.98, d.d * 0.62), y - 4, y - 1.3, belly, null, belly);
   const lit = block.seed % 3 !== 0;
@@ -78,6 +93,28 @@ export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail:
       detail === 'near' ? 0.3 : 0.7,
       glow(hue, 0.5),
     );
+  if (detail === 'near') {
+    const under = createRng(d.seed * 31 + 7);
+    const pipe = skin(SKIN.panel, 0x2b3438, hue, 9, 0);
+    for (let i = 0, n = under.int(2, 3); i < n; i++) {
+      const v = under.range(-0.27, 0.27) * d.d;
+      const h = y - 4.3 - under.range(0, 0.5);
+      m.beam(at(-d.w / 2, h, v), at(d.w / 2, h, v), under.range(0.25, 0.6), pipe);
+    }
+    for (const u of [-0.3, 0.3])
+      m.beam(at(u * d.w, y - 1.9, -d.d / 2), at(u * d.w, y - 1.9, d.d / 2), 0.4, pipe, 0.9);
+    if (under.chance(0.4)) {
+      const [u, v] = [under.range(-0.4, 0.4) * d.w, under.range(-0.25, 0.25) * d.d];
+      const h = y - 4.4 - under.range(1.5, 4);
+      m.beam(at(u, y - 4, v), at(u, h, v), 0.1, pipe);
+      m.beam(
+        at(u - 1.1, h, v),
+        at(u + 1.1, h, v),
+        0.3,
+        glow(under.chance(0.4) ? hue : HUE.amber, 0.45),
+      );
+    }
+  }
   const out = rng.range(1, 4);
   if (rng.chance(0.42)) {
     const foot = block.low - 2;
@@ -114,7 +151,7 @@ export function emitDeck(m: FutureWriter, d: PlanDeck, block: PlanBlock, detail:
       null,
     );
   }
-  if (detail === 'far') return;
+  if (detail !== 'near') return;
   const edge = d.d / 2 - 0.15;
   m.beam(at(-d.w / 2, y + 1.15, edge), at(d.w / 2, y + 1.15, edge), 0.12, steel);
   m.beam(at(-d.w / 2, y + 0.6, edge), at(d.w / 2, y + 0.6, edge), 0.06, steel);
@@ -149,13 +186,14 @@ export function emitDeckLink(m: FutureWriter, l: PlanLink, detail: Detail): void
   const len = Math.hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) || 1;
   const n = [(l.b[2] - l.a[2]) / len, -(l.b[0] - l.a[0]) / len] as const;
   const off = (p: V3, s: number, h: number): V3 => [p[0] + n[0] * s, p[1] + h, p[2] + n[1] * s];
+  if (detail === 'dist') return m.wire(l.a, l.b, 1.6, glow(hue, 0.5));
   m.beam(down(l.a, -0.5), down(l.b, -0.5), l.w, belly, 0.8);
   for (const s of [-1, 1]) {
     const e = (s * l.w) / 2;
     m.beam(off(l.a, e, -0.9), off(l.b, e, -0.9), detail === 'near' ? 0.25 : 0.6, glow(hue, 0.5));
     m.beam(off(l.a, e, 0.6), off(l.b, e, 0.6), 0.12, steel, 1.1);
   }
-  if (detail === 'far') return;
+  if (detail !== 'near') return;
   const hoops = Math.max(2, Math.round(len / 7));
   for (let i = 0; i <= hoops; i++) {
     const t = i / hoops;
@@ -194,7 +232,7 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
   };
   const shell = skin(SKIN.tube, 0x20282c, HUE.cyan, tube.name.length * 37, 0.8);
   const steel = skin(SKIN.panel, STEEL, HUE.cyan, 9);
-  const n = detail === 'near' ? SIDES : 6;
+  const n = { near: SIDES, far: 6, dist: 3 }[detail];
   let at = run.at;
   let prev: number[] = [];
   for (let i = from; i <= to; i++) {
@@ -226,6 +264,7 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
       m.tri(a, q, r);
     }
     prev = ids;
+    if (detail === 'dist') continue;
     if (i > from) {
       const o = p(i - 1);
       m.beam([o[0], o[1] - 4.1, o[2]], [c[0], c[1] - 4.1, c[2]], 2.6, steel, 1.6);
@@ -236,14 +275,18 @@ export function emitTube(m: FutureWriter, run: TubeRun, detail: Detail): void {
         glow(HUE.cyan, 0.5),
       );
     }
-    if (i % 2 === 0) {
-      // 기둥은 찻길 왼쪽(중앙분리대)에 서서 팔로 튜브를 받친다
-      const reach = tube.half + 1.2;
-      const base: V3 = [c[0] - sx * reach, c[1] - TUBE_LIFT - 2, c[2] - sz * reach];
-      const knee: V3 = [base[0], c[1] - 14, base[2]];
-      m.beam(base, knee, 1.8, steel, 1.8);
-      m.beam(knee, [c[0], c[1] - 4.6, c[2]], 1.5, steel, 1.8);
-    }
+  }
+  if (detail === 'dist') return;
+  const last = tube.pts.length / 3 - 1;
+  for (let k = 0; k + 2 < tube.posts.length; k += 3) {
+    const [t, x, z] = tube.posts.slice(k, k + 3) as [number, number, number];
+    if (t < from || (t >= to && !(to === last && t === last))) continue;
+    const i = Math.min(last - 1, Math.floor(t));
+    const [a, b] = [p(i), p(i + 1)];
+    const c = a.map((v, j) => v + ((b[j] as number) - v) * (t - i)) as [number, number, number];
+    const knee: V3 = [x, c[1] - 14, z];
+    m.beam([x, c[1] - TUBE_LIFT - 2, z], knee, 1.8, steel, 1.8);
+    m.beam(knee, [c[0], c[1] - 4.6, c[2]], 1.5, steel, 1.8);
   }
 }
 
@@ -264,16 +307,22 @@ export function emitStation(m: FutureWriter, s: PlanStation, detail: Detail): vo
     slab(m, deck, floor - 1.6, floor, steel, lawn, belly);
     m.beam(at(-52, floor - 0.8, v * 14.6), at(52, floor - 0.8, v * 14.6), 0.6, glow(hue, 0.6));
     slab(m, part(r, v * 22, v * 11.6, 26, 3.4), floor, floor + 5, glass, steel, null);
-    // 땅까지 내려가는 승강기
+  }
+  // 땅까지 내려가는 승강기와 승강장에서 건너가는 길
+  for (const [u, v] of s.lifts) {
+    const shaft = part(r, u, v, LIFT_SIZE, LIFT_SIZE);
     slab(
       m,
-      part(r, v * 40, v * 17, 6, 6),
+      shaft,
       s.y - TUBE_LIFT - 2,
       floor + 9,
       skin(SKIN.lift, 0x1c2428, hue, 60, 1),
       steel,
       null,
     );
+    const e = Math.sign(v);
+    if (Math.abs(v) > 17)
+      m.beam(at(u, floor - 0.6, e * 14), at(u, floor - 0.6, v), 3.4, steel, 0.8);
   }
   const ribs = detail === 'near' ? 14 : 7;
   const arch = (u: number, k: number, n: number): V3 => {

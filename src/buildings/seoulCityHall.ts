@@ -61,15 +61,33 @@ export function planCityHall(L: PlanInput): CityHallPlan | null {
   return { x: lm.x, z: lm.z, rotY: lm.rotY, hw, hd, lamps, trees };
 }
 
-export function emitCityHall(g: GeoBuilder, p: CityHallPlan): void {
-  const W = (u: number, y: number, v: number): V3 => {
+type Seat = Pick<CityHallPlan, 'x' | 'z' | 'rotY'>;
+type Local = (u: number, y: number, v: number) => V3;
+
+const localOf =
+  (p: Seat): Local =>
+  (u, y, v) => {
     const o = toWorld(u, v, p.rotY);
     return [p.x + o.x, y, p.z + o.z];
   };
-  const box = (u: number, v: number, y: number, w: number, h: number, d: number, s: Style) => {
-    const c = W(u, y, v);
+
+const boxOf =
+  (g: GeoBuilder, p: Seat) =>
+  (u: number, v: number, y: number, w: number, h: number, d: number, s: Style): void => {
+    const c = localOf(p)(u, y, v);
     g.box(c[0], y, c[2], w, h, d, p.rotY, s);
   };
+
+export function emitCityHall(g: GeoBuilder, p: CityHallPlan): void {
+  emitPlaza(g, p);
+  emitOldHall(g, p);
+  emitNewHall(g, p);
+  emitLampsAndTrees(g, p);
+}
+
+function emitPlaza(g: GeoBuilder, p: CityHallPlan): void {
+  const W = localOf(p);
+  const box = boxOf(g, p);
   const ap = CITYHALL_APRON;
   const front = p.hd + 3.5; // 대로 차도 가장자리까지
   box(
@@ -101,7 +119,13 @@ export function emitCityHall(g: GeoBuilder, p: CityHallPlan): void {
       a[2],
     ]); // 잔디 가장자리 빛줄
   }
+}
 
+export const OLD_HALL = { u: OLD.u, v: OLD.v + 0.5, w: OLD.w + 1.2, d: OLD.d + 2 };
+
+export function emitOldHall(g: GeoBuilder, p: Seat): void {
+  const W = localOf(p);
+  const box = boxOf(g, p);
   const o = OLD;
   box(o.u, o.v, 0, o.w + 1.2, 1.2, o.d + 1.2, plain(TRIM, 0.8));
   const stone = style(FACADE.punched, STONE, {
@@ -151,8 +175,13 @@ export function emitCityHall(g: GeoBuilder, p: CityHallPlan): void {
     clock.push(W(o.u + Math.cos(a) * 1.5, o.h + 4 + Math.sin(a) * 1.5, o.v + 3.56));
   }
   face(g, clock, glow(CLOCK, 0.9), W(o.u, o.h + 4, o.v)); // 시계판
+}
 
-  // 신청사: 단면을 u 방향으로 밀어내고, 마루가 u를 따라 앞뒤로 넘실댄다
+export const NEW_HALL = { u: 2, v: -12.75, w: 64, d: 20.5 };
+
+// 신청사: 단면을 u 방향으로 밀어내고, 마루가 u를 따라 앞뒤로 넘실댄다
+export function emitNewHall(g: GeoBuilder, p: Seat): void {
+  const W = localOf(p);
   const n = 16;
   const glass = style(FACADE.curtain, GLASS, {
     cellW: 1.6,
@@ -201,7 +230,10 @@ export function emitCityHall(g: GeoBuilder, p: CityHallPlan): void {
     }
     prev = cur;
   }
+}
 
+function emitLampsAndTrees(g: GeoBuilder, p: CityHallPlan): void {
+  const W = localOf(p);
   const pole = plain(STEEL, 0.5);
   const bulb = glow(WARM, 2.4);
   for (const [u, v] of p.lamps) {

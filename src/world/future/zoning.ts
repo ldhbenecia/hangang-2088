@@ -22,7 +22,8 @@ import {
   type RawBlock,
   type Street,
 } from './blocks';
-import { ARC_SITES, centrePull, type ArcSite } from './places';
+import { planLifts, planPosts, planSpineFeet, RoadField } from './posts';
+import { ARC_SITES, centrePull, CROSSINGS, type ArcSite } from './places';
 import {
   PLAN_VERSION,
   Role,
@@ -32,6 +33,7 @@ import {
   type PlanBlock,
   type PlanTower,
 } from './plan';
+import { isFront, planPiers, RIVER_TOWER, shoreOf, thin } from './riverside';
 import {
   corners,
   nudgeFoot,
@@ -63,6 +65,7 @@ export interface Facts {
   green: number;
   water: number;
   campus: number;
+  rail: number; // 철길과 차량 기지
   road: number; // 둘레에서 가장 큰 길의 RoadKind
   station: number; // m, 가장 가까운 지하철 출구
   heritageAt: number; // m, 가장 가까운 궁이나 종묘
@@ -76,6 +79,7 @@ const GREEN = new Set<number>([
   AreaKind.garden,
   AreaKind.cemetery,
   AreaKind.rock,
+  AreaKind.military, // 용산 기지처럼 돌려받아 숲이 된 땅
 ]);
 const WATER = new Set<number>([AreaKind.water, AreaKind.river]);
 
@@ -108,6 +112,7 @@ export function kindOf(f: Facts, score: number, area: number): BlockKind {
   if (f.heritage > 0.25 || f.kept > 0.35) return 'keep';
   if (f.green + f.water > 0.5) return 'green';
   if (f.campus > 0.6 || isHanokQuarter(f)) return 'old';
+  if (f.rail > 0.4) return 'deck'; // 철길 위는 덱으로만 덮는다
   if (score >= TOWER_AT && area > 1100 && heightCap(f.heritageAt) > 90) return 'tower';
   return score >= DECK_AT ? 'deck' : 'old';
 }
@@ -221,6 +226,7 @@ const isHeritage = (flags = 0): boolean => (flags & BuildingFlag.heritage) !== 0
 
 function factsOf(tiles: readonly WorldTile[], lots: readonly Lot[], inLot: House[][]): Facts[] {
   const rings: P2[][] = [];
+  const holes: P2[][][] = []; // 둔치 공원처럼 섬을 두르는 터는 가운데가 뚫려 있다
   const kinds: number[] = [];
   const exits: P2[] = [];
   const old: P2[] = [];
@@ -228,18 +234,20 @@ function factsOf(tiles: readonly WorldTile[], lots: readonly Lot[], inLot: House
     const ox = t.tx * TILE_SIZE;
     const oz = t.tz * TILE_SIZE;
     for (let i = 0; i < t.areas.count; i++) {
-      const r = t.areas.rings[i] as number;
-      const ring: P2[] = [];
-      for (
-        let v = t.areaRings.vertices[r] as number;
-        v < (t.areaRings.vertices[r + 1] as number);
-        v++
-      ) {
-        ring.push({
-          x: ox + (t.areaVertices.x[v] as number) * UNIT,
-          z: oz + (t.areaVertices.z[v] as number) * UNIT,
-        });
+      const first = t.areas.rings[i] as number;
+      const parts: P2[][] = [];
+      for (let r = first; r < (t.areas.rings[i + 1] as number); r++) {
+        const part: P2[] = [];
+        const V = t.areaRings.vertices;
+        for (let v = V[r] as number; v < (V[r + 1] as number); v++)
+          part.push({
+            x: ox + (t.areaVertices.x[v] as number) * UNIT,
+            z: oz + (t.areaVertices.z[v] as number) * UNIT,
+          });
+        parts.push(part);
       }
+      const [ring = [], ...inner] = parts;
+      holes.push(inner);
       rings.push(ring);
       kinds.push(t.areas.kind[i] as number);
       if (t.areas.kind[i] === AreaKind.heritage && Math.abs(ringArea(ring)) > 2000)
@@ -259,14 +267,20 @@ function factsOf(tiles: readonly WorldTile[], lots: readonly Lot[], inLot: House
   return lots.map((lot, i) => {
     const houses = inLot[i] as House[];
     const floor = houses.reduce((s, h) => s + h.area, 0);
-    const share = { heritage: 0, green: 0, water: 0, campus: 0 };
+    const share = { heritage: 0, green: 0, water: 0, campus: 0, rail: 0 };
     const samples = samplesIn(lot.ring);
     for (const p of samples) {
-      const at = new Set(index.at(p.x, p.z).map((k) => kinds[k] as number));
+      const at = new Set(
+        index
+          .at(p.x, p.z)
+          .filter((k) => !holes[k]?.some((h) => inRing(h, p.x, p.z)))
+          .map((k) => kinds[k] as number),
+      );
       if (at.has(AreaKind.heritage)) share.heritage += 1 / samples.length;
       if ([...at].some((k) => WATER.has(k))) share.water += 1 / samples.length;
       else if ([...at].some((k) => GREEN.has(k))) share.green += 1 / samples.length;
-      if (at.has(AreaKind.campus) || at.has(AreaKind.military)) share.campus += 1 / samples.length;
+      if (at.has(AreaKind.railway)) share.rail += 1 / samples.length;
+      if (at.has(AreaKind.campus)) share.campus += 1 / samples.length;
     }
     return {
       ...share,
@@ -418,6 +432,7 @@ export function makePlan(
   landmarks: ReadonlySet<number> = new Set(),
 ): Plan {
   const streets = streetsOf(tiles);
+  const roads = streetsOf(tiles, CROSSINGS);
   const lots = lotsOf(streets);
   const index = new RingIndex(lots.map((l) => l.raw.ring));
   const inLot: House[][] = lots.map(() => []);
@@ -431,6 +446,7 @@ export function makePlan(
     inLot[i]?.push(h);
     blockOf.set(h, i);
   }
+  const shore = shoreOf(tiles);
   const facts = factsOf(tiles, lots, inLot);
   const scores = lots.map((l, i) => scoreOf(facts[i] as Facts, centrePull(l.x, l.z)));
   const kinds = lots.map((l, i) => kindOf(facts[i] as Facts, scores[i] as number, l.area));
@@ -447,7 +463,7 @@ export function makePlan(
     const p = project(...site.at);
     return byKey.has(`${Math.floor(p.x / TILE_SIZE)}_${Math.floor(p.z / TILE_SIZE)}`);
   }).map((site): PlanArc => {
-    const a = placeArc(site, streets, houses);
+    const a = placeArc(site, roads, houses);
     return {
       ...a,
       ground: lowest(a),
@@ -481,6 +497,30 @@ export function makePlan(
       });
     });
   });
+  const land = (x: number, z: number): number[] =>
+    index.at(x, z).filter((i) => kinds[i] !== 'green');
+  const front: PlanTower[] = [];
+  lots.forEach((l, i) => {
+    const f = facts[i] as Facts;
+    const open = kinds[i] === 'old' || kinds[i] === 'deck';
+    if (!open || l.area < 1100 || f.campus > 0.6 || f.rail > 0.4 || isHanokQuarter(f)) return;
+    if (shore.points.length === 0 || !isFront(shore, l.ring, i, land)) return;
+    const rng = createRng(hash2(l.x, l.z));
+    const widths = l.ring.map(
+      (p, k) => 2 * widthAt(l.raw, p, l.ring[(k + 1) % l.ring.length] as P2),
+    );
+    const sites = siteTowers(l.ring, widths, 9, arcs, inLot[i] as House[], rng);
+    const free = thin(sites, shore, [...towers, ...front]);
+    if (free.length > 0) kinds[i] = 'tower';
+    for (const r of free) {
+      const height = Math.min(
+        rng.range(RIVER_TOWER.low, RIVER_TOWER.high),
+        Math.min(r.w, r.d) * 13,
+      );
+      front.push({ ...r, name: '', block: i, seed: rng.int(1, 1e9), ground: lowest(r), height });
+    }
+  });
+  towers.push(...front);
   nameTowers(towers, streets);
   const high = lots.filter((_, i) => kinds[i] === 'tower');
   lots.forEach((l, i) => {
@@ -538,7 +578,25 @@ export function makePlan(
   );
   const kept = houses.filter((h) => h.keep);
   const decks = planDecks(blocks, widths, standing, kept, solid);
-  const tubes = planTubes(streets, ground, towers, arcs);
+  const links = planDeckLinks(decks, solid);
+  const field = new RoadField(tiles);
+  const lanes = links.map((l): Rect => {
+    const [dx, dz] = [l.b[0] - l.a[0], l.b[2] - l.a[2]];
+    const [x, z] = [(l.a[0] + l.b[0]) / 2, (l.a[2] + l.b[2]) / 2];
+    return { x, z, w: Math.hypot(dx, dz), d: l.w, rot: Math.atan2(-dz, dx) };
+  });
+  const obstacles = { rects: [...solid, ...decks, ...lanes], rings: standing.flat() };
+  const stood = arcs.map((a) =>
+    a.form === 'spine'
+      ? { ...a, feet: planSpineFeet(a, field).map((f) => ({ ...f, ground: lowest(f) })) }
+      : a,
+  );
+  const bare = planTubes(roads, ground, towers, arcs);
+  const tubes = bare.map((t) => ({ ...t, posts: planPosts(t, field, obstacles) }));
+  const stations = planStations(tubes, subwayOf(tiles)).map((s) => ({
+    ...s,
+    lifts: planLifts(s, field, obstacles),
+  }));
   return {
     version: PLAN_VERSION,
     hashes: {},
@@ -553,10 +611,11 @@ export function makePlan(
     ),
     blocks,
     towers,
-    arcs,
+    arcs: stood,
     decks,
-    links: planDeckLinks(decks, solid),
+    links,
     tubes,
-    stations: planStations(tubes, subwayOf(tiles)),
+    stations,
+    piers: planPiers(shore, ground),
   };
 }
