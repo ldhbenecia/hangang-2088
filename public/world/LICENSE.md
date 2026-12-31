@@ -4,15 +4,15 @@
 
 ## OpenStreetMap
 
-- 쓰인 곳: `v0/tiles/*.bin`(지형 높이 제외), `v0/places.json`
+- 쓰인 곳: `v0/tiles/*.bin`(지형 높이 제외), `v0/wide.bin`(땅 높이 제외), `v0/plan.json`, `v0/places.json`, `v0/subway.json`
 - 저작자: © OpenStreetMap contributors
 - 라이선스: Open Database License(ODbL) 1.0. https://www.openstreetmap.org/copyright
-- 받은 곳과 날짜: Overpass API(https://overpass-api.de/), 2026-12-31
-- 가공: 512 m 타일로 나누고, 높이 태그가 없는 건물의 높이와 종류를 추정했다. 이 폴더의 타일은 ODbL의 파생 데이터베이스이며 같은 ODbL로 제공한다.
+- 받은 곳과 날짜: 타일, 계획, 이름표는 Overpass API(https://overpass-api.de/, 2026-12-31), `wide.bin`과 `subway.json`은 Geofabrik의 전국 추출(https://download.geofabrik.de/asia/south-korea.html, 2026-12-29 자료)
+- 가공: 512 m 타일로 나누고, 높이 태그가 없는 건물의 높이와 종류를 추정했다. `wide.bin`에는 집이 찍히지 않은 골목에 지어낸 건물이 더해져 있다. 이 폴더의 지도 자료는 ODbL의 파생 데이터베이스이며 같은 ODbL로 제공한다.
 
 ## 지형 높이
 
-- 쓰인 곳: `v0/tiles/*.bin`의 `ground`와 정점 높이
+- 쓰인 곳: `v0/tiles/*.bin`의 `ground`와 정점 높이, `v0/wide.bin`의 땅 높이
 - 자료: Terrain Tiles(terrarium), https://registry.opendata.aws/terrain-tiles/
 - 출처 문구: Terrain Tiles: Mapzen; SRTM and GMTED2010 courtesy of the U.S. Geological Survey; ETOPO1 U.S. National Oceanic and Atmospheric Administration
 - 문구의 근거: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
