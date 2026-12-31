@@ -24,3 +24,5 @@ export type { FlatRing, WorldDong, WorldPlace, WorldPlaces } from './places';
 export type { SubwayLine, SubwayRoute, SubwayStation, WorldSubway } from './subway';
 export { WIDE_CELL, decodeWide, packWide, unpackWide } from './wide';
 export type { WideWorld } from './wide';
+export { SEARCH_KINDS } from './search';
+export type { SearchKind, WorldSearch } from './search';
