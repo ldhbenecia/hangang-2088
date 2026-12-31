@@ -107,6 +107,28 @@ describe('coarse range', () => {
   });
 });
 
+describe('water', () => {
+  it('bounds the water alone', () => {
+    const { min, max } = mesh.waterBounds;
+    expect([min[0], min[2], max[0], max[2]]).toEqual([60, 360, 130, 420]);
+    expect(mesh.waterCoarse).toBe(mesh.water.length);
+    expect(mesh.water.length).toBeGreaterThan(0);
+  });
+
+  it('leaves a small pond out of the far range', () => {
+    const small = sampleTile(0, 0);
+    const { x, z } = small.areaVertices;
+    const first = small.areaRings.vertices[small.areas.rings[1]!]!;
+    for (let v = first; v < x.length; v++) {
+      x[v] = x[first]! + (x[v]! - x[first]!) / 4;
+      z[v] = z[first]! + (z[v]! - z[first]!) / 4;
+    }
+    const pond = buildGround(small, (px, pz) => groundAt(small.ground, px, pz));
+    expect(pond.waterCoarse).toBe(0);
+    expect(pond.water.length).toBeGreaterThan(0);
+  });
+});
+
 describe('miter', () => {
   it('keeps the width at a right angle and caps sharp turns', () => {
     const { l } = miter({ x: [0, 10, 10], z: [0, 0, 10] }, 2);
