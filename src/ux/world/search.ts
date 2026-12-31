@@ -81,14 +81,16 @@ function find(text: string, q: string): number {
   return -1;
 }
 
+const LAST = new Set(['road', 'junction']); // 건물이나 역과 이름이 같으면 뒤로 간다
+
 // 작을수록 가깝다. 맞지 않으면 -1
 function rank(e: Entry, q: string): number {
-  if (e.key === q || e.bare === q) return 0;
+  if (e.key === q || e.bare === q) return LAST.has(e.kind) ? 1 : 0;
   const at = find(e.key, q);
-  if (at === 0) return 1;
-  if (q.length >= 2 && e.en.startsWith(q)) return 2;
-  if (at > 0) return 3;
-  return q.length >= 3 && e.en.includes(q) ? 4 : -1;
+  if (at === 0) return 2;
+  if (q.length >= 2 && e.en.startsWith(q)) return 3;
+  if (at > 0) return 4;
+  return q.length >= 3 && e.en.includes(q) ? 5 : -1;
 }
 
 export function createSearch(
@@ -117,7 +119,7 @@ export function createSearch(
   return (query, limit = 8) => {
     const q = normalize(query);
     if (!q) return [];
-    const byRank: Entry[][] = [[], [], [], [], []];
+    const byRank: Entry[][] = [[], [], [], [], [], []];
     for (const e of entries) {
       const r = rank(e, q);
       if (r >= 0) byRank[r]?.push(e);

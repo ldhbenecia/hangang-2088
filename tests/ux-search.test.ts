@@ -8,11 +8,13 @@ const rows: [name: string, en: string, kind: string, x: number, size: number][] 
   ['서울특별시청', 'Seoul City Hall', 'building', 20, 60],
   ['종로타워', 'Jongno Tower', 'building', 300, 132],
   ['종각역', 'Jonggak', 'station', 310, 0],
+  ['코엑스', '', 'junction', 600, 60],
+  ['코엑스', 'COEX', 'building', 620, 40],
   ['한강대교', 'Hangang Bridge', 'bridge', 400, 1005],
   ['N서울타워', 'N Seoul Tower', 'building', 900, 236],
   ['Lotte World Tower', '', 'landmark', 1000, 555],
 ];
-const kinds = ['station', 'district', 'building', 'bridge', 'landmark'];
+const kinds = ['station', 'district', 'building', 'bridge', 'landmark', 'junction'];
 const data: SearchData = {
   kinds,
   names: rows.map((r) => r[0]),
@@ -30,6 +32,10 @@ describe('going to a place by name', () => {
   it('puts the exact name first, then names that start with it', () => {
     expect(names('시청')).toEqual(['시청역', '서울특별시청']);
     expect(names('종로')).toEqual(['종로구', '종로타워']);
+  });
+
+  it('puts a building before a crossing of the same name', () => {
+    expect(search('코엑스').map((p) => p.kind)).toEqual(['building', 'junction']);
   });
 
   it('matches initials and a syllable that is still being typed', () => {
