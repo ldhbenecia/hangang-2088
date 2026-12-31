@@ -54,9 +54,9 @@ describe('가게와 로비의 로봇', () => {
     for (const n of per.values()) expect(n / vendors.length).toBeLessThan(0.55);
   });
 
-  it('짐수레마다 하역 로봇이 한 대씩 짝지어 오간다', () => {
+  it('짐수레마다 하역 로봇이 한 대씩 그 앞에서 일한다', () => {
     const carts = of(ShopKind.cart);
-    const loaders = of(YardKind.loader).filter((r) => r.mode === RobotMode.cross);
+    const loaders = of(YardKind.loader).filter((r) => r.mode === RobotMode.stay);
     expect(carts.length).toBeGreaterThan(20);
     for (const c of carts)
       expect(loaders.some((l) => Math.hypot(l.a[0] - c.a[0], l.a[2] - c.a[2]) < 3.5)).toBe(true);

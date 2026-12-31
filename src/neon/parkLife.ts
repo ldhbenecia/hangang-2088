@@ -231,7 +231,7 @@ export function planParkLife(L: Layout, seed = 0x9a7c): ParkLife {
     if (!rng.chance(0.3)) continue;
     const s = rng.chance(0.5) ? 1 : -1;
     const b = spot(m, s * (m.size / 2 + 0.7), 0);
-    const a = spot(m, s * (m.size / 2 + 0.7 + rng.range(8, 16)), 0); // 산책로와 나란히 움직여 뛰는 사람을 가로막지 않는다
+    const a = spot(m, s * (m.size / 2 + 0.7 + rng.range(10, 16)), 0); // 산책로와 나란히 움직여 뛰는 사람을 가로막지 않는다
     if (!dry(a) || !dry(b) || offWalk(a) < 2.2 || offWalk(b) < 2.2 || !open(a, b, m)) continue;
     life.errands.push({ a, b });
   }
