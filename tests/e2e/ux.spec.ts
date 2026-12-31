@@ -410,7 +410,7 @@ test('quality row: a fixed tier is applied and saved, auto goes back to the devi
   // Plain URL (no ?quality=): the stored pick drives the tier. Start from a stored 'low' so the
   // boot never depends on the device estimate.
   await page.addInitScript(() => localStorage.setItem('hangang.quality', 'low'));
-  await page.goto('./?nogui&time=0');
+  await page.goto('./?world=old&nogui&time=0');
   await waitForCity(page);
   await page.click('#panel-toggle');
   const now = page.locator('#quality-now');
@@ -608,7 +608,7 @@ test('the canvas resolution follows a changed device pixel ratio', async ({ page
       mobile: false,
     });
   await setDpr(1);
-  await page.goto('./?nogui&stats&time=0&quality=low'); // ci 단계는 DPR이 고정이다
+  await page.goto('./?world=old&nogui&stats&time=0&quality=low'); // ci 단계는 DPR이 고정이다
   await waitForCity(page);
   for (const [device, want] of [
     [1, 1],

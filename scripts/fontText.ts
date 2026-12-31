@@ -1,5 +1,6 @@
 // 글꼴 역할마다 그릴 수 있는 글자 전체. 배치(레이아웃)가 아니라 문구와 이름 후보 풀에서 뽑아
 // 배치를 바꾸는 PR이 글꼴을 다시 구울 일이 없게 한다. scripts/fonts.ts와 tests/neon-fonts.test.ts가 쓴다
+import { readFileSync, readdirSync } from 'node:fs';
 import type { Layout } from '../src/city/layout';
 import { APT_BRANDS } from '../src/city/archetypes';
 import { ZONES } from '../src/city/districts';
@@ -19,6 +20,8 @@ import { wallCatalog } from '../src/neon/signWallCatalog';
 import { KIOSK_NAMES } from '../src/neon/stationSigns';
 import { SKY_HOLO_ZONES } from '../src/neon/skyHolo';
 import { DRONE_FORMATIONS } from '../src/neon/droneSwarm';
+import { decodeTile } from '../src/world/format';
+import { shopsOf } from '../src/world/signs/names';
 
 const BASIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&'()+,-./:?@"; // 숫자, 영문 대소문자, 간판에 쓸 만한 문장부호(원본 글꼴 일부에 없는 ` ~ ^ 같은 것은 뺀다)
 
@@ -71,6 +74,17 @@ export function layoutText(L: Layout): Record<FontRole, string> {
     FontRole,
     string
   >;
+}
+
+// 구운 타일에 든 실제 상호의 글자. 타일을 다시 구우면 npm run fonts도 다시 돌린다
+export async function placeText(): Promise<string> {
+  const dir = 'public/world/v0/tiles/';
+  let text = BASIC;
+  for (const f of readdirSync(dir)) {
+    const tile = await decodeTile(new Uint8Array(readFileSync(dir + f)));
+    for (const s of shopsOf(tile)) text += s.text;
+  }
+  return uniqueChars(text);
 }
 
 function uniqueChars(s: string): string {

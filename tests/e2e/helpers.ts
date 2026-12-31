@@ -21,10 +21,12 @@ export const SWIFTSHADER_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swi
 
 /**
  * App URL in the software-GL test tier (`?quality=ci`): the tests check behavior, not pixels,
- * and SwiftShader renders the full-quality city at a few frames per second.
+ * and SwiftShader renders the full-quality city at a few frames per second. Names the world, so
+ * changing the default one does not move these tests to another city.
  */
 export function app(query = ''): string {
-  return `./?quality=ci${query ? `&${query}` : ''}`;
+  const world = /(^|&)world=/.test(query) ? '' : '&world=old';
+  return `./?quality=ci${world}${query ? `&${query}` : ''}`;
 }
 
 /** Frames to let the scene settle after boot or a time change (env-map switch, lazy PMREM bake). */
