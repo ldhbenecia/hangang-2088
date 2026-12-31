@@ -102,6 +102,16 @@ function underEaves(g: GeoBuilder, spec: BuildingSpec, form: string): void {
   g.box(0, y, 0, hall.w * k, lift, hall.d * k, 0, wood);
 }
 
+const oldGlass = (len: number) =>
+  style(FACADE.curtain, GLASS, {
+    cellW: len / Math.max(1, Math.round(len / 1.8)),
+    cellH: 3.9,
+    winW: 1.5,
+    winH: 2.8,
+    seed: 0.4,
+    lit: 0.8,
+  });
+
 type Native = { u: number; v: number; w: number; d: number };
 
 function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | null, Native | null] {
@@ -152,6 +162,13 @@ function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | nul
       entrance(g);
       native = OLD_HALL;
       break;
+    case 'old': {
+      const k = l.form.scale ?? 1;
+      const small = { ...spec, w: spec.w / k, d: spec.d / k };
+      emitLandmark(l.form.id, g, small, (len) => oldGlass(len), plain(STONE), 0);
+      native = k === 1 ? null : { u: 0, v: 0, w: small.w, d: small.d };
+      break;
+    }
     default:
       emitHeritage(l.form.kind, g, spec.w, spec.d, spec.h);
   }
@@ -162,12 +179,12 @@ function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | nul
 
 const BRIGHT = 0.4; // 선형 밝기. 옛 형태의 흰 돌은 새 세계의 묵은 벽 곁에서 낮에 하얗게 뜬다
 
-function soften(g: THREE.BufferGeometry): void {
+function soften(g: THREE.BufferGeometry, tone: number): void {
   const [color, info] = [g.getAttribute('color'), g.getAttribute('aInfo')];
   for (let i = 0; i < color.count; i++) {
     if (Math.floor(info.getX(i) / 2) === FACADE.emissive && info.getW(i) >= 0) continue; // 음수는 조명을 받는 벽
     const [r, gr, b] = [color.getX(i), color.getY(i), color.getZ(i)];
-    const k = BRIGHT / Math.max(r, gr, b, BRIGHT);
+    const k = tone * (BRIGHT / Math.max(r, gr, b, BRIGHT));
     if (k < 1) color.setXYZ(i, r * k, gr * k, b * k);
   }
 }
@@ -207,7 +224,7 @@ export function landmarkMesh(
     if (!geo) return null;
   }
   const layers = layersOf(geo);
-  soften(geo);
+  soften(geo, l.tone ?? 1);
   const position = geo.getAttribute('position');
   const wall = new Uint8Array(position.count * 4);
   for (let i = 0; i < position.count; i++) {

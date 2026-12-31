@@ -190,3 +190,16 @@ it('하나로 묶어도 정점마다의 창과 조명 값이 그대로다', () =
   attributes.forEach((n, k) => expect(valuesOf(whole.geometry, n), n).toEqual(before[k]));
   whole.geometry.dispose();
 });
+
+it('tone은 표면 색만 낮추고 빛나는 면은 그대로 둔다', () => {
+  const l = [...LANDMARK_SEATS.values()].find((s) => s.name === '63빌딩')!;
+  const seat = { x: 0, z: 0, rotY: 0, w: 65, d: 43 };
+  const colors = (tone: number): ArrayLike<number> =>
+    landmarkMesh({ ...l, tone }, seat, 0, new MeshBasicMaterial())!.geometry.getAttribute('color')
+      .array;
+  const [full, half] = [colors(1), colors(0.5)];
+  const ratios = new Set<number>();
+  for (let i = 0; i < full.length; i++)
+    if (full[i]! > 0) ratios.add(Math.round((half[i]! / full[i]!) * 20) / 20);
+  expect([...ratios].sort()).toEqual([0.5, 1]);
+});

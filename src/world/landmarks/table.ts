@@ -1,10 +1,11 @@
-import type { PalaceId } from '../../city/types';
+import type { LandmarkId, PalaceId } from '../../city/types';
 import type { HeritageKind } from './heritage';
 
 export type LandmarkForm =
   | { kind: 'palace'; id: PalaceId; part: 'gate' | 'hall' | 'annex' | 'pavilion' }
   | { kind: 'cityGate' | 'station' | 'newHall' | 'oldHall' | 'ringTower' | 'mast' }
-  | { kind: HeritageKind };
+  | { kind: HeritageKind }
+  | { kind: 'old'; id: LandmarkId; scale?: number }; // 옛 도시의 형태. 작게 지어 scale배로 늘린다
 
 export interface LandmarkSeat {
   name: string;
@@ -13,6 +14,7 @@ export interface LandmarkSeat {
   anchor?: number; // 윤곽이 부지 전체일 때 형태의 가운데가 될 부분의 OSM 번호
   end?: true; // 짧은 변이 정면이다
   terrace?: true; // 비탈에 선 긴 건물. 가장 높은 땅에 맞추고 아래는 기단으로 채운다
+  tone?: number; // 표면 색에 곱한다. 옛 형태의 색이 새 세계의 낮에 뜰 때 낮춘다
   podium?: number; // m, 윤곽 안에서 이보다 낮은 부분은 타일의 건물로 남긴다
   face: readonly [number, number]; // 정면이 보는 쪽(x 동쪽, z 남쪽)
 }
@@ -36,6 +38,14 @@ const heritage = (
   face: readonly [number, number] = SOUTH,
   end?: true,
 ): LandmarkSeat => ({ name, form: { kind }, h, face, ...(end ? { end } : {}) });
+
+const old = (
+  name: string,
+  id: LandmarkId,
+  h: number,
+  face: readonly [number, number],
+  scale = 1,
+): LandmarkSeat => ({ name, form: { kind: 'old', id, scale }, h, face });
 
 // 옛 도시의 형태를 실제 윤곽에 앉히는 건물. 키는 OSM 번호다
 export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
@@ -68,6 +78,12 @@ export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
   [223418691, heritage('서울성공회교회당', 'romanesque', 27, [-0.92, -0.39], true)],
   [10776430, heritage('독립문', 'arch', 14.3)],
   [223158436, heritage('세종문화회관', 'artsHall', 30, EAST, true)],
+  [64989671, { ...old('63빌딩', 'yeouido-gold', 250, [0.6, 0.8]), tone: 0.45 }], // 휘어 좁아지는 쪽이 동쪽이다
+  [270596342, old('국회의사당', 'yeouido-assembly', 65, [-0.6, -0.8], 1.6)], // 이 형태는 로컬 -z가 정면이다
+  [874639189, old('파크원 타워1', 'yeouido-parc1', 318, SOUTH)],
+  [20348235, old('서울올림픽주경기장', 'jamsil-stadium', 45, SOUTH)],
+  [10647068, old('동대문디자인플라자', 'dongdaemun-plaza', 29, [-1, 0])],
+  [320783808, old('흥인지문', 'heunginjimun', 20, EAST)], // 옹성이 동쪽이다
   [10647050, { name: '숭례문', form: { kind: 'cityGate' }, h: 20, face: SOUTH }],
   [198561926, { name: '서울특별시청', form: { kind: 'newHall' }, h: 43.2, face: SOUTH }],
   [10757525, { name: '서울도서관', form: { kind: 'oldHall' }, h: 30, face: SOUTH }],
@@ -96,6 +112,13 @@ export const STRAY_PARTS: ReadonlySet<number> = new Set([
   19358511,
   ...Array.from({ length: 16 }, (_, i) => 19360995 + i),
   777660094, // 독립문의 지붕
+  270594679, // 국회의사당의 돔 받침, 기둥, 날개. 이웃 타일에 있다
+  ...Array.from({ length: 6 }, (_, i) => 608164568 + i),
+  608164580,
+  ...Array.from({ length: 5 }, (_, i) => 608164586 + i),
+  875733799,
+  ...Array.from({ length: 4 }, (_, i) => 877104966 + i),
+  ...[877366976, 877366977, 877366980, 877366982, 877366983, 877366986],
 ]);
 
 // 지도에 주택으로만 적힌 종묘의 월랑
