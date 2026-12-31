@@ -51,7 +51,8 @@ it('기둥은 찻길 한가운데나 횡단보도에 서지 않는다', () => {
   expect(tiles.length).toBeGreaterThan(50);
   expect(pillars.length).toBeGreaterThan(200);
   const [road, zebra] = [gaps('road'), gaps('zebra')];
-  expect(road.every(Number.isFinite)).toBe(true);
+  const lone = road.filter((d) => d === Infinity).length; // 한강 위와 둔치에는 둘레에 길이 없다
+  expect(lone).toBeLessThan(pillars.length * 0.05);
   const bad = pillars
     .map((p, i) => ({ ...p, road: road[i] as number, zebra: zebra[i] as number }))
     .filter((p) => p.road < -0.7 || p.zebra < 4);

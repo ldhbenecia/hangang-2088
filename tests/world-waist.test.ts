@@ -80,14 +80,22 @@ describe('구워 둔 계획', () => {
     expect(plan.stations.some((s) => s.name === '종각')).toBe(true);
     const model = buildModel(plan);
     const sum = { dist: 0, sky: 0, far: 0 };
+    const far: { x: number; z: number; count: number }[] = [];
     for (const c of model.cells) {
       for (const d of ['dist', 'sky', 'far'] as const) {
         const m = buildCell(model, c, d);
-        sum[d] += (m?.index.length ?? 0) / 3;
+        const count = (m?.index.length ?? 0) / 3;
+        sum[d] += count;
+        if (d === 'far') far.push({ x: c.x, z: c.z, count });
         expect(m?.position.every(Number.isFinite)).toBe(true);
       }
     }
-    expect(sum.far).toBeLessThan(700_000);
+    // far는 카메라 둘레 1 km만 그린다. 도시가 넓어져도 가장 빽빽한 자리의 합은 그대로여야 한다
+    const around = far.map((a) =>
+      far.reduce((n, b) => n + (Math.hypot(a.x - b.x, a.z - b.z) < 1200 ? b.count : 0), 0),
+    );
+    expect(Math.max(...around)).toBeLessThan(400_000);
+    expect(sum.dist).toBeLessThan(600_000); // 늘 모두 들고 있다
     expect(sum.dist).toBeLessThan(sum.far * 0.55);
     expect(sum.sky).toBeLessThan(sum.far);
   });
