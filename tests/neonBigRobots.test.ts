@@ -168,8 +168,8 @@ describe('큰 로봇', () => {
       .filter((w) => w.kind === WALK || w.kind === STAND)
       .map((w) => ({ ...w, mode: w.kind === WALK ? RobotMode.track : RobotMode.stay }));
     for (const [cam, all, large] of [
-      ['hongdae', 10, 4],
-      ['teheran', 10, 4],
+      ['hongdae', 10, 1],
+      ['teheran', 10, 1], // 큰 로봇은 일할 자리가 있는 곳에만 선다
     ] as const) {
       for (const t of [30, 140]) {
         const street = seen(cam, life.robots, t, 16, 1);
