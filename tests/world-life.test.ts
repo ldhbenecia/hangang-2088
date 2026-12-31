@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readTile } from '../scripts/world/bundle';
 import { FLOATS, mergePeople, packPeople } from '../src/neon/streetLifeData';
