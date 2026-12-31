@@ -8,12 +8,15 @@ import {
   BuildingFlag,
   BuildingKind,
   RoadFlag,
+  RoadKind,
   TILE_SIZE,
   decodeTile,
   groundAt,
   type WorldTile,
 } from '../src/world/format';
 import { isWalkway, walkWidth } from '../src/world/ground/build';
+import { feetOf } from '../src/world/future/feet';
+import { parsePlan } from '../src/world/future/plan';
 import { planTile, type TileLife } from '../src/world/life/plan';
 import { chords, roadLine, segmentDistance } from '../src/world/life/streets';
 import { pointInRings } from '../src/world/polygon';
@@ -22,8 +25,11 @@ import { ringsOf } from '../src/world/store';
 const load = async (key: string): Promise<WorldTile> =>
   decodeTile(new Uint8Array(readFileSync(`public/world/v0/tiles/${key}.bin`)));
 
+const plan = parsePlan(JSON.parse(readFileSync('public/world/v0/plan.json', 'utf8')));
+const underfoot = feetOf(plan);
+
 function run(tile: WorldTile, around: readonly WorldTile[]): TileLife {
-  const g = planTile(tile, around);
+  const g = planTile(tile, around, [], undefined, underfoot);
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;
@@ -59,19 +65,54 @@ describe('planTile', () => {
   it('fills a shopping district with walkers, standers, crossers and robots', () => {
     const count = (kind: number): number => life.walkers.filter((w) => w.kind === kind).length;
     expect(count(WALK)).toBeGreaterThan(800);
-    expect(count(STAND)).toBeGreaterThan(150);
-    expect(count(WAIT)).toBeGreaterThan(40);
+    expect(count(STAND)).toBeGreaterThan(60);
+    expect(count(WAIT)).toBeGreaterThan(20);
     expect(life.street.length).toBeGreaterThan(200);
     expect(life.big.length).toBeGreaterThan(4);
     expect(life.walkers.length).toBeLessThan(2600);
     expect(life.kinds).toHaveLength(life.walkers.length);
   });
 
-  it('leaves few bodies standing still', () => {
-    const still =
-      life.walkers.filter((w) => w.kind === STAND).length +
-      life.street.filter((q) => q.mode === RobotMode.stay).length;
-    expect(still).toBeLessThan(290);
+  it('leaves few bodies standing still, and never more than six together', () => {
+    const still = [
+      ...life.walkers.filter((w) => w.kind === STAND),
+      ...life.street.filter((q) => q.mode === RobotMode.stay),
+    ].map((w) => w.a);
+    expect(still.length).toBeLessThan(200);
+    for (const w of life.walkers) if (w.kind === WAIT) still.push(w.a);
+    const most = still.map(
+      (p) => still.filter((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 2.5).length,
+    );
+    expect(Math.max(...most)).toBeLessThanOrEqual(6);
+  });
+
+  it('keeps whoever stands or waits to cross out of the carriageway', () => {
+    const still = life.walkers.filter((w) => w.kind === STAND || w.kind === WAIT);
+    const spots = still.flatMap((w) => (w.kind === WAIT ? [w.a, w.b] : [w.a]));
+    const R = tile.roads;
+    const on: string[] = [];
+    for (let i = 0; i < R.count; i++) {
+      const kind = R.kind[i] ?? 0;
+      if (kind > RoadKind.tertiary || (R.flags[i] ?? 0) & (RoadFlag.tunnel | RoadFlag.bridge))
+        continue;
+      const line = roadLine(tile, i);
+      for (let k = 1; k < line.length; k++) {
+        const [a, b] = [line[k - 1]!, line[k]!];
+        const seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1] };
+        for (const [x, , z] of spots)
+          if (
+            segmentDistance(x - tile.tx * TILE_SIZE, z - tile.tz * TILE_SIZE, seg) <
+            (R.width[i] ?? 0) / 8
+          )
+            on.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+    }
+    expect(on).toEqual([]);
+  });
+
+  it('keeps everyone out of the pillars and tower feet', () => {
+    const hit = underfoot.filter((ring) => feet.some(([x, , z]) => pointInRings([ring], x, z)));
+    expect(hit).toHaveLength(0);
   });
 
   it('sends everyone one way, from one door to another, instead of back and forth', () => {

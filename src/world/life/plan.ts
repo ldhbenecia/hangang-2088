@@ -46,6 +46,9 @@ const DOOR_GAP = 1.1; // m, 옆줄의 문까지
 const CROWD = 0.42; // 명/m, 가장 붐비는 곳의 한 줄
 const SAG = 0.1; // m, 트랙의 직선과 땅의 차이
 const WALKERS_MAX = 2100; // 타일 하나
+const APART = 7; // m, 서 있는 무리 사이
+const KERB = 1.5; // m, 보도에서 걷지 않고 비워 두는 연석 쪽. 건널 사람과 버스를 기다리는 줄이 선다
+const MEDIAN = 14; // m, 왕복 차도 사이 띠의 가장 넓은 폭
 const PLAZA_LIFT = AreaKind.plaza * 0.004;
 const UMBRELLAS = [0x1c2229, 0x2b3440, 0xe8eef0, NEON.neonCyan.hex, NEON.neonMagenta.hex] as const;
 
@@ -80,6 +83,7 @@ class Planner {
   readonly streets: Streets;
   readonly rng: Rng;
   private readonly mood: (x: number, z: number) => Mood;
+  private readonly groups: P2[] = [];
   private readonly ox: number;
   private readonly oz: number;
 
@@ -88,8 +92,9 @@ class Planner {
     around: readonly WorldTile[],
     solids: readonly Solid[],
     gone?: Gone,
+    feet?: readonly Float32Array[],
   ) {
-    this.streets = new Streets(tile, around, solids, gone);
+    this.streets = new Streets(tile, around, solids, gone, feet);
     this.rng = createRng(
       (Math.imul(tile.tx + 512, 73856093) ^ Math.imul(tile.tz + 512, 19349663)) >>> 0,
     );
@@ -312,6 +317,13 @@ class Planner {
     return true;
   }
 
+  // 다른 무리와 떨어져 있으면 제 자리로 적어 둔다
+  apart(p: P2): boolean {
+    if (this.groups.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < APART)) return false;
+    this.groups.push(p);
+    return true;
+  }
+
   moodAt(p: P2): Mood {
     return this.mood(...p);
   }
@@ -382,39 +394,31 @@ function* posts(P: Planner, roads: readonly Road[]): Generator<void> {
     const lift = (o: number): number => (o < r.half ? r.lift : r.walk > 0 ? WALK_LIFT : 0);
     const edge = r.walk > 0 ? r.half + r.walk : r.half;
     if (stop) {
-      const o = r.walk > 0 ? r.half + 1 : r.half - 0.5;
-      for (let k = rng.int(2, 6); k > 0; k--)
-        P.stand(p(s + k * rng.range(0.75, 1), o), out + rng.range(-0.4, 0.4), lift(o), own);
+      const o = r.walk > 0 ? r.half + 0.6 : r.half - 0.5;
+      if (P.streets.between(...p(s, o), nx, nz, MEDIAN, r.i) || !P.apart(p(s, o))) continue;
+      for (let k = rng.int(2, 4); k > 0; k--)
+        P.stand(p(s + k * 0.95, o), out + rng.range(-0.2, 0.2), lift(o), own);
       continue;
     }
     // 벽에서 가장 가까운 빈자리
     let o = edge + 2;
     while (o > r.half - 1 && !P.streets.clear(...p(s, o), 0.35, own)) o -= 0.4;
     if (o <= Math.max(0.4, r.half - 1)) continue;
-    if (exit) {
+    if (P.streets.open(...p(s, o), 1.6) || !P.apart(p(s, o))) continue; // 벽에서 멀면 왜 섰는지 읽히지 않는다
+    if (exit || rng.chance(0.16)) {
       P.post(RobotKind.guide, p(s, o), out, lift(o), own);
-      for (let k = 0; k < 3; k++)
-        P.stand(p(s + rng.range(1, 3.5) * (k % 2 ? 1 : -1), o), rng.range(0, 6.28), lift(o), own);
       continue;
     }
-    if (rng.chance(0.16)) {
-      P.post(
-        rng.pick([RobotKind.ballbot, RobotKind.guide, RobotKind.recycler]),
-        p(s, o),
-        out,
-        lift(o),
-        own,
-      );
-      continue;
-    }
-    const n = rng.pick([1, 1, 2, 2, 3]);
+    const n = rng.pick([1, 1, 2]);
     for (let k = 0; k < n; k++) {
       const face =
-        n === 1 ? out + rng.range(-0.8, 0.8) : Math.atan2(ux, uz) + (k % 2 ? Math.PI : 0); // 둘이면 마주 본다
-      P.stand(p(s + k * 0.85, o - (k === 2 ? 0.7 : 0)), face, lift(o), own);
+        n === 1 ? out + Math.PI + rng.range(-0.3, 0.3) : Math.atan2(ux, uz) + (k ? Math.PI : 0); // 혼자면 진열창을, 둘이면 서로 본다
+      P.stand(p(s + k * 0.85, o), face, lift(o), own);
     }
   }
 }
+
+const CROSS_REACH = 26; // m, 횡단보도 가운데에서 보도까지
 
 const cross = (kind: number): boolean => kind <= RoadKind.tertiary && kind !== RoadKind.motorway;
 
@@ -422,6 +426,7 @@ const cross = (kind: number): boolean => kind <= RoadKind.tertiary && kind !== R
 function crossings(P: Planner): void {
   const { tile, rng } = P;
   const R = tile.roads;
+  const ends: P2[] = [];
   for (let i = 0; i < R.count; i++) {
     const flags = R.flags[i] ?? 0;
     if (!(flags & RoadFlag.crossing) || flags & (RoadFlag.tunnel | RoadFlag.bridge)) continue;
@@ -429,19 +434,39 @@ function crossings(P: Planner): void {
     const [a, b] = [line[0], line[line.length - 1]];
     if (!a || !b) continue;
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 5 || len > 50) continue;
+    if (len < 1.5) continue;
     const [ux, uz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-    const half = Math.max(2, (R.width[i] ?? 0) / 8);
-    const m = P.moodAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-    const n = Math.round(4 + 12 * m.busy);
+    const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const m = P.moodAt(mid);
+    const n = Math.round(2 + 4 * m.busy);
     const wait = rng.range(0, 40); // s, 이 횡단보도의 신호 자리
+    // 지도의 횡단보도는 차도 한가운데서 끊기기도 한다. 양쪽 보도의 연석까지 늘린다
+    const kerb = (o: number, way: 1 | -1): P2 | null => {
+      const [dx, dz] = [ux * way, uz * way];
+      let road = false;
+      for (let s = 0; s < CROSS_REACH; s += 0.25) {
+        const q: P2 = [mid[0] - uz * o + dx * s, mid[1] + ux * o + dz * s];
+        const free = P.streets.clear(...q, 0.35);
+        if (free && s >= 1 && !P.streets.between(...q, dx, dz, MEDIAN))
+          return road || s > 2 ? q : null;
+        road ||= !free;
+      }
+      return null;
+    };
     for (let k = 0; k < n; k++) {
-      const o = ((k + 0.5) / n - 0.5) * 2 * (half - 0.4);
-      const back = 0.6 + (k % 3) * 0.8;
-      const p = (s: number): P2 => [a[0] + ux * s - uz * o, a[1] + uz * s + ux * o];
-      const ends = [p(-back), p(len + back)] as const;
-      if (!ends.every((q) => P.streets.open(...q, 0.3))) continue;
-      const [from, to] = k % 2 ? ends : [ends[1], ends[0]];
+      const o = (k - (n - 1) / 2) * 0.8;
+      const [p, q] = [kerb(o, -1), kerb(o, 1)];
+      if (!p || !q) continue;
+      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (long < 5 || long > 45) continue;
+      if (
+        [p, q].some((e) => ends.filter((v) => Math.hypot(v[0] - e[0], v[1] - e[1]) < 3).length > 5)
+      )
+        continue; // 횡단보도 둘이 만나는 모퉁이
+      ends.push(p, q);
+      P.streets.claim(p, p, 0.28);
+      P.streets.claim(q, q, 0.28);
+      const [from, to] = k % 2 ? [p, q] : [q, p];
       const lift = surfaceLift('road', RoadKind.footway);
       P.walker(
         {
@@ -491,13 +516,14 @@ function* plazas(P: Planner): Generator<void> {
         continue;
       }
       if (k % 13 === 1) {
-        P.post(rng.pick([RobotKind.guide, RobotKind.patrol, RobotKind.ballbot]), c, turn, lift);
+        if (P.apart(c)) P.post(rng.pick([RobotKind.guide, RobotKind.patrol]), c, turn, lift);
         continue;
       }
-      const n = rng.int(1, 4);
+      if (!P.apart(c)) continue;
+      const n = rng.int(2, 3);
       for (let j = 0; j < n; j++) {
         const a = turn + (j / n) * 6.28;
-        const r = n === 1 ? 0 : 0.55 + n * 0.06;
+        const r = 0.55 + n * 0.06;
         const q: P2 = [c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r];
         if (inside(q)) P.stand(q, a + Math.PI, lift); // 둘러서서 서로 본다
       }
@@ -544,14 +570,15 @@ function machines(P: Planner, roads: readonly Road[]): void {
   }
   for (let n = 0; n < tile.nodes.count; n++) {
     const f = tile.nodes.flags[n] ?? 0;
-    if (!(f & NodeFlag.signal) || f & NodeFlag.raised || !rng.chance(0.6)) continue;
+    if (!(f & NodeFlag.signal) || f & NodeFlag.raised || !rng.chance(0.35)) continue;
     const [x, z] = [(tile.nodes.x[n] ?? 0) * UNIT, (tile.nodes.z[n] ?? 0) * UNIT];
     const turn = rng.range(0, 6.28);
     for (let k = 0; k < 24; k++) {
       const a = turn + (k / 8) * 6.28;
       const d = 8 + Math.floor(k / 8) * 4;
       const p: P2 = [x + Math.sin(a) * d, z + Math.cos(a) * d];
-      if (!P.streets.clear(...p, 0.95)) continue;
+      if (!P.streets.clear(...p, 0.95) || P.streets.open(...p, 2.2)) continue; // 벽을 등진 자리만
+      if (!P.apart(p)) continue;
       P.streets.claim(p, p, 0.95);
       P.bigRobot(life.big, BigKind.sentinel, {
         mode: RobotMode.stay,
@@ -563,18 +590,28 @@ function machines(P: Planner, roads: readonly Road[]): void {
   }
 }
 
+// 연석에서 잰 걷는 줄의 자리
+function walkLanes(walk: number): number[] {
+  if (walk < 3) return [0.6, walk - 0.5];
+  const n = Math.floor((walk - KERB - 0.4) / 0.95) + 1;
+  return Array.from({ length: n }, (_, k) => KERB + ((walk - KERB - 0.4) * k) / Math.max(1, n - 1));
+}
+
 // 타일 하나의 사람과 로봇. 같은 타일은 언제나 같은 배치를 낸다. 프레임을 막지 않게 조금씩 돈다
 export function* planTile(
   tile: WorldTile,
   around: readonly WorldTile[],
   solids: readonly Solid[] = [],
   gone?: Gone,
+  feet?: readonly Float32Array[],
 ): Generator<void, TileLife> {
-  const P = new Planner(tile, around, solids, gone);
+  const P = new Planner(tile, around, solids, gone, feet);
   yield* P.streets.fill();
   const roads = roadsOf(tile);
   yield;
   machines(P, roads);
+  yield;
+  crossings(P); // 걷는 줄이 건널 사람을 비켜 가게 먼저 놓는다
   yield;
   yield* posts(P, roads);
   yield;
@@ -585,10 +622,22 @@ export function* planTile(
     for (const c of r.chords) {
       if (c.len < SHORTEST) continue;
       if (r.walk > 0) {
-        const o = r.half + 0.6;
-        const lane = Math.min(1.5, r.walk - 1.1);
-        const wide = r.walk >= 4.4 ? [o + lane + 1, r.half + r.walk - 0.4] : [];
-        for (const side of [1, -1] as const) P.band(c, side, [o, o + lane, ...wide], WALK_LIFT, -2);
+        const lanes = walkLanes(r.walk).map((o) => r.half + o);
+        const [ux, uz] = [(c.b[0] - c.a[0]) / c.len, (c.b[1] - c.a[1]) / c.len];
+        for (const side of [1, -1] as const) {
+          const n: P2 = [-uz * side, ux * side];
+          const o = r.half + 0.5;
+          const median = [0.25, 0.5, 0.75].filter((f) =>
+            P.streets.between(
+              c.a[0] + ux * c.len * f + n[0] * o,
+              c.a[1] + uz * c.len * f + n[1] * o,
+              ...n,
+              MEDIAN,
+              r.i,
+            ),
+          );
+          if (median.length < 2) P.band(c, side, lanes, WALK_LIFT, -2);
+        }
       } else if (r.half < 1.4) {
         const side = P.rng.chance(0.5) ? 1 : -1;
         P.band(c, side, [-r.half + 0.3, r.half - 0.3], r.lift, r.i, 0.7);
@@ -603,7 +652,5 @@ export function* planTile(
   }
   yield;
   yield* plazas(P);
-  yield;
-  crossings(P);
   return P.life;
 }
