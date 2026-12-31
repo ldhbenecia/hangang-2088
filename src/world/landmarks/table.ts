@@ -1,10 +1,11 @@
-import type { PalaceId } from '../../city/types';
+import type { LandmarkId, PalaceId } from '../../city/types';
 import type { HeritageKind } from './heritage';
 
 export type LandmarkForm =
   | { kind: 'palace'; id: PalaceId; part: 'gate' | 'hall' | 'annex' | 'pavilion' }
   | { kind: 'cityGate' | 'station' | 'newHall' | 'oldHall' | 'ringTower' | 'mast' }
-  | { kind: HeritageKind };
+  | { kind: HeritageKind }
+  | { kind: 'old'; id: LandmarkId; scale?: number }; // 옛 도시의 형태. 작게 지어 scale배로 늘린다
 
 export interface LandmarkSeat {
   name: string;
@@ -35,6 +36,14 @@ const heritage = (
   face: readonly [number, number] = SOUTH,
   end?: true,
 ): LandmarkSeat => ({ name, form: { kind }, h, face, ...(end ? { end } : {}) });
+
+const old = (
+  name: string,
+  id: LandmarkId,
+  h: number,
+  face: readonly [number, number],
+  scale = 1,
+): LandmarkSeat => ({ name, form: { kind: 'old', id, scale }, h, face });
 
 // 옛 도시의 형태를 실제 윤곽에 앉히는 건물. 키는 OSM 번호다
 export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
@@ -67,6 +76,12 @@ export const LANDMARK_SEATS: ReadonlyMap<number, LandmarkSeat> = new Map([
   [223418691, heritage('서울성공회교회당', 'romanesque', 27, [-0.92, -0.39], true)],
   [10776430, heritage('독립문', 'arch', 14.3)],
   [223158436, heritage('세종문화회관', 'artsHall', 30, EAST, true)],
+  [64989671, old('63빌딩', 'yeouido-gold', 250, [0.6, 0.8])], // 휘어 좁아지는 쪽이 동쪽이다
+  [270596342, old('국회의사당', 'yeouido-assembly', 65, [-0.6, -0.8], 1.6)], // 이 형태는 로컬 -z가 정면이다
+  [874639189, old('파크원 타워1', 'yeouido-parc1', 318, SOUTH)],
+  [20348235, old('서울올림픽주경기장', 'jamsil-stadium', 45, SOUTH)],
+  [10647068, old('동대문디자인플라자', 'dongdaemun-plaza', 29, [-1, 0])],
+  [320783808, old('흥인지문', 'heunginjimun', 20, EAST)], // 옹성이 동쪽이다
   [10647050, { name: '숭례문', form: { kind: 'cityGate' }, h: 20, face: SOUTH }],
   [198561926, { name: '서울특별시청', form: { kind: 'newHall' }, h: 43.2, face: SOUTH }],
   [10757525, { name: '서울도서관', form: { kind: 'oldHall' }, h: 30, face: SOUTH }],

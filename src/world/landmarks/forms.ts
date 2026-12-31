@@ -101,6 +101,16 @@ function underEaves(g: GeoBuilder, spec: BuildingSpec, form: string): void {
   g.box(0, y, 0, hall.w * k, lift, hall.d * k, 0, wood);
 }
 
+const oldGlass = (len: number) =>
+  style(FACADE.curtain, GLASS, {
+    cellW: len / Math.max(1, Math.round(len / 1.8)),
+    cellH: 3.9,
+    winW: 1.5,
+    winH: 2.8,
+    seed: 0.4,
+    lit: 0.8,
+  });
+
 type Native = { u: number; v: number; w: number; d: number };
 
 function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | null, Native | null] {
@@ -151,6 +161,13 @@ function shape(l: LandmarkSeat, spec: BuildingSpec): [THREE.BufferGeometry | nul
       entrance(g);
       native = OLD_HALL;
       break;
+    case 'old': {
+      const k = l.form.scale ?? 1;
+      const small = { ...spec, w: spec.w / k, d: spec.d / k };
+      emitLandmark(l.form.id, g, small, (len) => oldGlass(len), plain(STONE), 0);
+      native = k === 1 ? null : { u: 0, v: 0, w: small.w, d: small.d };
+      break;
+    }
     default:
       emitHeritage(l.form.kind, g, spec.w, spec.d, spec.h);
   }
