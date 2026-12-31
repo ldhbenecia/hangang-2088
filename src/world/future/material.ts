@@ -13,6 +13,7 @@ const VERT = /* glsl */ `
 attribute vec2 aFace;
 attribute vec4 aSkin;
 uniform float uNight;
+uniform float uEdge;
 varying vec2 vFace;
 flat varying vec4 vSkin;
 varying float vUp;
@@ -285,7 +286,9 @@ export function createFutureMaterial(walls: MaterialUniforms): FutureMaterial {
       )
       .replace(
         '#include <project_vertex>',
-        `#include <project_vertex>
+        `float awayV = length((vec4((modelViewMatrix * vec4(transformed, 1.0)).xyz, 0.0) * viewMatrix).xz);
+transformed.y *= 1.0 - smoothstep(uEdge * 1.05, uEdge * 1.15, awayV); // 안개색이 된 뒤에 지평선 아래로 가라앉는다
+#include <project_vertex>
 if (aSkin.x == ${SKIN.glow}.0 && aSkin.y == ${NIGHT_ONLY}.0 && uNight < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
       )
       .replace(
@@ -318,6 +321,10 @@ diffuseColor.rgb = fCol;`,
         `#include <normal_fragment_maps>\n${PHOTO_NORMAL}`,
       )
       .replace(
+        '#include <lights_fragment_maps>',
+        '#include <lights_fragment_maps>\nif (abs(vUp) < 0.75) radiance *= mix(0.22, 1.0, smoothstep(50.0, 240.0, vFace.y)); // 협곡 안의 유리에는 하늘 대신 앞 건물이 비친다',
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fCol * uSky + uFill * 0.6;`,
@@ -327,7 +334,7 @@ totalEmissiveRadiance += farEmissive(fEmit * uPower, length(vViewPosition)) + fC
       .replace('#include <fog_fragment>', DISSOLVE);
     applyEmissiveFog(shader);
   };
-  material.customProgramCacheKey = () => 'hangang-world-future-v8';
+  material.customProgramCacheKey = () => 'hangang-world-future-v9';
   return {
     material,
     geometry(m) {
