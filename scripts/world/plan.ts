@@ -1,16 +1,14 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LANDMARK_IDS } from '../../src/world/buildings/landmarks';
-import { decodeTile, tilePath, type WorldIndex } from '../../src/world/format';
 import { packPlan, PLAN_FILE } from '../../src/world/future/plan';
 import { makePlan } from '../../src/world/future/zoning';
+import { readIndex, readTiles } from './bundle';
 
 // 구운 타일을 모두 읽어 블록 계획을 같은 폴더에 쓴다. 타일을 다시 구우면 이것도 다시 굽는다
 export async function bakePlan(dir: string, out = dir): Promise<void> {
-  const index = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')) as WorldIndex;
-  const tiles = await Promise.all(
-    index.tiles.map((t) => decodeTile(new Uint8Array(readFileSync(join(dir, tilePath(t)))))),
-  );
+  const index = readIndex(dir);
+  const tiles = await readTiles(dir, index);
   const plan = makePlan(tiles, new Set(LANDMARK_IDS.keys()));
   plan.hashes = Object.fromEntries(index.tiles.map((t) => [`${t.tx}_${t.tz}`, t.hash]));
   const json = packPlan(plan);
