@@ -96,7 +96,15 @@ export interface WorldIndex {
   attribution: string[];
   source: string; // 자료를 받은 날짜
   wide?: { bytes: number; hash: string }; // 하늘에서 볼 거친 자료(WIDE_FILE)
+  bundles?: WorldIndexBundle[]; // 있으면 tiles/ 대신 bundles/를 받는다(bundle.ts)
   tiles: WorldIndexTile[];
+}
+
+export interface WorldIndexBundle {
+  bx: number; // 타일 번호를 BUNDLE_TILES로 나눈 몫(내림)
+  bz: number;
+  bytes: number;
+  hash: string; // 파일 이름에 든다
 }
 
 export interface WorldIndexTile {

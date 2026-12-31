@@ -91,7 +91,7 @@ async function measure(
 
 async function measurePage(page: Page, name: string, query: string, time: number): Promise<Result> {
   const errors = collectErrors(page);
-  await page.goto(`${BASE}?${query}`);
+  await page.goto(`${BASE}?world=old&${query}`);
   await page.waitForFunction(() => window.__city?.powered === true, undefined, {
     timeout: swiftshader ? 600_000 : 120_000,
   });
