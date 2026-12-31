@@ -180,11 +180,11 @@ const AGENT_GAP = 0.55; // m, 트랙 위 앞뒤 몸 사이 최소 틈
 const CONVOY_GAP = 0.3; // m
 
 const SHORTEST = 15; // m, 걸어서 지나가는 길 하나
-const DOOR_REACH = 9; // m, 줄에서 문까지
-const DOOR_SEEK = 0.7; // 줄의 양 끝에서 문을 찾는 몫. 가운데의 문까지 줄이지 않는다
+const DOOR_REACH = 22; // m, 줄에서 문까지
+const DOOR_SEEK = 1; // 줄의 양 끝에서 문을 찾는 몫. 가운데의 문까지 줄이지 않는다
 const OPEN_SPAN = 30; // m, 문이 없는 끝은 이보다 긴 길에만 둔다. 끝에서 옅어진다
 const DOOR_GAP = 0.9; // m, 옆줄의 문까지
-const FLOW = 0.85; // 한 줄에 놓는 몸의 수. 1이면 되돌아오던 두 줄에 놓던 만큼이다
+const FLOW = 0.75; // 한 줄에 놓는 몸의 수. 1이면 되돌아오던 두 줄에 놓던 만큼이다
 const BUSY_FLOW: Partial<Record<DistrictKind, number>> = { nightlife: 1.4, corridor: 1.2 };
 const ALLEY_SPAN = 24; // m
 
